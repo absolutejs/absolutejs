@@ -4,10 +4,9 @@ import type {
 	RuntimeIslandRenderProps
 } from '../../types/island';
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
-import { renderIslandMarkup } from '../core/renderIslandMarkup';
+import { lowerIslandElements } from '../core/islandElements';
+import { renderIslandResult } from '../core/renderIslandMarkup';
 
-const ANGULAR_ISLAND_TAG_RE =
-	/<absolute-island\b([^>]*)>[\s\S]*?<\/absolute-island>/gi;
 const ATTRIBUTE_RE =
 	/([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 
@@ -104,45 +103,19 @@ const parseAngularIslandProps = (
 	};
 };
 
+/* Children of the element: `<absolute-slot name>` content, rendered by
+ * Angular (core/islandElements.ts). The server `Island` component projects
+ * them with `<ng-content>`; a plain element under CUSTOM_ELEMENTS_SCHEMA
+ * renders them as they are. */
+const ANGULAR_ISLAND_TAGS = ['absolute-island'];
+
 export const lowerAngularServerIslands = async (html: string) => {
-	if (!ANGULAR_ISLAND_TAG_RE.test(html)) {
-		return html;
-	}
-
+	if (!html.includes('<absolute-island')) return html;
 	const registry = requireCurrentIslandRegistry();
-	ANGULAR_ISLAND_TAG_RE.lastIndex = 0;
 
-	const segments: {
-		before: string;
-		props: ReturnType<typeof parseAngularIslandProps>;
-		fullMatch: string;
-	}[] = [];
-	let lastIndex = 0;
-	let match = ANGULAR_ISLAND_TAG_RE.exec(html);
-
-	while (match) {
-		const [fullMatch, rawAttributeString] = match;
-		const attributeString = rawAttributeString ?? '';
-		segments.push({
-			before: html.slice(lastIndex, match.index),
-			fullMatch,
-			props: parseAngularIslandProps(attributeString)
-		});
-		lastIndex = match.index + fullMatch.length;
-		match = ANGULAR_ISLAND_TAG_RE.exec(html);
-	}
-
-	ANGULAR_ISLAND_TAG_RE.lastIndex = 0;
-
-	const renderedSegments = await Promise.all(
-		segments.map(
-			async (segment) =>
-				segment.before +
-				(segment.props
-					? await renderIslandMarkup(registry, segment.props)
-					: segment.fullMatch)
-		)
-	);
-
-	return renderedSegments.join('') + html.slice(lastIndex);
+	return lowerIslandElements(html, {
+		islandTags: ANGULAR_ISLAND_TAGS,
+		parse: parseAngularIslandProps,
+		render: (props) => renderIslandResult(registry, props)
+	});
 };

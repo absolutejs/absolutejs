@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "HTML pages, and Angular pages that use the plain `<absolute-island>` element, can now give an island server-rendered content for its slots. Inside the element, each `<absolute-slot name=\"…\">` child holds that slot's content — the same element the island's component renders, empty, to say where it goes: `<absolute-island framework=\"svelte\" component=\"Tabs\"><absolute-slot name=\"first\"><article>…</article></absolute-slot></absolute-island>`. On an Angular page the content is rendered by Angular, bindings included (declare `CUSTOM_ELEMENTS_SCHEMA`). The content can hold islands of its own. That exposed a bug in both lowerings: they matched an element up to the first `</absolute-island>`, so an island whose content held another was cut short at the inner one's end, leaving broken markup. One nesting-aware lowering now serves both. Angular pages that import the `Island` component, and Vue and Svelte pages, come next. Part of docs/ISLAND_SLOTS_PLAN.md.",
+					"kind": "added",
+					"summary": "Island slots from HTML pages and Angular pages"
+				}
+			],
+			"date": "2026-11-28",
+			"version": "0.20.0-beta.467"
+		},
+		{
+			"changes": [
+				{
 					"detail": "The build no longer makes client bundles for React, Svelte and Angular pages registered with `client: 'none'`, as it already did not for Vue's: such a page ships no JavaScript of its own, so its hydration index (React and Svelte), page client module (Svelte) and hydration entry (Angular) were built and never used. The build finds them by reading the project's source for page handler calls that say `client: 'none'`, now for all four handlers rather than Vue's alone. A React page with no `index` is named after the file its `Page` component is imported from. As before, a value the scan cannot read at build time (a `let`, a function call, a value from another file) leaves that page's bundle in place; it still works, it is only not trimmed. Server bundles and CSS are unchanged. Part of docs/ISLAND_SLOTS_PLAN.md.",
 					"kind": "changed",
 					"summary": "Pages with client: 'none' no longer get a client bundle in any framework"
