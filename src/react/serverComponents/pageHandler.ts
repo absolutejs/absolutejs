@@ -20,7 +20,13 @@ import {
 import { getCurrentRouteRegistrationCallsite } from '../../core/devRouteRegistrationCallsite';
 import { ssrErrorPage } from '../../utils/ssrErrorPage';
 import { BROWSER_TRANSLATION_BASELINE_SCRIPT } from '../../core/browserTranslation';
-import { REACT_SERVER_RUNTIME_FILE } from './constants';
+import {
+	REACT_SERVER_FORM_STATE_GLOBAL,
+	REACT_SERVER_FORM_STATE_KEY,
+	REACT_SERVER_FORM_STATE_PAGE_KEY,
+	REACT_SERVER_RUNTIME_FILE
+} from './constants';
+import { takeFormState } from './formStateRef';
 import { injectFlightPayload } from './flightPayload';
 import {
 	type ReactServerNodeRenderer,
@@ -65,6 +71,8 @@ type HtmlRenderOptions = {
 	bootstrapScriptContent: string;
 	nonce: string | undefined;
 	onError: (error: unknown) => void;
+	/** The Flight root carries a form state (formStateRef.ts). */
+	withFormState?: boolean;
 };
 type ReactServerRendererModule = {
 	renderHtml: (
@@ -216,6 +224,10 @@ export const handleReactServerPageRequest = async <
 			? undefined
 			: (getCurrentRouteRegistrationCallsite() ??
 				captureStreamingSlotWarningCallsite());
+		// Set when this render follows a form posted without JavaScript:
+		// the page goes in the Flight root with the action's form state,
+		// for useActionState.
+		const formState = takeFormState(request);
 		const renderPageResponse = async () => {
 			const [pageModule, runtime] = await Promise.all([
 				loadPageModule(input.page),
@@ -224,12 +236,19 @@ export const handleReactServerPageRequest = async <
 			const renderer = await loadRenderer(runtime.ssr);
 			const nonce = readCspNonce();
 			const debugChannel = createDevelopmentDebugChannel(pageModule);
+			const page = pageModule.createElement(
+				pageModule.Page,
+				input.props ?? {}
+			);
+			const model = formState
+				? {
+						[REACT_SERVER_FORM_STATE_KEY]: formState,
+						[REACT_SERVER_FORM_STATE_PAGE_KEY]: page
+					}
+				: page;
 			const renderFlight = () =>
 				pageModule.renderToReadableStream(
-					pageModule.createElement(
-						pageModule.Page,
-						input.props ?? {}
-					),
+					model,
 					pageModule.clientManifest,
 					debugChannel
 						? {
@@ -256,9 +275,10 @@ export const handleReactServerPageRequest = async <
 					bootstrapModules: [runtime.client],
 					// Streamed slots wait for hydration (released by the
 					// client entry), as on Svelte and Vue pages.
-					bootstrapScriptContent: `${BROWSER_TRANSLATION_BASELINE_SCRIPT}window.__ABS_SLOT_HYDRATION_PENDING__=true;`,
+					bootstrapScriptContent: `${BROWSER_TRANSLATION_BASELINE_SCRIPT}window.__ABS_SLOT_HYDRATION_PENDING__=true;${formState ? `self.${REACT_SERVER_FORM_STATE_GLOBAL}=true;` : ''}`,
 					nonce,
-					onError: logRenderError
+					onError: logRenderError,
+					withFormState: formState !== undefined
 				},
 				debugChannel?.readable
 			);
