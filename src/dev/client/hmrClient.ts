@@ -23,7 +23,7 @@ import { installAbsoluteNativeSyncDevtools } from './syncDevtools';
 import { installDevToolbar } from './devToolbar';
 import { dispatchAngularComponentUpdate } from './handlers/angularHmrShim';
 import { handleIslandUpdate } from './handlers/islands';
-import { handleReactUpdate } from './handlers/react';
+import { handleReactServerReload, handleReactUpdate } from './handlers/react';
 import { handleHTMLUpdate, handleScriptUpdate } from './handlers/html';
 import { handleHTMXUpdate } from './handlers/htmx';
 import { handleSvelteUpdate } from './handlers/svelte';
@@ -299,6 +299,9 @@ const handleHMRMessage = (message: HMRMessage) => {
 		case 'module-update':
 			hideErrorOverlay();
 			handleModuleUpdate(message);
+			break;
+		case 'server-entry-reloaded':
+			handleReactServerReload();
 			break;
 		case 'react-update':
 			handleReactUpdate(message);
