@@ -3,6 +3,7 @@ import {
 	type AfterViewInit,
 	Component,
 	ElementRef,
+	inject,
 	Input,
 	type OnChanges,
 	ViewChild
@@ -10,7 +11,11 @@ import {
 import type * as i0 from '@angular/core';
 import type { RuntimeIslandRenderProps } from '../../types/island';
 import { registeredIslandElements } from '../client/islandDisposers';
-import { preserveIslandMarkup } from '../client/preserveIslandMarkup';
+import {
+	capturedServerIslandElements,
+	captureServerIslandElements,
+	preserveIslandMarkup
+} from '../client/preserveIslandMarkup';
 import { serializeIslandAttributes } from '../core/islandMarkupAttributes';
 
 /* The marker attributes that identify which island an element is, and the
@@ -81,9 +86,25 @@ export class Island implements AfterViewInit, OnChanges {
 
 	private markup = '';
 
+	private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+
+	/* An island written inside another island's `<absolute-slot>` content.
+	 * The server rendered it there, inside the outer island's markup, and
+	 * the islands runtime hydrates it in place. This component instance is
+	 * the page template's copy of that content, which the outer `Island`
+	 * never projects in the browser: if it went looking for its island it
+	 * would find the live one and move it into a container that is never
+	 * on screen. */
+	private isSlotContent() {
+		return this.host.nativeElement.closest('absolute-slot') !== null;
+	}
+
 	private attributes: Record<string, string> = {};
 
 	ngOnChanges() {
+		// Before Angular discards the server's markup, if the islands
+		// runtime has not captured it already.
+		captureServerIslandElements();
 		const runtimeProps = {
 			component: this.component,
 			framework: this.framework,
@@ -156,10 +177,17 @@ export class Island implements AfterViewInit, OnChanges {
 		 *
 		 * The registry second: by the time a navigation brings a persisted
 		 * island in, or the bootstrap has run, the element may be detached
-		 * already, and the registry is the only thing still holding it. */
+		 * already, and the registry is the only thing still holding it.
+		 *
+		 * The server's elements, captured by reference, last: Angular may
+		 * have discarded the server's island before the bootstrap hydrated
+		 * it, leaving it in neither place. Writing a fresh copy then left
+		 * the server's element hydrating on detached nodes beside the copy
+		 * (client/preserveIslandMarkup.ts). */
 		const live = [
 			...document.querySelectorAll<HTMLElement>('[data-island="true"]'),
-			...registeredIslandElements()
+			...registeredIslandElements(),
+			...capturedServerIslandElements()
 		].find((element) => !container.contains(element) && matches(element));
 		if (live) claimedIslands.add(live);
 
@@ -184,7 +212,7 @@ export class Island implements AfterViewInit, OnChanges {
 	 * navigation layer moving a persisted island in. */
 	private applyMarkup() {
 		const container = this.container?.nativeElement;
-		if (!container) return;
+		if (!container || this.isSlotContent()) return;
 		if (container.querySelector('[data-island="true"]') !== null) return;
 		if (container.innerHTML === this.markup) return;
 		const live = this.findLiveIsland(container);

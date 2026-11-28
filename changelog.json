@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "Angular pages that import `Island` can give an island server-rendered slot content too: `<absolute-slot name>` children of `<absolute-island>` are now rendered (the server `Island` projects them) and placed in the island. Fixing it uncovered an older race on every Angular page with islands. Angular discards the server's island markup as it hydrates the page, and the browser `Island` adopted the live island only if it was still in the document or the islands runtime had already hydrated it. When Angular got there first, the component wrote a fresh copy of the island from its HTML snapshot, and the server's element went on hydrating on detached nodes beside it — two instances of the island, one invisible. With an island inside another's slot, that meant two copies of the inner one as well, and React reported \"This root received an early update\". The server's island elements are now kept by reference from the first moment the islands runtime or an `Island` looks for them, and the component adopts the real one wherever it is; it writes markup itself only when there is no server element, on a browser-only render. Also: an `Island` written inside another island's slot content leaves its island alone, since the server already placed that island inside the outer one.",
+					"kind": "fixed",
+					"summary": "Angular pages no longer leave a second copy of an island behind, and support island slots"
+				}
+			],
+			"date": "2026-11-28",
+			"version": "0.20.0-beta.468"
+		},
+		{
+			"changes": [
+				{
 					"detail": "HTML pages, and Angular pages that use the plain `<absolute-island>` element, can now give an island server-rendered content for its slots. Inside the element, each `<absolute-slot name=\"…\">` child holds that slot's content — the same element the island's component renders, empty, to say where it goes: `<absolute-island framework=\"svelte\" component=\"Tabs\"><absolute-slot name=\"first\"><article>…</article></absolute-slot></absolute-island>`. On an Angular page the content is rendered by Angular, bindings included (declare `CUSTOM_ELEMENTS_SCHEMA`). The content can hold islands of its own. That exposed a bug in both lowerings: they matched an element up to the first `</absolute-island>`, so an island whose content held another was cut short at the inner one's end, leaving broken markup. One nesting-aware lowering now serves both. Angular pages that import the `Island` component, and Vue and Svelte pages, come next. Part of docs/ISLAND_SLOTS_PLAN.md.",
 					"kind": "added",
 					"summary": "Island slots from HTML pages and Angular pages"
