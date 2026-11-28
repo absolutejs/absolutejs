@@ -8,7 +8,11 @@ import { HTML_CONTENT_TYPE } from '../constants';
 import { requestRenderUrl } from '../utils/requestRenderUrl';
 import { nonceAttr, readCspNonce } from '../utils/cspNonceRef';
 import { serializeInitialProps } from '../utils/initialProps';
-import { isProductionRuntime } from '../utils/runtimeMode';
+import {
+	isDevelopmentRuntime,
+	isProductionRuntime
+} from '../utils/runtimeMode';
+import { serverOnlyPageHmrShim } from '../core/serverOnlyPageHmr';
 import type { ComponentType as ReactComponent } from 'react';
 import { injectIslandPageContextStream } from '../core/islandPageContext';
 import { getCurrentRouteRegistrationCallsite } from '../core/devRouteRegistrationCallsite';
@@ -60,24 +64,34 @@ type ReactPageRenderOptions = StreamingSlotEnhancerOptions &
 		 *  stream. See {@link PageCacheOptions.bufferStreamForEtag}. */
 		bufferStreamForEtag?: boolean;
 	};
+/** Whether the page hydrates.
+ *  - `'auto'` (default): the page's entry (`index`) loads in the browser
+ *    and React hydrates the whole page.
+ *  - `'none'`: rendered on the server only. No page JavaScript ships and
+ *    nothing on the page hydrates except its islands, so `index` is not
+ *    needed. For a page whose interactivity is all in islands
+ *    (docs/ISLAND_SLOTS_PLAN.md). In dev the page gets the small HMR
+ *    client HTML pages get, and an edit to it reloads it. */
+type ReactPageClientMode =
+	{ client: 'none'; index?: string } | { client?: 'auto'; index: string };
 export type ReactPageRequestInput<
 	Props extends Record<string, unknown> = Record<never, never>
-> = ReactPageRenderOptions & {
-	/** @internal Build-generated mobile identity. Application code must not set this. */
-	__absoluteMobile?: AbsoluteMobileBuildPageMetadata;
-	Page: ReactComponent<Props>;
-	index: string;
-	/** The incoming Elysia request. When provided, the request's pathname
-	 *  is auto-injected into props as `url` so the Page can wire
-	 *  `<StaticRouter location={url}>` on the server without the caller
-	 *  threading the URL by hand. User-supplied `props.url` (if present)
-	 *  takes precedence — the auto-injection only fills in when missing. */
-	request?: Request;
-	/** Sitemap metadata for this route. Statically read from the handler
-	 *  source at registration time, so only literal-object values are
-	 *  honoured. */
-	sitemap?: import('../../types/sitemap').PageHandlerSitemapMetadata;
-} & (keyof Props extends never
+> = ReactPageRenderOptions &
+	ReactPageClientMode & {
+		/** @internal Build-generated mobile identity. Application code must not set this. */
+		__absoluteMobile?: AbsoluteMobileBuildPageMetadata;
+		Page: ReactComponent<Props>;
+		/** The incoming Elysia request. When provided, the request's pathname
+		 *  is auto-injected into props as `url` so the Page can wire
+		 *  `<StaticRouter location={url}>` on the server without the caller
+		 *  threading the URL by hand. User-supplied `props.url` (if present)
+		 *  takes precedence — the auto-injection only fills in when missing. */
+		request?: Request;
+		/** Sitemap metadata for this route. Statically read from the handler
+		 *  source at registration time, so only literal-object values are
+		 *  honoured. */
+		sitemap?: import('../../types/sitemap').PageHandlerSitemapMetadata;
+	} & (keyof Props extends never
 		? { props?: NoInfer<Props> }
 		: { props: NoInfer<Props> });
 type PropsWithUrlBuilder = <Props extends Record<string, unknown>>(
@@ -144,18 +158,27 @@ const renderReactPageRequest = async <
 	span: RenderSpan
 ) => {
 	const { Page } = input;
+	const clientNone = input.client === 'none';
+	if (clientNone && input.ssr === false)
+		throw new Error(
+			"A React page cannot set both `client: 'none'` and `ssr: false`: one renders nothing in the browser, the other nothing on the server."
+		);
 	// Dev on-demand pages: `asset()` returned `''` for an index that has
 	// not been built yet. Build the page now and re-read the manifest;
 	// otherwise fall through to the manifest error so the overlay shows
-	// the real cause.
+	// the real cause. A page that does not hydrate has no entry to wait
+	// for.
 	const deferredAssets =
-		input.index === '' ? await resolveDeferredPageAssets() : null;
+		!clientNone && input.index === ''
+			? await resolveDeferredPageAssets()
+			: null;
 	const buildFailure = devBuildErrorResponse('react', deferredAssets);
 	if (buildFailure) return buildFailure;
-	const resolvedIndex =
+	const deferredIndex =
 		deferredAssets && input.index === ''
 			? deferredAssets.lookup(`${deferredAssets.name}Index`)
-			: input.index;
+			: (input.index ?? '');
+	const resolvedIndex = clientNone ? '' : deferredIndex;
 	const options = input;
 	const userProps = input.props;
 	const request = input.request ?? getCurrentAbsoluteRequest();
@@ -172,13 +195,13 @@ const renderReactPageRequest = async <
 	 * manifest and the page are resolved, which is work worth having inside
 	 * it. */
 	if (pageName !== '') span.setAttribute(ABS_RENDER_ATTRS.page, pageName);
-	if (resolvedIndex === '') {
+	if (!clientNone && resolvedIndex === '') {
 		throw new Error(
 			`Asset "${deferredAssets?.name || pageName || 'Page'}Index" not found in manifest.`
 		);
 	}
 	const pageId =
-		input.__absoluteMobile?.pageId ?? (pageName || resolvedIndex);
+		input.__absoluteMobile?.pageId ?? (pageName || resolvedIndex || 'page');
 	const currentContract =
 		input.__absoluteMobile?.contract ??
 		`react:${pageId}:${ABSOLUTE_MOBILE_PAGE_PROTOCOL_VERSION}`;
@@ -202,7 +225,7 @@ const renderReactPageRequest = async <
 				css: (deferredAssets?.cssHrefs() ?? []).map((href) =>
 					withBasePath(href)
 				),
-				index: withBasePath(resolvedIndex)
+				...(clientNone ? {} : { index: withBasePath(resolvedIndex) })
 			}
 		})
 	});
@@ -236,12 +259,15 @@ const renderReactPageRequest = async <
 					? createElement(Page, maybeProps)
 					: createElement(Page);
 
-			const propsScript = maybeProps
-				? `window.__INITIAL_PROPS__=${serializeInitialProps(
-						maybeProps,
-						`The React page ${pageName || resolvedIndex}`
-					)};`
-				: '';
+			// Props stay on the server when the page does not hydrate, so
+			// they need not be serializable then.
+			const propsScript =
+				maybeProps && !clientNone
+					? `window.__INITIAL_PROPS__=${serializeInitialProps(
+							maybeProps,
+							`The React page ${pageName || resolvedIndex}`
+						)};`
+					: '';
 
 			// Buffer React Refresh registrations until the runtime loads.
 			// Bun.build injects $RefreshReg$ calls in the bundle, but the
@@ -251,7 +277,7 @@ const renderReactPageRequest = async <
 
 			/* Recorded where the entry is known: a streamed page sends its
 			 * headers long before this markup exists. */
-			setPageEntry(withBasePath(resolvedIndex));
+			if (!clientNone) setPageEntry(withBasePath(resolvedIndex));
 
 			/* A render that never finishes otherwise never answers: the
 			 * shell streams and then nothing, until Bun's idleTimeout
@@ -261,11 +287,17 @@ const renderReactPageRequest = async <
 			const abort = createRenderAbort();
 			const stream = await renderToReadableStream(element, {
 				// Under a base path the browser reaches the entry through it.
-				bootstrapModules: [withBasePath(resolvedIndex)],
-				bootstrapScriptContent:
-					BROWSER_TRANSLATION_BASELINE_SCRIPT +
-					propsScript +
-					refreshSetup,
+				// A page that does not hydrate loads no entry and needs
+				// none of what hydration reads.
+				...(clientNone
+					? {}
+					: {
+							bootstrapModules: [withBasePath(resolvedIndex)],
+							bootstrapScriptContent:
+								BROWSER_TRANSLATION_BASELINE_SCRIPT +
+								propsScript +
+								refreshSetup
+						}),
 				// React writes this nonce on its bootstrap and streaming
 				// scripts when secureHeaders() is on.
 				nonce: readCspNonce(),
@@ -296,7 +328,10 @@ const renderReactPageRequest = async <
 				}),
 				// First in <head>: the import map must precede the entry's
 				// modulepreload, or the browser ignores it.
-				basePathHeadTags(getBasePath(), readCspNonce())
+				basePathHeadTags(getBasePath(), readCspNonce()) +
+					(clientNone && isDevelopmentRuntime()
+						? await serverOnlyPageHmrShim('react')
+						: '')
 			);
 			/* An error convention used to turn streaming off: the whole
 			 * document was buffered with `await new Response(stream).text()`

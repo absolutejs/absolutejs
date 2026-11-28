@@ -9,8 +9,10 @@ const {
 	hasIslandSlots,
 	hydrateAroundIslandSlots,
 	liftIslandSlots,
+	morphIslandSlots,
 	restoreIslandSlots
 } = await import('../../../src/client/islandSlots');
+const { morphBody } = await import('../../../src/client/morph');
 
 /* The browser half of islands with server-rendered children: the content
  * is out of the document while the island's framework takes its markup
@@ -119,5 +121,44 @@ describe('hydrating an island with slots', () => {
 		second.restoreIslandSlots(element);
 
 		expect(slot.querySelector('#a')?.textContent).toBe('A');
+	});
+});
+
+/* A refresh morphs the page to the server's new HTML. It leaves an island
+ * to its framework, but the island's slot content is the server's. */
+describe('refreshing a page with an island’s slots', () => {
+	const NEW_PAGE = `<div data-island="true"><div><absolute-slot name="first"><p id="a">A2</p></absolute-slot></div><template data-absolute-slot="later"><p id="b">B2</p></template></div>`;
+
+	test('changes the slot on screen in place, and the one held', () => {
+		document.body.innerHTML = '';
+		const element = island(SERVER_MARKUP);
+		hydrateAroundIslandSlots(element, () => undefined);
+		const shown = element.querySelector('#a');
+
+		const next = new DOMParser().parseFromString(
+			`<html><body>${NEW_PAGE}</body></html>`,
+			'text/html'
+		);
+		morphBody(next);
+
+		// The same node, its text changed: whatever was attached stays.
+		expect(element.querySelector('#a')).toBe(shown);
+		expect(shown?.textContent).toBe('A2');
+		// The held slot shows its new content once the island renders it.
+		const later = document.createElement('absolute-slot');
+		later.setAttribute('name', 'later');
+		element.firstElementChild?.append(later);
+		expect(later.querySelector('#b')?.textContent).toBe('B2');
+	});
+
+	test('an island it never lifted from is left alone', () => {
+		const element = island('<p>own</p>');
+		const next = document.createElement('div');
+		next.innerHTML = '<absolute-slot name="x"><p>new</p></absolute-slot>';
+		morphIslandSlots(element, next, () => {
+			throw new Error('should not morph');
+		});
+
+		expect(element.innerHTML).toBe('<p>own</p>');
 	});
 });

@@ -8,6 +8,7 @@ import { HTML_CONTENT_TYPE } from '../constants';
 import { requestRenderUrl } from '../utils/requestRenderUrl';
 import { escapeScriptContent } from '../utils/escapeScriptContent';
 import { nonceAttr } from '../utils/cspNonceRef';
+import { serverOnlyPageHmrShim } from '../core/serverOnlyPageHmr';
 import { serializeInitialProps } from '../utils/initialProps';
 import { htmlLangAttributes } from '../utils/localeRef';
 import { isDevelopmentRuntime } from '../utils/runtimeMode';
@@ -170,31 +171,6 @@ const primeVueStream = async (stream: ReadableStream) => {
 	const firstChunk = await clearingSetupStateOnFailure(reader.read());
 
 	return { firstChunk, reader };
-};
-
-/* Dev-only: SSR-only Vue pages (`client: 'none'`) ship zero client JS by
- *  design, which also means no WebSocket listener for HMR. To keep the
- *  developer loop alive without reintroducing a framework runtime, inject
- *  the same inlined HMR client bundle that HTML/HTMX pages get at build
- *  time (see `injectHMRIntoHTMLFile` in `src/core/build.ts`). The bundle
- *  is built lazily on first SSR-only request and cached for the life of
- *  the dev server. Production builds never call this path. */
-let cachedSsrOnlyHmrBundle: Promise<string> | null = null;
-
-const loadSsrOnlyHmrBundle = async () => {
-	const { buildHMRClient } = await import('../dev/buildHMRClient');
-
-	return buildHMRClient();
-};
-
-// The bundle is cached; the tags are built per request so each carries
-// that request's CSP nonce.
-const getSsrOnlyHmrShim = async () => {
-	cachedSsrOnlyHmrBundle ??= loadSsrOnlyHmrBundle();
-	const bundle = await cachedSsrOnlyHmrBundle;
-	const nonce = nonceAttr();
-
-	return `<script${nonce}>window.__HMR_FRAMEWORK__="vue";</script><script${nonce} data-hmr-client>${bundle}</script>`;
 };
 
 type ClientOnlyVuePage = {
@@ -484,7 +460,7 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 			const head = `${documentStart}<div id="root">`;
 			const ssrOnlyHmrShim =
 				clientMode === 'none' && isDevelopmentRuntime()
-					? await getSsrOnlyHmrShim()
+					? await serverOnlyPageHmrShim('vue')
 					: '';
 			const buildTail = () => {
 				throwServerDataFailure(serverData);

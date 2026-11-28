@@ -4,6 +4,8 @@ import { SVELTE_PAGE_ROOT_ID } from './renderToReadableStream';
 import { HTML_CONTENT_TYPE } from '../constants';
 import { requestRenderUrl } from '../utils/requestRenderUrl';
 import { nonceAttr } from '../utils/cspNonceRef';
+import { isDevelopmentRuntime } from '../utils/runtimeMode';
+import { withServerOnlyPageHmr } from '../core/serverOnlyPageHmr';
 import { serializeInitialProps } from '../utils/initialProps';
 import type { Component as SvelteComponent } from 'svelte';
 import type { SveltePropsOf } from '../../types/svelte';
@@ -89,25 +91,37 @@ type HasNoSvelteProps<Props> = [Props] extends [never]
 		? true
 		: false;
 
+/** Whether the page hydrates.
+ *  - `'auto'` (default): the page's entry (`indexPath`) loads in the
+ *    browser and Svelte hydrates the whole page.
+ *  - `'none'`: rendered on the server only. No page JavaScript ships and
+ *    nothing on the page hydrates except its islands, so `indexPath` is
+ *    not needed. For a page whose interactivity is all in islands
+ *    (docs/ISLAND_SLOTS_PLAN.md). In dev the page gets the small HMR
+ *    client HTML pages get, and an edit to it reloads it. */
+type SveltePageClientMode =
+	| { client: 'none'; indexPath?: string }
+	| { client?: 'auto'; indexPath: string };
+
 export type SveltePageRequestInput<
 	Component extends SvelteComponent<never> = SvelteComponent<
 		Record<never, never>
 	>
-> = SveltePageRenderOptions & {
-	/** @internal Build-generated mobile identity. Application code must not set this. */
-	__absoluteMobile?: AbsoluteMobileBuildPageMetadata;
-	indexPath: string;
-	pagePath: string;
-	/** The incoming Elysia request. When provided, the request's pathname
-	 *  is auto-injected into props as `url` so the page can pass it into
-	 *  `<Router url={url}>` without the caller threading it by hand.
-	 *  User-supplied `props.url` (if present) takes precedence. */
-	request?: Request;
-	/** Sitemap metadata for this route. Statically read from the handler
-	 *  source at registration time, so only literal-object values are
-	 *  honoured. */
-	sitemap?: import('../../types/sitemap').PageHandlerSitemapMetadata;
-} & (HasNoSvelteProps<SveltePropsOf<Component>> extends true
+> = SveltePageRenderOptions &
+	SveltePageClientMode & {
+		/** @internal Build-generated mobile identity. Application code must not set this. */
+		__absoluteMobile?: AbsoluteMobileBuildPageMetadata;
+		pagePath: string;
+		/** The incoming Elysia request. When provided, the request's pathname
+		 *  is auto-injected into props as `url` so the page can pass it into
+		 *  `<Router url={url}>` without the caller threading it by hand.
+		 *  User-supplied `props.url` (if present) takes precedence. */
+		request?: Request;
+		/** Sitemap metadata for this route. Statically read from the handler
+		 *  source at registration time, so only literal-object values are
+		 *  honoured. */
+		sitemap?: import('../../types/sitemap').PageHandlerSitemapMetadata;
+	} & (HasNoSvelteProps<SveltePropsOf<Component>> extends true
 		? { props?: NoInfer<SveltePropsOf<Component>> }
 		: { props: NoInfer<SveltePropsOf<Component>> });
 
@@ -166,22 +180,28 @@ const renderSveltePageRequest = async <
 	// Dev on-demand pages: `asset()` returned `''` for a page that has not
 	// been built yet. Build it now and re-read the manifest; otherwise fall
 	// through to the manifest error so the overlay shows the real cause.
+	const clientNone = input.client === 'none';
+	if (clientNone && input.ssr === false)
+		throw new Error(
+			"A Svelte page cannot set both `client: 'none'` and `ssr: false`: one renders nothing in the browser, the other nothing on the server."
+		);
 	const deferredAssets =
-		input.pagePath === '' || input.indexPath === ''
+		input.pagePath === '' || (!clientNone && input.indexPath === '')
 			? await resolveDeferredPageAssets()
 			: null;
 	const buildFailure = devBuildErrorResponse('svelte', deferredAssets);
 	if (buildFailure) return buildFailure;
-	const resolvedIndexPath =
+	const deferredIndexPath =
 		deferredAssets && input.indexPath === ''
 			? deferredAssets.lookup(`${deferredAssets.name}Index`)
-			: input.indexPath;
+			: (input.indexPath ?? '');
+	const resolvedIndexPath = clientNone ? '' : deferredIndexPath;
 	const resolvedOptions = input;
 	const resolvedPagePath =
 		deferredAssets && input.pagePath === ''
 			? deferredAssets.lookup(deferredAssets.name)
 			: input.pagePath;
-	if (resolvedPagePath === '' || resolvedIndexPath === '') {
+	if (resolvedPagePath === '' || (!clientNone && resolvedIndexPath === '')) {
 		const missingName = deferredAssets?.name || 'Page';
 		const missingKey =
 			resolvedPagePath === '' ? missingName : `${missingName}Index`;
@@ -231,7 +251,7 @@ const renderSveltePageRequest = async <
 			return {
 				assets: {
 					css: readHeadStylesheets(head),
-					index: resolvedIndexPath
+					...(clientNone ? {} : { index: resolvedIndexPath })
 				},
 				...(title ? { head: { title } } : {})
 			};
@@ -345,11 +365,16 @@ const renderSveltePageRequest = async <
 					context: routerSsr.context,
 					headContent: composedHeadContent,
 					settle: routerSsr.settle,
+					// A page that does not hydrate loads no entry and needs
+					// none of what hydration reads; its props stay on the
+					// server, so they need not be serializable.
 					bootstrapScriptContent: () =>
-						`${BROWSER_TRANSLATION_BASELINE_SCRIPT}window.__ABS_SLOT_HYDRATION_PENDING__=true;${routerSsr.bootstrapScript()}window.__INITIAL_PROPS__=${serializeInitialProps(
-							resolvedProps,
-							`The Svelte page ${input.pagePath}`
-						)};${resolvedIndexPath ? `import(${JSON.stringify(resolvedIndexPath)});` : ''}`
+						clientNone
+							? ''
+							: `${BROWSER_TRANSLATION_BASELINE_SCRIPT}window.__ABS_SLOT_HYDRATION_PENDING__=true;${routerSsr.bootstrapScript()}window.__INITIAL_PROPS__=${serializeInitialProps(
+									resolvedProps,
+									`The Svelte page ${input.pagePath}`
+								)};${resolvedIndexPath ? `import(${JSON.stringify(resolvedIndexPath)});` : ''}`
 				}
 			);
 			const routerResponse = routerSsr.response();
@@ -359,8 +384,11 @@ const renderSveltePageRequest = async <
 			// stream only chunks it), so the island context (manifest,
 			// bootstrap, and the stylesheets of exactly the islands the
 			// page renders) goes into its head from the finished HTML.
+			const rendered = await new Response(stream).text();
 			const html = injectIslandPageContext(
-				await new Response(stream).text(),
+				clientNone && isDevelopmentRuntime()
+					? await withServerOnlyPageHmr(rendered, 'svelte')
+					: rendered,
 				{ hasIslands: resolvedPage.hasIslands ? true : undefined }
 			);
 

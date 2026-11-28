@@ -78,6 +78,51 @@ const fill = (slot: Element, content: SlotContent | undefined) => {
 	slot.append(...nodes);
 };
 
+/* What the server sent for each of `island`'s slots, in a document that
+ * has not been through hydration: filled slot elements, and templates for
+ * slots it did not render. */
+const wantedSlotsOf = (island: Element) => {
+	const wanted = new Map<string, Node>();
+	for (const slot of slotsOf(island)) wanted.set(nameOf(slot), slot);
+	for (const template of templatesOf(island))
+		wanted.set(
+			template.getAttribute(ISLAND_SLOT_TEMPLATE_ATTRIBUTE) ?? 'default',
+			template.content
+		);
+
+	return wanted;
+};
+
+const heldIn = (content: SlotContent, name: string) => {
+	const holder = document.createElement('div');
+	holder.append(...(content.get(name) ?? []));
+
+	return holder;
+};
+
+/** A refresh (morph.ts) leaves an island's own markup to its framework,
+ *  but its slot content is the server's: each slot is made to match what
+ *  `next` (the same island in the new document) has for it. A slot on
+ *  screen is changed in place; one the island is not rendering now (a
+ *  hidden tab) is changed where it is held, and shows changed when the
+ *  island renders it again. */
+export const morphIslandSlots = (
+	island: Element,
+	next: Element,
+	morphChildren: (parent: Node, wanted: Node) => void
+) => {
+	const content = liftedContent(island);
+	if (!content) return;
+	for (const [name, wanted] of wantedSlotsOf(next)) {
+		// On screen, or held in a stand-in parent while it is not.
+		const parent =
+			slotsOf(island).find((slot) => nameOf(slot) === name) ??
+			heldIn(content, name);
+		morphChildren(parent, wanted);
+		content.set(name, Array.from(parent.childNodes));
+	}
+};
+
 /* Defined when the module loads and again (a no-op once defined) when
  * content is first lifted, in case the module loaded where no DOM was yet. */
 const defineSlotElement = () => {
