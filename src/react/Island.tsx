@@ -6,7 +6,13 @@ import type {
 } from '../../types/island';
 import type { ReactNode } from 'react';
 import { getIslandMarkerAttributes } from '../core/islandMarkupAttributes';
-import { fillIslandSlots } from '../core/islandSlots';
+import {
+	ISLAND_SLOT_OWNER_ATTRIBUTE,
+	ISLAND_SLOT_SOURCE_ATTRIBUTE,
+	ISLAND_SLOT_SOURCE_NAME_ATTRIBUTE,
+	islandSlotRelocationScript
+} from '../core/islandSlotSources';
+import { readCspNonce } from '../utils/cspNonceRef';
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
 import { renderIslandResult } from '../core/renderIslandMarkup';
 import { IslandStyleLink, IslandWithStylesheet } from './IslandStyleLink';
@@ -16,24 +22,15 @@ type ServerIslandProps = {
 	registry: IslandRegistry<IslandRegistryInput>;
 } & IslandSlotsProp<ReactNode>;
 
-const renderSlot = async (node: ReactNode) => {
-	const { renderToReadableStream } = await import('react-dom/server');
-	const stream = await renderToReadableStream(node);
-	await stream.allReady;
+let slotKeySequence = 0;
 
-	return new Response(stream).text();
+/* Unique within the process, so within any page: it only pairs an island
+ * with the slot content rendered right after it. */
+const nextSlotKey = () => {
+	slotKeySequence += 1;
+
+	return `s${slotKeySequence.toString(36)}`;
 };
-
-/** Each slot's content as HTML, rendered like the page: async components
- *  and Suspense resolve before it is placed. */
-const renderSlots = async (slots: Record<string, ReactNode>) =>
-	Object.fromEntries(
-		await Promise.all(
-			Object.entries(slots).map(
-				async ([name, node]) => [name, await renderSlot(node)] as const
-			)
-		)
-	);
 
 export const Island = ({
 	slots,
@@ -61,19 +58,23 @@ export const Island = ({
 	);
 };
 
-/** The island's server render, preceded by its stylesheet. */
+/** The island's server render, preceded by its stylesheet.
+ *
+ *  Slot content is rendered here, in the page's own tree, so it sees every
+ *  context provider above the `<Island>`: right after the island, one
+ *  wrapper per slot, then a script that moves it into the island's slots
+ *  while the page loads (core/islandSlotSources.ts). The browser `Island`
+ *  renders only the marker; by the time the page hydrates, the wrappers
+ *  and the script are gone and the content is inside it. */
 export const ServerIsland = async ({
 	island,
 	registry,
 	slots
 }: ServerIslandProps) => {
-	const { attributes, html: islandHtml } = await renderIslandResult(
-		registry,
-		island
-	);
-	const html = slots
-		? fillIslandSlots(islandHtml, await renderSlots(slots))
-		: islandHtml;
+	const { attributes, html } = await renderIslandResult(registry, island);
+	const entries = Object.entries(slots ?? {});
+	const key = entries.length > 0 ? nextSlotKey() : undefined;
+	const owner = key ? { [ISLAND_SLOT_OWNER_ATTRIBUTE]: key } : {};
 
 	return (
 		<>
@@ -81,7 +82,31 @@ export const ServerIsland = async ({
 				component={island.component}
 				framework={island.framework}
 			/>
-			<div {...attributes} dangerouslySetInnerHTML={{ __html: html }} />
+			<div
+				{...attributes}
+				{...owner}
+				dangerouslySetInnerHTML={{ __html: html }}
+			/>
+			{key &&
+				entries.map(([name, content]) => (
+					<div
+						key={name}
+						{...{
+							[ISLAND_SLOT_SOURCE_ATTRIBUTE]: key,
+							[ISLAND_SLOT_SOURCE_NAME_ATTRIBUTE]: name
+						}}
+					>
+						{content}
+					</div>
+				))}
+			{key && (
+				<script
+					dangerouslySetInnerHTML={{
+						__html: islandSlotRelocationScript(key)
+					}}
+					nonce={readCspNonce()}
+				/>
+			)}
 		</>
 	);
 };

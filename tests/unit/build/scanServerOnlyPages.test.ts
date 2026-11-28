@@ -231,3 +231,31 @@ describe('server-only pages in every framework', () => {
 		expect(pages.svelte).toEqual(new Set());
 	});
 });
+
+describe('a page served both ways', () => {
+	test('keeps its bundle when any route renders it with a client', () => {
+		const pages = scanSource(`
+			import { Showcase } from './pages/Showcase';
+			import { Docs } from './pages/Docs';
+			handleReactPageRequest({ index: asset(manifest, 'ShowcaseIndex'), Page: Showcase });
+			handleReactPageRequest({ client: 'none', Page: Showcase });
+			handleReactPageRequest({ client: 'none', Page: Docs });
+			handleSveltePageRequest({ client: 'none', pagePath: asset(manifest, 'Both') });
+			handleSveltePageRequest({ indexPath: asset(manifest, 'BothIndex'), pagePath: asset(manifest, 'Both') });
+		`);
+
+		expect(pages.react).toEqual(new Set(['Docs']));
+		expect(pages.svelte).toEqual(new Set());
+	});
+
+	test('a hydrated registration the scan cannot name keeps every page of its framework', () => {
+		const pages = scanSource(`
+			handleSveltePageRequest({ client: 'none', pagePath: asset(manifest, 'Plain') });
+			handleSveltePageRequest({ indexPath, pagePath: pathFor(name) });
+			handleAngularPageRequest({ client: 'none', pagePath: asset(manifest, 'NgPlain') });
+		`);
+
+		expect(pages.svelte).toEqual(new Set());
+		expect(pages.angular).toEqual(new Set(['NgPlain']));
+	});
+});

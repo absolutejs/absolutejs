@@ -5,6 +5,22 @@
 		{
 			"changes": [
 				{
+					"detail": "A page registered with `client: 'none'` on one route and hydrated on another lost its client bundle, so the hydrated route failed with `Asset \"<Page>Index\" not found` (since beta.466). The build now leaves a page's bundle out only when no registration renders it with a client; a hydrated registration the build cannot read keeps every page of its framework.",
+					"kind": "fixed",
+					"summary": "A page served both with and without client: 'none' keeps its client bundle"
+				},
+				{
+					"detail": "Slot content a React page gives an island now sees the page's context: a provider above the `<Island>` (a theme, a router, your own) reaches it. It had been rendered in a separate React render, which starts with no providers. React cannot write raw HTML around live children, and cannot render apart while keeping the parent's context, so the content is now rendered in the page's own tree, right after the island, and a small inline script moves it into the island's slots while the page loads — the way React's own streaming moves a Suspense boundary's late content into place. A Suspense boundary inside slot content resolves where the content now is; nested islands, slots the island renders only later, pages that hydrate and pages with `client: 'none'`, a form action's in-place refresh and soft navigation all work as before. The script carries the page's CSP nonce. Without JavaScript the content stays where it was rendered, just after the island, in slot order, so it is still readable and indexed.",
+					"kind": "changed",
+					"summary": "React island slot content sees the page's context providers"
+				}
+			],
+			"date": "2026-11-28",
+			"version": "0.20.0-beta.469"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Angular pages that import `Island` can give an island server-rendered slot content too: `<absolute-slot name>` children of `<absolute-island>` are now rendered (the server `Island` projects them) and placed in the island. Fixing it uncovered an older race on every Angular page with islands. Angular discards the server's island markup as it hydrates the page, and the browser `Island` adopted the live island only if it was still in the document or the islands runtime had already hydrated it. When Angular got there first, the component wrote a fresh copy of the island from its HTML snapshot, and the server's element went on hydrating on detached nodes beside it — two instances of the island, one invisible. With an island inside another's slot, that meant two copies of the inner one as well, and React reported \"This root received an early update\". The server's island elements are now kept by reference from the first moment the islands runtime or an `Island` looks for them, and the component adopts the real one wherever it is; it writes markup itself only when there is no server element, on a browser-only render. Also: an `Island` written inside another island's slot content leaves its island alone, since the server already placed that island inside the outer one.",
 					"kind": "fixed",
 					"summary": "Angular pages no longer leave a second copy of an island behind, and support island slots"

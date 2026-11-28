@@ -5,7 +5,9 @@ Status: slots for React host pages and all four island frameworks
 reaching slot content (beta.465), and their client bundles left out of the
 build (beta.466); slots from HTML pages and from Angular pages using the
 plain `<absolute-island>` element (beta.467), and from Angular pages that
-import `Island`, with the island-adoption race underneath fixed (beta.468).
+import `Island`, with the island-adoption race underneath fixed (beta.468);
+React slot content rendered in the page's own tree, with its context
+(beta.469).
 Prototypes for the rest: branches
 `proto/island-server-children` and `proto/region-refresh` (28 November
 2026). This plan replaces further work on React Server Components (RSC
@@ -206,17 +208,22 @@ refresh depends on.
    - **Vue** `<Island>`: named slots, rendered by Vue.
    - **Svelte** `<Island>`: lowered at compile time, self-closing only
      today; snippets need a way to reach the server render as HTML.
-   - **Context.** Slot content rendered apart from the page (React's, so
-     far) does not see the page's context providers. Worth fixing before
-     Vue and Svelte copy the pattern.
-4. **`<IslandSlot name>` per framework**: renders `absolute-slot`, sets
-   React's `key`, keeps it typed.
-5. **Forms on `client: 'none'` pages**: enhanced by the default islands
-   bootstrap when the page has `data-absolute-action` forms, so an app
-   does not write its own bootstrap (the prototype did).
-6. **An island inside slot content that renders later** (a tab not shown
-   at first): check it hydrates when it appears; the runtime's observer
-   should find it.
+   - **Done (beta.469): React slot content sees the page's context.** It
+     was rendered in a separate React render, so a provider above the
+     `<Island>` (a theme, a router) did not reach it. React has no way to
+     write raw HTML around live children, and no way to render apart with
+     the parent's context, so the content is now rendered in the page's
+     own tree, right after the island (one wrapper per slot), and an
+     inline script moves it into the island's slots while the page loads
+     (`core/islandSlotSources.ts`): the pattern React's own streaming uses
+     for a Suspense boundary's late content. A boundary inside slot
+     content resolves where the content now is; a slot the island does
+     not render yet is held hidden inside its marker (not in a template,
+     whose content is outside the document). The refresh's parsed page
+     and a soft navigation's incoming page run no scripts, so both call
+     the same function. Without JavaScript the content stays after the
+     island, in slot order. Next: an opt-in `<noscript>` fallback that
+     places it exactly without JavaScript.
 
 Each piece is a PR with tests in dev and production, like the prototypes.
 
