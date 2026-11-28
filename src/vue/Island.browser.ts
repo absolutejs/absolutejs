@@ -35,14 +35,17 @@ export const Island = defineComponent({
 			type: [Object, String]
 		}
 	},
-	setup(rawProps) {
+	setup(rawProps, { slots }) {
 		const props = normalizeRuntimeIslandRenderProps(rawProps);
 		const styleLink = hydratedIslandStyleLink(props);
+		// Slot content was rendered on the server and moved into the
+		// island (Island.ts); what is left here is the marker, as an
+		// array, because the server's render was one.
+		const hasSlots = Object.keys(slots).length > 0;
 
 		return () => {
 			const { attributes, innerHTML } = preserveIslandMarkup(props);
-
-			return withIslandStyleLink(
+			const island = withIslandStyleLink(
 				styleLink,
 				h('div', {
 					...attributes,
@@ -50,6 +53,9 @@ export const Island = defineComponent({
 					innerHTML
 				})
 			);
+			if (!hasSlots || Array.isArray(island)) return island;
+
+			return [island];
 		};
 	}
 });

@@ -7,7 +7,7 @@ build (beta.466); slots from HTML pages and from Angular pages using the
 plain `<absolute-island>` element (beta.467), and from Angular pages that
 import `Island`, with the island-adoption race underneath fixed (beta.468);
 React slot content rendered in the page's own tree, with its context
-(beta.469).
+(beta.469); slots from Vue pages, the same way (beta.470).
 Prototypes for the rest: branches
 `proto/island-server-children` and `proto/region-refresh` (28 November
 2026). This plan replaces further work on React Server Components (RSC
@@ -205,7 +205,14 @@ refresh depends on.
      and the component adopts the real one wherever it is.
      `tests/integration/server/angular-island-slots.test.ts`, against a
      built dist/.
-   - **Vue** `<Island>`: named slots, rendered by Vue.
+   - **Done (beta.470): Vue pages.** The `<Island>`'s named slots
+     (`<template #first>…</template>`) are rendered in the page's own
+     render, so what the page `provide`s reaches them, and moved into the
+     island the way React's are (core/islandSlotSources.ts). The browser's
+     `<Island>` renders the marker as an array whenever it has slots: the
+     server brackets its array in fragment markers, and once the script
+     has removed the wrappers the document must hold what the browser
+     renders. `tests/integration/server/vue-island-slots.test.ts`.
    - **Svelte** `<Island>`: lowered at compile time, self-closing only
      today; snippets need a way to reach the server render as HTML.
    - **Done (beta.469): React slot content sees the page's context.** It

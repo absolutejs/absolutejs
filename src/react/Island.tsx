@@ -10,7 +10,8 @@ import {
 	ISLAND_SLOT_OWNER_ATTRIBUTE,
 	ISLAND_SLOT_SOURCE_ATTRIBUTE,
 	ISLAND_SLOT_SOURCE_NAME_ATTRIBUTE,
-	islandSlotRelocationScript
+	islandSlotRelocationScript,
+	nextIslandSlotKey
 } from '../core/islandSlotSources';
 import { readCspNonce } from '../utils/cspNonceRef';
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
@@ -21,16 +22,6 @@ type ServerIslandProps = {
 	island: RuntimeIslandRenderProps;
 	registry: IslandRegistry<IslandRegistryInput>;
 } & IslandSlotsProp<ReactNode>;
-
-let slotKeySequence = 0;
-
-/* Unique within the process, so within any page: it only pairs an island
- * with the slot content rendered right after it. */
-const nextSlotKey = () => {
-	slotKeySequence += 1;
-
-	return `s${slotKeySequence.toString(36)}`;
-};
 
 export const Island = ({
 	slots,
@@ -73,7 +64,7 @@ export const ServerIsland = async ({
 }: ServerIslandProps) => {
 	const { attributes, html } = await renderIslandResult(registry, island);
 	const entries = Object.entries(slots ?? {});
-	const key = entries.length > 0 ? nextSlotKey() : undefined;
+	const key = entries.length > 0 ? nextIslandSlotKey() : undefined;
 	const owner = key ? { [ISLAND_SLOT_OWNER_ATTRIBUTE]: key } : {};
 
 	return (
