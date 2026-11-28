@@ -195,6 +195,24 @@ const checkInBrowser = async (port: number) => {
 			{ timeout: 10_000 }
 		);
 		await counter.click();
+		/* React 19.2 batches Suspense reveals and runs them a moment after
+		 * the shell, from an animation frame: until then the streamed
+		 * content sits in a hidden element beside the fallback, and both
+		 * match `slow-note`. Wait for the reveal, not for the stream. */
+		await session.page.waitForFunction(
+			() => {
+				const notes = document.querySelectorAll(
+					'[data-testid="slow-note"]'
+				);
+
+				return (
+					notes.length === 1 &&
+					notes[0]?.textContent === 'streamed after the shell'
+				);
+			},
+			undefined,
+			{ timeout: 10_000 }
+		);
 		const result: PageCheck = {
 			afterClicks: await counter.textContent(),
 			beforeClicks,
@@ -314,7 +332,7 @@ describe.skipIf(!flightPackage)('React Server Components (phase 1)', () => {
 			prodAboutStatus = about.status;
 			prodAboutHtml = await about.text();
 			const clientUrl = manifest.ReactServerClient ?? '';
-			const clientDir = join(root, 'dist', dirname(clientUrl));
+			const clientDir = join(root, 'build', dirname(clientUrl));
 			const clientFiles = (await readdir(clientDir)).filter((name) =>
 				name.endsWith('.js')
 			);

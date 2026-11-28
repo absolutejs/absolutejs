@@ -108,10 +108,11 @@
 		"postcss": "8.5.3",
 		"prettier": "3.5.3",
 		"prettier-plugin-svelte": "3.4.0",
-		"react": "19.2.1",
-		"react-dom": "19.2.1",
+		"react": "19.2.9",
+		"react-dom": "19.2.9",
 		"react-refresh": "0.18.0",
 		"react-router": "7.15.1",
+		"react-server-dom-webpack": "19.2.9",
 		"rxjs": "7.8.2",
 		"sass": "1.99.0",
 		"sharp": "0.35.3",
@@ -384,6 +385,7 @@
 		"react": "^19.2.0",
 		"react-dom": "^19.2.0",
 		"react-router": "^7.0.0",
+		"react-server-dom-webpack": "^19.2.3",
 		"rxjs": "^7.8.0",
 		"sass": "^1.99.0",
 		"sharp": ">=0.33.0",
@@ -472,6 +474,9 @@
 			"optional": true
 		},
 		"react-router": {
+			"optional": true
+		},
+		"react-server-dom-webpack": {
 			"optional": true
 		},
 		"rxjs": {
@@ -614,7 +619,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.459",
+	"version": "0.20.0-beta.460",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"
