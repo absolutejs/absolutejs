@@ -323,11 +323,11 @@ export const generateReactIndexFiles = async (
 						// the hot-update path can re-wrap the module it just
 						// re-imported.
 						`const PageLayoutsOrPage = (Component) => (props) => PageLayouts.reduceRight((node, Layout) => createElement(Layout, null, node), createElement(Component, props));`,
-						`const RenderedPage = PageLayoutsOrPage(PageComponent);\n`
+						`let RenderedPage = PageLayoutsOrPage(PageComponent);\n`
 					]
 				: [
 						`const PageLayoutsOrPage = (Component) => Component;`,
-						`const RenderedPage = PageComponent;\n`
+						`let RenderedPage = PageComponent;\n`
 					]),
 			`function isHydrationError(error) {`,
 			`\tif (!error) return false;`,
@@ -422,7 +422,7 @@ export const generateReactIndexFiles = async (
 			`\t\t} catch (e) {}`,
 			`\t}`,
 			`}\n`,
-			`const mergedProps = { ...(window.__INITIAL_PROPS__ || {}), ...preservedState };`,
+			`let mergedProps = { ...(window.__INITIAL_PROPS__ || {}), ...preservedState };`,
 			`// Clear preserved state after using it (so it doesn't persist across multiple updates)`,
 			`if (typeof window !== 'undefined') {`,
 			`\twindow.__HMR_PRESERVED_STATE__ = undefined;`,
@@ -444,8 +444,8 @@ export const generateReactIndexFiles = async (
 						`\tconst NextPageComponent = resolvePageComponent(nextModule, ['default', '${pascalComponentName}', '${componentName}']);`,
 						// Re-wrap after a hot update, or an edited page would
 						// re-render without the layouts around it.
-						`\tconst NextRendered = PageLayoutsOrPage(NextPageComponent);`,
-						`\tconst element = createElement(ErrorBoundary, null, createElement(NextRendered, mergedProps));`,
+						`\tRenderedPage = PageLayoutsOrPage(NextPageComponent);`,
+						`\tconst element = createElement(ErrorBoundary, null, createElement(RenderedPage, mergedProps));`,
 						`\tif (window.__REACT_ROOT__) {`,
 						`\t\twindow.__REACT_ROOT__.render(element);`,
 						`\t\treturn;`,
@@ -565,6 +565,7 @@ export const generateReactIndexFiles = async (
 			// holds and only what the props changed is re-rendered.
 			`\twindow.__ABSOLUTE_PAGE_UPDATE__ = function(nextProps) {`,
 			`\t\tif (!window.__REACT_ROOT__) return false;`,
+			`\t\tmergedProps = nextProps;`,
 			`\t\twindow.__INITIAL_PROPS__ = nextProps;`,
 			`\t\twindow.__REACT_ROOT__.render(createElement(ErrorBoundary, null, createElement(RenderedPage, nextProps)));`,
 			`\t\treturn true;`,

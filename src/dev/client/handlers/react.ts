@@ -3,6 +3,7 @@
    Code splitting ensures React lives in a shared chunk that stays cached,
    so dynamic import of the rebuilt entry reuses the same React instance. */
 
+import { readPageUpdate, refreshInPlace } from '../../../client/refreshInPlace';
 import { hideErrorOverlay } from '../errorOverlay';
 import { detectCurrentFramework } from '../frameworkDetect';
 import { sendAbsoluteHmrTiming } from '../hmrTiming';
@@ -79,6 +80,33 @@ const reactUpdates = createReactUpdateQueue({
 	}
 });
 
+// When a server edit and a component edit arrive together, let the mounted
+// root receive its new route props before importing the component that uses them.
+let pendingProps: Promise<void> | undefined;
+
+export const handleReactServerReload = () => {
+	if (detectCurrentFramework() !== 'react') return;
+	const update = readPageUpdate();
+	if (!update) return;
+	const href = window.location.href;
+	const pending = refreshInPlace(update)
+		.then((outcome) => {
+			if (window.location.href !== href || readPageUpdate() !== update)
+				return;
+			if (outcome === undefined) window.location.reload();
+			else if (outcome === 'updated' && window.__ERROR_BOUNDARY__) {
+				window.__ERROR_BOUNDARY__.reset();
+			}
+		})
+		.catch((error) =>
+			console.warn('[HMR] Could not refresh route props:', error)
+		);
+	pendingProps = pending;
+	void pending.then(() => {
+		if (pendingProps === pending) pendingProps = undefined;
+	});
+};
+
 export const handleReactUpdate = (message: {
 	data: {
 		fastRefreshSupported?: boolean;
@@ -93,6 +121,10 @@ export const handleReactUpdate = (message: {
 	};
 	timestamp?: number;
 }) => {
+	if (pendingProps) {
+		void pendingProps.then(() => handleReactUpdate(message));
+		return;
+	}
 	const currentFramework = detectCurrentFramework();
 	if (currentFramework !== 'react') return;
 	const clientStart = performance.now();

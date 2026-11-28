@@ -615,6 +615,10 @@ const build = async () => {
 	);
 	await mkdir(join(DIST, 'client'), { recursive: true });
 	await cp(
+		join('src', 'client', 'refreshInPlace.ts'),
+		join(DIST, 'client', 'refreshInPlace.ts')
+	);
+	await cp(
 		join('src', 'client', 'scriptMarker.ts'),
 		join(DIST, 'client', 'scriptMarker.ts')
 	);

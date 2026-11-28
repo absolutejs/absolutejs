@@ -131,6 +131,27 @@ const waitForUpdate = async (
 	);
 };
 
+test('an open React page receives new server props before a component edit uses them', async () => {
+	const { hmr, page } = await openCounted();
+	mutateFile(resolve(PROJECT_ROOT, 'example/server.ts'), (text) =>
+		text.replace('initialCount: 0', "initialCount: 0, labels: ['fresh']")
+	);
+	await hmr.waitFor('server-entry-reloaded', UPDATE_TIMEOUT_MS);
+	mutateFile(PAGE, (text) =>
+		text
+			.replace(
+				'initialCount, cssPath }',
+				'initialCount, cssPath, labels }'
+			)
+			.replace(
+				'</body>',
+				'<output id="route-prop">{labels.join(",")}</output></body>'
+			)
+	);
+	await waitForUpdate(hmr, page, '#route-prop', 'fresh');
+	await expectAppliedInPlace(page);
+}, 60_000);
+
 describe.skipIf(!fastRefresh)('React Fast Refresh deep coverage', () => {
 	test('context provider value change reaches the consumer', async () => {
 		createFile(

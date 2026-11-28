@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "React HMR refreshes route props after a server entry edit"
+				}
+			],
+			"date": "2026-11-28",
+			"version": "0.20.0-beta.463"
+		},
+		{
+			"changes": [
+				{
 					"detail": "On React Server Components pages, `<form action={serverAction}>` works without JavaScript, and `useActionState` with a server action shows its result either way. React renders such a form as a POST to the page's own address with the action's id in a hidden field; `prepare()` now recognises that POST (a multipart page navigation carrying `$ACTION_ID_` or `$ACTION_REF_` fields, read through a copy so any other POST reaches its route untouched), runs the action under the same rules as the action endpoint (same origin, an id the build registered), and answers with the page, rendered by sending the request through the server again as a GET — so a page registered with `.get` needs nothing more. Bound actions (`action.bind(null, 10)`) work. The action's result reaches `useActionState` in the server render and in hydration, so the page hydrates without a mismatch and the next submission, with JavaScript, starts from that state. The answer is never stored (`cache-control: no-store`); an action that throws gets the error page and is reported through `onServerError`. As with any form post, refreshing the result page submits again. Still to come: `redirect()` from an action, and an endpoint under `basePath`.",
 					"kind": "added",
 					"summary": "Server action forms work without JavaScript, with useActionState"
