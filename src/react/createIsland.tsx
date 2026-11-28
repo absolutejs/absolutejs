@@ -1,6 +1,8 @@
+import type { ReactNode } from 'react';
 import type {
 	IslandRegistry,
 	IslandRegistryInput,
+	IslandSlotsProp,
 	TypedIslandRenderProps
 } from '../../types/island';
 import { getIslandMarkerAttributes } from '../core/islandMarkupAttributes';
@@ -10,7 +12,10 @@ import { IslandWithStylesheet } from './IslandStyleLink';
 export const createTypedIsland = <T extends IslandRegistryInput>(
 	registry: IslandRegistry<T>
 ) => {
-	const Island = (props: TypedIslandRenderProps<T>) => {
+	const Island = ({
+		slots,
+		...props
+	}: TypedIslandRenderProps<T> & IslandSlotsProp<ReactNode>) => {
 		if (typeof window !== 'undefined') {
 			return (
 				<IslandWithStylesheet
@@ -24,7 +29,9 @@ export const createTypedIsland = <T extends IslandRegistryInput>(
 			);
 		}
 
-		return <ServerIsland island={props} registry={registry} />;
+		return (
+			<ServerIsland island={props} registry={registry} slots={slots} />
+		);
 	};
 
 	return Island;

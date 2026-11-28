@@ -7,6 +7,7 @@ import {
 import { flushSync } from 'react-dom';
 import { prepareBrowserTranslationHydration } from '../browserTranslation';
 import { registerIslandDisposer } from '../islandDisposers';
+import { hasIslandSlots } from '../islandSlots';
 
 const reactIslandRoots = new WeakMap<HTMLElement, ReactRoot>();
 // The component each island root renders, for Fast Refresh (below).
@@ -79,7 +80,10 @@ export const hydrateReactIsland = (
 			root = hydrateRoot(element, elementToHydrate);
 		};
 		try {
-			if (restoreTranslation.hasTranslation) flushSync(startHydration);
+			// An island with slots hydrates now: its slot content is
+			// out of the document until it does (islandSlots.ts).
+			if (restoreTranslation.hasTranslation || hasIslandSlots(element))
+				flushSync(startHydration);
 			else startHydration();
 		} finally {
 			restoreTranslation();

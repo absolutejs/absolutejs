@@ -1,3 +1,4 @@
+import { isAbsoluteCustomElement } from '../utils/vueCustomElements';
 import { CLIENT_MODULE_PREFIX, clientModuleBootstrap } from './clientModuleHmr';
 import { BASE_36_RADIX, UNFOUND_INDEX } from '../constants';
 import { lowerSvelteRoutePages } from '../svelte/lowerRoutePages';
@@ -1130,8 +1131,8 @@ const compileVueTemplate = (
 		compilerOptions: {
 			bindingMetadata: compiledScript.bindings,
 			expressionPlugins: ['typescript'],
-			prefixIdentifiers: true,
-			isCustomElement: (tag) => tag === 'absolute-island'
+			isCustomElement: isAbsoluteCustomElement,
+			prefixIdentifiers: true
 		},
 		filename: filePath,
 		id: componentId,

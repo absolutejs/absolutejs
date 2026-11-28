@@ -1,0 +1,123 @@
+import { afterAll, describe, expect, test } from 'bun:test';
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+
+GlobalRegistrator.register();
+
+afterAll(() => GlobalRegistrator.unregister());
+
+const {
+	hasIslandSlots,
+	hydrateAroundIslandSlots,
+	liftIslandSlots,
+	restoreIslandSlots
+} = await import('../../../src/client/islandSlots');
+
+/* The browser half of islands with server-rendered children: the content
+ * is out of the document while the island's framework takes its markup
+ * over, and comes back into whichever `<absolute-slot>` elements the
+ * island renders, including ones it makes later. */
+
+const island = (inner: string) => {
+	const element = document.createElement('div');
+	element.dataset.island = 'true';
+	element.innerHTML = inner;
+	document.body.append(element);
+
+	return element;
+};
+
+const SERVER_MARKUP =
+	'<div><absolute-slot name="first"><p id="a">A</p></absolute-slot></div>' +
+	'<template data-absolute-slot="later"><p id="b">B</p></template>';
+
+describe('hydrating an island with slots', () => {
+	test('the framework sees empty slots, and the content is back after', () => {
+		const element = island(SERVER_MARKUP);
+		const original = element.querySelector('#a');
+		let seen = '';
+
+		hydrateAroundIslandSlots(element, () => {
+			seen = element.innerHTML;
+		});
+
+		expect(seen).toBe(
+			'<div><absolute-slot name="first"></absolute-slot></div>'
+		);
+		// The same node, not a copy: whatever was attached to it stays.
+		expect(element.querySelector('#a')).toBe(original);
+		expect(element.querySelector('template')).toBeNull();
+	});
+
+	test('a slot the island renders later takes its content as it connects', () => {
+		const element = island(SERVER_MARKUP);
+		liftIslandSlots(element);
+		restoreIslandSlots(element);
+
+		const later = document.createElement('absolute-slot');
+		later.setAttribute('name', 'later');
+		element.firstElementChild?.append(later);
+
+		expect(later.querySelector('#b')?.textContent).toBe('B');
+	});
+
+	test('a recreated slot gets the same nodes the old one held', () => {
+		const element = island(SERVER_MARKUP);
+		hydrateAroundIslandSlots(element, () => undefined);
+		const original = element.querySelector('#a');
+		element.querySelector('absolute-slot')?.remove();
+
+		const again = document.createElement('absolute-slot');
+		again.setAttribute('name', 'first');
+		element.firstElementChild?.append(again);
+
+		expect(again.querySelector('#a')).toBe(original);
+	});
+
+	test('leaves the slots of an island nested in the content to that island', () => {
+		const element = island(
+			'<absolute-slot name="first"><div data-island="true">' +
+				'<absolute-slot name="inner"><p id="inner">I</p></absolute-slot>' +
+				'</div></absolute-slot>'
+		);
+		let innerDuring = '';
+
+		hydrateAroundIslandSlots(element, () => {
+			innerDuring =
+				document.querySelector('#inner')?.textContent ?? 'gone';
+		});
+
+		// Lifted with the outer content, untouched inside it.
+		expect(innerDuring).toBe('gone');
+		expect(element.querySelector('#inner')?.textContent).toBe('I');
+	});
+
+	test('an island with no slots is hydrated as it is', () => {
+		const element = island('<p>plain</p>');
+		let ran = false;
+
+		expect(hasIslandSlots(element)).toBe(false);
+		hydrateAroundIslandSlots(element, () => {
+			ran = true;
+		});
+		expect(ran).toBe(true);
+		expect(element.innerHTML).toBe('<p>plain</p>');
+	});
+
+	/* The defect: the page's own bundle and the islands bootstrap each
+	 * carry a copy of this module, and the copy that defined the custom
+	 * element looked in its own, empty store. */
+	test('content lifted by one copy of the module is found by another', async () => {
+		const second: typeof import('../../../src/client/islandSlots') =
+			await import(
+				`../../../src/client/islandSlots.ts?copy=${Date.now()}`
+			);
+		const element = island(SERVER_MARKUP);
+		liftIslandSlots(element);
+
+		const slot = element.querySelector('absolute-slot');
+		if (!slot) throw new Error('no slot');
+		second.restoreIslandSlots(element);
+
+		expect(slot.querySelector('#a')?.textContent).toBe('A');
+	});
+});

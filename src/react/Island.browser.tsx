@@ -1,11 +1,20 @@
-import type { RuntimeIslandRenderProps } from '../../types/island';
+import type { ReactNode } from 'react';
+import type {
+	IslandSlotsProp,
+	RuntimeIslandRenderProps
+} from '../../types/island';
 import {
 	getStableInnerHtml,
 	preserveIslandMarkup
 } from '../client/preserveIslandMarkup';
 import { IslandWithStylesheet } from './IslandStyleLink';
 
-export const Island = (props: RuntimeIslandRenderProps) => {
+// `slots` were rendered into the island's markup on the server, which this
+// keeps as it is.
+export const Island = ({
+	slots: _slots,
+	...props
+}: RuntimeIslandRenderProps & IslandSlotsProp<ReactNode>) => {
 	const { attributes, innerHTML } = preserveIslandMarkup(props);
 
 	return (

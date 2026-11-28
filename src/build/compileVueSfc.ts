@@ -8,6 +8,7 @@
  * paths execute this exact function, which is what makes their output
  * byte-for-byte identical. */
 
+import { isAbsoluteCustomElement } from '../utils/vueCustomElements';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { Transpiler } from 'bun';
@@ -230,8 +231,8 @@ export const compileVueSfc = async ({
 			compilerOptions: {
 				bindingMetadata: compiledScript.bindings,
 				expressionPlugins: ['typescript'],
-				prefixIdentifiers: true,
-				isCustomElement: (tag) => tag === 'absolute-island'
+				isCustomElement: isAbsoluteCustomElement,
+				prefixIdentifiers: true
 			},
 			filename: sourceFilePath,
 			id: componentId,
