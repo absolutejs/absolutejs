@@ -1,0 +1,173 @@
+# Server pages, islands with server children, and refresh
+
+Status: two prototypes done (branches `proto/island-server-children` and
+`proto/region-refresh`, 28 November 2026). Not released. This plan
+replaces further work on React Server Components (RSC Phases 3–6, parked;
+see "What happens to RSC" below).
+
+## Why
+
+React Server Components solve real problems, but only for React, with a
+mental model most developers find hard: two module graphs, a
+`'use client'` boundary, rules about what may cross it, and server actions
+that are public endpoints outside Elysia's validation and hooks.
+
+AbsoluteJS already has most of the answer in a form that works in every
+framework. This plan fills the two gaps that remained, so the same result
+comes from one simple model:
+
+- **The page is rendered on the server** with whichever framework it is
+  written in, and can ship no JavaScript at all.
+- **Islands are where interactivity lives**, in any framework.
+- **Form actions change data** (typed through Eden, schema-validated,
+  working without JavaScript), and the page **refreshes in place**.
+
+| RSC | AbsoluteJS |
+|---|---|
+| Server components ship no JavaScript | `client: 'none'` pages |
+| Client component wrapping server content | Islands with slots (this plan) |
+| Server actions | Form actions |
+| Server re-renders after a mutation | Form action → in-place refresh, reaching slot content (this plan) |
+| Streaming server data | Streaming slots |
+
+## The three pieces
+
+### 1. Pages that do not hydrate: `client: 'none'`
+
+The page is rendered on the server and ships no page JavaScript; only its
+islands hydrate (the islands bootstrap is injected into any page with
+island markers). Vue pages already have this (`client: 'none'`, and the
+build skips the page's client bundle by scanning the handler source).
+
+To do: the same option for React, Svelte and Angular pages, with the same
+build-time skip of the unused client bundle.
+
+Prototyped for React: `bootstrapModules`, the props script and the entry
+recording are left out. The test page's only script was the islands
+bootstrap.
+
+### 2. Islands with server-rendered children: slots
+
+An island's component marks where outside content goes with an
+`<absolute-slot name="…">` element, rendered empty. The page passes that
+content by name, rendered on the server by the page's own framework:
+
+```tsx
+<Island
+	component="Tabs"
+	framework="svelte"
+	props={{ labels: ['Article', 'Table'] }}
+	slots={{ first: <Article />, second: <Table /> }}
+/>
+```
+
+```svelte
+<absolute-slot hidden={active !== 0} name="first"></absolute-slot>
+{#if active === 1}<absolute-slot name="second"></absolute-slot>{/if}
+```
+
+**Server.** Each slot's content is rendered to HTML and placed inside the
+matching element in the island's markup (`core/islandSlots.ts`). Content
+for a slot the island does not render yet (a tab shown later) goes in an
+inert `<template data-absolute-slot="name">` at the end of the island.
+The content is never in the island's props.
+
+**Browser** (`client/islandSlots.ts`). Just before an island hydrates, the
+runtime lifts each slot's content out (and adopts any templates), so the
+framework hydrates against the empty element it rendered; just after, the
+content goes back. The hydrators hydrate synchronously when an island has
+slots (React through `flushSync`, as it already did for translation), so
+the browser never paints the gap. The content is then held per island and
+slot name. `absolute-slot` is a custom element: when the island throws its
+slot element away and makes a new one (a conditional), the new one takes
+the content back as it connects. That is what makes it the same for every
+framework, with no per-framework hydration code.
+
+Content keeps its identity: switching a tab moves the same nodes, so an
+island nested in slot content keeps its state.
+
+**Found in the prototype:**
+
+- Vue's compiler resolves any hyphenated tag as a component and renders an
+  unresolved one as an empty comment on the server. `absolute-slot` is now
+  in the one shared custom-element list (`utils/vueCustomElements.ts`),
+  which replaced three copies of the `absolute-island` check.
+- React reuses an element in the same position under a conditional, so
+  two slots there need different `key`s. A per-framework `<IslandSlot>`
+  helper will set it.
+
+### 3. Refresh reaches slot content
+
+After a successful form action the page already refreshes in place:
+a page with a framework app gets new props, and one without (HTML, HTMX,
+and now `client: 'none'` pages) is morphed to the server's new HTML,
+keeping what was typed, what is open and attached listeners. The morph
+leaves islands alone, so slot content would go stale.
+
+`morphIslandSlots` (`client/islandSlots.ts`, called from `morph.ts`): when
+the morph reaches an island, each slot's content is morphed against what
+the new document has for it. A slot on screen changes in place; one the
+island is not rendering (a hidden tab) changes where it is held. The
+island's own markup, and islands nested in the content, are left alone.
+
+## What the prototypes showed
+
+One integration test (`tests/integration/server/island-server-children.test.ts`
+on the prototype branch), 6 of 6 under `absolute start` and `absolute dev`,
+no hydration warnings:
+
+- the page ships no page JavaScript; slot content is in the HTML and not
+  in the island's props;
+- Svelte tabs (one slot toggled with `hidden`, one rendered conditionally),
+  React tabs and Vue tabs keep their content through any number of switches;
+- a React island nested in slot content hydrates on its own and keeps its
+  state while its tab is hidden and shown;
+- a form action refreshes data outside islands, in the slot on screen and
+  in the slot held, while the tabs stay on the chosen tab and the nested
+  island keeps its count; no page load;
+- without JavaScript the same form posts and the page returns updated.
+
+With the refresh hook turned off the test fails, so the hook is what the
+refresh depends on.
+
+## Work, in order
+
+1. **Angular islands with slots.** First, because it is the unknown:
+   Angular islands mount through `mountAngularIsland`, not a hydrate call
+   like the other three, and Angular templates need the custom element
+   allowed (`CUSTOM_ELEMENTS_SCHEMA` or the helper component).
+2. **`client: 'none'` for React, Svelte and Angular pages**, with the
+   build skipping their client bundles as Vue's does.
+3. **`slots` on every host**: the Svelte and Vue `<Island>` components,
+   and HTML pages' `<absolute-island>` (children in
+   `<template slot="name">`), alongside React's.
+4. **`<IslandSlot name>` per framework**: renders `absolute-slot`, sets
+   React's `key`, keeps it typed.
+5. **Forms on `client: 'none'` pages**: enhanced by the default islands
+   bootstrap when the page has `data-absolute-action` forms, so an app
+   does not write its own bootstrap (the prototype did).
+6. **An island inside slot content that renders later** (a tab not shown
+   at first): check it hydrates when it appears; the runtime's observer
+   should find it.
+
+Each piece is a PR with tests in dev and production, like the prototypes.
+
+## Limits, on purpose
+
+- Slot content does not hydrate. Interactivity inside it comes from
+  islands nested in it.
+- On a page that does hydrate, slots still work, but the content is part
+  of the page's framework tree and ships with it; the JavaScript saving
+  needs `client: 'none'`.
+- A refresh replaces a page's data, not its islands' props (unchanged
+  from today).
+
+## What happens to RSC
+
+React Server Components (pages, server actions, forms without JavaScript,
+`useActionState`; beta.461–462) stay as an opt-in, React-only feature,
+marked experimental, with no further phases. Once this plan has shipped,
+if RSC has no users, it is announced as deprecated in one release and
+removed in a later one. It is self-contained (the RSC build pass, its
+plugins, `src/react/serverComponents/`, the endpoint mounting, one config
+key and an optional peer), so removing it is a small change.
