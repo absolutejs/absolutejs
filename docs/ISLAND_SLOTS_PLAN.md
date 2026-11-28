@@ -4,7 +4,9 @@ Status: slots for React host pages and all four island frameworks
 (beta.464); pages that do not hydrate on every framework, with the refresh
 reaching slot content (beta.465), and their client bundles left out of the
 build (beta.466); slots from HTML pages and from Angular pages using the
-plain `<absolute-island>` element (beta.467). Prototypes for the rest: branches
+plain `<absolute-island>` element (beta.467), and from Angular pages that
+import `Island`, with the island-adoption race underneath fixed (beta.468).
+Prototypes for the rest: branches
 `proto/island-server-children` and `proto/region-refresh` (28 November
 2026). This plan replaces further work on React Server Components (RSC
 Phases 3–6, parked; see "What happens to RSC" below).
@@ -184,11 +186,23 @@ refresh depends on.
      lowers the elements for both, by nesting: the old patterns stopped at
      the first `</absolute-island>`, which cut an island short when its
      content held another. `tests/integration/server/island-slots-hosts.test.ts`.
-   - **Angular pages using the `Island` component** (which a page that
-     hydrates needs): its server copy renders no children; it needs
-     `<ng-content>`, and the test has to run against a fresh `dist/`,
-     because a page importing `Island` only compiles against the
-     published declaration files.
+   - **Done (beta.468): Angular pages using the `Island` component.**
+     The server `Island` projects its children (`<ng-content>`). In the
+     browser, an `Island` written inside another island's slot content
+     leaves its island alone: the page's template keeps a copy of that
+     content which the outer `Island` never shows, and the copy's
+     component had found the live nested island and moved it there.
+     Underneath was an older race: Angular discards the server's island
+     markup, and the browser `Island` adopts the live island only if it
+     is still in the document or the runtime has hydrated it. When
+     Angular won, the component wrote a fresh copy from the HTML snapshot,
+     and the server's element went on hydrating on detached nodes (with
+     slots, its nested islands too: React reported an "early update").
+     The server's island elements are now kept by reference from the
+     first moment anything looks for them (client/preserveIslandMarkup.ts)
+     and the component adopts the real one wherever it is.
+     `tests/integration/server/angular-island-slots.test.ts`, against a
+     built dist/.
    - **Vue** `<Island>`: named slots, rendered by Vue.
    - **Svelte** `<Island>`: lowered at compile time, self-closing only
      today; snippets need a way to reach the server render as HTML.

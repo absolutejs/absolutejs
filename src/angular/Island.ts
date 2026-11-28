@@ -3,10 +3,14 @@ import { Component, HostBinding, Input } from '@angular/core';
 import type * as i0 from '@angular/core';
 import type { RuntimeIslandRenderProps } from '../../types/island';
 
+/* The server's copy. The page lowers the whole element into island markup
+ * afterwards (lowerServerIslands.ts), so what it renders is only read:
+ * its projected children are the `<absolute-slot name>` content the
+ * island's slots get. */
 @Component({
 	selector: 'absolute-island',
 	standalone: true,
-	template: '<div></div>'
+	template: '<div></div><ng-content></ng-content>'
 })
 export class Island {
 	@Input() component = '';

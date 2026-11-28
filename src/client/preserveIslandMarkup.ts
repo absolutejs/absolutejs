@@ -92,10 +92,55 @@ const snapshotIslandElement = (
 	snapshotMap.set(signature, existing);
 };
 
+/* The server's island elements themselves, by reference, kept from the
+ * first moment anything on the page looks for them.
+ *
+ * A host framework that re-renders the island's place discards the
+ * server's element: Angular client-renders an `Island` container and
+ * drops the server markup around it. The component then adopts the live
+ * island (angular/Island.browser.ts) — but it can only find it while it is
+ * in the document or once the islands runtime has hydrated it. When the
+ * host discarded it first, the component found neither and wrote a fresh
+ * copy from the HTML snapshot: two copies of the island, the server's
+ * hydrating on detached nodes, and for an island holding others in its
+ * slots, two copies of each of those too. Holding the element itself lets
+ * the component adopt it wherever it is.
+ *
+ * On `globalThis`: the runtime and a page's bundle each carry a copy of
+ * this module. */
+const ELEMENTS_KEY = Symbol.for('absolutejs.serverIslandElements');
+
+const isElementSet = (value: unknown): value is Set<HTMLElement> =>
+	value instanceof Set;
+
+const capturedElements = () => {
+	const existing: unknown = Reflect.get(globalThis, ELEMENTS_KEY);
+	if (isElementSet(existing)) return existing;
+	const created = new Set<HTMLElement>();
+	Reflect.set(globalThis, ELEMENTS_KEY, created);
+
+	return created;
+};
+
+/** The server's island elements captured so far, connected or not. */
+export const capturedServerIslandElements = () =>
+	typeof document === 'undefined' ? [] : [...capturedElements()];
+
+/** Remembers every island element now in the document. Safe to call
+ *  again: elements already held are kept. */
+export const captureServerIslandElements = () => {
+	if (typeof document === 'undefined') return;
+	const elements = capturedElements();
+	document
+		.querySelectorAll<HTMLElement>('[data-island="true"]')
+		.forEach((element) => elements.add(element));
+};
+
 export const initializeIslandMarkupSnapshot = () => {
 	if (typeof document === 'undefined') {
 		return;
 	}
+	captureServerIslandElements();
 
 	const snapshotMap = getSnapshotMap();
 	if (!snapshotMap || snapshotMap.size > 0) {
