@@ -70,6 +70,7 @@ import {
 	isProductionRuntime
 } from '../utils/runtimeMode';
 import { reportServerError } from '../core/errorReporter';
+import { withServerOnlyPageHmr } from '../core/serverOnlyPageHmr';
 import { ABS_RENDER_ATTRS, withRenderSpan } from '../core/renderTracing';
 import type { RenderSpan } from '../../types/tracing';
 
@@ -86,12 +87,24 @@ type HasNoRequiredContextKeys<Ctx> = keyof Ctx extends never
 	: Partial<Ctx> extends Ctx
 		? true
 		: false;
-export type AngularPageRequestInput<Ctx = unknown> =
-	AngularPageRenderOptions & {
+/** Whether the page hydrates.
+ *  - `'auto'` (default): the page's entry (`indexPath`) loads in the
+ *    browser and Angular hydrates the whole page.
+ *  - `'none'`: rendered on the server only. No page JavaScript ships,
+ *    nothing on the page hydrates except its islands, and neither the
+ *    request context nor the base href is sent, so `indexPath` is not
+ *    needed. For a page whose interactivity is all in islands
+ *    (docs/ISLAND_SLOTS_PLAN.md). In dev the page gets the small HMR
+ *    client HTML pages get, and an edit to it reloads it. */
+type AngularPageClientMode =
+	| { client: 'none'; indexPath?: string }
+	| { client?: 'auto'; indexPath: string };
+
+export type AngularPageRequestInput<Ctx = unknown> = AngularPageRenderOptions &
+	AngularPageClientMode & {
 		/** @internal Build-generated mobile identity. Application code must not set this. */
 		__absoluteMobile?: AbsoluteMobileBuildPageMetadata;
 		headTag?: `<head>${string}</head>`;
-		indexPath: string;
 		pagePath: string;
 		/** The incoming request. When provided, its URL is forwarded to
 		 *  Angular's `renderApplication`, so `LocationStrategy.path()` and
@@ -121,8 +134,8 @@ export type AngularPageRequestInput<Ctx = unknown> =
 		 *  page's `Routes` config, or `sitemap.overrides` in `absolute.config.ts`. */
 		sitemap?: import('../../types/sitemap').PageHandlerSitemapMetadata;
 	} & (HasNoRequiredContextKeys<Ctx> extends true
-			? { requestContext?: NoInfer<Ctx> }
-			: { requestContext: NoInfer<Ctx> });
+		? { requestContext?: NoInfer<Ctx> }
+		: { requestContext: NoInfer<Ctx> });
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null;
 
@@ -403,8 +416,13 @@ const renderAngularPageRequest = async <Page = unknown>(
 	// Dev on-demand pages: `asset()` returned `''` for a page that has not
 	// been built yet. Build it now and re-read the manifest; otherwise fall
 	// through to the manifest error so the overlay shows the real cause.
+	const clientNone = input.client === 'none';
+	if (clientNone && input.ssr === false)
+		throw new Error(
+			"An Angular page cannot set both `client: 'none'` and `ssr: false`: one renders nothing in the browser, the other nothing on the server."
+		);
 	const deferredAssets =
-		input.pagePath === '' || input.indexPath === ''
+		input.pagePath === '' || (!clientNone && input.indexPath === '')
 			? await resolveDeferredPageAssets()
 			: null;
 	const buildFailure = devBuildErrorResponse('angular', deferredAssets);
@@ -413,16 +431,17 @@ const renderAngularPageRequest = async <Page = unknown>(
 		deferredAssets && input.pagePath === ''
 			? deferredAssets.lookup(deferredAssets.name)
 			: input.pagePath;
-	const deferredIndexPath =
+	const lookedUpIndexPath =
 		deferredAssets && input.indexPath === ''
 			? deferredAssets.lookup(`${deferredAssets.name}Index`)
-			: input.indexPath;
+			: (input.indexPath ?? '');
+	const deferredIndexPath = clientNone ? '' : lookedUpIndexPath;
 	const pageName = deferredAssets?.name ?? derivePageName(deferredPagePath);
 	/* Named on the span once it is known: the span opens before the
 	 * manifest and the page are resolved, which is work worth having inside
 	 * it. */
 	if (pageName !== '') span.setAttribute(ABS_RENDER_ATTRS.page, pageName);
-	if (deferredPagePath === '' || deferredIndexPath === '') {
+	if (deferredPagePath === '' || (!clientNone && deferredIndexPath === '')) {
 		const missingName = pageName || 'Page';
 		throw new Error(
 			`Asset "${deferredPagePath === '' ? missingName : `${missingName}Index`}" not found in manifest.`
@@ -459,7 +478,7 @@ const renderAngularPageRequest = async <Page = unknown>(
 			return {
 				assets: {
 					css: readHeadStylesheets(head),
-					index: deferredIndexPath
+					...(clientNone ? {} : { index: deferredIndexPath })
 				},
 				...(title ? { head: { title } } : {})
 			};
@@ -666,14 +685,19 @@ const renderAngularPageRequest = async <Page = unknown>(
 					? await lowerAngularServerIslands(rawHtml)
 					: rawHtml;
 
+				// A page that does not hydrate gets none of what the client
+				// app reads: no entry, request context or base href.
+				const withScripts = injectSsrScripts(
+					htmlWithLoweredIslands,
+					requestId,
+					resolvedIndexPath,
+					clientNone ? undefined : maybeRequestContext,
+					clientNone ? null : runtimeBaseHref
+				);
 				const html = injectIslandPageContext(
-					injectSsrScripts(
-						htmlWithLoweredIslands,
-						requestId,
-						resolvedIndexPath,
-						maybeRequestContext,
-						runtimeBaseHref
-					),
+					clientNone && isDevelopmentRuntime()
+						? await withServerOnlyPageHmr(withScripts, 'angular')
+						: withScripts,
 					{ hasIslands: shouldProcessIslands }
 				);
 

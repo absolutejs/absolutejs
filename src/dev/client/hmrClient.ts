@@ -23,6 +23,7 @@ import { installAbsoluteNativeSyncDevtools } from './syncDevtools';
 import { installDevToolbar } from './devToolbar';
 import { dispatchAngularComponentUpdate } from './handlers/angularHmrShim';
 import { handleIslandUpdate } from './handlers/islands';
+import { reloadServerOnlyPage, reloadsServerOnlyPage } from './serverOnlyPage';
 import { handleReactServerReload, handleReactUpdate } from './handlers/react';
 import { handleHTMLUpdate, handleScriptUpdate } from './handlers/html';
 import { handleHTMXUpdate } from './handlers/htmx';
@@ -283,6 +284,12 @@ const handleHMRMessage = (message: HMRMessage) => {
 		setTimeout(() => {
 			hmrState.isHMRUpdating = false;
 		}, HMR_UPDATE_TIMEOUT_MS);
+	}
+
+	if (reloadsServerOnlyPage(message)) {
+		void reloadServerOnlyPage();
+
+		return;
 	}
 
 	switch (message.type) {

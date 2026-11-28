@@ -1,10 +1,11 @@
 # Server pages, islands with server children, and refresh
 
-Status: slots shipped for React host pages and all four island frameworks
-(beta.464). Prototypes for the rest: branches `proto/island-server-children`
-and `proto/region-refresh` (28 November 2026). This plan replaces further
-work on React Server Components (RSC Phases 3–6, parked; see "What happens
-to RSC" below).
+Status: slots for React host pages and all four island frameworks
+(beta.464); pages that do not hydrate on every framework, with the refresh
+reaching slot content (beta.465). Prototypes for the rest: branches
+`proto/island-server-children` and `proto/region-refresh` (28 November
+2026). This plan replaces further work on React Server Components (RSC
+Phases 3–6, parked; see "What happens to RSC" below).
 
 ## Why
 
@@ -40,12 +41,22 @@ islands hydrate (the islands bootstrap is injected into any page with
 island markers). Vue pages already have this (`client: 'none'`, and the
 build skips the page's client bundle by scanning the handler source).
 
-To do: the same option for React, Svelte and Angular pages, with the same
-build-time skip of the unused client bundle.
+Done for React, Svelte and Angular too (beta.465): `client: 'none'`, with
+the page's entry (`index` / `indexPath`) optional, as on Vue. Nothing the
+client app reads is sent: no entry, no props (so they need not
+serialize), no streamed-slot hold (`__ABS_SLOT_HYDRATION_PENDING__`,
+which only hydration would release), and on Angular no request context
+or base href. Setting it with `ssr: false` is an error. Still to do: the
+build skipping the unused client bundle, as Vue's does.
 
-Prototyped for React: `bootstrapModules`, the props script and the entry
-recording are left out. The test page's only script was the islands
-bootstrap.
+**In dev** such a page gets the small HMR client HTML pages get
+(`core/serverOnlyPageHmr.ts`, shared with Vue), marked as a page that
+does not hydrate. An update to its framework's code reloads it
+(`dev/client/serverOnlyPage.ts`); CSS-only updates and island updates take
+their usual paths. The reload waits for the server: Svelte, Vue and
+Angular edits reach the browser first and rebuild the server bundle on a
+two-second debounce, so an immediate reload got the old page. The client
+polls `/hmr-status` until no rebuild for its framework is pending.
 
 ### 2. Islands with server-rendered children: slots
 
@@ -150,9 +161,11 @@ refresh depends on.
    frameworks**, Angular included (it mounts rather than hydrates; see
    above). `tests/integration/server/island-slots.test.ts`, in dev and
    production, on a page that hydrates.
-2. **`client: 'none'` for React, Svelte and Angular pages**, with the
-   build skipping their client bundles as Vue's does, and the refresh hook
-   (piece 3), which needs a page that morphs to be shown.
+2. **Done (beta.465): `client: 'none'` for React, Svelte and Angular
+   pages**, and the refresh hook (piece 3).
+   `tests/integration/server/server-only-pages.test.ts`, dev and
+   production, edits in dev included. Next: the build skipping these
+   pages' client bundles, as Vue's does.
 3. **`slots` on the other hosts**: the Svelte and Vue `<Island>`
    components, and HTML pages' `<absolute-island>` (children in
    `<template slot="name">`). React's shipped with step 1.

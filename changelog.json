@@ -5,6 +5,22 @@
 		{
 			"changes": [
 				{
+					"detail": "React, Svelte and Angular pages can be rendered with `client: 'none'`, as Vue pages already could: the page renders on the server, ships no page JavaScript, and only its islands hydrate, so `index` / `indexPath` is not needed. Nothing the client app reads is sent: no entry, no props (so a page can take props that would not serialize, a `Date` or a function), no streamed-slot hold, and on Angular no request context or base href. Setting it together with `ssr: false` is an error that says why. After a form action such a page refreshes in place like an HTML page, and the refresh now also reaches content an island holds in its slots, the slot on screen and any held (a hidden tab), while the island itself and islands nested in the content keep their state. In dev the page gets the small HMR client HTML pages get, shared with Vue's, and an edit to its code reloads it once the server renders the new code: Svelte, Vue and Angular rebuild the server bundle on a debounce after the browser hears of an edit, so the reload waits for `/hmr-status` to show no rebuild pending for the page's framework. CSS-only and island updates keep their usual paths. The build still emits these pages' unused client bundles; skipping them, as Vue's build does, comes next. Part of docs/ISLAND_SLOTS_PLAN.md.",
+					"kind": "added",
+					"summary": "React, Svelte and Angular pages can skip hydration with client: 'none'",
+					"symbols": [
+						"handleAngularPageRequest",
+						"handleReactPageRequest",
+						"handleSveltePageRequest"
+					]
+				}
+			],
+			"date": "2026-11-28",
+			"version": "0.20.0-beta.465"
+		},
+		{
+			"changes": [
+				{
 					"detail": "An island can now hold content rendered on the server, without receiving it as a prop, downloading its code or hydrating it. The island's component marks where the content goes with an `<absolute-slot name=\"…\">` element, rendered empty, and a React page passes the content by name: `<Island component=\"Tabs\" framework=\"svelte\" slots={{ first: <Article />, second: <Table /> }} />` (also on islands from `createTypedIsland`). The content is rendered like the page, async components and Suspense included, and placed in the island's markup; content for a slot the island does not render yet (a tab shown later) travels in an inert template. In the browser it is taken out while the island's framework takes over its markup and put back after, in one synchronous step, so nothing flickers; `absolute-slot` is a custom element, so a slot the island creates later, or throws away and recreates (a conditional tab), takes its content back as it appears. The content keeps its identity across those switches, so an island nested in it keeps its state. Islands in all four frameworks work: React, Svelte and Vue islands hydrate around their slots, and Angular islands, which are mounted afresh rather than hydrated, take the content back into the slots they render (an Angular component that renders one needs `schemas: [CUSTOM_ELEMENTS_SCHEMA]` for now). Vue's compiler now leaves `absolute-slot` as an element; it had rendered it as an empty comment. Part of docs/ISLAND_SLOTS_PLAN.md, the universal alternative to React Server Components; slots from Svelte, Vue and HTML pages, and pages that ship no JavaScript of their own, come next.",
 					"kind": "added",
 					"summary": "Islands can hold server-rendered content in slots",
