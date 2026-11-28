@@ -81,6 +81,7 @@ export const server = new Elysia()
 
 		return { count };
 	})
+	.get('/manifest-keys', () => Object.keys(manifest))
 	.get('/ready', () => 'ready')
 	.use(networking);
 `,
@@ -360,6 +361,19 @@ describe(`pages that do not hydrate (${MODE})`, () => {
 			// The dev HMR client, in dev only.
 			expect(served.includes('data-hmr-client')).toBe(MODE === 'dev');
 		});
+
+	test('the build makes no client entry for them', async () => {
+		const keys: string[] = await (
+			await fetch(url('/manifest-keys'))
+		).json();
+
+		for (const page of ['ReactPlain', 'SveltePlain', 'NgPlain']) {
+			expect(keys).not.toContain(`${page}Index`);
+			expect(keys.some((key) => key.startsWith(page))).toBe(
+				page !== 'ReactPlain'
+			);
+		}
+	});
 
 	test('props that would not serialize are fine: they stay on the server', async () => {
 		const html = await (await fetch(url('/react'))).text();

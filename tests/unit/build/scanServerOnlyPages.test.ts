@@ -8,7 +8,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { scanVueSsrOnlyPages } from '../../../src/build/scanVueSsrOnlyPages';
+import { scanServerOnlyPages } from '../../../src/build/scanServerOnlyPages';
+
+const scanVueSsrOnlyPages = (dir: string, memoise = false) =>
+	scanServerOnlyPages(dir, memoise).vue;
 
 const tempDirs: string[] = [];
 
@@ -169,5 +172,62 @@ const render = () => {
 	return handleVuePageRequest({ client: mode, pagePath: asset(manifest, 'Shadowed') });
 };`)
 		).toEqual(new Set());
+	});
+});
+
+const scanSource = (source: string) => {
+	const dir = mkdtempSync(join(tmpdir(), 'absolute-server-only-'));
+	tempDirs.push(dir);
+	writeFileSync(join(dir, 'server.ts'), source);
+
+	return scanServerOnlyPages(dir);
+};
+
+describe('server-only pages in every framework', () => {
+	test('Svelte and Angular pages are named by their page asset', () => {
+		const pages = scanSource(`
+			handleSveltePageRequest({ client: 'none', pagePath: asset(manifest, 'SveltePlain') });
+			handleAngularPageRequest({ client: 'none', pagePath: asset(manifest, 'NgPlain'), request });
+			handleSveltePageRequest({ indexPath: asset(manifest, 'HydratedIndex'), pagePath: asset(manifest, 'Hydrated') });
+		`);
+
+		expect(pages.svelte).toEqual(new Set(['SveltePlain']));
+		expect(pages.angular).toEqual(new Set(['NgPlain']));
+		expect(pages.vue).toEqual(new Set());
+	});
+
+	test('a React page is named after the file its component comes from', () => {
+		const pages = scanSource(`
+			import { ReactPlain } from './src/frontend/react/pages/ReactPlain';
+			import Landing from './pages/Landing.tsx';
+			import { Real as Renamed } from './pages/Docs';
+			import { Hydrated } from './pages/Hydrated';
+			handleReactPageRequest({ client: 'none', Page: ReactPlain, props: {} });
+			handleReactPageRequest({ client: 'none', Page: Landing });
+			handleReactPageRequest({ client: 'none', Page: Renamed });
+			handleReactPageRequest({ index: asset(manifest, 'HydratedIndex'), Page: Hydrated });
+		`);
+
+		expect(pages.react).toEqual(new Set(['Docs', 'Landing', 'ReactPlain']));
+	});
+
+	test('a React page with an index is named by it', () => {
+		const pages = scanSource(`
+			handleReactPageRequest({ client: 'none', index: asset(manifest, 'AboutIndex'), Page: pages.About });
+		`);
+
+		expect(pages.react).toEqual(new Set(['About']));
+	});
+
+	test('a page that cannot be known at build time keeps its bundle', () => {
+		const pages = scanSource(`
+			let mode = 'none';
+			handleReactPageRequest({ client: mode, Page: Somewhere });
+			handleReactPageRequest({ client: 'none', Page: loadPage() });
+			handleSveltePageRequest({ client: 'none', pagePath: pathFor('X') });
+		`);
+
+		expect(pages.react).toEqual(new Set());
+		expect(pages.svelte).toEqual(new Set());
 	});
 });

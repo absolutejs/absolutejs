@@ -1073,7 +1073,7 @@ export const compileVue = async (
 			result.tsHelperPaths.forEach((path) => allTsHelperPaths.add(path));
 
 			// SSR-only entries (flagged `client: 'none'` at registration
-			// time, see `scanVueSsrOnlyPages`) skip the per-page client
+			// time, see `scanServerOnlyPages`) skip the per-page client
 			// hydration index entirely — no `<script type="module">`
 			// ships, no manifest entry, no bundler work for the client
 			// path. The server bundle and per-page CSS still emit so the
