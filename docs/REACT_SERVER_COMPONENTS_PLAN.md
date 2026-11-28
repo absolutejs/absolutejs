@@ -172,10 +172,10 @@ convention) or the default export.
 
 ## Server Actions (Phase 2)
 
-Phase 2a (built): file-level `'use server'`, called from client components
-and passed down as props. Phase 2b (next): `<form action={serverFn}>`
-without JavaScript and `useActionState`. Inline `'use server'` closures are
-Phase 4.
+Built: file-level `'use server'`, called from client components and passed
+down as props (2a), and `<form action={serverFn}>` with or without
+JavaScript, including `useActionState` (2b). Inline `'use server'` closures
+are Phase 4.
 
 - **Every exported action is a public endpoint.** Anyone can call it with
   any arguments, so it checks who is asking and what it was sent, the way a
@@ -217,13 +217,34 @@ Phase 4.
   on every POST, so only scripts are affected, and server code calls an
   action by importing it. The body must be `text/plain` or
   `multipart/form-data` (what React sends): 415 otherwise.
+- **Forms without JavaScript.** React's server render gives a form whose
+  action is a server action `method="POST"`, an empty `action` (the page's
+  own address) and a hidden `$ACTION_ID_<id>` field, or `$ACTION_REF_…`
+  fields when arguments are bound to it (`action.bind(null, 10)`, and every
+  `useActionState` form, which binds the previous state). `prepare()` reads
+  a multipart POST that is a page navigation through a copy of its body; if
+  it has one of those fields it runs the action under the endpoint's rules
+  (same origin, a known id) and renders the page by sending the request
+  through the server again as a GET, so a page registered with `.get` needs
+  nothing more. Any other POST reaches its route as it came. The action's
+  form state (result, the form's key, the action's id, the bound count) is
+  handed to that render under a random per-submission key
+  (`formStateRef.ts`), goes into the Flight root beside the page, and is
+  given to both React's server render and `hydrateRoot`, so
+  `useActionState` shows the result and the page hydrates without a
+  mismatch. One generated helper reads the root's two shapes for both. The
+  answer is `cache-control: no-store`; an action that throws gets the error
+  page (500) and is reported. Refreshing the result page re-submits, as
+  with any form post. This path decodes the fields itself, following
+  React's `decodeAction`/`decodeFormState`, because those find actions
+  through a global module loader that the server render already uses for
+  client components.
 - **Arguments.** Plain values, as React encodes them. Passing one action to
   another as an argument is refused for now with a 400 saying so.
-- **Still to do.** Progressive-enhancement forms (`decodeAction` /
-  `decodeFormState`) and `useActionState` (2b); re-rendering the tree after
-  an action; argument schemas; body-size limits; running the action inside
-  the request context (cookies, auth guards); a basePath-aware endpoint;
-  encrypted bound closures (Phase 4).
+- **Still to do.** `redirect()` from an action; re-rendering the tree after
+  an action called with JavaScript; argument schemas; body-size limits;
+  running the action inside the request context (cookies, auth guards); a
+  basePath-aware endpoint; encrypted bound closures (Phase 4).
 
 ## Interop
 
@@ -316,8 +337,8 @@ Phase 4.
    for payload escaping/injection, packed-tarball e2e in a scaffolded app.
 2. **Phase 2 — Server Actions + package hygiene.** Done: the
    `react-server-dom-webpack` optional peer and dev dependency, and file-level
-   `'use server'` with the endpoint, same-origin check and ids (2a). Next:
-   progressive-enhancement forms and `useActionState` (2b).
+   `'use server'` with the endpoint, same-origin check and ids (2a), and
+   forms with and without JavaScript, with `useActionState` (2b).
    *Exit:* Playwright: action mutates server state and re-renders with and
    without JS; forged/unknown id → 404; cross-origin POST → 403.
 3. **Phase 3 — Navigation + HMR + slots.** `Accept: text/x-component`

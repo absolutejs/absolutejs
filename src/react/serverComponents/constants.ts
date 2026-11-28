@@ -6,6 +6,12 @@ export const REACT_SERVER_ACTION_PATH = '/__absolute/action';
 export const REACT_SERVER_ACTIONS_MANIFEST_KEY = 'ReactServerActions';
 /** Manifest key of the browser entry that hydrates every RSC page. */
 export const REACT_SERVER_CLIENT_MANIFEST_KEY = 'ReactServerClient';
+/** Set by a page rendered after a form posted without JavaScript: its
+ *  Flight root then holds the page and the action's form state. */
+export const REACT_SERVER_FORM_STATE_GLOBAL = '__absoluteReactServerFormState';
+/** The Flight root's keys when it carries a form state. */
+export const REACT_SERVER_FORM_STATE_KEY = 'absolute:formState';
+export const REACT_SERVER_FORM_STATE_PAGE_KEY = 'absolute:page';
 /** `asset(manifest, '<Page>RSC')` names a page's react-server bundle. A
  *  page whose name already ends in RSC is not suffixed twice. */
 export const REACT_SERVER_PAGE_MANIFEST_SUFFIX = 'RSC';

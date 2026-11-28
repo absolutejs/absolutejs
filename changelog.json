@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "On React Server Components pages, `<form action={serverAction}>` works without JavaScript, and `useActionState` with a server action shows its result either way. React renders such a form as a POST to the page's own address with the action's id in a hidden field; `prepare()` now recognises that POST (a multipart page navigation carrying `$ACTION_ID_` or `$ACTION_REF_` fields, read through a copy so any other POST reaches its route untouched), runs the action under the same rules as the action endpoint (same origin, an id the build registered), and answers with the page, rendered by sending the request through the server again as a GET — so a page registered with `.get` needs nothing more. Bound actions (`action.bind(null, 10)`) work. The action's result reaches `useActionState` in the server render and in hydration, so the page hydrates without a mismatch and the next submission, with JavaScript, starts from that state. The answer is never stored (`cache-control: no-store`); an action that throws gets the error page and is reported through `onServerError`. As with any form post, refreshing the result page submits again. Still to come: `redirect()` from an action, and an endpoint under `basePath`.",
+					"kind": "added",
+					"summary": "Server action forms work without JavaScript, with useActionState"
+				}
+			],
+			"date": "2026-11-28",
+			"version": "0.20.0-beta.462"
+		},
+		{
+			"changes": [
+				{
 					"detail": "React Server Components pages can call server actions. A module under `reactServerComponentsDirectory` that opens with `'use server'` keeps its code on the server; client components that import it, or receive one of its functions as a prop from a server component, get stubs that post to `/__absolute/action`, which `prepare()` mounts in dev and under `absolute start`. The action's result comes back as Flight; a throw rejects the caller's promise and is reported through `onServerError` with the new kind `action`. Every exported action is a public endpoint that anyone can call with any arguments, so check who is asking inside it; helpers a module does not export cannot be reached. Ids are a hash of the module's path and the export's name, so servers built from the same code agree without sharing a build directory; set `ABSOLUTE_ACTION_SECRET` to key that hash. The endpoint refuses a request whose `Origin` is not this site, or that has neither `Origin` nor `Sec-Fetch-Site: same-origin` (browsers send them; server code calls an action by importing it), and answers an id it no longer has with a 404 the browser turns into a \"reload the page\" error. A `'use server'` module outside the directory stops the build, naming the file. Not yet: forms without JavaScript and `useActionState`, passing one action to another as an argument (refused with a 400 saying so), and an endpoint under `basePath`. See docs/REACT_SERVER_COMPONENTS_PLAN.md, Phase 2.",
 					"kind": "added",
 					"summary": "Server actions for React Server Components",

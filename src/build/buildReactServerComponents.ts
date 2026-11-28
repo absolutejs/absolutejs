@@ -11,6 +11,9 @@ import {
 import {
 	REACT_SERVER_ACTIONS_MANIFEST_KEY,
 	REACT_SERVER_CLIENT_MANIFEST_KEY,
+	REACT_SERVER_FORM_STATE_GLOBAL,
+	REACT_SERVER_FORM_STATE_KEY,
+	REACT_SERVER_FORM_STATE_PAGE_KEY,
 	REACT_SERVER_PAGE_MANIFEST_SUFFIX,
 	REACT_SERVER_PAYLOAD_GLOBAL,
 	REACT_SERVER_RENDERER_MANIFEST_KEY,
@@ -241,6 +244,21 @@ export { clientManifest } from ${JSON.stringify(MANIFEST_SPECIFIER)};
 export const developmentFlight = process.env.NODE_ENV !== 'production';
 `;
 
+/* The one place both the server render and the browser read a page's
+ * Flight root: the page itself, or, after a form posted without
+ * JavaScript, the page and the action's form state (actionEndpoint.ts). */
+const formStateSource = () =>
+	`const PAGE = ${JSON.stringify(REACT_SERVER_FORM_STATE_PAGE_KEY)};
+const FORM_STATE = ${JSON.stringify(REACT_SERVER_FORM_STATE_KEY)};
+
+const carriesFormState = (model) =>
+	typeof model === 'object' && model !== null && Object.hasOwn(model, FORM_STATE);
+
+export const pageOf = (model) => (carriesFormState(model) ? model[PAGE] : model);
+export const formStateOf = (model) =>
+	carriesFormState(model) ? model[FORM_STATE] : null;
+`;
+
 const ssrEntrySource = (modules: ClientModule[]) => {
 	const imports = modules.map(
 		(module, index) =>
@@ -254,6 +272,7 @@ const ssrEntrySource = (modules: ClientModule[]) => {
 import { createFromReadableStream } from 'react-server-dom-webpack/client.edge';
 import { renderToReadableStream } from 'react-dom/server';
 import { createElement, use } from 'react';
+import { formStateOf, pageOf } from './ReactServerFormState';
 
 const modules = {
 ${entries.join(',\n')}
@@ -271,7 +290,10 @@ for (const id of Object.keys(modules)) {
 // \`debug\`: a development Flight server's debug channel. It is read here,
 // on the server, so server-rendered errors keep their server component
 // owners; the browser's copy of the payload carries none of it.
-export const renderHtml = (flight, options, debug) => {
+// \`withFormState\`: the root carries the form state of an action a form
+// posted without JavaScript, which React needs before it renders.
+export const renderHtml = async (flight, options, debug) => {
+	const { withFormState, ...htmlOptions } = options;
 	const root = createFromReadableStream(flight, {
 		...(debug ? { debugChannel: { readable: debug } } : {}),
 		serverConsumerManifest: {
@@ -280,9 +302,13 @@ export const renderHtml = (flight, options, debug) => {
 			serverModuleMap: null
 		}
 	});
-	const Root = () => use(root);
+	const Root = () => pageOf(use(root));
+	const formState = withFormState ? formStateOf(await root) : null;
 
-	return renderToReadableStream(createElement(Root), options);
+	return renderToReadableStream(
+		createElement(Root),
+		formState ? { ...htmlOptions, formState } : htmlOptions
+	);
 };
 
 // A fragment (a SuspenseSlot's resolved content) rendered to an HTML string.
@@ -338,6 +364,7 @@ import { callServer } from './ReactServerCallServer';
 import { createFromReadableStream } from 'react-server-dom-webpack/client.browser';
 import { hydrateRoot } from 'react-dom/client';
 import { createElement, use, useEffect } from 'react';
+import { formStateOf, pageOf } from './ReactServerFormState';
 
 const encoder = new TextEncoder();
 const stream = new ReadableStream({
@@ -374,9 +401,19 @@ const Root = () => {
 		setTimeout(releaseStreamingSlots, 0);
 	}, []);
 
-	return use(root);
+	return pageOf(use(root));
 };
-hydrateRoot(document, createElement(Root));
+// After a form posted without JavaScript, React needs the action's form
+// state to hydrate the page it rendered with it.
+if (self.${REACT_SERVER_FORM_STATE_GLOBAL}) {
+	root.then((model) =>
+		hydrateRoot(document, createElement(Root), {
+			formState: formStateOf(model)
+		})
+	);
+} else {
+	hydrateRoot(document, createElement(Root));
+}
 `;
 
 const findOutput = (outputs: BuildArtifact[], name: string) =>
@@ -611,6 +648,10 @@ export const buildReactServerComponents = async ({
 
 	const modules = [...clientModules.values()].sort((left, right) =>
 		left.id.localeCompare(right.id)
+	);
+	writeGeneratedFile(
+		join(generatedDir, 'ReactServerFormState.ts'),
+		formStateSource()
 	);
 	const ssrEntry = writeGeneratedFile(
 		join(generatedDir, 'ReactServerRenderer.ts'),

@@ -8,6 +8,8 @@ export type BrowserSession = {
 
 type OpenPageOptions = {
 	consoleLog?: (message: string) => void;
+	/** `false` opens the page with JavaScript off. */
+	javaScriptEnabled?: boolean;
 	/** Called with the page before it navigates, so a listener attached
 	 *  here sees what happens while the page loads. */
 	onPage?: (page: Page) => void;
@@ -57,6 +59,7 @@ export const openPage = async (url: string, options: OpenPageOptions = {}) => {
 					});
 			const activeBrowser = browser;
 			const context = await activeBrowser.newContext({
+				javaScriptEnabled: options.javaScriptEnabled ?? true,
 				viewport: options.viewport ?? { height: 720, width: 1280 }
 			});
 			const page = await context.newPage();

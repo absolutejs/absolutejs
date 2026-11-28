@@ -9,6 +9,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import type { Page } from 'playwright';
 import { serverActionId } from '../../../src/build/reactServerActions';
 import { openPage } from '../../helpers/browser';
 
@@ -64,6 +65,23 @@ export default async function reset() {
 
 	return count;
 }
+
+export async function addFromForm(formData: FormData) {
+	count += Number(formData.get('by'));
+}
+
+export async function addBound(by: number, formData: FormData) {
+	count += by + (formData.has('extra') ? 1 : 0);
+}
+
+export async function subscribe(previous: { message: string; tries: number }, formData: FormData) {
+	const email = String(formData.get('email') ?? '');
+	const tries = previous.tries + 1;
+
+	return email.includes('@')
+		? { message: 'subscribed ' + email, tries }
+		: { message: 'not an email: ' + email, tries };
+}
 `,
 	'rsc/components/ActionButtons.tsx': `'use client';
 
@@ -89,6 +107,51 @@ export const ActionButtons = ({ read }: Props) => {
 			<button data-testid="reset" onClick={() => say(reset())} type="button">reset</button>
 			<button data-testid="pass-action" onClick={() => say(increment(read as unknown as number))} type="button">pass</button>
 		</div>
+	);
+};
+`,
+	'rsc/components/Subscribe.tsx': `'use client';
+
+import { useActionState } from 'react';
+import { subscribe } from '../actions/counter';
+
+export const Subscribe = () => {
+	const [state, formAction] = useActionState(subscribe, { message: 'none', tries: 0 });
+
+	return (
+		<form action={formAction} data-testid="subscribe-form">
+			<input data-testid="email" name="email" />
+			<button data-testid="subscribe" type="submit">go</button>
+			<p data-testid="subscribe-message">{state.message}</p>
+			<p data-testid="subscribe-tries">{state.tries}</p>
+		</form>
+	);
+};
+`,
+	'rsc/pages/Forms.tsx': `import { addBound, addFromForm, current } from '../actions/counter';
+import { Subscribe } from '../components/Subscribe';
+
+export const Forms = async () => {
+	const count = await current();
+
+	return (
+		<html lang="en">
+			<head>
+				<meta charSet="utf-8" />
+				<title>Forms</title>
+			</head>
+			<body>
+				<p data-testid="form-count">{count}</p>
+				<form action={addFromForm}>
+					<input defaultValue="3" name="by" />
+					<button data-testid="add-form" type="submit">add</button>
+				</form>
+				<form action={addBound.bind(null, 10)}>
+					<button data-testid="add-bound" type="submit">add 10</button>
+				</form>
+				<Subscribe />
+			</body>
+		</html>
 	);
 };
 `,
@@ -121,6 +184,8 @@ const { absolutejs, manifest } = await prepare();
 export const server = new Elysia()
 	.use(absolutejs)
 	.get('/', () => handleReactServerPageRequest({ page: asset(manifest, 'HomeRSC') }))
+	.get('/forms', () => handleReactServerPageRequest({ page: asset(manifest, 'FormsRSC') }))
+	.post('/upload', ({ body }) => 'got ' + String((body as Record<string, unknown>).x))
 	.get('/ready', () => 'ready')
 	.use(networking);
 `,
@@ -385,5 +450,213 @@ describe('the endpoint, asked directly', () => {
 		});
 
 		expect(response.status).toBe(404);
+	});
+});
+
+const textOf = async (page: Page, testId: string) =>
+	(await page.getByTestId(testId).textContent()) ?? '';
+
+const waitForHydration = (page: Page) =>
+	page.waitForFunction(() => {
+		const button = document.querySelector('[data-testid="subscribe"]');
+
+		return (
+			button !== null &&
+			Object.keys(button).some((key) => key.startsWith('__reactFiber'))
+		);
+	});
+
+/* Submits a form the browser posts itself, and waits for the page the
+ * server answers with. */
+const submitAndLoad = async (page: Page, testId: string) => {
+	await Promise.all([
+		page.waitForResponse(
+			(response) => response.request().method() === 'POST'
+		),
+		page.waitForEvent('load'),
+		page.getByTestId(testId).click()
+	]);
+};
+
+describe('a form whose action is a server action, without JavaScript', () => {
+	test('runs the action and shows the page as it is after it', async () => {
+		const session = await openPage(url('/forms'), {
+			javaScriptEnabled: false
+		});
+		try {
+			const { page } = session;
+			const before = Number(await textOf(page, 'form-count'));
+
+			await submitAndLoad(page, 'add-form');
+			expect(Number(await textOf(page, 'form-count'))).toBe(before + 3);
+			expect(new URL(page.url()).pathname).toBe('/forms');
+
+			await submitAndLoad(page, 'add-bound');
+			expect(Number(await textOf(page, 'form-count'))).toBe(before + 13);
+		} finally {
+			await session.close();
+		}
+	}, 60_000);
+
+	test('useActionState shows what the action returned', async () => {
+		const session = await openPage(url('/forms'), {
+			javaScriptEnabled: false
+		});
+		try {
+			const { page } = session;
+			await page.getByTestId('email').fill('nope');
+			await submitAndLoad(page, 'subscribe');
+			expect(await textOf(page, 'subscribe-message')).toBe(
+				'not an email: nope'
+			);
+			expect(await textOf(page, 'subscribe-tries')).toBe('1');
+
+			// The next submission starts from the state the last one left.
+			await page.getByTestId('email').fill('a@b.test');
+			await submitAndLoad(page, 'subscribe');
+			expect(await textOf(page, 'subscribe-message')).toBe(
+				'subscribed a@b.test'
+			);
+			expect(await textOf(page, 'subscribe-tries')).toBe('2');
+		} finally {
+			await session.close();
+		}
+	}, 60_000);
+});
+
+describe('a form whose action is a server action, with JavaScript', () => {
+	test('useActionState updates without leaving the page', async () => {
+		const session = await openPage(url('/forms'));
+		try {
+			const { page } = session;
+			await waitForHydration(page);
+			await page.getByTestId('email').fill('c@d.test');
+			let navigated = false;
+			page.on('framenavigated', () => {
+				navigated = true;
+			});
+			await page.getByTestId('subscribe').click();
+			await page.waitForFunction(
+				() =>
+					document.querySelector('[data-testid="subscribe-message"]')
+						?.textContent === 'subscribed c@d.test'
+			);
+			expect(navigated).toBe(false);
+		} finally {
+			await session.close();
+		}
+	}, 60_000);
+
+	test('a page answered with an action’s result hydrates with it', async () => {
+		const errors: string[] = [];
+		const session = await openPage(url('/forms'), {
+			consoleLog: (message) => errors.push(message)
+		});
+		try {
+			const { page } = session;
+			page.on('pageerror', (error) => errors.push(error.message));
+			await page.getByTestId('email').fill('e@f.test');
+			// Posted by the browser itself, as it is before hydration.
+			await Promise.all([
+				page.waitForEvent('load'),
+				page.evaluate(() => {
+					const form = document.querySelector(
+						'[data-testid="subscribe-form"]'
+					);
+					if (form instanceof HTMLFormElement) form.submit();
+				})
+			]);
+			expect(await textOf(page, 'subscribe-message')).toBe(
+				'subscribed e@f.test'
+			);
+
+			// Hydrated with that state: the next submission, through
+			// JavaScript, continues from it.
+			await waitForHydration(page);
+			await page.getByTestId('email').fill('nope');
+			await page.getByTestId('subscribe').click();
+			await page.waitForFunction(
+				() =>
+					document.querySelector('[data-testid="subscribe-tries"]')
+						?.textContent === '2'
+			);
+			expect(await textOf(page, 'subscribe-message')).toBe(
+				'not an email: nope'
+			);
+			expect(
+				errors.filter((message) => /hydrat|#418|#423/i.test(message))
+			).toEqual([]);
+		} finally {
+			await session.close();
+		}
+	}, 60_000);
+});
+
+describe('a form post, asked directly', () => {
+	const formPost = (
+		fields: Record<string, string>,
+		headers: Record<string, string>,
+		path = '/forms'
+	) => {
+		const body = new FormData();
+		for (const [name, value] of Object.entries(fields))
+			body.append(name, value);
+
+		return fetch(url(path), {
+			body,
+			headers,
+			method: 'POST',
+			redirect: 'manual'
+		});
+	};
+
+	test('is answered with the page, never stored', async () => {
+		const response = await formPost(
+			{ [`$ACTION_ID_${idOf('addFromForm')}`]: '', by: '0' },
+			{ origin: url('') }
+		);
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(await response.text()).toContain('data-testid="form-count"');
+	});
+
+	test('from another site, is refused', async () => {
+		const response = await formPost(
+			{ [`$ACTION_ID_${idOf('addFromForm')}`]: '', by: '100' },
+			{ origin: 'https://evil.test' }
+		);
+
+		expect(response.status).toBe(403);
+	});
+
+	test('naming an action the server does not have, is a 404', async () => {
+		const response = await formPost(
+			{ [`$ACTION_ID_${'f'.repeat(32)}`]: '' },
+			{ origin: url('') }
+		);
+
+		expect(response.status).toBe(404);
+		expect(response.headers.get('x-absolute-action-missing')).toBe('1');
+	});
+
+	test('whose action throws, gets an error page', async () => {
+		const response = await formPost(
+			{ [`$ACTION_ID_${idOf('explode')}`]: '' },
+			{ origin: url('') }
+		);
+
+		expect(response.status).toBe(500);
+		expect(response.headers.get('content-type')).toContain('text/html');
+	});
+
+	test('without an action field, reaches its own route untouched', async () => {
+		const response = await formPost(
+			{ x: '1' },
+			{ origin: url('') },
+			'/upload'
+		);
+
+		expect(await response.text()).toBe('got 1');
 	});
 });
