@@ -6,7 +6,8 @@ import type {
 	RuntimeIslandRenderProps
 } from '../../types/island';
 import { renderStreamingSlotPlaceholder } from '../utils/streamingSlots';
-import { renderIslandMarkup } from '../core/renderIslandMarkup';
+import { lowerIslandElements } from '../core/islandElements';
+import { renderIslandResult } from '../core/renderIslandMarkup';
 import { loadIslandRegistryBuildInfo } from './islandEntries';
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
 import { extractStaticStreamingTags } from '../core/staticStreaming';
@@ -95,48 +96,22 @@ const parseIslandTag = (
 	};
 };
 
+/* `<absolute-island>` (or `<island>`) elements, with `<absolute-slot
+ * name>` children for the island's slots (core/islandElements.ts). */
+const STATIC_ISLAND_TAGS = ['absolute-island', 'island'];
+
 export const transformStaticPageHtml = async (
 	originalHtml: string,
 	registry: IslandRegistryInput
 ) => {
-	const islandTagRe = new RegExp(ISLAND_TAG_RE_SOURCE, 'gi');
-	if (!islandTagRe.test(originalHtml)) {
+	if (!/<(?:absolute-island|island)\b/i.test(originalHtml))
 		return originalHtml;
-	}
 
-	islandTagRe.lastIndex = 0;
-
-	const segments: {
-		before: string;
-		props: ReturnType<typeof parseIslandTag>;
-		fullMatch: string;
-	}[] = [];
-	let lastIndex = 0;
-	let match = islandTagRe.exec(originalHtml);
-
-	while (match) {
-		const [fullMatch, rawAttributeString] = match;
-		const attributeString = rawAttributeString ?? '';
-		segments.push({
-			before: originalHtml.slice(lastIndex, match.index),
-			fullMatch,
-			props: parseIslandTag(attributeString)
-		});
-		lastIndex = match.index + fullMatch.length;
-		match = islandTagRe.exec(originalHtml);
-	}
-
-	const renderedSegments = await Promise.all(
-		segments.map(
-			async (segment) =>
-				segment.before +
-				(segment.props
-					? await renderIslandMarkup(registry, segment.props)
-					: segment.fullMatch)
-		)
-	);
-
-	return renderedSegments.join('') + originalHtml.slice(lastIndex);
+	return lowerIslandElements(originalHtml, {
+		islandTags: STATIC_ISLAND_TAGS,
+		parse: parseIslandTag,
+		render: (props) => renderIslandResult(registry, props)
+	});
 };
 
 const HTMX_STREAM_SLOT_TAG_RE =

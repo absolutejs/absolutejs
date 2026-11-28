@@ -3,7 +3,8 @@
 Status: slots for React host pages and all four island frameworks
 (beta.464); pages that do not hydrate on every framework, with the refresh
 reaching slot content (beta.465), and their client bundles left out of the
-build (beta.466). Prototypes for the rest: branches
+build (beta.466); slots from HTML pages and from Angular pages using the
+plain `<absolute-island>` element (beta.467). Prototypes for the rest: branches
 `proto/island-server-children` and `proto/region-refresh` (28 November
 2026). This plan replaces further work on React Server Components (RSC
 Phases 3–6, parked; see "What happens to RSC" below).
@@ -174,9 +175,26 @@ refresh depends on.
    `tests/integration/server/server-only-pages.test.ts`, dev and
    production, edits in dev included. The build skipping their client
    entries followed in beta.466.
-3. **`slots` on the other hosts**: the Svelte and Vue `<Island>`
-   components, and HTML pages' `<absolute-island>` (children in
-   `<template slot="name">`). React's shipped with step 1.
+3. **`slots` on the other hosts.** React's shipped with step 1.
+   - **Done (beta.467): HTML pages, and Angular pages using the plain
+     `<absolute-island>` element.** Inside the element, each
+     `<absolute-slot name="…">` child holds that slot's content: the same
+     element the island renders empty, so the two sides read alike, and an
+     Angular page renders it (bindings included). `core/islandElements.ts`
+     lowers the elements for both, by nesting: the old patterns stopped at
+     the first `</absolute-island>`, which cut an island short when its
+     content held another. `tests/integration/server/island-slots-hosts.test.ts`.
+   - **Angular pages using the `Island` component** (which a page that
+     hydrates needs): its server copy renders no children; it needs
+     `<ng-content>`, and the test has to run against a fresh `dist/`,
+     because a page importing `Island` only compiles against the
+     published declaration files.
+   - **Vue** `<Island>`: named slots, rendered by Vue.
+   - **Svelte** `<Island>`: lowered at compile time, self-closing only
+     today; snippets need a way to reach the server render as HTML.
+   - **Context.** Slot content rendered apart from the page (React's, so
+     far) does not see the page's context providers. Worth fixing before
+     Vue and Svelte copy the pattern.
 4. **`<IslandSlot name>` per framework**: renders `absolute-slot`, sets
    React's `key`, keeps it typed.
 5. **Forms on `client: 'none'` pages**: enhanced by the default islands
