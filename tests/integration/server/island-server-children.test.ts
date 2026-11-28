@@ -32,7 +32,10 @@ const FILES: Record<string, string> = {
 
 export default defineConfig({
 	buildDirectory: './build',
-	islands: { registry: './src/islands/registry.ts' },
+	islands: {
+		bootstrap: './src/islands/bootstrap.ts',
+		registry: './src/islands/registry.ts'
+	},
 	reactDirectory: './src/frontend/react',
 	svelteDirectory: './src/frontend/svelte',
 	vueDirectory: './src/frontend/vue'
@@ -42,36 +45,42 @@ export default defineConfig({
 		name: 'island-children-fixture',
 		type: 'module'
 	}),
-	'server.ts': `import { Elysia } from 'elysia';
+	'server.ts': `import { Elysia, t } from 'elysia';
 import { asset, networking, prepare } from '${fromSource('index.ts')}';
 import { handleReactPageRequest } from '${fromSource('react/index.ts')}';
 import { Showcase } from './src/frontend/react/pages/Showcase';
 
 const { absolutejs, manifest } = await prepare();
+let count = 0;
 
 export const server = new Elysia()
 	.use(absolutejs)
 	.get('/', () =>
-		handleReactPageRequest({ client: 'none', index: asset(manifest, 'ShowcaseIndex'), Page: Showcase })
+		handleReactPageRequest({ client: 'none', index: asset(manifest, 'ShowcaseIndex'), Page: Showcase, props: { count } })
 	)
+	.post('/add', { form: t.Object({ by: t.String() }) }, ({ body }) => {
+		count += Number(body.by);
+
+		return { count };
+	})
 	.get('/ready', () => 'ready')
 	.use(networking);
 `,
 	'src/frontend/react/pages/Showcase.tsx': `import { Island } from '@absolutejs/absolute/react';
 
-const Article = () => (
+const Article = ({ count }: { count: number }) => (
 	<article data-testid="article">
 		<h2>ARTICLE_TITLE</h2>
-		<p>A long server-rendered article.</p>
+		<p data-testid="article-count">ARTICLE_COUNT {count}</p>
 		<Island component="Like" framework="react" props={{ start: 5 }} />
 	</article>
 );
 
-const Table = () => (
-	<table data-testid="table"><tbody><tr><td>TABLE_ROW</td></tr></tbody></table>
+const Table = ({ count }: { count: number }) => (
+	<table data-testid="table"><tbody><tr><td data-testid="table-count">TABLE_COUNT {count}</td></tr></tbody></table>
 );
 
-export const Showcase = () => (
+export const Showcase = ({ count }: { count: number }) => (
 	<html lang="en">
 		<head>
 			<meta charSet="utf-8" />
@@ -79,11 +88,16 @@ export const Showcase = () => (
 		</head>
 		<body>
 			<h1>SHOWCASE</h1>
+			<p data-testid="count">COUNT {count}</p>
+			<form action="/add" data-absolute-action method="post">
+				<input defaultValue="2" name="by" />
+				<button data-testid="add" type="submit">add</button>
+			</form>
 			<Island
 				component="Tabs"
 				framework="svelte"
 				props={{ labels: ['Article', 'Table'] }}
-				slots={{ first: <Article />, second: <Table /> }}
+				slots={{ first: <Article count={count} />, second: <Table count={count} /> }}
 			/>
 			<Island
 				component="ReactTabs"
@@ -163,6 +177,11 @@ const active = ref(0);
 		<absolute-slot v-else name="second"></absolute-slot>
 	</div>
 </template>
+`,
+	'src/islands/bootstrap.ts': `import { createIslandManifestResolver, enhanceForms, startIslands } from '@absolutejs/absolute/client';
+
+startIslands({ registry: {}, resolveComponent: createIslandManifestResolver() });
+enhanceForms();
 `,
 	'src/islands/registry.ts': `import { defineIslandRegistry } from '@absolutejs/absolute/islands';
 import { Like } from './Like';
@@ -359,7 +378,9 @@ describe('server-rendered children in islands (prototype)', () => {
 			expect(await page.getByTestId('table').count()).toBe(0);
 			expect(await textOf(page, 'like')).toBe('LIKES 6');
 			await page.getByTestId('tab-1').click();
-			expect(await textOf(page, 'table')).toBe('TABLE_ROW');
+			expect(await textOf(page, 'table-count')).toMatch(
+				/^TABLE_COUNT \d+$/
+			);
 
 			console.log('console:', messages);
 			expect(
@@ -436,6 +457,89 @@ describe('server-rendered children in islands (prototype)', () => {
 					/hydrat|mismatch|error|resolve component/i.test(message)
 				)
 			).toEqual([]);
+		} finally {
+			await session.close();
+		}
+	}, 60_000);
+});
+
+const countIn = async (page: Page, testId: string) =>
+	Number((await textOf(page, testId)).replace(/\D+/g, ''));
+
+describe('a form action refreshes server content inside islands (prototype)', () => {
+	test('the page and both tabs show the new data; the islands keep their state', async () => {
+		const messages: string[] = [];
+		const session = await openPage(url('/'), {
+			consoleLog: (message) => messages.push(message)
+		});
+		try {
+			const { page } = session;
+			page.on('pageerror', (error) =>
+				messages.push(`pageerror: ${error.message}`)
+			);
+			await waitForIslands(page, 4);
+			const before = await countIn(page, 'count');
+			let loads = 0;
+			page.on('load', () => {
+				loads += 1;
+			});
+
+			// Island state that a refresh must not touch.
+			await page.getByTestId('like').click();
+			expect(await textOf(page, 'like')).toBe('LIKES 6');
+
+			// With the first tab on screen and the second held.
+			await page.getByTestId('add').click();
+			await page.waitForFunction(
+				(expected) =>
+					document.querySelector('[data-testid="count"]')
+						?.textContent === `COUNT ${expected}`,
+				before + 2
+			);
+			expect(await countIn(page, 'article-count')).toBe(before + 2);
+			expect(await textOf(page, 'like')).toBe('LIKES 6');
+			expect(await textOf(page, 'active')).toBe('0');
+
+			// The held tab was refreshed where it was kept.
+			await page.getByTestId('tab-1').click();
+			expect(await countIn(page, 'table-count')).toBe(before + 2);
+
+			// With the second tab on screen and the first held.
+			await page.getByTestId('add').click();
+			await page.waitForFunction(
+				(expected) =>
+					document.querySelector('[data-testid="table-count"]')
+						?.textContent === `TABLE_COUNT ${expected}`,
+				before + 4
+			);
+			expect(await textOf(page, 'active')).toBe('1');
+			await page.getByTestId('tab-0').click();
+			expect(await countIn(page, 'article-count')).toBe(before + 4);
+			expect(await textOf(page, 'like')).toBe('LIKES 6');
+
+			expect(loads).toBe(0);
+			console.log('console:', messages);
+			expect(
+				messages.filter((message) =>
+					/hydrat|mismatch|error/i.test(message)
+				)
+			).toEqual([]);
+		} finally {
+			await session.close();
+		}
+	}, 60_000);
+
+	test('without JavaScript, the same form posts and the page comes back with the new data', async () => {
+		const session = await openPage(url('/'), { javaScriptEnabled: false });
+		try {
+			const { page } = session;
+			const before = await countIn(page, 'count');
+			await Promise.all([
+				page.waitForEvent('load'),
+				page.getByTestId('add').click()
+			]);
+			expect(await countIn(page, 'count')).toBe(before + 2);
+			expect(await countIn(page, 'article-count')).toBe(before + 2);
 		} finally {
 			await session.close();
 		}

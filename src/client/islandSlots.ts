@@ -82,6 +82,48 @@ export const hydrateAroundIslandSlots = <Result>(
 	}
 };
 
+/* What the server sent for each of `island`'s slots, in a document that
+ * has not been through hydration: filled slot elements, and templates for
+ * slots it did not render. */
+const wantedSlotsOf = (island: Element) => {
+	const wanted = new Map<string, Node>();
+	for (const slot of slotsOf(island)) wanted.set(nameOf(slot), slot);
+	for (const template of templatesOf(island))
+		wanted.set(
+			template.getAttribute(ISLAND_SLOT_TEMPLATE_ATTRIBUTE) ?? 'default',
+			template.content
+		);
+
+	return wanted;
+};
+
+/** A refresh (morph.ts) leaves an island's own markup to its framework,
+ *  but its slot content is the server's: each slot is made to match what
+ *  `next` (the same island in the new document) has for it. A slot on
+ *  screen is changed in place; one the island is not rendering now (a
+ *  hidden tab) is changed where it is held, and shows changed when the
+ *  island renders it again. */
+export const morphIslandSlots = (
+	island: Element,
+	next: Element,
+	morphChildren: (parent: Node, wanted: Node) => void
+) => {
+	const content = lifted.get(island);
+	if (!content) return;
+	for (const [name, wanted] of wantedSlotsOf(next)) {
+		const live = slotsOf(island).find((slot) => nameOf(slot) === name);
+		if (live) {
+			morphChildren(live, wanted);
+			content.set(name, Array.from(live.childNodes));
+			continue;
+		}
+		const holder = document.createElement('div');
+		holder.append(...(content.get(name) ?? []));
+		morphChildren(holder, wanted);
+		content.set(name, Array.from(holder.childNodes));
+	}
+};
+
 const defineSlotElement = () => {
 	if (typeof customElements === 'undefined') return;
 	if (customElements.get(ISLAND_SLOT_TAG)) return;

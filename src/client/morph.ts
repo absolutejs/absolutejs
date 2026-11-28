@@ -28,8 +28,11 @@
  * - Scripts. One that is already there is not run again, and a new one
  *   is not run at all: a refresh is new data, not new behaviour. */
 
+import { morphIslandSlots } from './islandSlots';
+
 const KEY_ATTRIBUTE = 'data-key';
-const OWNED = '[data-island="true"], [data-absolute-preserve], [hx-preserve]';
+const ISLAND = '[data-island="true"]';
+const OWNED = `${ISLAND}, [data-absolute-preserve], [hx-preserve]`;
 const KEPT_OPEN = new Set(['DETAILS', 'DIALOG']);
 
 type Morphing = {
@@ -146,6 +149,16 @@ const morphChildren = (
 			remaining.splice(remaining.indexOf(match), 1);
 			if (match !== here) parent.insertBefore(match, here ?? null);
 			if (!isElement(match)) syncText(match, wantedChild);
+			// An island's slot content is the server's, not its
+			// framework's: refreshed even though the island is not.
+			if (
+				isElement(match) &&
+				isElement(wantedChild) &&
+				match.matches(ISLAND)
+			)
+				morphIslandSlots(match, wantedChild, (slotParent, slotWanted) =>
+					morphChildren(slotParent, slotWanted, morphing)
+				);
 			if (!isEntered(match, wantedChild) || !isElement(wantedChild))
 				return;
 			syncAttributes(match, wantedChild);
