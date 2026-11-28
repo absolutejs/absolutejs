@@ -287,7 +287,7 @@ const INDEX_SUFFIX = 'Index';
 const reactIndexName = (key: string | null) =>
 	key?.endsWith(INDEX_SUFFIX) ? key.slice(0, -INDEX_SUFFIX.length) : null;
 
-const extractServerOnlyPageName = (
+const extractPageRegistration = (
 	framework: ServerOnlyFramework,
 	objectLiteral: TS.ObjectLiteralExpression,
 	{ constants, imports }: FileBindings
@@ -313,24 +313,29 @@ const extractServerOnlyPageName = (
 			reactComponentName = reactPageNameOf(property.value, imports);
 	}
 
-	if (!hasClientNone) return null;
-
-	return pageName ?? reactComponentName;
+	return { name: pageName ?? reactComponentName, serverOnly: hasClientNone };
 };
 
-/* The server-only page a page handler call names, as `<framework>:<name>`,
- * when `node` is such a call and says `client: 'none'`. */
-const serverOnlyPageOfCall = (node: TS.Node, bindings: FileBindings) => {
+/* A page that cannot be named: a registration the scan cannot read. */
+const UNKNOWN_PAGE = '*';
+
+/* Every page handler call, as `<none|auto>:<framework>:<name>`: whether it
+ * says `client: 'none'`, and the page it names (`*` when the scan cannot
+ * tell which). A page is server-only only if no call renders it with a
+ * client, so the calls that do are recorded too: the same page served
+ * hydrated on one route and not on another keeps its bundle. */
+const pageOfCall = (node: TS.Node, bindings: FileBindings) => {
 	if (!ts.isCallExpression(node)) return null;
 	const framework = handlerFrameworkOf(node.expression);
 	if (!framework) return null;
 	const [firstArg] = node.arguments;
-	const name =
+	const page =
 		firstArg && ts.isObjectLiteralExpression(firstArg)
-			? extractServerOnlyPageName(framework, firstArg, bindings)
-			: null;
+			? extractPageRegistration(framework, firstArg, bindings)
+			: { name: null, serverOnly: false };
+	if (page.serverOnly && !page.name) return null;
 
-	return name ? `${framework}:${name}` : null;
+	return `${page.serverOnly ? 'none' : 'auto'}:${framework}:${page.name ?? UNKNOWN_PAGE}`;
 };
 
 const extractFromFile = (filePath: string) => {
@@ -357,7 +362,7 @@ const extractFromFile = (filePath: string) => {
 		imports: collectImportSources(sourceFile)
 	};
 	const visit = (node: TS.Node) => {
-		const page = serverOnlyPageOfCall(node, bindings);
+		const page = pageOfCall(node, bindings);
 		if (page) out.add(page);
 		ts.forEachChild(node, visit);
 	};
@@ -390,11 +395,17 @@ export const scanServerOnlyPages = (projectRoot: string, memoise = false) => {
 		vue: new Set()
 	};
 
-	const record = (page: string) => {
-		const separator = page.indexOf(':');
-		const framework = page.slice(0, separator);
-		if (isServerOnlyFramework(framework))
-			pages[framework].add(page.slice(separator + 1));
+	const hydrated: Record<ServerOnlyFramework, Set<string>> = {
+		angular: new Set(),
+		react: new Set(),
+		svelte: new Set(),
+		vue: new Set()
+	};
+
+	const record = (registration: string) => {
+		const [mode = '', framework = '', ...rest] = registration.split(':');
+		if (!isServerOnlyFramework(framework)) return;
+		(mode === 'none' ? pages : hydrated)[framework].add(rest.join(':'));
 	};
 
 	for (const file of files) {
@@ -404,6 +415,21 @@ export const scanServerOnlyPages = (projectRoot: string, memoise = false) => {
 		found.forEach(record);
 	}
 	if (memoise) ssrOnlyNameCache.endPass();
+
+	// A page also rendered with a client keeps its bundle; a hydrated
+	// registration the scan could not name might be any page, so then the
+	// framework's pages all keep theirs.
+	for (const framework of Object.keys(pages))
+		if (isServerOnlyFramework(framework)) {
+			const rendered = hydrated[framework];
+			pages[framework] = rendered.has(UNKNOWN_PAGE)
+				? new Set()
+				: new Set(
+						[...pages[framework]].filter(
+							(name) => !rendered.has(name)
+						)
+					);
+		}
 
 	return pages;
 };

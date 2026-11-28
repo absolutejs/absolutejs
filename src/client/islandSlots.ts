@@ -2,6 +2,7 @@ import {
 	ISLAND_SLOT_TAG,
 	ISLAND_SLOT_TEMPLATE_ATTRIBUTE
 } from '../core/islandSlots';
+import { ISLAND_SLOT_HELD_ATTRIBUTE } from '../core/islandSlotSources';
 
 /* Server-rendered children for islands, in the browser (prototype; the
  * server half is core/islandSlots.ts).
@@ -61,16 +62,57 @@ const slotsOf = (island: Element) =>
 
 const nameOf = (slot: Element) => slot.getAttribute('name') ?? 'default';
 
-/* Content for slots the island did not render on the server. */
-const templatesOf = (island: Element) =>
-	Array.from(island.children).filter(
-		(child): child is HTMLTemplateElement =>
+/* Content for slots the island did not render: a template (other hosts'
+ * server render, core/islandSlots.ts) or a hidden holder (a React page's
+ * own render, core/islandSlotSources.ts). Its name, what it holds for a
+ * refresh to compare with, and its nodes to keep: a template's copied,
+ * since its content is outside the document, a holder's moved. */
+type Stored = {
+	element: Element;
+	name: string;
+	nodes: () => Node[];
+	wanted: Node;
+};
+
+const storedTemplate = (template: HTMLTemplateElement) => {
+	const stored: Stored = {
+		element: template,
+		name:
+			template.getAttribute(ISLAND_SLOT_TEMPLATE_ATTRIBUTE) ?? 'default',
+		wanted: template.content,
+		nodes: () =>
+			Array.from(document.importNode(template.content, true).childNodes)
+	};
+
+	return stored;
+};
+
+const storedHolder = (holder: Element) => {
+	const stored: Stored = {
+		element: holder,
+		name: holder.getAttribute(ISLAND_SLOT_HELD_ATTRIBUTE) ?? 'default',
+		wanted: holder,
+		nodes: () => Array.from(holder.childNodes)
+	};
+
+	return stored;
+};
+
+const storedOf = (island: Element) =>
+	Array.from(island.children).flatMap((child) => {
+		if (
 			child instanceof HTMLTemplateElement &&
 			child.hasAttribute(ISLAND_SLOT_TEMPLATE_ATTRIBUTE)
-	);
+		)
+			return [storedTemplate(child)];
+
+		return child.hasAttribute(ISLAND_SLOT_HELD_ATTRIBUTE)
+			? [storedHolder(child)]
+			: [];
+	});
 
 export const hasIslandSlots = (island: Element) =>
-	slotsOf(island).length > 0 || templatesOf(island).length > 0;
+	slotsOf(island).length > 0 || storedOf(island).length > 0;
 
 const fill = (slot: Element, content: SlotContent | undefined) => {
 	const nodes = content?.get(nameOf(slot));
@@ -79,16 +121,13 @@ const fill = (slot: Element, content: SlotContent | undefined) => {
 };
 
 /* What the server sent for each of `island`'s slots, in a document that
- * has not been through hydration: filled slot elements, and templates for
- * slots it did not render. */
+ * has not been through hydration: filled slot elements, and templates or
+ * holders for slots it did not render. */
 const wantedSlotsOf = (island: Element) => {
 	const wanted = new Map<string, Node>();
 	for (const slot of slotsOf(island)) wanted.set(nameOf(slot), slot);
-	for (const template of templatesOf(island))
-		wanted.set(
-			template.getAttribute(ISLAND_SLOT_TEMPLATE_ATTRIBUTE) ?? 'default',
-			template.content
-		);
+	for (const stored of storedOf(island))
+		wanted.set(stored.name, stored.wanted);
 
 	return wanted;
 };
@@ -161,21 +200,16 @@ export const hydrateAroundIslandSlots = <Result>(
 export const liftIslandSlots = (island: Element) => {
 	defineSlotElement();
 	const slots = slotsOf(island);
-	const templates = templatesOf(island);
-	if (slots.length === 0 && templates.length === 0) return;
+	const stored = storedOf(island);
+	if (slots.length === 0 && stored.length === 0) return;
 	const content: SlotContent = liftedContent(island) ?? new Map();
 	for (const slot of slots) {
 		content.set(nameOf(slot), Array.from(slot.childNodes));
 		slot.replaceChildren();
 	}
-	for (const template of templates) {
-		const name =
-			template.getAttribute(ISLAND_SLOT_TEMPLATE_ATTRIBUTE) ?? 'default';
-		content.set(
-			name,
-			Array.from(document.importNode(template.content, true).childNodes)
-		);
-		template.remove();
+	for (const { element, name, nodes } of stored) {
+		content.set(name, nodes());
+		element.remove();
 	}
 	keepContent(island, content);
 };

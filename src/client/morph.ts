@@ -28,6 +28,7 @@
  * - Scripts. One that is already there is not run again, and a new one
  *   is not run at all: a refresh is new data, not new behaviour. */
 
+import { relocateIslandSlotSources } from '../core/islandSlotSources';
 import { morphIslandSlots } from './islandSlots';
 
 const KEY_ATTRIBUTE = 'data-key';
@@ -175,6 +176,9 @@ const morphChildren = (
 /** Makes the live document's body match `next`'s: its attributes, and
  *  everything in it. */
 export const morphBody = (next: Document) => {
+	// A parsed page runs no scripts: move React slot content into its
+	// islands here, as the page's own script did on screen.
+	relocateIslandSlotSources(next);
 	const morphing: Morphing = {
 		nonce:
 			document.querySelector<HTMLElement>('script[nonce], style[nonce]')

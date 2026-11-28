@@ -53,6 +53,7 @@ import {
 	liveScriptsByIdentity,
 	reusableScript
 } from './scriptReuse';
+import { relocateIslandSlotSources } from '../core/islandSlotSources';
 
 /* Shared by every bundle copy of this module (each framework's client pass
  * bundles its own), and read by the Svelte `<Link>` to decide whether a
@@ -624,8 +625,13 @@ const isExecutableScript = (script: HTMLScriptElement) =>
 /* Swap each executable <script> for a comment so the parsed (inert)
  * elements never reach the live document; the comment marks where the
  * recreated script goes. */
-const extractScripts = (loaded: LoadedDocument) =>
-	Array.from(loaded.document.querySelectorAll('script'))
+const extractScripts = (loaded: LoadedDocument) => {
+	// React slot content goes into its islands now, before the page is
+	// swapped in and its islands hydrate; the script that would have moved
+	// it then finds nothing to do (core/islandSlotSources.ts).
+	relocateIslandSlotSources(loaded.document);
+
+	return Array.from(loaded.document.querySelectorAll('script'))
 		.filter(isExecutableScript)
 		.map((source) => {
 			const placeholder =
@@ -636,6 +642,7 @@ const extractScripts = (loaded: LoadedDocument) =>
 
 			return pending;
 		});
+};
 
 /* ------------------------------------------------------------------ */
 /* Stylesheets, head and body                                          */
