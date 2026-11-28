@@ -110,7 +110,7 @@ type VuePageRenderOptions = StreamingSlotEnhancerOptions &
  *    templating + Tailwind without paying the runtime cost. The build
  *    pipeline also skips emitting the per-page client bundle (and its
  *    manifest entry) when this option is set at registration time —
- *    `scanVueSsrOnlyPages` reads the literal `client: 'none'` token
+ *    `scanServerOnlyPages` reads the literal `client: 'none'` token
  *    from the handler source and excludes the matching .vue entry
  *    from the client bundler pass. */
 type VuePageClientMode =

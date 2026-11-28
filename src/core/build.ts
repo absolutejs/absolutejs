@@ -2154,31 +2154,45 @@ const buildUnlocked = async ({
 	const shouldCompileVue = vueDir && vueEntries.length > 0;
 	const shouldCompileAngular = angularDir && angularEntries.length > 0;
 
-	// Resolve the SSR-only Vue page set by statically scanning project
-	// source for `handleVuePageRequest({ client: 'none', ... })` calls,
-	// then mapping the literal manifest keys back to absolute .vue entry
-	// paths. SSR-only pages skip the client hydration index and the
-	// per-page client bundle — see `scanVueSsrOnlyPages` for the
-	// detection contract. Falls back to empty (i.e. every Vue page gets
-	// a client bundle, today's behavior) whenever the static scan can't
-	// resolve a name; never produces false positives.
-	const ssrOnlyVueEntries = shouldCompileVue
-		? await tracePhase('scan/vue-ssr-only', async () => {
-				const { scanVueSsrOnlyPages } =
-					await import('../build/scanVueSsrOnlyPages');
-				const ssrOnlyPageNames = scanVueSsrOnlyPages(projectRoot, hmr);
-				if (ssrOnlyPageNames.size === 0) return new Set<string>();
-				const resolved = new Set<string>();
-				for (const entry of vueEntries) {
-					const name = basename(entry, '.vue');
-					if (ssrOnlyPageNames.has(name)) {
-						resolved.add(resolve(entry));
-					}
-				}
+	// Pages registered with `client: 'none'`, found by statically scanning
+	// project source for the page handler calls that say so (see
+	// `scanServerOnlyPages` for the detection contract). They render on
+	// the server only, so their client hydration index and page client
+	// bundle are not built. A name the scan cannot resolve keeps its
+	// bundle (today's behavior); it never produces a false positive.
+	const serverOnlyPages =
+		reactDir ||
+		shouldCompileSvelte ||
+		shouldCompileVue ||
+		shouldCompileAngular
+			? await tracePhase('scan/server-only-pages', async () => {
+					const { scanServerOnlyPages } =
+						await import('../build/scanServerOnlyPages');
 
-				return resolved;
-			})
-		: new Set<string>();
+					return scanServerOnlyPages(projectRoot, hmr);
+				})
+			: undefined;
+	/* Whether a page's client entry (index, or page client module) is
+	 * one of those, by the manifest name its file gives it. */
+	const isServerOnlyClientEntry = (
+		framework: 'angular' | 'react' | 'svelte',
+		path: string
+	) => {
+		const pages = serverOnlyPages?.[framework];
+		if (!pages || pages.size === 0) return false;
+		const name = toPascal(basename(path, extname(path)));
+
+		return [...pages].some((page) => toPascal(page) === name);
+	};
+	const ssrOnlyVueEntries = new Set(
+		shouldCompileVue && serverOnlyPages
+			? vueEntries
+					.filter((entry) =>
+						serverOnlyPages.vue.has(basename(entry, '.vue'))
+					)
+					.map((entry) => resolve(entry))
+			: []
+	);
 	const shouldCompileEmber = emberDir && emberEntries.length > 0;
 
 	// Deferred pages: the boot build compiles no Angular page, but the
@@ -2721,7 +2735,9 @@ const buildUnlocked = async ({
 		...vueServerPaths,
 		...angularServerPaths
 	];
-	const reactClientEntryPoints = [...reactEntries];
+	const reactClientEntryPoints = reactEntries.filter(
+		(entry) => !isServerOnlyClientEntry('react', entry)
+	);
 	// Client modules (build/clientModules.ts): built with the React pages,
 	// through stubs in the generated React directory so they share its root.
 	const clientModuleStubDir = join(
@@ -2745,14 +2761,22 @@ const buildUnlocked = async ({
 	// browser fetches each Angular module on demand — matching how
 	// React/Svelte work in dev. Bundling in production / non-HMR
 	// builds is unchanged.
-	const skipAngularClientBundle = hmr && angularClientPaths.length > 0;
+	const hydratedAngularClientPaths = angularClientPaths.filter(
+		(path) => !isServerOnlyClientEntry('angular', path)
+	);
+	const skipAngularClientBundle =
+		hmr && hydratedAngularClientPaths.length > 0;
 	const nonReactClientEntryPoints = [
-		...svelteIndexPaths,
-		...svelteClientPaths,
+		...svelteIndexPaths.filter(
+			(path) => !isServerOnlyClientEntry('svelte', path)
+		),
+		...svelteClientPaths.filter(
+			(path) => !isServerOnlyClientEntry('svelte', path)
+		),
 		...htmlEntries,
 		...vueIndexPaths,
 		...vueClientPaths,
-		...(skipAngularClientBundle ? [] : angularClientPaths),
+		...(skipAngularClientBundle ? [] : hydratedAngularClientPaths),
 		...(islandBootstrapPath ? [islandBootstrapPath] : [])
 	];
 	const [onlyWorkerClientEntry] = urlReferencedFiles;
@@ -3985,7 +4009,7 @@ const buildUnlocked = async ({
 	// files so the SSR `<script>import(URL)</script>` injection points
 	// at moduleServer-served code that's always fresh.
 	if (skipAngularClientBundle) {
-		for (const clientPath of angularClientPaths) {
+		for (const clientPath of hydratedAngularClientPaths) {
 			const fileBase = basename(clientPath, '.js');
 			const relFromCwd = relative(projectRoot, clientPath).replace(
 				/\\/g,

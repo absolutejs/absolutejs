@@ -1,32 +1,33 @@
-/* Build-time static analysis pass that walks project source looking
- * for `handleVuePageRequest({...})` calls flagged `client: 'none'`,
- * and returns the set of Vue page basenames the build should treat as
- * SSR-only.
+/* Build-time static analysis pass that walks project source looking for
+ * page handler calls flagged `client: 'none'` — `handleVuePageRequest`,
+ * `handleSveltePageRequest`, `handleAngularPageRequest` and
+ * `handleReactPageRequest` — and returns, per framework, the set of page
+ * names the build should treat as server-only.
  *
- * SSR-only pages keep their server bundle (used by the request handler)
- * and per-page scoped CSS, but skip the client hydration index and the
- * page client bundle entirely — no `<script type="module">` ships, no
- * manifest entry is emitted, and the bundler never sees them.
+ * Server-only pages keep their server bundle (used by the request handler)
+ * and their CSS, but skip the client hydration index and the page client
+ * bundle — no `<script type="module">` ships, no manifest entry is
+ * emitted, and the client pass never sees them.
  *
- * Heuristic: a CallExpression named `handleVuePageRequest` (either bare
- * or via property access) whose first argument is an ObjectLiteralExpression
- * containing both:
- *   - `client: 'none'`
- *   - `pagePath: asset(manifest, '<Name>')`
- * Each value may be a string literal or a `const` declared in the same file
+ * Heuristic: a CallExpression naming one of those handlers (bare or via
+ * property access) whose first argument is an ObjectLiteralExpression
+ * containing `client: 'none'` and the page's name:
+ *   - Vue, Svelte, Angular: `pagePath: asset(manifest, '<Name>')`.
+ *   - React: `index: asset(manifest, '<Name>Index')`, or, since a page that
+ *     does not hydrate needs no index, `Page: <Component>`, named after the
+ *     file the component is imported from (the build names a React page's
+ *     index after its file).
+ * Each string may be a literal or a `const` declared in the same file
  * (`const CLIENT = 'none'`, `as const` and `satisfies` included, and the
  * shorthand `{ client }`). Anything else (an import, a function call, a
  * `let`) can't be known at build time; that page keeps its client bundle,
  * which still works, it just isn't trimmed.
  *
- * The literal manifest key is the PascalCased basename of the .vue
- * source — the same key `compileVue` uses when generating the manifest —
- * so the build can resolve `<Name>` back to a concrete .vue entry path
- * without re-reading the manifest at scan time.
- */
+ * Names are the manifest keys: the PascalCased basename of the page's
+ * source for Vue, Svelte and Angular, the file's basename for React. */
 
 import { readdirSync, readFileSync, type Dirent } from 'node:fs';
-import { join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import type TS from 'typescript';
 import { ts } from '../utils/lazyTypescript';
 import { createStampedFileCache } from './stampedFileCache';
@@ -96,21 +97,33 @@ const collectSourceFiles = (root: string) => {
 	return out;
 };
 
-const fileMayContainVueHandler = (source: string) =>
-	source.includes('handleVuePageRequest');
+type ServerOnlyFramework = 'angular' | 'react' | 'svelte' | 'vue';
 
-const isHandleVuePageRequestCallee = (expression: TS.Expression) => {
-	if (ts.isIdentifier(expression)) {
-		return expression.text === 'handleVuePageRequest';
-	}
+const HANDLER_FRAMEWORKS: Record<string, ServerOnlyFramework> = {
+	handleAngularPageRequest: 'angular',
+	handleReactPageRequest: 'react',
+	handleSveltePageRequest: 'svelte',
+	handleVuePageRequest: 'vue'
+};
+
+const HANDLER_NAMES = Object.keys(HANDLER_FRAMEWORKS);
+
+const isServerOnlyFramework = (value: string): value is ServerOnlyFramework =>
+	Object.values(HANDLER_FRAMEWORKS).some((framework) => framework === value);
+
+const fileMayContainHandler = (source: string) =>
+	HANDLER_NAMES.some((name) => source.includes(name));
+
+/* The framework a page handler call is for, when `expression` names one. */
+const handlerFrameworkOf = (expression: TS.Expression) => {
+	if (ts.isIdentifier(expression)) return HANDLER_FRAMEWORKS[expression.text];
 	if (
 		ts.isPropertyAccessExpression(expression) &&
 		ts.isIdentifier(expression.name)
-	) {
-		return expression.name.text === 'handleVuePageRequest';
-	}
+	)
+		return HANDLER_FRAMEWORKS[expression.name.text];
 
-	return false;
+	return undefined;
 };
 
 const getPropertyName = (name: TS.PropertyName) => {
@@ -178,6 +191,42 @@ const collectConstStrings = (sourceFile: TS.SourceFile) => {
 	return constants;
 };
 
+/** Same-file import bindings: local name → module specifier. */
+type ImportSources = Map<string, string>;
+
+const collectImportSources = (sourceFile: TS.SourceFile) => {
+	const sources: ImportSources = new Map();
+	for (const statement of sourceFile.statements) {
+		if (
+			!ts.isImportDeclaration(statement) ||
+			!ts.isStringLiteral(statement.moduleSpecifier)
+		)
+			continue;
+		const specifier = statement.moduleSpecifier.text;
+		const clause = statement.importClause;
+		if (clause?.name) sources.set(clause.name.text, specifier);
+		const bindings = clause?.namedBindings;
+		if (bindings && ts.isNamedImports(bindings))
+			bindings.elements.forEach((element) =>
+				sources.set(element.name.text, specifier)
+			);
+	}
+
+	return sources;
+};
+
+/* A React page is named after its file: the module its component is
+ * imported from, without the extension. */
+const reactPageNameOf = (value: TS.Expression, imports: ImportSources) => {
+	const inner = unwrapExpression(value);
+	if (!ts.isIdentifier(inner)) return null;
+	const specifier = imports.get(inner.text);
+	if (!specifier) return null;
+	const file = basename(specifier);
+
+	return file.slice(0, file.length - extname(file).length) || file;
+};
+
 const readStringValue = (node: TS.Expression, constants: ConstStrings) => {
 	const inner = unwrapExpression(node);
 	if (ts.isIdentifier(inner)) return constants.get(inner.text) ?? null;
@@ -230,12 +279,22 @@ const readProperty = (property: TS.ObjectLiteralElementLike) => {
 	return name ? { name, value: property.initializer } : null;
 };
 
-const extractSsrOnlyPageName = (
+type FileBindings = { constants: ConstStrings; imports: ImportSources };
+
+const INDEX_SUFFIX = 'Index';
+
+/* The page name in a React handler's `index: asset(manifest, '<Name>Index')`. */
+const reactIndexName = (key: string | null) =>
+	key?.endsWith(INDEX_SUFFIX) ? key.slice(0, -INDEX_SUFFIX.length) : null;
+
+const extractServerOnlyPageName = (
+	framework: ServerOnlyFramework,
 	objectLiteral: TS.ObjectLiteralExpression,
-	constants: ConstStrings
+	{ constants, imports }: FileBindings
 ) => {
 	let hasClientNone = false;
-	let pageAssetKey: string | null = null;
+	let pageName: string | null = null;
+	let reactComponentName: string | null = null;
 
 	for (const element of objectLiteral.properties) {
 		const property = readProperty(element);
@@ -244,28 +303,34 @@ const extractSsrOnlyPageName = (
 		if (property.name === 'client')
 			hasClientNone =
 				readStringValue(property.value, constants) === 'none';
-		if (property.name === 'pagePath')
-			pageAssetKey = extractPagePathAssetKey(property.value, constants);
+		if (property.name === 'pagePath' && framework !== 'react')
+			pageName = extractPagePathAssetKey(property.value, constants);
+		if (property.name === 'index' && framework === 'react')
+			pageName = reactIndexName(
+				extractPagePathAssetKey(property.value, constants)
+			);
+		if (property.name === 'Page' && framework === 'react')
+			reactComponentName = reactPageNameOf(property.value, imports);
 	}
 
 	if (!hasClientNone) return null;
 
-	return pageAssetKey;
+	return pageName ?? reactComponentName;
 };
 
-/* The SSR-only page a `handleVuePageRequest({ … })` call names, when
- * `node` is such a call and says `client: 'none'`. */
-const ssrOnlyPageNameOfCall = (node: TS.Node, constants: ConstStrings) => {
-	if (
-		!ts.isCallExpression(node) ||
-		!isHandleVuePageRequestCallee(node.expression)
-	)
-		return null;
+/* The server-only page a page handler call names, as `<framework>:<name>`,
+ * when `node` is such a call and says `client: 'none'`. */
+const serverOnlyPageOfCall = (node: TS.Node, bindings: FileBindings) => {
+	if (!ts.isCallExpression(node)) return null;
+	const framework = handlerFrameworkOf(node.expression);
+	if (!framework) return null;
 	const [firstArg] = node.arguments;
+	const name =
+		firstArg && ts.isObjectLiteralExpression(firstArg)
+			? extractServerOnlyPageName(framework, firstArg, bindings)
+			: null;
 
-	return firstArg && ts.isObjectLiteralExpression(firstArg)
-		? extractSsrOnlyPageName(firstArg, constants)
-		: null;
+	return name ? `${framework}:${name}` : null;
 };
 
 const extractFromFile = (filePath: string) => {
@@ -277,7 +342,7 @@ const extractFromFile = (filePath: string) => {
 		return [];
 	}
 
-	if (!fileMayContainVueHandler(source)) return [];
+	if (!fileMayContainHandler(source)) return [];
 
 	const sourceFile = ts.createSourceFile(
 		filePath,
@@ -287,10 +352,13 @@ const extractFromFile = (filePath: string) => {
 		getScriptKind(filePath)
 	);
 
-	const constants = collectConstStrings(sourceFile);
+	const bindings: FileBindings = {
+		constants: collectConstStrings(sourceFile),
+		imports: collectImportSources(sourceFile)
+	};
 	const visit = (node: TS.Node) => {
-		const pageName = ssrOnlyPageNameOfCall(node, constants);
-		if (pageName) out.add(pageName);
+		const page = serverOnlyPageOfCall(node, bindings);
+		if (page) out.add(page);
 		ts.forEachChild(node, visit);
 	};
 
@@ -307,25 +375,35 @@ const extractFromFile = (filePath: string) => {
  * below is identical to an uncached scan. See `stampedFileCache.ts`. */
 const ssrOnlyNameCache = createStampedFileCache<string[]>();
 
-/** Walk every TypeScript source file under `projectRoot` and collect
- *  the set of Vue page manifest keys flagged `client: 'none'` at
- *  registration time. The returned names correspond to the PascalCased
- *  basenames of the .vue source files (e.g. `LandingPage` matches
- *  `LandingPage.vue`).
+/** The pages a project registers with `client: 'none'`, by framework, as
+ *  manifest names. Walks every TypeScript source file under
+ *  `projectRoot`.
  *
  *  `memoise` is set for dev builds only; a production build scans once and
  *  opts out so it pays no stat pass. */
-export const scanVueSsrOnlyPages = (projectRoot: string, memoise = false) => {
+export const scanServerOnlyPages = (projectRoot: string, memoise = false) => {
 	const files = collectSourceFiles(projectRoot);
-	const ssrOnlyPageNames = new Set<string>();
+	const pages: Record<ServerOnlyFramework, Set<string>> = {
+		angular: new Set(),
+		react: new Set(),
+		svelte: new Set(),
+		vue: new Set()
+	};
+
+	const record = (page: string) => {
+		const separator = page.indexOf(':');
+		const framework = page.slice(0, separator);
+		if (isServerOnlyFramework(framework))
+			pages[framework].add(page.slice(separator + 1));
+	};
 
 	for (const file of files) {
-		const names = memoise
+		const found = memoise
 			? ssrOnlyNameCache.read(file, () => extractFromFile(file))
 			: extractFromFile(file);
-		for (const name of names) ssrOnlyPageNames.add(name);
+		found.forEach(record);
 	}
 	if (memoise) ssrOnlyNameCache.endPass();
 
-	return ssrOnlyPageNames;
+	return pages;
 };

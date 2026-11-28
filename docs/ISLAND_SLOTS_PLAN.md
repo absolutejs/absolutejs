@@ -2,7 +2,8 @@
 
 Status: slots for React host pages and all four island frameworks
 (beta.464); pages that do not hydrate on every framework, with the refresh
-reaching slot content (beta.465). Prototypes for the rest: branches
+reaching slot content (beta.465), and their client bundles left out of the
+build (beta.466). Prototypes for the rest: branches
 `proto/island-server-children` and `proto/region-refresh` (28 November
 2026). This plan replaces further work on React Server Components (RSC
 Phases 3–6, parked; see "What happens to RSC" below).
@@ -46,8 +47,15 @@ the page's entry (`index` / `indexPath`) optional, as on Vue. Nothing the
 client app reads is sent: no entry, no props (so they need not
 serialize), no streamed-slot hold (`__ABS_SLOT_HYDRATION_PENDING__`,
 which only hydration would release), and on Angular no request context
-or base href. Setting it with `ssr: false` is an error. Still to do: the
-build skipping the unused client bundle, as Vue's does.
+or base href. Setting it with `ssr: false` is an error.
+
+The build leaves their client entries out too (beta.466):
+`build/scanServerOnlyPages.ts`, Vue's scanner generalised, finds every
+page handler call that says `client: 'none'` and the page it names (for
+React, the file its `Page` component is imported from, since such a page
+has no `index`), and the client pass skips those pages' React index,
+Svelte index and page module, and Angular hydration entry. Their server
+bundles and CSS stay.
 
 **In dev** such a page gets the small HMR client HTML pages get
 (`core/serverOnlyPageHmr.ts`, shared with Vue), marked as a page that
@@ -164,8 +172,8 @@ refresh depends on.
 2. **Done (beta.465): `client: 'none'` for React, Svelte and Angular
    pages**, and the refresh hook (piece 3).
    `tests/integration/server/server-only-pages.test.ts`, dev and
-   production, edits in dev included. Next: the build skipping these
-   pages' client bundles, as Vue's does.
+   production, edits in dev included. The build skipping their client
+   entries followed in beta.466.
 3. **`slots` on the other hosts**: the Svelte and Vue `<Island>`
    components, and HTML pages' `<absolute-island>` (children in
    `<template slot="name">`). React's shipped with step 1.
