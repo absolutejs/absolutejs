@@ -1,3 +1,4 @@
+import { isAbsoluteCustomElement } from '../utils/vueCustomElements';
 import { readFileSync, realpathSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -144,8 +145,8 @@ export const compileVueServerModule = async (sourcePath: string) => {
 				compilerOptions: {
 					bindingMetadata: compiledScript.bindings,
 					expressionPlugins: ['typescript'],
-					prefixIdentifiers: true,
-					isCustomElement: (tag) => tag === 'absolute-island'
+					isCustomElement: isAbsoluteCustomElement,
+					prefixIdentifiers: true
 				},
 				filename: sourcePath,
 				id: componentId,

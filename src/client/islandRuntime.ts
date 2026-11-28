@@ -9,6 +9,7 @@ import { readIslandStyleNonce } from '../core/islandStylesheet';
 import { islandHydrationState } from './islandHydrationState';
 import { initializeIslandMarkupSnapshot } from './preserveIslandMarkup';
 import { prepareBrowserTranslationHydration } from './browserTranslation';
+import { hydrateAroundIslandSlots } from './islandSlots';
 
 initializeIslandMarkupSnapshot();
 
@@ -219,7 +220,9 @@ const hydrateByFramework = async (
 		if (!isReactComponent(resolvedComponent))
 			throw unresolvedIslandError(resolvedComponent);
 
-		hydrateReactIsland(resolvedComponent, element, propsRecord);
+		hydrateAroundIslandSlots(element, () =>
+			hydrateReactIsland(resolvedComponent, element, propsRecord)
+		);
 		element.dataset.hydrated = 'true';
 
 		return;
@@ -242,7 +245,9 @@ const hydrateByFramework = async (
 			throw unresolvedIslandError(resolvedComponent);
 
 		await hydratePreservingBrowserTranslation(element, () =>
-			hydrateSvelteIsland(resolvedComponent, element, propsRecord)
+			hydrateAroundIslandSlots(element, () =>
+				hydrateSvelteIsland(resolvedComponent, element, propsRecord)
+			)
 		);
 		element.dataset.hydrated = 'true';
 
@@ -266,7 +271,9 @@ const hydrateByFramework = async (
 			throw unresolvedIslandError(resolvedComponent);
 
 		await hydratePreservingBrowserTranslation(element, () =>
-			hydrateVueIsland(resolvedComponent, element, propsRecord)
+			hydrateAroundIslandSlots(element, () =>
+				hydrateVueIsland(resolvedComponent, element, propsRecord)
+			)
 		);
 		element.dataset.hydrated = 'true';
 

@@ -218,48 +218,66 @@ export const mountAngularIsland = async <Props extends Record<string, unknown>>(
 	const { createComponent, inputBinding } = await import('@angular/core');
 	const selector = getAngularIslandSelector(islandId);
 	const { app, environmentInjector } = await getAngularIslandApp();
+	const [
+		{ registerIslandDisposer },
+		{ liftIslandSlots, restoreIslandSlots }
+	] = await Promise.all([
+		import('../client/islandDisposers'),
+		import('../client/islandSlots')
+	]);
 
-	let rootElement = element.querySelector(selector);
-	if (!(rootElement instanceof HTMLElement)) {
-		element.innerHTML = `<${selector}></${selector}>`;
-		rootElement = element.querySelector(selector);
+	const mountIntoIsland = () => {
+		let rootElement = element.querySelector(selector);
+		if (!(rootElement instanceof HTMLElement)) {
+			element.innerHTML = `<${selector}></${selector}>`;
+			rootElement = element.querySelector(selector);
+		}
+		if (!(rootElement instanceof HTMLElement)) return app;
+
+		const componentSelector =
+			getClientAngularComponentSelector(component) ??
+			getSelectorFromRenderedIsland(rootElement);
+		if (!componentSelector) return app;
+
+		rootElement.innerHTML = `<${componentSelector}></${componentSelector}>`;
+		const hostElement = rootElement.querySelector(componentSelector);
+		if (!(hostElement instanceof HTMLElement)) return app;
+
+		const bindings = Object.entries(props).map(([key, value]) =>
+			inputBinding(key, () => value)
+		);
+		const componentRef = createComponent(component, {
+			bindings,
+			environmentInjector,
+			hostElement
+		});
+		app.attachView(componentRef.hostView);
+		componentRef.changeDetectorRef.detectChanges();
+		window.__ABS_ANGULAR_ISLAND_APPS__ ??= [];
+		window.__ABS_ANGULAR_ISLAND_APPS__.push(app);
+		/* So a soft navigation can tear this island down with the body it lives
+		 * in (client/islandDisposers.ts). Detached from the application before
+		 * it is destroyed, or the app keeps change-detecting a dead view. The
+		 * shared island application itself is deliberately left running: it is
+		 * created once per document and the next page's islands attach to it. */
+		registerIslandDisposer(element, () => {
+			app.detachView(componentRef.hostView);
+			componentRef.destroy();
+		});
+
+		return app;
+	};
+
+	/* Server-rendered slot content (client/islandSlots.ts). An Angular
+	 * island is not hydrated: mountIntoIsland replaces its markup, so the content
+	 * is taken out first, in the same task, and the `<absolute-slot>`
+	 * elements Angular renders take it back as they connect. */
+	liftIslandSlots(element);
+	try {
+		return mountIntoIsland();
+	} finally {
+		restoreIslandSlots(element);
 	}
-	if (!(rootElement instanceof HTMLElement)) return app;
-
-	const componentSelector =
-		getClientAngularComponentSelector(component) ??
-		getSelectorFromRenderedIsland(rootElement);
-	if (!componentSelector) return app;
-
-	rootElement.innerHTML = `<${componentSelector}></${componentSelector}>`;
-	const hostElement = rootElement.querySelector(componentSelector);
-	if (!(hostElement instanceof HTMLElement)) return app;
-
-	const bindings = Object.entries(props).map(([key, value]) =>
-		inputBinding(key, () => value)
-	);
-	const componentRef = createComponent(component, {
-		bindings,
-		environmentInjector,
-		hostElement
-	});
-	app.attachView(componentRef.hostView);
-	componentRef.changeDetectorRef.detectChanges();
-	window.__ABS_ANGULAR_ISLAND_APPS__ ??= [];
-	window.__ABS_ANGULAR_ISLAND_APPS__.push(app);
-	/* So a soft navigation can tear this island down with the body it lives
-	 * in (client/islandDisposers.ts). Detached from the application before
-	 * it is destroyed, or the app keeps change-detecting a dead view. The
-	 * shared island application itself is deliberately left running: it is
-	 * created once per document and the next page's islands attach to it. */
-	const { registerIslandDisposer } =
-		await import('../client/islandDisposers');
-	registerIslandDisposer(element, () => {
-		app.detachView(componentRef.hostView);
-		componentRef.destroy();
-	});
-
-	return app;
 };
 export const renderAngularIslandToHtml = async <
 	Props extends Record<string, unknown>

@@ -168,6 +168,13 @@ export type IslandRegistryProps<
 		? NormalizeProps<Props>
 		: Record<string, never>;
 
+/** Content rendered on the server for an island's `<absolute-slot
+ *  name="…">` elements, by slot name. The island places it without
+ *  receiving it as a prop, downloading its code or hydrating it
+ *  (docs/ISLAND_SLOTS_PLAN.md). `Content` is the host framework's node
+ *  type. */
+export type IslandSlotsProp<Content> = { slots?: Record<string, Content> };
+
 export type RuntimeIslandRenderProps = {
 	component: string;
 	framework: IslandFramework;

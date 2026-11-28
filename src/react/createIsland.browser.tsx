@@ -1,6 +1,8 @@
+import type { ReactNode } from 'react';
 import type {
 	IslandRegistry,
 	IslandRegistryInput,
+	IslandSlotsProp,
 	TypedIslandRenderProps
 } from '../../types/island';
 import {
@@ -12,7 +14,12 @@ import { IslandWithStylesheet } from './IslandStyleLink';
 export const createTypedIsland = <T extends IslandRegistryInput>(
 	_registry: IslandRegistry<T>
 ) => {
-	const Island = (props: TypedIslandRenderProps<T>) => {
+	// `slots` were rendered into the island's markup on the server, which
+	// this keeps as it is.
+	const Island = ({
+		slots: _slots,
+		...props
+	}: TypedIslandRenderProps<T> & IslandSlotsProp<ReactNode>) => {
 		const { attributes, innerHTML } = preserveIslandMarkup(props);
 
 		return (
