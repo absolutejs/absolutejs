@@ -59,6 +59,10 @@ type ReactPageRenderOptions = StreamingSlotEnhancerOptions &
 		 *  byte. Only worth it on pages static enough that the 304 beats the
 		 *  stream. See {@link PageCacheOptions.bufferStreamForEtag}. */
 		bufferStreamForEtag?: boolean;
+		/** `'none'`: the page is rendered on the server and never hydrated;
+		 *  it ships no page JavaScript, and only its islands hydrate.
+		 *  (Prototype; Vue pages have the same option.) */
+		client?: 'none';
 	};
 export type ReactPageRequestInput<
 	Props extends Record<string, unknown> = Record<never, never>
@@ -251,7 +255,8 @@ const renderReactPageRequest = async <
 
 			/* Recorded where the entry is known: a streamed page sends its
 			 * headers long before this markup exists. */
-			setPageEntry(withBasePath(resolvedIndex));
+			const clientNone = options.client === 'none';
+			if (!clientNone) setPageEntry(withBasePath(resolvedIndex));
 
 			/* A render that never finishes otherwise never answers: the
 			 * shell streams and then nothing, until Bun's idleTimeout
@@ -261,11 +266,15 @@ const renderReactPageRequest = async <
 			const abort = createRenderAbort();
 			const stream = await renderToReadableStream(element, {
 				// Under a base path the browser reaches the entry through it.
-				bootstrapModules: [withBasePath(resolvedIndex)],
-				bootstrapScriptContent:
-					BROWSER_TRANSLATION_BASELINE_SCRIPT +
-					propsScript +
-					refreshSetup,
+				...(clientNone
+					? {}
+					: {
+							bootstrapModules: [withBasePath(resolvedIndex)],
+							bootstrapScriptContent:
+								BROWSER_TRANSLATION_BASELINE_SCRIPT +
+								propsScript +
+								refreshSetup
+						}),
 				// React writes this nonce on its bootstrap and streaming
 				// scripts when secureHeaders() is on.
 				nonce: readCspNonce(),
