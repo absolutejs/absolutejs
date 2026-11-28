@@ -88,7 +88,7 @@ export const handleReactServerReload = () => {
 	if (detectCurrentFramework() !== 'react') return;
 	const update = readPageUpdate();
 	if (!update) return;
-	const href = window.location.href;
+	const { href } = window.location;
 	const pending = refreshInPlace(update)
 		.then((outcome) => {
 			if (window.location.href !== href || readPageUpdate() !== update)
@@ -123,6 +123,7 @@ export const handleReactUpdate = (message: {
 }) => {
 	if (pendingProps) {
 		void pendingProps.then(() => handleReactUpdate(message));
+
 		return;
 	}
 	const currentFramework = detectCurrentFramework();
