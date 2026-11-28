@@ -6,8 +6,9 @@
  *  is why these are worth telling apart. `hole` is a partial-prerender
  *  slot that failed, leaving its fallback in place: the visitor got a
  *  usable page, so it is a degradation rather than a failure. `load` is a
- *  file route's `load` function. */
-export type ServerErrorKind = 'hole' | 'load' | 'page' | 'stream';
+ *  file route's `load` function. `action` is a React server action that
+ *  threw: the caller's promise rejects with it. */
+export type ServerErrorKind = 'action' | 'hole' | 'load' | 'page' | 'stream';
 
 export type ServerErrorReport = {
 	error: unknown;

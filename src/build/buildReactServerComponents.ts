@@ -9,6 +9,7 @@ import {
 	Transpiler
 } from 'bun';
 import {
+	REACT_SERVER_ACTIONS_MANIFEST_KEY,
 	REACT_SERVER_CLIENT_MANIFEST_KEY,
 	REACT_SERVER_PAGE_MANIFEST_SUFFIX,
 	REACT_SERVER_PAYLOAD_GLOBAL,
@@ -16,6 +17,14 @@ import {
 	REACT_SERVER_RUNTIME_FILE
 } from '../react/serverComponents/constants';
 import { logWarn } from '../utils/logger';
+import {
+	type ActionPluginOptions,
+	actionsEntrySource,
+	callServerSource,
+	scanServerActionModules,
+	serverActionRegistrationPlugin,
+	serverActionStubPlugin
+} from './reactServerActions';
 import { normalizePath } from '../utils/normalizePath';
 import { toPascal } from '../utils/stringModifiers';
 import { validateSafePath } from '../utils/validateSafePath';
@@ -325,6 +334,7 @@ globalThis.__webpack_chunk_load__ = (id) => {
 
 const clientEntrySource = () =>
 	`import './ReactServerClientRuntime';
+import { callServer } from './ReactServerCallServer';
 import { createFromReadableStream } from 'react-server-dom-webpack/client.browser';
 import { hydrateRoot } from 'react-dom/client';
 import { createElement, use, useEffect } from 'react';
@@ -348,7 +358,9 @@ const stream = new ReadableStream({
 		}
 	}
 });
-const root = createFromReadableStream(stream);
+// \`callServer\`: how a server action passed down as a prop reaches the
+// server when a client component calls it.
+const root = createFromReadableStream(stream, { callServer });
 // The page's inline bootstrap holds streamed slot content back
 // (__ABS_SLOT_HYDRATION_PENDING__) so hydration compares against the HTML the
 // server rendered: a slot whose fallback is a React node would otherwise
@@ -511,6 +523,13 @@ export const buildReactServerComponents = async ({
 	].sort();
 	if (pages.length === 0) return emptyResult();
 	assertFlightPackage(projectRoot);
+	// Every 'use server' module, found before the build: they all have to
+	// be in the react-server build the pages are in (reactServerActions.ts).
+	const actionModules = scanServerActionModules(directory, projectRoot);
+	const actionPluginOptions: ActionPluginOptions = {
+		directory,
+		modules: actionModules
+	};
 
 	const generatedDir = join(
 		projectRoot,
@@ -545,14 +564,41 @@ export const buildReactServerComponents = async ({
 	const serverSourcemap = isDev ? 'inline' : 'linked';
 
 	const clientModules = new Map<string, ClientModule>();
+	const actionsEntry =
+		actionModules.size === 0
+			? undefined
+			: writeGeneratedFile(
+					join(
+						generatedDir,
+						`${REACT_SERVER_ACTIONS_MANIFEST_KEY}.ts`
+					),
+					actionsEntrySource(
+						[...actionModules.values()],
+						MANIFEST_SPECIFIER
+					)
+				);
 	const serverResult = await bunBuild({
 		conditions: ['react-server'],
 		define: sharedDefine,
-		entrypoints: pageEntries.map((page) => page.entry),
+		entrypoints: [
+			...pageEntries.map((page) => page.entry),
+			...(actionsEntry ? [actionsEntry] : [])
+		],
 		format: 'esm',
 		naming: '[name].[hash].[ext]',
 		outdir: join(buildPath, 'react', 'server', 'rsc'),
-		plugins: [createClientReferencePlugin(projectRoot, clientModules)],
+		// The action plugin first: the client-reference plugin answers for
+		// every source file, and the first answer wins.
+		plugins: [
+			serverActionRegistrationPlugin({
+				...actionPluginOptions,
+				flightServer: Bun.resolveSync(
+					'react-server-dom-webpack/server.edge',
+					projectRoot
+				)
+			}),
+			createClientReferencePlugin(projectRoot, clientModules)
+		],
 		root: generatedDir,
 		sourcemap: serverSourcemap,
 		splitting: true,
@@ -574,6 +620,10 @@ export const buildReactServerComponents = async ({
 		join(generatedDir, 'ReactServerClientRuntime.ts'),
 		clientRuntimeSource(modules)
 	);
+	const callServerModule = writeGeneratedFile(
+		join(generatedDir, 'ReactServerCallServer.ts'),
+		callServerSource()
+	);
 	const clientEntry = writeGeneratedFile(
 		join(generatedDir, 'ReactServerClient.ts'),
 		clientEntrySource()
@@ -585,6 +635,16 @@ export const buildReactServerComponents = async ({
 			format: 'esm',
 			naming: '[name].[hash].[ext]',
 			outdir: join(buildPath, 'react', 'server', 'ssr'),
+			plugins: [
+				serverActionStubPlugin({
+					...actionPluginOptions,
+					callServer: { kind: 'server' },
+					flightClient: Bun.resolveSync(
+						'react-server-dom-webpack/client.edge',
+						projectRoot
+					)
+				})
+			],
 			root: generatedDir,
 			sourcemap: serverSourcemap,
 			target: 'bun',
@@ -600,6 +660,16 @@ export const buildReactServerComponents = async ({
 				entry: '[name].[hash].[ext]'
 			},
 			outdir: join(buildPath, 'react', 'rsc'),
+			plugins: [
+				serverActionStubPlugin({
+					...actionPluginOptions,
+					callServer: { kind: 'browser', module: callServerModule },
+					flightClient: Bun.resolveSync(
+						'react-server-dom-webpack/client.browser',
+						projectRoot
+					)
+				})
+			],
 			root: generatedDir,
 			splitting: true,
 			target: 'browser',
@@ -646,6 +716,14 @@ export const buildReactServerComponents = async ({
 		for (const key of pageKeys.keys.get(page.name) ?? [])
 			manifest[key] = resolve(output.path);
 	}
+	const actionsOutput = findOutput(
+		serverResult.outputs,
+		REACT_SERVER_ACTIONS_MANIFEST_KEY
+	);
+	if (actionsOutput)
+		manifest[REACT_SERVER_ACTIONS_MANIFEST_KEY] = resolve(
+			actionsOutput.path
+		);
 
 	const result: ReactServerBuildResult = {
 		logs,

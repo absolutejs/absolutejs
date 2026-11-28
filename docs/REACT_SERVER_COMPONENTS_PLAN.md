@@ -172,44 +172,58 @@ convention) or the default export.
 
 ## Server Actions (Phase 2)
 
-- **Compile.** The react-server plugin also handles `"use server"` files
-  and inline `"use server"` functions: exports are wrapped with
-  `registerServerReference(fn, id, name)`; in the ssr/client passes the same
-  module becomes `createServerReference(id, callServer)` stubs. Inline
-  closures are hoisted by a Bun.Transpiler-based transform to module scope
-  with bound arguments (Phase 2b; Phase 2a supports file-level
-  `"use server"` only).
-- **Ids.** `HMAC-SHA256(buildSecret, moduleId + '#' + export)`, truncated
-  to 128 bits; the build writes `server-actions.json` (id → bundle + export)
-  under `react/server/` (never served). Unknown ids → 404, no fallback
-  lookup, so ids cannot be enumerated or guessed into arbitrary exports.
-- **Endpoint.** One Elysia route mounted by `prepare()` when the directory
-  is set: `POST /__absolute/action` (configurable). It loads the action from
-  the manifest, `decodeReply`/`decodeAction` with the server manifest, runs it
-  inside the existing request context (`getCurrentAbsoluteRequest`, cookies,
-  `@absolutejs/auth` `protectRoute`-style guards available through Elysia
-  context), and returns a Flight stream of the result plus a re-rendered
-  tree when the action revalidates.
-- **Progressive enhancement.** `<form action={serverFn}>` renders a real
-  `<form method="post">` with the `$ACTION_ID_*` hidden field
-  (`decodeAction`/`decodeFormState`); without JS the POST hits the page URL
-  and the handler runs the action, then renders the page with
-  `formState` for `useActionState`.
-- **Typed results.** Actions are plain async functions, so client code
-  imports them with their TS types; a typecheck fixture proves
-  `Awaited<ReturnType<typeof action>>` flows to `useActionState`.
-- **CSRF.** Same-origin check on `Origin` (fallback `Sec-Fetch-Site`) for
-  every action POST, plus `Content-Type` allowlist
-  (`text/plain`/`multipart/form-data` from React); cross-origin → 403.
-  Works with `secureHeaders()`' `form-action 'self'`.
-- **Closures/arguments.** Bound closure values are encrypted
-  (AES-GCM, per-build key derived from `ABSOLUTE_ACTION_SECRET` or a
-  generated secret persisted in the build dir) before they reach the
-  client; if no secret is configured in production, actions with bound
-  closures fail the build instead of shipping plaintext. Arguments are
-  validated: actions may export a TypeBox/Standard-Schema `schema` that the
-  endpoint checks before calling; `decodeReply` limits (max body size,
-  max rows) guard the DoS class fixed in 19.2.3.
+Phase 2a (built): file-level `'use server'`, called from client components
+and passed down as props. Phase 2b (next): `<form action={serverFn}>`
+without JavaScript and `useActionState`. Inline `'use server'` closures are
+Phase 4.
+
+- **Every exported action is a public endpoint.** Anyone can call it with
+  any arguments, so it checks who is asking and what it was sent, the way a
+  route handler would. Only a module's exports are registered; a helper it
+  does not export cannot be reached.
+- **Where they live.** Action modules must be under
+  `reactServerComponentsDirectory`. The build scans that directory for them
+  first, so every one is in the react-server build the pages are in; a
+  second copy would have module state of its own, and an action would
+  change a value the pages never read. A `'use server'` module found
+  anywhere else stops the build with an error naming the file. Its helpers
+  can be imported from anywhere.
+- **Compile.** In the react-server pass the module keeps its code and each
+  exported function is registered with `registerServerReference` (the
+  module imports itself, which covers default and renamed exports). In the
+  ssr and client passes it becomes `createServerReference` stubs; the
+  browser's stubs call the endpoint, and React's edge client makes calling one
+  during the server render throw. A generated `ReactServerActions` entry
+  (in the manifest) maps id → function for the endpoint.
+- **Ids.** A hash of the module's path within the project and the export's
+  name, truncated to 128 bits. No secret by default, so every server built
+  from the same code agrees on every id, with or without a shared build
+  directory. When `ABSOLUTE_ACTION_SECRET` is set the hash is an HMAC keyed
+  by it, which keeps ids from being worked out from the source; it is not
+  access control, since a page that uses an action hands its id to every
+  visitor. An unknown id gets a 404 with `x-absolute-action-missing: 1`, and
+  the browser's error says the action no longer exists and to reload, the
+  usual cause being a deploy while the page was open.
+- **Endpoint.** `POST /__absolute/action`, mounted by `prepare()` when the
+  directory is set or the manifest has `ReactServerActions` (so it works
+  under `absolute start`, whose runtime config does not carry the
+  directory). It decodes the arguments with `decodeReply`, calls the action,
+  and answers with a Flight stream of the result (`text/x-component`,
+  `cache-control: no-store`). A throw rejects the caller's promise and is
+  reported through `onServerError` with kind `action`.
+- **Same-origin only.** An `Origin` header must be this site's; without
+  one, `Sec-Fetch-Site` must be `same-origin`; a request with neither is
+  refused, and the 403 names the missing headers. Browsers send one or both
+  on every POST, so only scripts are affected, and server code calls an
+  action by importing it. The body must be `text/plain` or
+  `multipart/form-data` (what React sends): 415 otherwise.
+- **Arguments.** Plain values, as React encodes them. Passing one action to
+  another as an argument is refused for now with a 400 saying so.
+- **Still to do.** Progressive-enhancement forms (`decodeAction` /
+  `decodeFormState`) and `useActionState` (2b); re-rendering the tree after
+  an action; argument schemas; body-size limits; running the action inside
+  the request context (cookies, auth guards); a basePath-aware endpoint;
+  encrypted bound closures (Phase 4).
 
 ## Interop
 
@@ -289,7 +303,7 @@ convention) or the default export.
   nor the production payload contains the project path (raw or realpath),
   `stack`, `props`, `$E` or server code. `absolute dev` is still for local
   development only; do not expose a dev server publicly.
-- Action ids, CSRF, closure encryption, argument validation: Phase 2 above.
+- Action ids, the same-origin check, closures, argument validation: Phase 2 above.
 - Known Flight CVEs: version floor in decision 1.
 
 ## Phases and exit criteria
@@ -300,11 +314,10 @@ convention) or the default export.
    *Exit:* tests/integration/server/react-server-components.test.ts green in
    dev and production (Playwright click on the client counter), unit tests
    for payload escaping/injection, packed-tarball e2e in a scaffolded app.
-2. **Phase 2 — Server Actions + package hygiene.** File-level
-   `"use server"`, action endpoint, progressive-enhancement forms,
-   `useActionState`, CSRF, HMAC ids; version check; add
-   `react-server-dom-webpack` as optional peer + devDependency (needs a
-   lockfile update in the main checkout).
+2. **Phase 2 — Server Actions + package hygiene.** Done: the
+   `react-server-dom-webpack` optional peer and dev dependency, and file-level
+   `'use server'` with the endpoint, same-origin check and ids (2a). Next:
+   progressive-enhancement forms and `useActionState` (2b).
    *Exit:* Playwright: action mutates server state and re-renders with and
    without JS; forged/unknown id → 404; cross-origin POST → 403.
 3. **Phase 3 — Navigation + HMR + slots.** `Accept: text/x-component`

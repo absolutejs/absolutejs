@@ -48,6 +48,8 @@ import { isPrerendering } from '../utils/isPrerendering';
 import { health, resolveHealthConfig } from '../plugins/health';
 import { rateLimit } from '../plugins/rateLimit';
 import { askedPathOf, routingRules } from '../plugins/routingRules';
+import { reactServerActions } from '../react/serverComponents/actionEndpoint';
+import { REACT_SERVER_ACTIONS_MANIFEST_KEY } from '../react/serverComponents/constants';
 import { requestLog } from '../plugins/requestLog';
 import { shutdown } from '../plugins/shutdown';
 import { hasForeignErrorHook } from './appErrorHooks';
@@ -350,6 +352,19 @@ const warmPrewarmDirs = async (
 	}).done;
 };
 
+/* Only for an app with server components: nothing is mounted otherwise.
+ * The configured directory says so in development; in production the
+ * manifest does, since the production runtime carries the build's
+ * manifest and not that key of the config. */
+const reactServerActionsFor = (
+	config: { reactServerComponentsDirectory?: string },
+	manifest: () => Record<string, string>
+) =>
+	config.reactServerComponentsDirectory ||
+	manifest()[REACT_SERVER_ACTIONS_MANIFEST_KEY]
+		? reactServerActions(manifest)
+		: new Elysia({ name: 'absolutejs-react-server-actions-off' });
+
 const resolveDevIndexFileName = (manifestValue: string, baseName: string) => {
 	if (manifestValue.includes('/react/')) return `${baseName}.tsx`;
 	if (manifestValue.includes('/svelte/')) return `${baseName}.svelte.js`;
@@ -587,6 +602,8 @@ const prepareDev = async (
 				isFrameworkFile: servedFromBuildDirectory(buildDir)
 			})
 		)
+		// React server actions: POST /__absolute/action (actionEndpoint.ts).
+		.use(reactServerActionsFor(config, () => result.manifest))
 		.use(health(config.health))
 		// Renders and clears form-action results (formActionFlash.ts).
 		.use(formActionRuntime())
@@ -1344,6 +1361,8 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 					isFrameworkFile: servedFromBuildDirectory(buildDir)
 				})
 			)
+			// React server actions: POST /__absolute/action (actionEndpoint.ts).
+			.use(reactServerActionsFor(config, () => manifest))
 			.use(health(config.health))
 			// Renders and clears form-action results (formActionFlash.ts).
 			.use(formActionRuntime())
@@ -1400,6 +1419,8 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 				isFrameworkFile: servedFromBuildDirectory(buildDir)
 			})
 		)
+		// React server actions: POST /__absolute/action (actionEndpoint.ts).
+		.use(reactServerActionsFor(config, () => manifest))
 		.use(health(config.health))
 		// Renders and clears form-action results (formActionFlash.ts).
 		.use(formActionRuntime())

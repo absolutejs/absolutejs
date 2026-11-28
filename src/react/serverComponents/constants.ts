@@ -1,5 +1,9 @@
 /* Shared by the React Server Components build pass and page handler. */
-
+/** Where the browser posts a server action's arguments. */
+export const REACT_SERVER_ACTION_PATH = '/__absolute/action';
+/** Manifest key of the react-server bundle that holds every server
+ *  action by id, for the action endpoint. */
+export const REACT_SERVER_ACTIONS_MANIFEST_KEY = 'ReactServerActions';
 /** Manifest key of the browser entry that hydrates every RSC page. */
 export const REACT_SERVER_CLIENT_MANIFEST_KEY = 'ReactServerClient';
 /** `asset(manifest, '<Page>RSC')` names a page's react-server bundle. A
