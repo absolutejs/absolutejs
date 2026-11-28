@@ -5,6 +5,7 @@ import { DEFAULT_PORT } from '../../constants';
 import { loadRawConfig } from '../../utils/loadConfig';
 import { isPortInUse, portListenerPids } from '../../utils/portInUse';
 import { colors } from '../tuiPrimitives';
+import { measureTypeCost, type TypeCostReport } from '../typeCost';
 import {
 	ANGULAR_RUNTIME_PACKAGES,
 	typeGraphCoherence
@@ -265,6 +266,102 @@ const secureHeadersCheck = () => {
 	);
 };
 
+/* Above these a type-aware lint process (which holds the program and more)
+ * no longer fits a small workspace, and checking is slow enough to notice. */
+const TYPE_MEMORY_BUDGET_BYTES = 1.5 * 1024 * 1024 * 1024;
+const TYPE_CHECK_BUDGET_MS = 20_000;
+const SLOW_FILE_MS = 2_000;
+const BYTES_PER_GB = 1024 * 1024 * 1024;
+const MS_PER_SECOND = 1000;
+const THOUSAND = 1000;
+const SLOWEST_SHOWN = 3;
+const seconds = (milliseconds: number) =>
+	`${(milliseconds / MS_PER_SECOND).toFixed(1)} s`;
+const thousands = (count: number | null) =>
+	count === null ? '?' : `${Math.round(count / THOUSAND)}k`;
+
+/* A client spanning more endpoints than this is typed from (nearly) the whole
+ * server: embroidery-place's treaty<Server> spans its full API, its per-sub-app
+ * clients a few dozen each. */
+const EDEN_CLIENT_ENDPOINT_BUDGET = 150;
+
+const edenCheck = (clients: TypeCostReport['edenClients']) => {
+	const wide = clients.filter(
+		({ endpoints }) => endpoints > EDEN_CLIENT_ENDPOINT_BUDGET
+	);
+	if (wide.length === 0)
+		return check(
+			'ok',
+			'Eden clients',
+			clients.length === 0
+				? 'no Eden clients'
+				: `${clients.length} client${clients.length === 1 ? '' : 's'}, the widest ${clients[0]?.endpoints} endpoints`
+		);
+
+	return check(
+		'warn',
+		'Eden clients',
+		`${wide
+			.map(
+				({ endpoints, file, line, typeName }) =>
+					`${file}:${line} treaty<${typeName}> spans ${endpoints} endpoints`
+			)
+			.join(
+				', '
+			)}. Every file using it expands all of their types; a client per sub-app (treaty<typeof catalogRoutes>) expands only that sub-app's.`
+	);
+};
+
+/** What `doctor --types` adds: the program's cost, the files that drive it,
+ *  packages installed twice, and Eden clients typed from the whole server. */
+export const typeCostChecks = (report: TypeCostReport) => {
+	const gigabytes = (report.memoryBytes / BYTES_PER_GB).toFixed(1);
+	const overMemory = report.memoryBytes > TYPE_MEMORY_BUDGET_BYTES;
+	const overTime = report.checkMs > TYPE_CHECK_BUDGET_MS;
+	const advice = [
+		overMemory
+			? 'Type-aware lint and the editor hold this program in every process, so a small workspace runs out of memory.'
+			: '',
+		overTime
+			? 'Every type-aware lint and editor start waits on this check.'
+			: '',
+		overMemory || overTime ? 'The checks below say what to cut.' : ''
+	]
+		.filter(Boolean)
+		.join(' ');
+	const [slowest] = report.slowestFiles;
+	const checks: Check[] = [
+		check(
+			overMemory || overTime ? 'warn' : 'ok',
+			'Type cost',
+			`${report.files} files, ${gigabytes} GB, ${seconds(report.checkMs)} to check (${thousands(report.types)} types, ${thousands(report.instantiations)} instantiations; ${thousands(report.declarationLines)} lines of package declarations, ${thousands(report.projectLines)} of your own)${advice ? `. ${advice}` : ''}`
+		),
+		check(
+			slowest && slowest.milliseconds > SLOW_FILE_MS ? 'warn' : 'ok',
+			'Slowest type checks',
+			report.slowestFiles
+				.slice(0, SLOWEST_SHOWN)
+				.map(({ file, milliseconds }) => `${file} ${seconds(milliseconds)}`)
+				.join(', ') || 'nothing to check'
+		),
+		report.duplicates.length === 0
+			? check('ok', 'Duplicate typings', 'every package is loaded once')
+			: check(
+					'warn',
+					'Duplicate typings',
+					report.duplicates
+						.map(
+							({ copies, lines, name }) =>
+								`${name} is loaded ${copies.length} times (${thousands(lines)} lines: ${copies.map(({ version }) => version ?? '?').join(', ')}); a package pinning its own copy should take it as a peer`
+						)
+						.join('; ')
+				),
+		edenCheck(report.edenClients)
+	];
+
+	return checks;
+};
+
 const gatherChecks = async () => {
 	const config = await loadConfigOrNull();
 	const configCheck =
@@ -379,9 +476,17 @@ export const runDoctor = async (args: string[]) => {
 		process.stdout.write(`${head}\n\n`);
 	}
 
-	const checks = await gatherChecks();
+	const types = args.includes('--types')
+		? measureTypeCost(process.cwd())
+		: null;
+	const checks = [
+		...(await gatherChecks()),
+		...(types ? typeCostChecks(types) : [])
+	];
 	if (args.includes('--json')) {
-		process.stdout.write(`${JSON.stringify({ checks, fixes }, null, 2)}\n`);
+		process.stdout.write(
+			`${JSON.stringify({ checks, fixes, ...(types ? { types } : {}) }, null, 2)}\n`
+		);
 	} else {
 		printReport(checks);
 	}
