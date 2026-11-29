@@ -3,6 +3,8 @@ export { formAction } from './formAction';
 export { createTypedIsland } from './createIsland.browser';
 export {
 	absoluteIslandSlot,
+	islandSlotScript,
+	nextIslandSlotKey,
 	resolveIslandHtml
 } from './resolveIslandHtml.browser';
 export { useIslandStore } from './islandStore';

@@ -53,6 +53,12 @@ export const absoluteIslandSlot = (
 	}
 };
 
+/* The browser's island has no slot content to key or move: the client
+ * template drops it (lowerIslandSyntax.ts). These exist so the lowering's
+ * one import resolves in both builds. */
+export const islandSlotScript = () => '';
+export const nextIslandSlotKey = () => '';
+
 export const resolveIslandHtml = (
 	slotId: string,
 	props: RuntimeIslandRenderProps
