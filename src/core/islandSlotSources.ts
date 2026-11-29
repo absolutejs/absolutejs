@@ -21,12 +21,35 @@
  * its own body; the runtime calls it on a page whose scripts did not run (a
  * refresh's parsed document, a soft navigation's incoming page). */
 
+/** A slot's content the island does not render yet, kept hidden inside the
+ *  island's marker. Not a `<template>`: its content would be outside the
+ *  document, where a Suspense boundary's late content could not find it. */
 export const ISLAND_SLOT_HELD_ATTRIBUTE = 'data-absolute-slot-held';
+/** On the island's marker: the key its slot sources carry. */
 export const ISLAND_SLOT_OWNER_ATTRIBUTE = 'data-absolute-slot-owner';
+/** On each slot source wrapper: the key of the island it belongs to. */
 export const ISLAND_SLOT_SOURCE_ATTRIBUTE = 'data-absolute-slot-source';
+/** On each slot source wrapper: the slot it fills. */
 export const ISLAND_SLOT_SOURCE_NAME_ATTRIBUTE = 'data-absolute-slot-name';
+
+/** The inline script that moves one island's slot sources into place. */
 export const islandSlotRelocationScript = (key: string) =>
 	`(${relocateIslandSlotSources.toString()})(document,${JSON.stringify(key)});document.currentScript&&document.currentScript.remove();`;
+
+let slotKeySequence = 0;
+
+/** A key that pairs an island with the slot content rendered right after
+ *  it: unique within the process, so within any page. */
+export const nextIslandSlotKey = () => {
+	slotKeySequence += 1;
+
+	return `s${slotKeySequence.toString(36)}`;
+};
+
+/** Moves every slot source under `root` (or only `key`'s) into its island:
+ *  into the matching `<absolute-slot>`, or a hidden holder inside the
+ *  island's marker when the island renders no such slot yet. Uses nothing
+ *  outside its own body: the server inlines its source. */
 export const relocateIslandSlotSources = (
 	root: Document | Element,
 	key?: string | null
