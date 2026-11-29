@@ -71,6 +71,14 @@ describe('annotating JSX with where it was written', () => {
 });
 
 describe("the framework's jsxDEV", () => {
+	/* Props as the dev server's annotated JSX passes them. */
+	const withLocation = (
+		props: Record<string, unknown>,
+		location: string
+	): Record<string, unknown> => ({
+		...props,
+		[SOURCE_LOCATION_PROP]: location
+	});
 	type SourceOf = (props: unknown) => string | undefined;
 	const sourceOf = (props: unknown) => {
 		const lookup: unknown = Reflect.get(globalThis, '__absoluteSourceOf');
@@ -81,10 +89,10 @@ describe("the framework's jsxDEV", () => {
 	};
 
 	test('takes the location off before React sees it, and keeps it for the element', () => {
-		const element = jsxDEV('div', {
-			className: 'page',
-			[SOURCE_LOCATION_PROP]: 'src/pages/Home.tsx:2:3'
-		});
+		const element = jsxDEV(
+			'div',
+			withLocation({ className: 'page' }, 'src/pages/Home.tsx:2:3')
+		);
 
 		expect(element.props).toEqual({ className: 'page' });
 		expect(sourceOf(element.props)).toBe('src/pages/Home.tsx:2:3');
@@ -92,10 +100,10 @@ describe("the framework's jsxDEV", () => {
 
 	test('a component never receives it, and its call site is known', () => {
 		const Card = (props: { title: string }) => props.title;
-		const element = jsxDEV(Card, {
-			[SOURCE_LOCATION_PROP]: 'src/pages/Home.tsx:3:5',
-			title: 'Pilates'
-		});
+		const element = jsxDEV(
+			Card,
+			withLocation({ title: 'Pilates' }, 'src/pages/Home.tsx:3:5')
+		);
 
 		expect(element.props).toEqual({ title: 'Pilates' });
 		expect(sourceOf(element.props)).toBe('src/pages/Home.tsx:3:5');
