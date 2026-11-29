@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "absolute doctor --types type-checks the project once with its own TypeScript and tsconfig (incremental off) and reports what that costs: files, the heap the program holds, check time, types and instantiations, and package declarations against your own lines. It names the slowest files to check, packages whose typings are loaded twice (with each copy's version), and Eden clients whose type spans more than 150 endpoints. Each is a warning, never a failure; --json includes the full measurement. Type-aware lint and the editor hold this program in every process, so this is where to look when lint runs out of memory.",
+					"kind": "added",
+					"summary": "absolute doctor --types says what type-checking costs and what drives it"
+				}
+			],
+			"date": "2026-11-29",
+			"version": "0.20.0-beta.473"
+		},
+		{
+			"changes": [
+				{
 					"detail": "flat-cache 6 (file-entry-cache 11, as ESLint 10.15 installs it) stores its entries as a list of { key, value } instead of by path. The chunked lint read no verdict from it, so every run linted every file, and merging two processes kept one verdict per list position. Both shapes are now read by path: on embroidery-place a repeat run lints the 13 changed or failing files of 285 in 17 s instead of all of them in 93 s.",
 					"kind": "fixed",
 					"summary": "absolute eslint --chunked skips unchanged files again on ESLint 10.15+"

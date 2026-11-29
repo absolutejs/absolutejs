@@ -93,7 +93,7 @@ const printUsage = (write: (line: string) => void) => {
 		'  db <backup|restore|seed> Backup/restore (ORM-agnostic JSON, upsert by PK) PostgreSQL, CockroachDB, MySQL, MariaDB, SingleStore, SQLite, libSQL/Turso or SQL Server, or run the seed script'
 	);
 	write(
-		'  doctor [--fix] [--json] Diagnose the project (bun, type graph, config, framework dirs, env, port)'
+		'  doctor [--fix] [--json] [--types] Diagnose the project (bun, type graph, config, framework dirs, env, port; --types measures what type-checking costs and why)'
 	);
 	write(
 		'  env [--check] [--json] Report env vars the app reads (getEnv) and which are missing'
