@@ -7,7 +7,8 @@ build (beta.466); slots from HTML pages and from Angular pages using the
 plain `<absolute-island>` element (beta.467), and from Angular pages that
 import `Island`, with the island-adoption race underneath fixed (beta.468);
 React slot content rendered in the page's own tree, with its context
-(beta.469); slots from Vue pages, the same way (beta.470).
+(beta.469); slots from Vue pages, the same way (beta.470), and from Svelte
+pages (beta.471): step 3 is complete.
 Prototypes for the rest: branches
 `proto/island-server-children` and `proto/region-refresh` (28 November
 2026). This plan replaces further work on React Server Components (RSC
@@ -213,8 +214,21 @@ refresh depends on.
      server brackets its array in fragment markers, and once the script
      has removed the wrappers the document must hold what the browser
      renders. `tests/integration/server/vue-island-slots.test.ts`.
-   - **Svelte** `<Island>`: lowered at compile time, self-closing only
-     today; snippets need a way to reach the server render as HTML.
+   - **Done (beta.471): Svelte pages.** An `<Island>` with children
+     declares its slots as snippets (`{#snippet first()}…{/snippet}`;
+     anything outside a snippet is `default`). The page's `<Island>` is
+     lowered at compile time (`svelte/lowerIslandSyntax.ts`), now by a
+     scanner that respects quotes and braces and matches `</Island>` by
+     nesting, so islands nest inside snippet bodies. On the server each
+     snippet's body is rendered after the island, in the page's own
+     render (the page's `setContext` reaches it), with the move script;
+     the client template drops it, since slot content is not hydrated.
+     Both wrap the island in a one-item `{#each}`: on the server it draws
+     a key per render (one occurrence inside an `{#each}` renders many
+     times), and in the browser it is empty, so the hydration markers
+     match once the script has removed the wrappers. Self-closing islands
+     are lowered exactly as before.
+     `tests/integration/server/svelte-island-slots.test.ts`.
    - **Done (beta.469): React slot content sees the page's context.** It
      was rendered in a separate React render, so a provider above the
      `<Island>` (a theme, a router) did not reach it. React has no way to

@@ -9,5 +9,10 @@ export type { SvelteResource } from './resource';
 export { createTypedIsland } from './createIsland';
 export { useIslandStore } from './islandStore';
 export { renderIsland } from './renderIsland';
-export { absoluteIslandSlot, resolveIslandHtml } from './resolveIslandHtml';
+export {
+	absoluteIslandSlot,
+	islandSlotScript,
+	nextIslandSlotKey,
+	resolveIslandHtml
+} from './resolveIslandHtml';
 export { renderToReadableStream } from './renderToReadableStream';

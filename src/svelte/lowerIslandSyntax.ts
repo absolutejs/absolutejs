@@ -1,6 +1,10 @@
 import { BASE_36_RADIX } from '../constants';
 
-const ISLAND_TAG_RE = /<Island\b([\s\S]*?)\/>/g;
+const ISLAND_OPEN_RE = /<Island(?=[\s/>])/g;
+const ISLAND_CLOSE_RE = /<\/Island\s*>/g;
+const SNIPPET_OPEN_RE = /\{#snippet\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\}/g;
+const SNIPPET_CLOSE = '{/snippet}';
+const QUOTES = new Set(['"', "'", '`']);
 
 const extractBracedExpression = (text: string, braceStart: number) => {
 	let depth = 0;
@@ -44,6 +48,161 @@ const extractIslandAttribute = (attributeString: string, name: string) => {
 	return { expression, found: true };
 };
 
+type TagScan = { depth: number; quote: string | null };
+
+/* One character of a tag's attributes; true when it ends the tag. */
+const advanceTagScan = (scan: TagScan, char: string) => {
+	if (scan.quote !== null) {
+		if (char === scan.quote) scan.quote = null;
+
+		return false;
+	}
+	if (QUOTES.has(char)) scan.quote = char;
+	if (char === '{') scan.depth += 1;
+	if (char === '}') scan.depth -= 1;
+
+	return char === '>' && scan.depth === 0;
+};
+
+/* An `<Island …>` tag from `start`: its attribute text, where it ends, and
+ * whether it closes itself. Quotes and braces are respected, so a `>` or
+ * `/>` inside an expression (`props={{ a: b > c }}`) does not end it. */
+const readIslandTag = (source: string, start: number) => {
+	const scan: TagScan = { depth: 0, quote: null };
+	const attributesStart = start + '<Island'.length;
+	for (let index = attributesStart; index < source.length; index += 1) {
+		if (!advanceTagScan(scan, source[index] ?? '')) continue;
+		const selfClosing = source[index - 1] === '/';
+
+		return {
+			attributes: source.slice(
+				attributesStart,
+				selfClosing ? index - 1 : index
+			),
+			end: index + 1,
+			selfClosing
+		};
+	}
+
+	return null;
+};
+
+type TagRange = { end: number; start: number };
+
+/* Where the `</Island>` that closes a tag ending at `from` is, counting
+ * the islands opened inside it. */
+const findIslandClose = (
+	source: string,
+	from: number,
+	depth = 1
+): TagRange | null => {
+	ISLAND_CLOSE_RE.lastIndex = from;
+	const close = ISLAND_CLOSE_RE.exec(source);
+	if (!close) return null;
+	ISLAND_OPEN_RE.lastIndex = from;
+	const open = ISLAND_OPEN_RE.exec(source);
+	const tag =
+		open && open.index < close.index
+			? readIslandTag(source, open.index)
+			: null;
+	if (tag)
+		return findIslandClose(
+			source,
+			tag.end,
+			tag.selfClosing ? depth : depth + 1
+		);
+	const closeEnd = close.index + close[0].length;
+	if (depth === 1) return { end: closeEnd, start: close.index };
+
+	return findIslandClose(source, closeEnd, depth - 1);
+};
+
+/* Where the `{/snippet}` closing a snippet whose body starts at `from` is,
+ * counting snippets declared inside it; -1 when there is none. */
+const findSnippetClose = (
+	children: string,
+	from: number,
+	depth = 1
+): number => {
+	const closeAt = children.indexOf(SNIPPET_CLOSE, from);
+	if (closeAt < 0) return -1;
+	SNIPPET_OPEN_RE.lastIndex = from;
+	const inner = SNIPPET_OPEN_RE.exec(children);
+	if (inner && inner.index < closeAt)
+		return findSnippetClose(
+			children,
+			inner.index + inner[0].length,
+			depth + 1
+		);
+	if (depth === 1) return closeAt;
+
+	return findSnippetClose(
+		children,
+		closeAt + SNIPPET_CLOSE.length,
+		depth - 1
+	);
+};
+
+type IslandSnippet = { body: string; name: string };
+
+/* Where an island nested in `children` before `before` ends, when one is:
+ * the snippets inside it are its own, not the outer island's. */
+const nestedIslandEnd = (children: string, from: number, before: number) => {
+	ISLAND_OPEN_RE.lastIndex = from;
+	const open = ISLAND_OPEN_RE.exec(children);
+	if (!open || open.index >= before) return null;
+	const tag = readIslandTag(children, open.index);
+	if (!tag) return null;
+	if (tag.selfClosing) return tag.end;
+
+	return findIslandClose(children, tag.end)?.end ?? null;
+};
+
+/* The next snippet the island itself declares, at or after `from`. */
+const nextOwnSnippet = (
+	children: string,
+	from: number
+): RegExpExecArray | null => {
+	SNIPPET_OPEN_RE.lastIndex = from;
+	const open = SNIPPET_OPEN_RE.exec(children);
+	if (!open) return null;
+	const skipTo = nestedIslandEnd(children, from, open.index);
+
+	return skipTo === null ? open : nextOwnSnippet(children, skipTo);
+};
+
+/* The snippets an island's children declare, by name: each becomes that
+ * slot's content. Anything outside a snippet (nested islands included) is
+ * the `default` slot. */
+const readIslandSnippets = (children: string) => {
+	const slots: IslandSnippet[] = [];
+	let rest = '';
+	let position = 0;
+	for (;;) {
+		const open = nextOwnSnippet(children, position);
+		const bodyStart = open ? open.index + open[0].length : 0;
+		const closeAt = open ? findSnippetClose(children, bodyStart) : -1;
+		if (!open || closeAt < 0) break;
+		rest += children.slice(position, open.index);
+		slots.push({
+			body: children.slice(bodyStart, closeAt),
+			name: open[1] ?? 'default'
+		});
+		position = closeAt + SNIPPET_CLOSE.length;
+	}
+	rest += children.slice(position);
+	if (rest.trim() !== '') slots.push({ body: rest, name: 'default' });
+
+	return slots;
+};
+
+type LoweringState = {
+	islandIndex: number;
+	/** Lowers the islands in a slot's body, the same way. */
+	lowerBody: (markup: string) => string;
+	mode: 'server' | 'client';
+};
+
 /* `await` on the server, nothing on the client — which is the difference
  * between an island that hydrates once and one that hydrates twice.
  *
@@ -57,7 +216,108 @@ const extractIslandAttribute = (attributeString: string, name: string) => {
  *
  * Synchronous on the client, the block has its content while hydrating, so
  * Svelte hydrates the markup that is already there instead of replacing
- * it. */
+ * it.
+ *
+ * Slots (docs/ISLAND_SLOTS_PLAN.md): an `<Island>` with children declares
+ * its slots as snippets. On the server each snippet's body is rendered in
+ * the page's own render — so `setContext` above the island reaches it —
+ * right after the island, one wrapper per slot, followed by the script
+ * that moves it into the island's slots as the page loads
+ * (core/islandSlotSources.ts), as on React and Vue pages. The client
+ * template has neither: slot content is not hydrated. Both wrap the island
+ * in a one-item `{#each}`: on the server it draws a key per render (an
+ * island inside an `{#each}` renders many times from one occurrence), and
+ * in the browser it is empty, so the hydration markers on both sides
+ * match once the script has removed the wrappers. */
+const lowerIsland = (
+	attributeString: string,
+	children: string | null,
+	state: LoweringState
+) => {
+	const framework = extractIslandAttribute(attributeString, 'framework');
+	const component = extractIslandAttribute(attributeString, 'component');
+	if (!framework.found || !component.found) return null;
+
+	const hydrate = extractIslandAttribute(attributeString, 'hydrate');
+	const persist = extractIslandAttribute(attributeString, 'persist');
+	const props = extractIslandAttribute(attributeString, 'props');
+	const index = state.islandIndex;
+	const slotId = `absolute-svelte-island-${index.toString(BASE_36_RADIX)}`;
+	state.islandIndex += 1;
+	const slots = children === null ? [] : readIslandSnippets(children);
+	const keyName = `__absoluteSlotKey${index.toString(BASE_36_RADIX)}`;
+	const keyArgument =
+		slots.length > 0 && state.mode === 'server' ? `, ${keyName}` : '';
+
+	const persistField = persist.found
+		? `persist: ${persist.expression}, `
+		: '';
+	const call = `__absoluteResolveIslandHtml(${JSON.stringify(
+		slotId
+	)}, { component: ${component.expression}, framework: ${framework.expression}, hydrate: ${
+		hydrate.found ? hydrate.expression : JSON.stringify('load')
+	}, ${persistField}props: ${props.found ? props.expression : '{}'} }${keyArgument})`;
+	const resolveExpression = state.mode === 'server' ? `await ${call}` : call;
+
+	const island =
+		state.mode === 'server'
+			? `<div data-absolute-island-slot="${slotId}" style="display: contents">{@html ${resolveExpression}}</div>`
+			: /* No children in the client template, so Svelte hydration
+				 * leaves the markup already in the slot exactly where it is.
+				 * The action fills the slot only when it is empty, which is
+				 * every mounting render.
+				 *
+				 * An `{#if}` around the `{@html}` was tried instead and is
+				 * worse than either: the block's hydration anchors make Svelte
+				 * remove the nodes between them, so the island disappears from
+				 * a hydrating page altogether. */
+				`<div data-absolute-island-slot="${slotId}" style="display: contents" use:__absoluteIslandSlot={() => ${resolveExpression}}></div>`;
+	if (slots.length === 0) return island;
+
+	if (state.mode === 'client')
+		return `{#each [0] as ${keyName}}${island}{/each}`;
+
+	const sources = slots
+		.map(
+			({ body, name }) =>
+				`<div data-absolute-slot-source={${keyName}} data-absolute-slot-name=${JSON.stringify(name)}>${state.lowerBody(body)}</div>`
+		)
+		.join('');
+
+	return `{#each [__absoluteNextIslandSlotKey()] as ${keyName}}${island}${sources}{@html __absoluteIslandSlotScript(${keyName})}{/each}`;
+};
+
+/* The island at `open` in `markup`, lowered, and where it ends; the
+ * source as it was when it is not an island that can be lowered. */
+const lowerIslandAt = (markup: string, open: number, state: LoweringState) => {
+	const tag = readIslandTag(markup, open);
+	if (!tag) return null;
+	const close = tag.selfClosing ? null : findIslandClose(markup, tag.end);
+	const end = close ? close.end : tag.end;
+	const children = close ? markup.slice(tag.end, close.start) : null;
+	const lowered =
+		tag.selfClosing || close
+			? lowerIsland(tag.attributes, children, state)
+			: null;
+
+	return { end, text: lowered ?? markup.slice(open, end) };
+};
+
+const lowerMarkup = (markup: string, state: LoweringState) => {
+	let output = '';
+	let position = 0;
+	for (;;) {
+		ISLAND_OPEN_RE.lastIndex = position;
+		const open = ISLAND_OPEN_RE.exec(markup);
+		const island = open ? lowerIslandAt(markup, open.index, state) : null;
+		if (!open || !island) break;
+		output += markup.slice(position, open.index) + island.text;
+		position = island.end;
+	}
+
+	return output + markup.slice(position);
+};
+
 export const lowerSvelteIslandSyntax = (
 	source: string,
 	mode: 'server' | 'client' = 'server'
@@ -66,58 +326,15 @@ export const lowerSvelteIslandSyntax = (
 		return { code: source, transformed: false };
 	}
 
-	let islandIndex = 0;
-	const transformedMarkup = source.replace(
-		ISLAND_TAG_RE,
-		(fullMatch, attributeString: string) => {
-			const framework = extractIslandAttribute(
-				attributeString,
-				'framework'
-			);
-			const component = extractIslandAttribute(
-				attributeString,
-				'component'
-			);
-			if (!framework.found || !component.found) {
-				return fullMatch;
-			}
-
-			const hydrate = extractIslandAttribute(attributeString, 'hydrate');
-			const persist = extractIslandAttribute(attributeString, 'persist');
-			const props = extractIslandAttribute(attributeString, 'props');
-			const slotId = `absolute-svelte-island-${islandIndex.toString(BASE_36_RADIX)}`;
-			islandIndex += 1;
-
-			const persistField = persist.found
-				? `persist: ${persist.expression}, `
-				: '';
-			const call = `__absoluteResolveIslandHtml(${JSON.stringify(
-				slotId
-			)}, { component: ${component.expression}, framework: ${framework.expression}, hydrate: ${
-				hydrate.found ? hydrate.expression : JSON.stringify('load')
-			}, ${persistField}props: ${props.found ? props.expression : '{}'} })`;
-			const resolveExpression =
-				mode === 'server' ? `await ${call}` : call;
-
-			if (mode === 'server') {
-				return `<div data-absolute-island-slot="${slotId}" style="display: contents">{@html ${resolveExpression}}</div>`;
-			}
-
-			/* No children in the client template, so Svelte hydration
-			 * leaves the markup already in the slot exactly where it is.
-			 * The action fills the slot only when it is empty, which is
-			 * every mounting render.
-			 *
-			 * An `{#if}` around the `{@html}` was tried instead and is
-			 * worse than either: the block's hydration anchors make Svelte
-			 * remove the nodes between them, so the island disappears from
-			 * a hydrating page altogether. */
-			return `<div data-absolute-island-slot="${slotId}" style="display: contents" use:__absoluteIslandSlot={() => ${resolveExpression}}></div>`;
-		}
-	);
+	const state: LoweringState = {
+		islandIndex: 0,
+		mode,
+		lowerBody: (markup) => lowerMarkup(markup, state)
+	};
+	const transformedMarkup = lowerMarkup(source, state);
 
 	const importLine =
-		'import { resolveIslandHtml as __absoluteResolveIslandHtml, absoluteIslandSlot as __absoluteIslandSlot } from "@absolutejs/absolute/svelte";';
+		'import { resolveIslandHtml as __absoluteResolveIslandHtml, absoluteIslandSlot as __absoluteIslandSlot, nextIslandSlotKey as __absoluteNextIslandSlotKey, islandSlotScript as __absoluteIslandSlotScript } from "@absolutejs/absolute/svelte";';
 
 	if (transformedMarkup.includes('<script')) {
 		return {
