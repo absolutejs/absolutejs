@@ -8,11 +8,8 @@ import { HTML_CONTENT_TYPE } from '../constants';
 import { requestRenderUrl } from '../utils/requestRenderUrl';
 import { nonceAttr, readCspNonce } from '../utils/cspNonceRef';
 import { serializeInitialProps } from '../utils/initialProps';
-import {
-	isDevelopmentRuntime,
-	isProductionRuntime
-} from '../utils/runtimeMode';
-import { serverOnlyPageHmrShim } from '../core/serverOnlyPageHmr';
+import { isProductionRuntime } from '../utils/runtimeMode';
+import { serverOnlyPageHead } from '../core/serverOnlyPageHmr';
 import type { ComponentType as ReactComponent } from 'react';
 import { injectIslandPageContextStream } from '../core/islandPageContext';
 import { getCurrentRouteRegistrationCallsite } from '../core/devRouteRegistrationCallsite';
@@ -329,9 +326,7 @@ const renderReactPageRequest = async <
 				// First in <head>: the import map must precede the entry's
 				// modulepreload, or the browser ignores it.
 				basePathHeadTags(getBasePath(), readCspNonce()) +
-					(clientNone && isDevelopmentRuntime()
-						? await serverOnlyPageHmrShim('react')
-						: '')
+					(clientNone ? await serverOnlyPageHead('react') : '')
 			);
 			/* An error convention used to turn streaming off: the whole
 			 * document was buffered with `await new Response(stream).text()`

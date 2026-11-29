@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "A page rendered with `client: 'none'` no longer needs its own islands bootstrap for its forms: the default bootstrap enhances the page's `<form data-absolute-action>` forms, so they submit without a page load and the page refreshes in place, islands and their state kept. Such a page is marked with `<meta name=\"absolute-page\" content=\"server-only\">` (it was marked only in dev, for the HMR client), and the bootstrap enhances forms only when it sees the mark: HTML pages and pages that hydrate keep deciding for themselves. Also, `enhanceForm` and `enhanceForms` are now safe to call again on a form already enhanced — it is the same enhancement, with the same cleanup — where each call had added another submit listener, so a form enhanced twice (by an app's own call and the bootstrap, or by a soft navigation running a page's entries again) submitted twice.",
+					"kind": "added",
+					"summary": "Forms on client: 'none' pages are enhanced by the default islands bootstrap"
+				}
+			],
+			"date": "2026-11-29",
+			"version": "0.20.0-beta.475"
+		},
+		{
+			"changes": [
+				{
 					"detail": "After a form action (or `invalidate()`) on a page that hydrates, content an island holds in its slots stayed as it was. Such a page refreshes by taking new props, and slot content is HTML the server renders, which no prop describes. Now, when the page has island slots, its HTML is fetched as well and only that content is brought up to date, in place: islands keep their state, the content keeps its nodes, and nothing else on the page is touched. The page's islands are paired with the new HTML's in order, and only when both hold the same islands. Pages that do not hydrate (HTML pages and `client: 'none'` pages) already refreshed slot content; nothing changes for pages without island slots.",
 					"kind": "fixed",
 					"summary": "A refresh on a page that hydrates updates the content in its islands’ slots"

@@ -37,10 +37,9 @@ const FILES: Record<string, string> = {
 export default defineConfig({
 	angularDirectory: './src/frontend/angular',
 	buildDirectory: './build',
-	islands: {
-		bootstrap: './src/islands/bootstrap.ts',
-		registry: './src/islands/registry.ts'
-	},
+	// The default islands bootstrap: on a page rendered with
+	// \`client: 'none'\` it enhances the page's forms.
+	islands: { registry: './src/islands/registry.ts' },
 	reactDirectory: './src/frontend/react',
 	svelteDirectory: './src/frontend/svelte'
 });
@@ -143,11 +142,6 @@ export const ReactPlain = ({ count, renderedAt }: { count: number; renderedAt: D
 <h1>SVELTE_PLAIN</h1>
 <p>COUNT {count}</p>
 <Island framework="react" component="Counter" props={{}} />
-`,
-	'src/islands/bootstrap.ts': `import { createIslandManifestResolver, enhanceForms, startIslands } from '@absolutejs/absolute/client';
-
-startIslands({ registry: {}, resolveComponent: createIslandManifestResolver() });
-enhanceForms();
 `,
 	'src/islands/Counter.tsx': `import { useState } from 'react';
 
@@ -358,6 +352,10 @@ describe(`pages that do not hydrate (${MODE})`, () => {
 			expect(html).not.toContain('__INITIAL_PROPS__');
 			expect(html).not.toContain('__ABS_ANGULAR_REQUEST_CONTEXT__');
 			expect(html).not.toContain('__ABS_SLOT_HYDRATION_PENDING__');
+			// Marked, so the islands bootstrap enhances its forms.
+			expect(html).toContain(
+				'<meta name="absolute-page" content="server-only">'
+			);
 			// The dev HMR client, in dev only.
 			expect(served.includes('data-hmr-client')).toBe(MODE === 'dev');
 		});

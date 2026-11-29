@@ -8,7 +8,11 @@ import { HTML_CONTENT_TYPE } from '../constants';
 import { requestRenderUrl } from '../utils/requestRenderUrl';
 import { escapeScriptContent } from '../utils/escapeScriptContent';
 import { nonceAttr } from '../utils/cspNonceRef';
-import { serverOnlyPageHmrShim } from '../core/serverOnlyPageHmr';
+import {
+	insertIntoHead,
+	SERVER_ONLY_PAGE_MARKER,
+	serverOnlyPageHmrShim
+} from '../core/serverOnlyPageHmr';
 import { serializeInitialProps } from '../utils/initialProps';
 import { htmlLangAttributes } from '../utils/localeRef';
 import { isDevelopmentRuntime } from '../utils/runtimeMode';
@@ -456,7 +460,11 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 			// renderers do: without them a screen reader announces every
 			// page in the browser's default language and an RTL locale
 			// renders left to right.
-			const documentStart = `<!DOCTYPE html><html${htmlLangAttributes()}>${resolvedHeadTag}<body>`;
+			const headTag =
+				clientMode === 'none'
+					? insertIntoHead(resolvedHeadTag, SERVER_ONLY_PAGE_MARKER)
+					: resolvedHeadTag;
+			const documentStart = `<!DOCTYPE html><html${htmlLangAttributes()}>${headTag}<body>`;
 			const head = `${documentStart}<div id="root">`;
 			const ssrOnlyHmrShim =
 				clientMode === 'none' && isDevelopmentRuntime()
