@@ -163,6 +163,7 @@ import { createBunStringRawUnicodePlugin } from '../build/bunStringRawUnicodePlu
 import { createExternalAssetPlugin } from '../build/externalAssetPlugin';
 import { createIslandRegistryDefinitionPlugin } from '../build/islandRegistryTransform';
 import { createRoutePagesPlugin } from '../build/routePagesPlugin';
+import { sourceLocationsEnabled } from '../dev/jsxSourceLocations';
 import {
 	collectVueHmrOutputPaths,
 	injectVueComposableTracking,
@@ -3164,7 +3165,11 @@ const buildUnlocked = async ({
 							stylePreprocessorPlugin,
 							...islandRegistryPlugins,
 							// Last: the plugins above only read or resolve.
-							createRoutePagesPlugin()
+							createRoutePagesPlugin(
+								hmr && sourceLocationsEnabled()
+									? { sourceLocationsRoot: projectRoot }
+									: {}
+							)
 						],
 						root: clientRoot,
 						sourcemap: resolveClientSourcemap(sourcemaps, isDev),
