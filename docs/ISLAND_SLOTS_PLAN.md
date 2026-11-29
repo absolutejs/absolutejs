@@ -8,7 +8,8 @@ plain `<absolute-island>` element (beta.467), and from Angular pages that
 import `Island`, with the island-adoption race underneath fixed (beta.468);
 React slot content rendered in the page's own tree, with its context
 (beta.469); slots from Vue pages, the same way (beta.470), and from Svelte
-pages (beta.471): step 3 is complete.
+pages (beta.471): step 3 is complete. Refresh on pages that hydrate
+(beta.474) and forms on `client: 'none'` pages (beta.476).
 Prototypes for the rest: branches
 `proto/island-server-children` and `proto/region-refresh` (28 November
 2026). This plan replaces further work on React Server Components (RSC
@@ -255,6 +256,25 @@ refresh depends on.
      the same function. Without JavaScript the content stays after the
      island, in slot order. Next: an opt-in `<noscript>` fallback that
      places it exactly without JavaScript.
+   - **Done (beta.474): a refresh on a page that hydrates updates slot
+     content.** See piece 3 above.
+4. **`<IslandSlot name>` per framework**: renders `absolute-slot`, sets
+   React's `key`, keeps it typed, and spares Angular components
+   `CUSTOM_ELEMENTS_SCHEMA`.
+5. **Done (beta.476): forms on `client: 'none'` pages.** Such a page now
+   carries `<meta name="absolute-page" content="server-only">` in every
+   mode, and the default islands bootstrap enhances its
+   `<form data-absolute-action>` forms when it sees it, so an app writes
+   no bootstrap of its own. Only those pages: an HTML page or a page that
+   hydrates decides for itself, as before. Enhancing a form twice is now
+   a no-op (an app's own `enhanceForms()`, a soft navigation re-running
+   the bootstrap), since a form enhanced twice submitted twice.
+6. **An island inside slot content that renders later** (a tab not shown
+   at first): check it hydrates when it appears; the runtime's observer
+   should find it.
+7. **An opt-in `<noscript>` fallback** that places slot content exactly
+   without JavaScript (React, Vue and Svelte pages; HTML and Angular
+   pages place it on the server already).
 
 Each piece is a PR with tests in dev and production, like the prototypes.
 

@@ -290,7 +290,30 @@ const invalidateModeOf = (form: HTMLFormElement) => {
 
 /** Submits `form` with fetch instead of a page load. Returns a function
  *  that removes the enhancement. */
+/* The forms already enhanced, with their cleanups: enhancing one again is
+ * a no-op that hands back the same cleanup, or a form would submit once
+ * per call — the islands bootstrap enhances a `client: 'none'` page's
+ * forms, a page may also call `enhanceForms()` itself, and a soft
+ * navigation runs a page's entries again. On `globalThis`, since the
+ * bootstrap and a page's bundle each carry a copy of this module. */
+const ENHANCED_KEY = Symbol.for('absolutejs.enhancedForms');
+
+const isEnhancedMap = (
+	value: unknown
+): value is WeakMap<HTMLFormElement, () => void> => value instanceof WeakMap;
+
+const enhancedForms = () => {
+	const existing: unknown = Reflect.get(globalThis, ENHANCED_KEY);
+	if (isEnhancedMap(existing)) return existing;
+	const created = new WeakMap<HTMLFormElement, () => void>();
+	Reflect.set(globalThis, ENHANCED_KEY, created);
+
+	return created;
+};
+
 export const enhanceForm = (form: HTMLFormElement) => {
+	const enhanced = enhancedForms().get(form);
+	if (enhanced) return enhanced;
 	let controller: AbortController | undefined;
 	/* The refresh is run here and not by `submitFormAction`, because on
 	 * a page with no framework it rewrites the form from the server's
@@ -324,11 +347,14 @@ export const enhanceForm = (form: HTMLFormElement) => {
 		void submit(event);
 	};
 	form.addEventListener('submit', listener);
-
-	return () => {
+	const cleanup = () => {
 		controller?.abort();
 		form.removeEventListener('submit', listener);
+		enhancedForms().delete(form);
 	};
+	enhancedForms().set(form, cleanup);
+
+	return cleanup;
 };
 
 /* htmx:configRequest carries the request's headers in `event.detail`.

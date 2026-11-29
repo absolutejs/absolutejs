@@ -22,6 +22,7 @@ export const DEFAULT_ISLAND_BOOTSTRAP_NAME = 'absoluteIslandBootstrap';
 
 export const DEFAULT_ISLAND_BOOTSTRAP_SOURCE = `import {
 	createIslandManifestResolver,
+	enhanceForms,
 	startIslands
 } from '@absolutejs/absolute/client';
 
@@ -29,6 +30,11 @@ startIslands({
 	registry: {},
 	resolveComponent: createIslandManifestResolver()
 });
+
+// A page rendered with \`client: 'none'\` has no script of its own to
+// enhance its forms; this is the one script it has.
+if (document.querySelector('meta[name="absolute-page"][content="server-only"]'))
+	enhanceForms();
 `;
 
 /** Writes the default bootstrap into the island-entry root (the island

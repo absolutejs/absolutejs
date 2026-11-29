@@ -4,8 +4,7 @@ import { SVELTE_PAGE_ROOT_ID } from './renderToReadableStream';
 import { HTML_CONTENT_TYPE } from '../constants';
 import { requestRenderUrl } from '../utils/requestRenderUrl';
 import { nonceAttr } from '../utils/cspNonceRef';
-import { isDevelopmentRuntime } from '../utils/runtimeMode';
-import { withServerOnlyPageHmr } from '../core/serverOnlyPageHmr';
+import { withServerOnlyPageHead } from '../core/serverOnlyPageHmr';
 import { serializeInitialProps } from '../utils/initialProps';
 import type { Component as SvelteComponent } from 'svelte';
 import type { SveltePropsOf } from '../../types/svelte';
@@ -386,8 +385,8 @@ const renderSveltePageRequest = async <
 			// page renders) goes into its head from the finished HTML.
 			const rendered = await new Response(stream).text();
 			const html = injectIslandPageContext(
-				clientNone && isDevelopmentRuntime()
-					? await withServerOnlyPageHmr(rendered, 'svelte')
+				clientNone
+					? await withServerOnlyPageHead(rendered, 'svelte')
 					: rendered,
 				{ hasIslands: resolvedPage.hasIslands ? true : undefined }
 			);

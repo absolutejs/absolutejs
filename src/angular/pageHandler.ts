@@ -70,7 +70,7 @@ import {
 	isProductionRuntime
 } from '../utils/runtimeMode';
 import { reportServerError } from '../core/errorReporter';
-import { withServerOnlyPageHmr } from '../core/serverOnlyPageHmr';
+import { withServerOnlyPageHead } from '../core/serverOnlyPageHmr';
 import { ABS_RENDER_ATTRS, withRenderSpan } from '../core/renderTracing';
 import type { RenderSpan } from '../../types/tracing';
 
@@ -695,8 +695,8 @@ const renderAngularPageRequest = async <Page = unknown>(
 					clientNone ? null : runtimeBaseHref
 				);
 				const html = injectIslandPageContext(
-					clientNone && isDevelopmentRuntime()
-						? await withServerOnlyPageHmr(withScripts, 'angular')
+					clientNone
+						? await withServerOnlyPageHead(withScripts, 'angular')
 						: withScripts,
 					{ hasIslands: shouldProcessIslands }
 				);
