@@ -188,3 +188,50 @@ export const morphBody = (next: Document) => {
 	syncAttributes(document.body, next.body);
 	morphChildren(document.body, next.body, morphing);
 };
+
+/* The islands that are not inside another island's content, in order. */
+const outermostIslands = (root: Document) =>
+	Array.from(root.querySelectorAll(ISLAND)).filter(
+		(island) => island.parentElement?.closest(ISLAND) === null
+	);
+
+const islandName = (island: Element) =>
+	`${island.getAttribute('data-framework')}:${island.getAttribute('data-component')}`;
+
+/** Brings the content in the page's islands' slots up to date with
+ *  `next`, leaving everything else as it is: for a page that refreshed
+ *  its own markup from new props, whose islands' slot content, rendered
+ *  by the server, no props reach. Islands are paired in order, and only
+ *  when both documents hold the same islands; islands inside slot
+ *  content are reached through the island holding them. False when the
+ *  two cannot be paired. */
+export const morphIslandSlotsFrom = (next: Document) => {
+	relocateIslandSlotSources(next);
+	const live = outermostIslands(document);
+	const wanted = outermostIslands(next);
+	if (
+		live.length !== wanted.length ||
+		live.some((island, index) => {
+			const counterpart = wanted[index];
+
+			return (
+				!counterpart || islandName(island) !== islandName(counterpart)
+			);
+		})
+	)
+		return false;
+	const morphing: Morphing = {
+		nonce:
+			document.querySelector<HTMLElement>('script[nonce], style[nonce]')
+				?.nonce || undefined
+	};
+	live.forEach((island, index) => {
+		const counterpart = wanted[index];
+		if (counterpart)
+			morphIslandSlots(island, counterpart, (slotParent, slotWanted) =>
+				morphChildren(slotParent, slotWanted, morphing)
+			);
+	});
+
+	return true;
+};

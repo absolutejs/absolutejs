@@ -1,5 +1,10 @@
 import type { DocumentNavigationOutcome } from '../../types/navigation';
-import { isDocumentPage, refreshDocumentInPlace } from './refreshDocument';
+import {
+	hasIslandSlotContent,
+	isDocumentPage,
+	refreshDocumentInPlace,
+	refreshIslandSlotsInPlace
+} from './refreshDocument';
 import { readPageUpdate, refreshInPlace } from './refreshInPlace';
 
 /* `invalidate()`: the page's data changed, show the page again.
@@ -61,6 +66,9 @@ const refreshKeepingPage = async () => {
 	// First choice: hand the mounted page new props (refreshInPlace.ts).
 	const update = readPageUpdate();
 	const inPlace = update ? await refreshInPlace(update) : undefined;
+	// Props do not reach what the server rendered into islands' slots.
+	if (inPlace === 'updated' && hasIslandSlotContent())
+		await refreshIslandSlotsInPlace();
 	if (inPlace !== undefined) return inPlace;
 
 	// A page with no framework has no props to be handed: the document

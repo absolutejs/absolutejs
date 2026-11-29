@@ -149,6 +149,16 @@ the new document has for it. A slot on screen changes in place; one the
 island is not rendering (a hidden tab) changes where it is held. The
 island's own markup, and islands nested in the content, are left alone.
 
+**On a page that hydrates (beta.472).** Such a page refreshes from new
+props: its framework re-renders its own markup, and the islands keep the
+markup they hold, so slot content, which the server renders and no prop
+describes, stayed as it was. After a props refresh, when the page has
+island slots, its HTML is fetched as well and only that content is
+brought up to date (`morphIslandSlotsFrom`, `refreshIslandSlotsInPlace`):
+the page's outermost islands are paired with the new HTML's in order, and
+only when both hold the same islands; islands inside slot content are
+reached through the island holding them.
+
 ## What the prototypes showed
 
 One integration test (`tests/integration/server/island-server-children.test.ts`

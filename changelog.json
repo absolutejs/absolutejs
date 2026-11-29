@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "After a form action (or `invalidate()`) on a page that hydrates, content an island holds in its slots stayed as it was. Such a page refreshes by taking new props, and slot content is HTML the server renders, which no prop describes. Now, when the page has island slots, its HTML is fetched as well and only that content is brought up to date, in place: islands keep their state, the content keeps its nodes, and nothing else on the page is touched. The page's islands are paired with the new HTML's in order, and only when both hold the same islands. Pages that do not hydrate (HTML pages and `client: 'none'` pages) already refreshed slot content; nothing changes for pages without island slots.",
+					"kind": "fixed",
+					"summary": "A refresh on a page that hydrates updates the content in its islands’ slots"
+				}
+			],
+			"date": "2026-11-29",
+			"version": "0.20.0-beta.472"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Svelte pages can give an island server-rendered content for its slots, as snippets inside the `<Island>`: `<Island framework=\"react\" component=\"Tabs\">{#snippet first()}<Article />{/snippet}</Island>`; anything outside a snippet is the `default` slot. Each snippet is rendered in the page's own render, so the page's `setContext` reaches it, and moved into the island as the page loads, as on React and Vue pages: pages that hydrate and pages with `client: 'none'`, nested islands, slots rendered only later, a form action's in-place refresh and the no-JavaScript reading order all behave the same. `resolveIslandHtml`, which the lowering calls, takes the island's slot key as an optional third argument. The compile-time lowering of `<Island>` now reads tags with a scanner that respects quotes and braces and matches `</Island>` by nesting, where a pattern took a self-closing tag up to the first `/>` it met; self-closing islands come out exactly as before. With this, every framework's pages can give islands slot content. Part of docs/ISLAND_SLOTS_PLAN.md.",
 					"kind": "added",
 					"summary": "Island slots from Svelte pages",

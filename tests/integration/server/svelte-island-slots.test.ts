@@ -360,30 +360,32 @@ describe(`Island slots from a Svelte page (${MODE})`, () => {
 		}, 60_000);
 	});
 
-	test('/plain: a form action refreshes the content in the island in place', async () => {
-		await onPage('/plain', async (page) => {
-			const before = Number(
-				(await textOf(page, 'count')).replace(/\D+/g, '')
-			);
-			await page.getByTestId('counter').click();
-			await page.getByTestId('add').click();
-			await page.waitForFunction(
-				(expected) =>
-					document.querySelector('[data-testid="count"]')
-						?.textContent === `COUNT ${expected}`,
-				before + 1
-			);
-			expect(await inTabsSlot(page, 'count')).toBe(true);
-			expect(await textOf(page, 'counter')).toBe('CLICKS 1');
-			expect(
-				await page.evaluate(
-					() =>
-						document.querySelectorAll('[data-testid="article"]')
-							.length
-				)
-			).toBe(1);
-		});
-	}, 60_000);
+	['/plain', '/'].forEach((path) => {
+		test(`${path}: a form action refreshes the content in the island in place`, async () => {
+			await onPage(path, async (page) => {
+				const before = Number(
+					(await textOf(page, 'count')).replace(/\D+/g, '')
+				);
+				await page.getByTestId('counter').click();
+				await page.getByTestId('add').click();
+				await page.waitForFunction(
+					(expected) =>
+						document.querySelector('[data-testid="count"]')
+							?.textContent === `COUNT ${expected}`,
+					before + 1
+				);
+				expect(await inTabsSlot(page, 'count')).toBe(true);
+				expect(await textOf(page, 'counter')).toBe('CLICKS 1');
+				expect(
+					await page.evaluate(
+						() =>
+							document.querySelectorAll('[data-testid="article"]')
+								.length
+					)
+				).toBe(1);
+			});
+		}, 60_000);
+	});
 
 	test('without JavaScript the content is there, after the island, in slot order', async () => {
 		const session = await openPage(url('/plain'), {
