@@ -12,7 +12,8 @@ const {
 	morphIslandSlots,
 	restoreIslandSlots
 } = await import('../../../src/client/islandSlots');
-const { morphBody } = await import('../../../src/client/morph');
+const { morphBody, morphIslandSlotsFrom } =
+	await import('../../../src/client/morph');
 
 /* The browser half of islands with server-rendered children: the content
  * is out of the document while the island's framework takes its markup
@@ -160,5 +161,39 @@ describe('refreshing a page with an island’s slots', () => {
 		});
 
 		expect(element.innerHTML).toBe('<p>own</p>');
+	});
+});
+
+/* A page that hydrates refreshes from new props; its islands' slot
+ * content is server-rendered, so only that is brought up to date from the
+ * page's HTML, and only when the islands pair up. */
+describe('refreshing only the content in islands’ slots', () => {
+	const PAGE = (text: string, component = 'Tabs') =>
+		`<html><body><main>PAGE ${text}</main><div data-island="true" data-framework="svelte" data-component="${component}"><div><absolute-slot name="first"><p id="a">${text}</p></absolute-slot></div></div></body></html>`;
+	const parse = (html: string) =>
+		new DOMParser().parseFromString(html, 'text/html');
+
+	test('changes the slot content and nothing outside the islands', () => {
+		document.body.innerHTML = parse(PAGE('old')).body.innerHTML;
+		const marker = document.querySelector('[data-island="true"]');
+		if (!marker) throw new Error('no island');
+		hydrateAroundIslandSlots(marker, () => undefined);
+		const shown = document.getElementById('a');
+
+		expect(morphIslandSlotsFrom(parse(PAGE('new')))).toBe(true);
+		expect(document.getElementById('a')).toBe(shown);
+		expect(shown?.textContent).toBe('new');
+		// The page's own markup is its framework's, refreshed from props.
+		expect(document.querySelector('main')?.textContent).toBe('PAGE old');
+	});
+
+	test('leaves everything when the islands do not pair up', () => {
+		document.body.innerHTML = parse(PAGE('old')).body.innerHTML;
+		const marker = document.querySelector('[data-island="true"]');
+		if (!marker) throw new Error('no island');
+		hydrateAroundIslandSlots(marker, () => undefined);
+
+		expect(morphIslandSlotsFrom(parse(PAGE('new', 'Other')))).toBe(false);
+		expect(document.getElementById('a')?.textContent).toBe('old');
 	});
 });

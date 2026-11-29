@@ -17,7 +17,7 @@ import type {
 	DocumentNavigationEventDetail,
 	DocumentNavigationOutcome
 } from '../../types/navigation';
-import { morphBody } from './morph';
+import { morphBody, morphIslandSlotsFrom } from './morph';
 import { announce, refreshState } from './refreshInPlace';
 
 const ISLAND = '[data-island="true"]';
@@ -84,6 +84,12 @@ const processHtmx = () => {
 		Reflect.apply(process, htmx, [document.body]);
 };
 
+/** Whether the page has islands holding server-rendered slot content.
+ *  False for a document it cannot ask: a refresh never throws. */
+export const hasIslandSlotContent = () =>
+	typeof document.querySelector === 'function' &&
+	document.querySelector('absolute-slot, [data-absolute-slot-held]') !== null;
+
 /** Refreshes a page that has no framework by morphing it into a fresh
  *  copy of itself.
  *
@@ -123,4 +129,25 @@ export const refreshDocumentInPlace = async () => {
 	announce('absolute:after-navigate', detail, false);
 
 	return done('updated');
+};
+
+/** After a page that hydrates took new props (refreshInPlace.ts): its
+ *  islands' slot content is server-rendered HTML its own code never
+ *  produced, so the props cannot reach it. The page's HTML is fetched and
+ *  only that content brought up to date. Nothing else is touched, and it
+ *  never throws. */
+export const refreshIslandSlotsInPlace = async () => {
+	const { latest: mine } = refreshState();
+	const response = await fetch(window.location.href, {
+		cache: 'reload',
+		credentials: 'same-origin',
+		headers: { Accept: 'text/html' }
+	}).catch(() => undefined);
+	const next = response ? await readDocument(response) : undefined;
+	if (!next || mine !== refreshState().latest) return;
+	try {
+		morphIslandSlotsFrom(next);
+	} catch {
+		// Slot content left as it was is still the page's last state.
+	}
 };
