@@ -9,7 +9,7 @@ import `Island`, with the island-adoption race underneath fixed (beta.468);
 React slot content rendered in the page's own tree, with its context
 (beta.469); slots from Vue pages, the same way (beta.470), and from Svelte
 pages (beta.471): step 3 is complete. Refresh on pages that hydrate
-(beta.474) and forms on `client: 'none'` pages (beta.475).
+(beta.474) and forms on `client: 'none'` pages (beta.476).
 Prototypes for the rest: branches
 `proto/island-server-children` and `proto/region-refresh` (28 November
 2026). This plan replaces further work on React Server Components (RSC
@@ -261,7 +261,7 @@ refresh depends on.
 4. **`<IslandSlot name>` per framework**: renders `absolute-slot`, sets
    React's `key`, keeps it typed, and spares Angular components
    `CUSTOM_ELEMENTS_SCHEMA`.
-5. **Done (beta.475): forms on `client: 'none'` pages.** Such a page now
+5. **Done (beta.476): forms on `client: 'none'` pages.** Such a page now
    carries `<meta name="absolute-page" content="server-only">` in every
    mode, and the default islands bootstrap enhances its
    `<form data-absolute-action>` forms when it sees it, so an app writes

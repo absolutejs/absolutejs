@@ -3,6 +3,10 @@ import { CLIENT_MODULE_PREFIX, clientModuleBootstrap } from './clientModuleHmr';
 import { BASE_36_RADIX, UNFOUND_INDEX } from '../constants';
 import { lowerSvelteRoutePages } from '../svelte/lowerRoutePages';
 import { splitRoutePages } from '../build/splitRoutePages';
+import {
+	annotateJsxSources,
+	sourceLocationsEnabled
+} from './jsxSourceLocations';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve, relative } from 'node:path';
 import { decodeSrcPath, encodeSrcPath } from './srcPath';
@@ -721,10 +725,17 @@ const transformReactFile = (
 ) => {
 	// The router's pages load when first shown, as in every build
 	// (build/splitRoutePages.ts).
-	const original = readFileSync(filePath, 'utf-8');
-	const raw = filePath.includes('node_modules')
-		? original
-		: (splitRoutePages(original, filePath) ?? original);
+	const written = readFileSync(filePath, 'utf-8');
+	const relPath = relative(projectRoot, filePath).replace(/\\/g, '/');
+	const ownFile = !filePath.includes('node_modules');
+	// Where each element was written, before anything moves (Studio).
+	const original =
+		ownFile && sourceLocationsEnabled()
+			? annotateJsxSources(written, relPath)
+			: written;
+	const raw = ownFile
+		? (splitRoutePages(original, filePath) ?? original)
+		: original;
 	const valueExports = tsxTranspiler.scan(raw).exports;
 	let transpiled = reactTranspiler.transformSync(raw);
 	transpiled = preserveTypeExports(raw, transpiled, valueExports);
@@ -760,7 +771,6 @@ const transformReactFile = (
 	// Bun.Transpiler uses "input.tsx" as the default filename in
 	// $RefreshReg$ IDs. Replace with the real relative path so IDs
 	// match the initial bundled registration.
-	const relPath = relative(projectRoot, filePath).replace(/\\/g, '/');
 	transpiled = transpiled.replace(/\binput\.tsx:/g, `${relPath}:`);
 	transpiled += buildIslandMetadataExports(raw);
 
