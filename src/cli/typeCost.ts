@@ -165,17 +165,22 @@ const edenClients = (
 			.reduce(
 				(sum, property) =>
 					sum +
-					countEndpoints(checker.getTypeOfSymbol(property), depth + 1),
+					countEndpoints(
+						checker.getTypeOfSymbol(property),
+						depth + 1
+					),
 				0
 			);
 	};
 	const endpointsOf = (argument: TypeScript.TypeNode) => {
 		const app = checker.getTypeFromTypeNode(argument);
-		const routes = ROUTE_PROPERTIES.map((name) => app.getProperty(name)).find(
-			(property) => property !== undefined
-		);
+		const routes = ROUTE_PROPERTIES.map((name) =>
+			app.getProperty(name)
+		).find((property) => property !== undefined);
 
-		return routes ? countEndpoints(checker.getTypeOfSymbol(routes), 0) : null;
+		return routes
+			? countEndpoints(checker.getTypeOfSymbol(routes), 0)
+			: null;
 	};
 	const visit = (source: TypeScript.SourceFile, node: TypeScript.Node) => {
 		const [argument] =
@@ -189,7 +194,9 @@ const edenClients = (
 			clients.push({
 				endpoints,
 				file: source.fileName,
-				line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1,
+				line:
+					source.getLineAndCharacterOfPosition(node.getStart()).line +
+					1,
 				typeName: argument.getText(source)
 			});
 		typescript.forEachChild(node, (child) => visit(source, child));
@@ -218,12 +225,18 @@ export const measureTypeCost = (cwd: string) => {
 	}
 	if (!isTypeScript(loaded)) return null;
 	const typescript = loaded;
-	const configPath = typescript.findConfigFile(cwd, typescript.sys.fileExists);
+	const configPath = typescript.findConfigFile(
+		cwd,
+		typescript.sys.fileExists
+	);
 	if (!configPath) return null;
 	const parsed = typescript.getParsedCommandLineOfConfigFile(
 		configPath,
 		{ incremental: false, noEmit: true },
-		{ ...typescript.sys, onUnRecoverableConfigFileDiagnostic: () => undefined }
+		{
+			...typescript.sys,
+			onUnRecoverableConfigFileDiagnostic: () => undefined
+		}
 	);
 	if (!parsed) return null;
 	const program = typescript.createProgram({
@@ -259,7 +272,9 @@ export const measureTypeCost = (cwd: string) => {
 			.filter(({ path }) => path.includes(NODE_MODULES))
 			.reduce((sum, entry) => sum + entry.lines, 0),
 		duplicates,
-		edenClients: edenClients(typescript, program, project).map((client) => ({ ...client, file: relative(cwd, client.file) })),
+		edenClients: edenClients(typescript, program, project).map(
+			(client) => ({ ...client, file: relative(cwd, client.file) })
+		),
 		files: all.length,
 		instantiations: programCount(program, 'getInstantiationCount'),
 		memoryBytes: heldBytes(),
@@ -268,7 +283,9 @@ export const measureTypeCost = (cwd: string) => {
 			(sum, source) => sum + source.getLineStarts().length,
 			0
 		),
-		slowestFiles: timed.sort((left, right) => right.milliseconds - left.milliseconds).slice(0, TOP_FILES),
+		slowestFiles: timed
+			.sort((left, right) => right.milliseconds - left.milliseconds)
+			.slice(0, TOP_FILES),
 		types: programCount(program, 'getTypeCount')
 	};
 

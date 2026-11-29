@@ -341,7 +341,10 @@ export const typeCostChecks = (report: TypeCostReport) => {
 			'Slowest type checks',
 			report.slowestFiles
 				.slice(0, SLOWEST_SHOWN)
-				.map(({ file, milliseconds }) => `${file} ${seconds(milliseconds)}`)
+				.map(
+					({ file, milliseconds }) =>
+						`${file} ${seconds(milliseconds)}`
+				)
 				.join(', ') || 'nothing to check'
 		),
 		report.duplicates.length === 0

@@ -23,34 +23,39 @@ describe('declarations by package', () => {
 			name: 'stripe',
 			root: '/app/node_modules/@absolutejs/commerce-stripe/node_modules/stripe'
 		});
-		expect(packageOf('/app/node_modules/@types/react/index.d.ts')?.name).toBe(
-			'@types/react'
-		);
+		expect(
+			packageOf('/app/node_modules/@types/react/index.d.ts')?.name
+		).toBe('@types/react');
 		expect(packageOf('/app/src/server.ts')).toBeNull();
 		expect(packageOf('/app/node_modules/.bin/tsc')).toBeNull();
 	});
 
 	test('a package installed twice is a duplicate; a small second copy is not named', () => {
 		const { duplicates, packages } = declarationSources([
-			{ lines: 120_000, path: '/app/node_modules/stripe/types/index.d.ts' },
+			{
+				lines: 120_000,
+				path: '/app/node_modules/stripe/types/index.d.ts'
+			},
 			{
 				lines: 110_000,
 				path: '/app/node_modules/adapter/node_modules/stripe/types/index.d.ts'
 			},
 			{ lines: 300, path: '/app/node_modules/tiny/index.d.ts' },
-			{ lines: 300, path: '/app/node_modules/other/node_modules/tiny/index.d.ts' },
+			{
+				lines: 300,
+				path: '/app/node_modules/other/node_modules/tiny/index.d.ts'
+			},
 			{ lines: 50, path: '/app/src/server.ts' }
 		]);
 
-		expect(duplicates.map(({ copies, lines, name }) => ({
-			copies: copies.length,
-			lines,
-			name
-		}))).toEqual([{ copies: 2, lines: 230_000, name: 'stripe' }]);
-		expect(packages.map(({ name }) => name)).toEqual([
-			'stripe',
-			'tiny'
-		]);
+		expect(
+			duplicates.map(({ copies, lines, name }) => ({
+				copies: copies.length,
+				lines,
+				name
+			}))
+		).toEqual([{ copies: 2, lines: 230_000, name: 'stripe' }]);
+		expect(packages.map(({ name }) => name)).toEqual(['stripe', 'tiny']);
 	});
 });
 
@@ -84,7 +89,10 @@ describe('what doctor --types reports', () => {
 			typeCostChecks(report({ memoryBytes: 2 * GB })),
 			'Type cost'
 		);
-		const slow = statusOf(typeCostChecks(report({ checkMs: 30_000 })), 'Type cost');
+		const slow = statusOf(
+			typeCostChecks(report({ checkMs: 30_000 })),
+			'Type cost'
+		);
 
 		expect(heavy?.status).toBe('warn');
 		expect(heavy?.detail).toContain('runs out of memory');
@@ -97,7 +105,12 @@ describe('what doctor --types reports', () => {
 		const checks = typeCostChecks(
 			report({
 				edenClients: [
-					{ endpoints: 400, file: 'src/eden.ts', line: 6, typeName: 'Server' },
+					{
+						endpoints: 400,
+						file: 'src/eden.ts',
+						line: 6,
+						typeName: 'Server'
+					},
 					{
 						endpoints: 20,
 						file: 'src/clients.ts',
@@ -110,7 +123,9 @@ describe('what doctor --types reports', () => {
 		const eden = statusOf(checks, 'Eden clients');
 
 		expect(eden?.status).toBe('warn');
-		expect(eden?.detail).toContain('src/eden.ts:6 treaty<Server> spans 400 endpoints');
+		expect(eden?.detail).toContain(
+			'src/eden.ts:6 treaty<Server> spans 400 endpoints'
+		);
 		expect(eden?.detail).not.toContain('src/clients.ts');
 	});
 
@@ -121,8 +136,14 @@ describe('what doctor --types reports', () => {
 					duplicates: [
 						{
 							copies: [
-								{ path: '/app/node_modules/stripe', version: '22.6.2' },
-								{ path: '/app/node_modules/x/node_modules/stripe', version: '22.3.2' }
+								{
+									path: '/app/node_modules/stripe',
+									version: '22.6.2'
+								},
+								{
+									path: '/app/node_modules/x/node_modules/stripe',
+									version: '22.3.2'
+								}
 							],
 							lines: 229_000,
 							name: 'stripe'
@@ -134,6 +155,8 @@ describe('what doctor --types reports', () => {
 		);
 
 		expect(duplicate?.status).toBe('warn');
-		expect(duplicate?.detail).toContain('stripe is loaded 2 times (229k lines: 22.6.2, 22.3.2)');
+		expect(duplicate?.detail).toContain(
+			'stripe is loaded 2 times (229k lines: 22.6.2, 22.3.2)'
+		);
 	});
 });
