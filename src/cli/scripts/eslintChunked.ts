@@ -65,6 +65,10 @@ import {
  *   --out <path>         report location (default .absolutejs/lint-report.txt)
  *   --chunk-size <n>     fixed files per ESLint process (default: sized to
  *                        memory)
+ *   --report json        write the report as JSON (one entry per file with
+ *                        findings, plus any chunk that failed without them)
+ *                        for tools to read; default out is
+ *                        .absolutejs/lint-report.json
  *   positionals          glob patterns for the lint set; without any, every
  *                        git-visible file with a lintable extension is used
  *
@@ -85,6 +89,8 @@ const BYTES_PER_MB = BYTES_PER_KIB * BYTES_PER_KIB;
 const BYTES_PER_GB = BYTES_PER_MB * BYTES_PER_KIB;
 const DEFAULT_CONCURRENCY = 2;
 const DEFAULT_REPORT = '.absolutejs/lint-report.txt';
+const DEFAULT_JSON_REPORT = '.absolutejs/lint-report.json';
+const JSON_REPORT_VERSION = 1;
 const CHILD_HEAP_MB = 4096;
 const MS_PER_SECOND = 1000;
 const SUMMARY_RULE_WIDTH = 60;
@@ -101,20 +107,59 @@ const ANSI_COLOR = new RegExp(
 );
 const stripAnsi = (text: string) => text.replace(ANSI_COLOR, '');
 
+/* What a memory cgroup leaves: its limit less what it already uses, or null
+ * without a limit ("max", missing). Inside a container /proc/meminfo reports
+ * the host's memory, so chunks were planned for memory the container does
+ * not have and its processes were killed (a 2 GB workspace on an 8 GB host,
+ * 2026-11-28). */
+export const cgroupAvailable = (
+	limitText: string | null,
+	usageText: string | null
+) => {
+	const limit = Number(limitText?.trim());
+	const usage = Number(usageText?.trim());
+	if (!Number.isFinite(limit) || limit <= 0) return null;
+	if (!Number.isFinite(usage) || usage < 0) return limit;
+
+	return Math.max(0, limit - usage);
+};
+const readOptional = (path: string) => {
+	try {
+		return readFileSync(path, 'utf-8');
+	} catch {
+		return null;
+	}
+};
+const containerAvailable = () =>
+	cgroupAvailable(
+		readOptional('/sys/fs/cgroup/memory.max'),
+		readOptional('/sys/fs/cgroup/memory.current')
+	) ??
+	cgroupAvailable(
+		readOptional('/sys/fs/cgroup/memory/memory.limit_in_bytes'),
+		readOptional('/sys/fs/cgroup/memory/memory.usage_in_bytes')
+	);
+
 /* Memory the lint processes can use: what Linux reports as available
- * (free plus reclaimable cache), or a share of the total elsewhere. */
+ * (free plus reclaimable cache), capped by the container's own limit, or a
+ * share of the total elsewhere. */
 const availableMemory = () => {
+	const container = containerAvailable();
 	try {
 		const line = readFileSync('/proc/meminfo', 'utf-8')
 			.split('\n')
 			.find((entry) => entry.startsWith('MemAvailable:'));
 		const kib = Number(line?.match(/\d+/)?.[0]);
-		if (kib > 0) return kib * BYTES_PER_KIB;
+		if (kib > 0)
+			return Math.min(
+				kib * BYTES_PER_KIB,
+				container ?? Number.POSITIVE_INFINITY
+			);
 	} catch {
 		// Not Linux: fall through to the total.
 	}
 
-	return totalmem();
+	return Math.min(totalmem(), container ?? Number.POSITIVE_INFINITY);
 };
 
 /* Before one verdict cache, files were split across fixed path-hash shard
@@ -140,7 +185,83 @@ const gitLines = (cmd: string[], cwd: string) =>
 type EslintRunResult = {
 	combined: string;
 	exitCode: number;
+	/** ESLint's stdout alone: its JSON report when the format is json. */
+	out: string;
 	peakBytes?: number;
+};
+
+/** One finding, as the JSON report carries it. */
+export type LintReportMessage = {
+	column: number;
+	endColumn?: number;
+	endLine?: number;
+	line: number;
+	message: string;
+	ruleId: string | null;
+	severity: 'error' | 'warning';
+};
+/** A file with findings; files without any are left out. */
+export type LintReportFile = { file: string; messages: LintReportMessage[] };
+/** Files a process could not lint, without a report of its own (a crash). */
+export type LintReportFailure = { files: string[]; reason: string };
+export type LintJsonReport = {
+	cachedClean: number;
+	chunks: number;
+	elapsedMs: number;
+	failedChunks: number;
+	failures: LintReportFailure[];
+	files: LintReportFile[];
+	linted: number;
+	total: number;
+	version: typeof JSON_REPORT_VERSION;
+};
+
+const ESLINT_ERROR_SEVERITY = 2;
+const ERROR_SEVERITY: LintReportMessage['severity'] = 'error';
+const WARNING_SEVERITY: LintReportMessage['severity'] = 'warning';
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null;
+const reportMessage = (message: unknown) => {
+	if (!isRecord(message)) return [];
+	const { endColumn, endLine } = message;
+
+	return [
+		{
+			column: Number(message.column ?? 0),
+			...(typeof endColumn === 'number' ? { endColumn } : {}),
+			...(typeof endLine === 'number' ? { endLine } : {}),
+			line: Number(message.line ?? 0),
+			message: String(message.message ?? ''),
+			ruleId: typeof message.ruleId === 'string' ? message.ruleId : null,
+			severity:
+				message.severity === ESLINT_ERROR_SEVERITY
+					? ERROR_SEVERITY
+					: WARNING_SEVERITY
+		}
+	];
+};
+/** ESLint's json formatter output, reduced to files with findings and paths
+ *  relative to the project. Anything that is not that formatter's array
+ *  (a crash's stack, an empty stdout) yields null. */
+export const parseEslintJson = (out: string, cwd: string) => {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(out);
+	} catch {
+		return null;
+	}
+	if (!Array.isArray(parsed)) return null;
+
+	return parsed.flatMap((entry) => {
+		if (!isRecord(entry)) return [];
+		const { filePath, messages } = entry;
+		if (typeof filePath !== 'string' || !Array.isArray(messages)) return [];
+		const kept = messages.flatMap(reportMessage);
+
+		return kept.length === 0
+			? []
+			: [{ file: relative(cwd, filePath), messages: kept }];
+	});
 };
 
 type ChunkedArgs = {
@@ -149,7 +270,14 @@ type ChunkedArgs = {
 	chunkSize: number | null;
 	globs: string[];
 	outFile: string;
+	outFileGiven: boolean;
 	passthrough: string[];
+	report: 'json' | 'text';
+};
+
+const applyOut = (parsed: ChunkedArgs, outFile: string) => {
+	parsed.outFile = outFile;
+	parsed.outFileGiven = true;
 };
 
 const applyChangedBase = (parsed: ChunkedArgs, base: string | null) => {
@@ -192,7 +320,8 @@ const runEslintProcess = async (
 	chunk: string[],
 	cacheLocation: string | null,
 	passthrough: string[],
-	cwd: string
+	cwd: string,
+	report: ChunkedArgs['report'] = 'text'
 ) => {
 	const hasMaxWarnings = passthrough.some((arg) =>
 		arg.startsWith('--max-warnings')
@@ -210,7 +339,7 @@ const runEslintProcess = async (
 	const proc = Bun.spawn(
 		[
 			resolve(cwd, 'node_modules/.bin/eslint'),
-			'--color',
+			...(report === 'json' ? ['--format', 'json'] : ['--color']),
 			// Warnings block: any warning fails the chunk, which fails the
 			// run, which holds the deploy gate. Callers opt out by passing
 			// their own --max-warnings.
@@ -238,6 +367,7 @@ const runEslintProcess = async (
 	return {
 		combined: out + err,
 		exitCode,
+		out,
 		peakBytes: proc.resourceUsage()?.maxRSS
 	};
 };
@@ -245,18 +375,23 @@ const runEslintProcess = async (
 const retryEachFile = async (
 	chunk: string[],
 	passthrough: string[],
-	cwd: string
+	cwd: string,
+	report: ChunkedArgs['report']
 ) => {
 	console.warn(
 		`ESLint could not process ${chunk.length} files together; retrying each file`
 	);
-	const results = [];
-	for (const file of chunk) {
-		// eslint-disable-next-line no-await-in-loop -- fresh processes stay sequential to bound memory
-		results.push(await runEslintProcess([file], null, passthrough, cwd));
-	}
 
-	return results;
+	// One fresh process at a time, so retrying stays within memory.
+	return chunk.reduce<
+		Promise<Awaited<ReturnType<typeof runEslintProcess>>[]>
+	>(
+		async (earlier, file) => [
+			...(await earlier),
+			await runEslintProcess([file], null, passthrough, cwd, report)
+		],
+		Promise.resolve([])
+	);
 };
 
 const wasSilentCrash = (results: EslintRunResult[], chunk: string[]) => {
@@ -267,6 +402,22 @@ const wasSilentCrash = (results: EslintRunResult[], chunk: string[]) => {
 		first.exitCode !== 0 &&
 		first.combined.trim().length === 0 &&
 		chunk.length > 1
+	);
+};
+
+/* In json mode a process that died still left stdout that is no report: the
+ * chunk is retried file by file, like a silent crash in text mode. */
+const jsonChunkCrashed = (
+	results: EslintRunResult[],
+	chunk: string[],
+	cwd: string
+) => {
+	const [first] = results;
+
+	return (
+		first !== undefined &&
+		chunk.length > 1 &&
+		parseEslintJson(first.out, cwd) === null
 	);
 };
 
@@ -382,6 +533,26 @@ export const eslintChunked = async (args: string[], cwd = process.cwd()) => {
 	let completedChunks = 0;
 	let lintedFiles = 0;
 	let report = '';
+	const jsonFiles: LintReportFile[] = [];
+	const jsonFailures: LintReportFailure[] = [];
+	/* Each process's json report, or a failure entry for the files it was
+	 * given when it ended without one (out of memory, most often). */
+	const collectJson = (results: EslintRunResult[], groups: string[][]) =>
+		results.forEach((result, index) => {
+			const found = parseEslintJson(result.out, cwd);
+			if (found) jsonFiles.push(...found);
+			else
+				jsonFailures.push({
+					files: groups[index] ?? [],
+					reason:
+						stripAnsi(result.combined)
+							.trim()
+							.split('\n')
+							.slice(-3)
+							.join(' ') ||
+						`ESLint exited ${result.exitCode} without a report`
+				});
+		});
 	const scratchDirectory = mkdtempSync(resolve(tmpdir(), 'absolute-lint-'));
 
 	const runChunk = async (chunk: string[], kind: string) => {
@@ -390,11 +561,25 @@ export const eslintChunked = async (args: string[], cwd = process.cwd()) => {
 			`cache-${completedChunks}-${chunk.length}-${Date.now()}`
 		);
 		let results = [
-			await runEslintProcess(chunk, scratchCache, parsed.passthrough, cwd)
+			await runEslintProcess(
+				chunk,
+				scratchCache,
+				parsed.passthrough,
+				cwd,
+				parsed.report
+			)
 		];
-		const crashed = wasSilentCrash(results, chunk);
+		const crashed =
+			parsed.report === 'json'
+				? jsonChunkCrashed(results, chunk, cwd)
+				: wasSilentCrash(results, chunk);
 		if (crashed)
-			results = await retryEachFile(chunk, parsed.passthrough, cwd);
+			results = await retryEachFile(
+				chunk,
+				parsed.passthrough,
+				cwd,
+				parsed.report
+			);
 		else mergeVerdicts(scratchCache, verdictCache, cwd);
 		rmSync(scratchCache, { force: true });
 		const combined = results.map((result) => result.combined).join('');
@@ -405,9 +590,16 @@ export const eslintChunked = async (args: string[], cwd = process.cwd()) => {
 			exitCode !== 0 && combined.trim().length === 0
 				? `ESLint chunk exited ${exitCode} without diagnostics (${chunk[0]} … ${chunk[chunk.length - 1]})\n`
 				: '';
-		if (combined.trim()) process.stdout.write(combined);
-		if (silentFailure) process.stderr.write(silentFailure);
-		report += stripAnsi(combined + silentFailure);
+		if (parsed.report === 'json')
+			collectJson(
+				results,
+				crashed ? chunk.map((file) => [file]) : [chunk]
+			);
+		else {
+			if (combined.trim()) process.stdout.write(combined);
+			if (silentFailure) process.stderr.write(silentFailure);
+			report += stripAnsi(combined + silentFailure);
+		}
 		completedChunks++;
 		lintedFiles += chunk.length;
 		const peak = results[0]?.peakBytes;
@@ -444,8 +636,34 @@ export const eslintChunked = async (args: string[], cwd = process.cwd()) => {
 	saveObservations(memoryLocation, observations, cwd);
 	const totalChunks = completedChunks;
 
+	const elapsedMs = Date.now() - startedAt;
+	const elapsed = (elapsedMs / MS_PER_SECOND).toFixed(1);
+	if (parsed.report === 'json') {
+		const jsonReport: LintJsonReport = {
+			cachedClean: files.length - pending,
+			chunks: totalChunks,
+			elapsedMs,
+			failedChunks,
+			failures: jsonFailures,
+			files: jsonFiles.sort((left, right) =>
+				left.file.localeCompare(right.file)
+			),
+			linted: lintedFiles,
+			total: files.length,
+			version: JSON_REPORT_VERSION
+		};
+		await Bun.write(
+			resolve(cwd, parsed.outFile),
+			`${JSON.stringify(jsonReport, null, '\t')}\n`
+		);
+		console.log(
+			`${jsonFiles.length} files with findings, ${jsonFailures.length} failures; report written to ${parsed.outFile}`
+		);
+		if (failedChunks > 0) process.exit(1);
+
+		return;
+	}
 	const summary = ruleSummary(report);
-	const elapsed = ((Date.now() - startedAt) / MS_PER_SECOND).toFixed(1);
 	const header = `eslint report — ${files.length} files, ${totalChunks} chunks, ${elapsed}s\n${'='.repeat(SUMMARY_RULE_WIDTH)}\n`;
 	await Bun.write(resolve(cwd, parsed.outFile), header + report + summary);
 
@@ -506,7 +724,9 @@ export const parseChunkedArgs = (args: string[]) => {
 		chunkSize: null,
 		globs: [],
 		outFile: DEFAULT_REPORT,
-		passthrough: []
+		outFileGiven: false,
+		passthrough: [],
+		report: 'text'
 	};
 	for (let index = 0; index < args.length; index++) {
 		const arg = args[index];
@@ -517,14 +737,21 @@ export const parseChunkedArgs = (args: string[]) => {
 		else if (arg === '--changed-base')
 			applyChangedBase(parsed, args[++index] ?? null);
 		else if (arg === '--out')
-			parsed.outFile = args[++index] ?? parsed.outFile;
+			applyOut(parsed, args[++index] ?? parsed.outFile);
 		else if (arg.startsWith('--out='))
-			parsed.outFile = arg.slice('--out='.length);
+			applyOut(parsed, arg.slice('--out='.length));
+		else if (arg === '--report')
+			parsed.report = args[++index] === 'json' ? 'json' : 'text';
+		else if (arg.startsWith('--report='))
+			parsed.report =
+				arg.slice('--report='.length) === 'json' ? 'json' : 'text';
 		else if (arg === '--chunk-size')
 			parsed.chunkSize = Number(args[++index]) || null;
 		else if (arg.startsWith('-')) parsed.passthrough.push(arg);
 		else parsed.globs.push(arg);
 	}
+	if (parsed.report === 'json' && !parsed.outFileGiven)
+		parsed.outFile = DEFAULT_JSON_REPORT;
 
 	return parsed;
 };

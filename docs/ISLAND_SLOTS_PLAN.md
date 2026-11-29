@@ -149,7 +149,7 @@ the new document has for it. A slot on screen changes in place; one the
 island is not rendering (a hidden tab) changes where it is held. The
 island's own markup, and islands nested in the content, are left alone.
 
-**On a page that hydrates (beta.472).** Such a page refreshes from new
+**On a page that hydrates (beta.473).** Such a page refreshes from new
 props: its framework re-renders its own markup, and the islands keep the
 markup they hold, so slot content, which the server renders and no prop
 describes, stayed as it was. After a props refresh, when the page has

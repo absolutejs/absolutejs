@@ -13,7 +13,8 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import {
 	cachedCleanFiles,
 	lintContextKey,
-	markVerdictCache
+	markVerdictCache,
+	mergeVerdicts
 } from '../../../src/cli/scripts/eslintCacheProbe';
 import { eslintChunked } from '../../../src/cli/scripts/eslintChunked';
 import {
@@ -292,4 +293,97 @@ describe('one verdict cache across processes', () => {
 			{ files: 3, kind: '.js', peakBytes: expect.any(Number) }
 		]);
 	}, 120_000);
+});
+
+describe("flat-cache 6's list of entries", () => {
+	/* ESLint 10.15 installs file-entry-cache 11, whose flat-cache 6 stores
+	 * a list of `{ key: path, value: { hash, data: { results } } }`. */
+	const flattedFrom = async (cwd: string) => {
+		const { createRequire } = await import('node:module');
+		const fromEslint = createRequire(
+			join(cwd, 'node_modules/eslint/package.json')
+		);
+		const fromEntryCache = createRequire(
+			fromEslint.resolve('file-entry-cache')
+		);
+		const fromFlatCache = createRequire(
+			fromEntryCache.resolve('flat-cache')
+		);
+		const flatted: unknown = fromFlatCache('flatted');
+		if (
+			typeof flatted !== 'object' ||
+			flatted === null ||
+			!('stringify' in flatted) ||
+			typeof flatted.stringify !== 'function'
+		)
+			throw new Error('flatted is unavailable');
+		const { stringify } = flatted;
+
+		return (value: unknown) => String(stringify(value));
+	};
+	const md5 = async (path: string) => {
+		const { createHash } = await import('node:crypto');
+
+		return createHash('md5')
+			.update(await readFile(path))
+			.digest('hex');
+	};
+	const clean: Record<string, number> = {
+		errorCount: 0,
+		fatalErrorCount: 0,
+		warningCount: 0
+	};
+
+	test('its clean verdicts are found, and merging two processes keeps every file', async () => {
+		const cwd = await project();
+		const stringify = await flattedFrom(cwd);
+		const listed = async (names: string[]) =>
+			stringify(
+				Object.fromEntries(
+					await Promise.all(
+						names.map(async (name, index) => {
+							const path = join(cwd, `${name}.js`);
+
+							return [
+								String(index),
+								{
+									key: path,
+									value: {
+										data: { results: clean },
+										hash: await md5(path),
+										size: 1
+									}
+								}
+							];
+						})
+					)
+				)
+			);
+		await mkdir(join(cwd, '.absolutejs'), { recursive: true });
+		// Two processes, each with its own list starting at "0".
+		await writeFile(
+			join(cwd, '.absolutejs/first'),
+			await listed(['a', 'b'])
+		);
+		await writeFile(join(cwd, '.absolutejs/second'), await listed(['c']));
+		expect(
+			mergeVerdicts('.absolutejs/first', '.absolutejs/verdicts', cwd)
+		).toBe(true);
+		expect(
+			mergeVerdicts('.absolutejs/second', '.absolutejs/verdicts', cwd)
+		).toBe(true);
+		const key = lintContextKey('config', []);
+		markVerdictCache('.absolutejs/verdicts', key, cwd);
+
+		expect(
+			[
+				...cachedCleanFiles(
+					['a.js', 'b.js', 'c.js'],
+					'.absolutejs/verdicts',
+					key,
+					cwd
+				)
+			].sort()
+		).toEqual(['a.js', 'b.js', 'c.js']);
+	});
 });

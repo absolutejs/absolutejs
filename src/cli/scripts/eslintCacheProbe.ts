@@ -75,11 +75,39 @@ const loadFlatted = (cwd: string) => {
 	}
 };
 
+/* Entries by file path, whichever flat-cache wrote them. flat-cache 4 and 5
+ * key `{ hash, results }` by path; flat-cache 6 (file-entry-cache 11, as
+ * ESLint 10.15 installs it) stores a list, `{ "0": { key: path, value: {
+ * hash, data: { results } } } }`. Read as paths, the list found no verdict at
+ * all and every run linted everything, and merging two processes' lists by
+ * position kept one file's verdict per index (embroidery-place: 154 entries
+ * for 285 files, 2026-11-28). */
+const byPath = (cache: Record<string, unknown>) => {
+	const entries: Record<string, unknown> = {};
+	for (const [key, entry] of Object.entries(cache)) {
+		const listed =
+			isRecord(entry) &&
+			typeof entry.key === 'string' &&
+			isRecord(entry.value)
+				? { path: entry.key, value: entry.value }
+				: null;
+		entries[listed?.path ?? key] = listed
+			? {
+					hash: listed.value.hash,
+					results: isRecord(listed.value.data)
+						? listed.value.data.results
+						: undefined
+				}
+			: entry;
+	}
+
+	return entries;
+};
 const readEntries = (path: string, flatted: Flatted) => {
 	if (!existsSync(path)) return {};
 	const cache = flatted.parse(readFileSync(path, 'utf-8'));
 
-	return isRecord(cache) ? cache : {};
+	return isRecord(cache) ? byPath(cache) : {};
 };
 
 const isClean = (results: unknown) =>
