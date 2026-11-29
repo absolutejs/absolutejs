@@ -5,6 +5,27 @@
 		{
 			"changes": [
 				{
+					"detail": "flat-cache 6 (file-entry-cache 11, as ESLint 10.15 installs it) stores its entries as a list of { key, value } instead of by path. The chunked lint read no verdict from it, so every run linted every file, and merging two processes kept one verdict per list position. Both shapes are now read by path: on embroidery-place a repeat run lints the 13 changed or failing files of 285 in 17 s instead of all of them in 93 s.",
+					"kind": "fixed",
+					"summary": "absolute eslint --chunked skips unchanged files again on ESLint 10.15+"
+				},
+				{
+					"detail": "Inside a container /proc/meminfo reports the host's memory, so chunks were planned for memory the container does not have and its lint processes were killed. Chunk sizes now use the smaller of that and the memory cgroup's limit less its current use (cgroup v2, then v1).",
+					"kind": "fixed",
+					"summary": "absolute eslint --chunked sizes chunks to a container's memory limit"
+				},
+				{
+					"detail": "With --report json each chunk runs ESLint with its json formatter and the run writes one report (default .absolutejs/lint-report.json): the files with findings, each finding's rule, severity, message and position, and any files a process could not lint (a crash) with the reason. The exit code is unchanged. For tools that show lint results, such as Studio, instead of parsing the text report.",
+					"kind": "added",
+					"summary": "absolute eslint --chunked --report json writes a machine-readable report"
+				}
+			],
+			"date": "2026-11-29",
+			"version": "0.20.0-beta.472"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Svelte pages can give an island server-rendered content for its slots, as snippets inside the `<Island>`: `<Island framework=\"react\" component=\"Tabs\">{#snippet first()}<Article />{/snippet}</Island>`; anything outside a snippet is the `default` slot. Each snippet is rendered in the page's own render, so the page's `setContext` reaches it, and moved into the island as the page loads, as on React and Vue pages: pages that hydrate and pages with `client: 'none'`, nested islands, slots rendered only later, a form action's in-place refresh and the no-JavaScript reading order all behave the same. `resolveIslandHtml`, which the lowering calls, takes the island's slot key as an optional third argument. The compile-time lowering of `<Island>` now reads tags with a scanner that respects quotes and braces and matches `</Island>` by nesting, where a pattern took a self-closing tag up to the first `/>` it met; self-closing islands come out exactly as before. With this, every framework's pages can give islands slot content. Part of docs/ISLAND_SLOTS_PLAN.md.",
 					"kind": "added",
 					"summary": "Island slots from Svelte pages",

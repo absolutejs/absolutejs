@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
+	cgroupAvailable,
 	gitChangedFiles,
 	gitVisibleFiles,
 	parseChunkedArgs,
+	parseEslintJson,
 	ruleSummary,
 	upstreamRef
 } from '../../../src/cli/scripts/eslintChunked';
@@ -167,5 +169,84 @@ describe('resolveLintSet via eslintChunked inputs', () => {
 		// Documents the git behaviour the existsSync filter defends against.
 		expect(gitVisibleFiles(repo)).toContain('gone.ts');
 		expect(gitChangedFiles(repo, null).has('gone.ts')).toBe(true);
+	});
+});
+
+describe('json report', () => {
+	test('--report json writes json, to its own default unless --out names one', () => {
+		expect(
+			parseChunkedArgs(['--chunked', '--report', 'json'])
+		).toMatchObject({
+			outFile: '.absolutejs/lint-report.json',
+			passthrough: [],
+			report: 'json'
+		});
+		expect(
+			parseChunkedArgs(['--report=json', '--out', 'reports/lint.json'])
+		).toMatchObject({ outFile: 'reports/lint.json', report: 'json' });
+		expect(parseChunkedArgs([]).report).toBe('text');
+	});
+
+	test("keeps only files with findings, relative to the project, from ESLint's json", () => {
+		const out = JSON.stringify([
+			{ filePath: '/repo/src/clean.ts', messages: [] },
+			{
+				filePath: '/repo/src/app.ts',
+				messages: [
+					{
+						column: 3,
+						line: 4,
+						message: 'Unexpected any',
+						ruleId: '@typescript-eslint/no-explicit-any',
+						severity: 2
+					},
+					{
+						column: 1,
+						line: 9,
+						message: 'Prefer const',
+						ruleId: 'prefer-const',
+						severity: 1
+					}
+				]
+			}
+		]);
+		expect(parseEslintJson(out, '/repo')).toEqual([
+			{
+				file: 'src/app.ts',
+				messages: [
+					{
+						column: 3,
+						line: 4,
+						message: 'Unexpected any',
+						ruleId: '@typescript-eslint/no-explicit-any',
+						severity: 'error'
+					},
+					{
+						column: 1,
+						line: 9,
+						message: 'Prefer const',
+						ruleId: 'prefer-const',
+						severity: 'warning'
+					}
+				]
+			}
+		]);
+	});
+
+	test('a process that died left no report: its output is not one', () => {
+		expect(parseEslintJson('', '/repo')).toBeNull();
+		expect(
+			parseEslintJson('FATAL ERROR: Reached heap limit', '/repo')
+		).toBeNull();
+	});
+});
+
+describe('container memory', () => {
+	test("a memory cgroup's limit less its use bounds what lint plans for", () => {
+		expect(cgroupAvailable('2147483648\n', '1610612736\n')).toBe(536870912);
+		// No limit set: the cgroup bounds nothing.
+		expect(cgroupAvailable('max\n', '100')).toBeNull();
+		expect(cgroupAvailable(null, null)).toBeNull();
+		expect(cgroupAvailable('1000', '2000')).toBe(0);
 	});
 });
