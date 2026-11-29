@@ -26,10 +26,10 @@ export const createRoutePagesPlugin = (
 					? written
 					: annotateJsxSources(
 							written,
-							relative(options.sourceLocationsRoot, args.path).replace(
-								/\\/g,
-								'/'
-							)
+							relative(
+								options.sourceLocationsRoot,
+								args.path
+							).replace(/\\/g, '/')
 						);
 			const split = splitRoutePages(located, args.path);
 			if (split === null && located === written) return undefined;

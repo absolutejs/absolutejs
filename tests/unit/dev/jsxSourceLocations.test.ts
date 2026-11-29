@@ -17,7 +17,7 @@ const locations = (code: string) =>
 	].map((match) => match[1]);
 
 describe('annotating JSX with where it was written', () => {
-	test("every element and component gets its own line and column", () => {
+	test('every element and component gets its own line and column', () => {
 		const code = [
 			'export const Home = () => (',
 			'  <main className="page">',
@@ -102,6 +102,8 @@ describe("the framework's jsxDEV", () => {
 	});
 
 	test('an element written without one has none', () => {
-		expect(sourceOf(jsxDEV('span', { children: 'x' }).props)).toBeUndefined();
+		expect(
+			sourceOf(jsxDEV('span', { children: 'x' }).props)
+		).toBeUndefined();
 	});
 });
