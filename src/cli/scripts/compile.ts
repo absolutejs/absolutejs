@@ -1592,7 +1592,8 @@ const compileUnlocked = async (
 	prepareCompiledClientGraph(
 		resolvedOutdir,
 		`${entryName}.js`,
-		buildConfig.publicDirectory
+		buildConfig.publicDirectory,
+		resolve(process.cwd(), 'sourcemaps')
 	);
 
 	// ── Step 2: Bundle production server ────────────────────────

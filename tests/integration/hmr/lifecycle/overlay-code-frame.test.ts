@@ -24,13 +24,17 @@ let client: HMRClient;
 
 beforeAll(async () => {
 	server = await startDevServer();
+	// Lazy pages acquire their watched dependencies when opened.
+	const response = await fetch(`${server.baseUrl}/react`);
+	expect(response.status).toBe(200);
+	await response.text();
 	client = await connectHMR(server.port);
-});
+}, 90_000);
 
 afterAll(async () => {
 	restoreAllFiles();
-	client.close();
-	await server.kill();
+	client?.close();
+	await server?.kill();
 });
 
 describe('the error overlay code frame', () => {

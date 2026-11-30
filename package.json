@@ -78,6 +78,7 @@
 		"@glimmer/component": "^2.1.1",
 		"@glimmer/tracking": "^1.1.2",
 		"@happy-dom/global-registrator": "^20.8.3",
+		"@jridgewell/trace-mapping": "0.3.31",
 		"@libsql/client": "0.18.0",
 		"@simple-dom/document": "^1.4.0",
 		"@simple-dom/serializer": "^1.4.0",
@@ -619,7 +620,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.476",
+	"version": "0.20.0-beta.477",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"

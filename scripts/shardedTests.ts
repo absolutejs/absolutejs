@@ -123,6 +123,12 @@ const EXCLUSIVE_TEST_FILES = new Set([
 	'tests/integration/hmr/lifecycle/spa-child-style.test.ts',
 	'tests/integration/hmr/lifecycle/tier-zero-ssr.test.ts',
 	'tests/integration/hmr/lifecycle/angular-tiering.test.ts',
+	// These pass in isolation on both unchanged upstream and the repaired
+	// checkout, but failed amid parallel compiler load: a dev cache header
+	// differed and newly added Vue component CSS missed the fresh-load
+	// deadline. Keep the assertions intact and give their watchers one lane.
+	'tests/integration/server/routing-rules.test.ts',
+	'tests/integration/hmr/lifecycle/vue-new-component-css.test.ts',
 	'tests/integration/server/prod-hardening.test.ts',
 	'tests/integration/server/prod-startup.test.ts',
 	'tests/integration/server/prod-ssr.test.ts',

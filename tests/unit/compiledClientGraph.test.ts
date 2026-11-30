@@ -321,3 +321,93 @@ test('invalid archive budgets and an oversized current graph preserve the previo
 		else process.env.ABSOLUTE_ASSET_ARCHIVE_MAX_BYTES = saved;
 	}
 });
+
+test('compiled URL rewrites preserve private source locations after imports and URL constructors', async () => {
+	const { TraceMap, originalPositionFor } =
+		await import('@jridgewell/trace-mapping');
+	const { rename } = await import('node:fs/promises');
+	const root = await temporary();
+	const directory = join(root, 'dist');
+	const maps = join(root, 'sourcemaps');
+	await mkdir(join(directory, 'vue/indexes'), { recursive: true });
+	await mkdir(join(directory, 'vue/vendor'), { recursive: true });
+	await mkdir(maps);
+	const input = join(root, 'entry.ts');
+	await Bun.write(
+		input,
+		'import {value} from "/vue/vendor/example.js";\nexport function failure(){\n throw new Error("target-marker");\n}\nexport const asset=new URL("/vue/vendor/example.js",import.meta.url);\nexport const load=()=>import("/vue/vendor/example.js");\nexport const last=value+"final-marker";\n'
+	);
+	const built = await Bun.build({
+		entrypoints: [input],
+		external: ['/vue/vendor/example.js'],
+		minify: true,
+		outdir: join(directory, 'vue/indexes'),
+		sourcemap: 'external',
+		target: 'browser'
+	});
+	expect(built.success).toBe(true);
+	await Bun.write(
+		join(directory, 'vue/vendor/example.js'),
+		'export const value=1;'
+	);
+	await Bun.write(join(directory, 'server.js'), 'export {};');
+	await Bun.write(
+		join(directory, 'manifest.json'),
+		JSON.stringify({
+			Page: join(directory, 'server.js'),
+			PageIndex: '/vue/indexes/entry.js'
+		})
+	);
+	await rename(
+		join(directory, 'vue/indexes/entry.js.map'),
+		join(maps, 'entry.js.map')
+	);
+	const before = await Bun.file(
+		join(directory, 'vue/indexes/entry.js')
+	).text();
+	const oldMap = new TraceMap(
+		await Bun.file(join(maps, 'entry.js.map')).json()
+	);
+	const position = (source: string, marker: string) => {
+		const offset = source.indexOf(marker);
+		expect(offset).toBeGreaterThanOrEqual(0);
+		const prefix = source.slice(0, offset);
+
+		return {
+			column: prefix.length - (prefix.lastIndexOf('\n') + 1),
+			line: prefix.split('\n').length
+		};
+	};
+	const id = prepareCompiledClientGraph(
+		directory,
+		'server.js',
+		undefined,
+		maps
+	);
+	const after = await Bun.file(
+		join(directory, '_absolute/assets', id, 'vue/indexes/entry.js')
+	).text();
+	const newMap = new TraceMap(
+		await Bun.file(join(maps, 'entry.js.map')).json()
+	);
+	expect(position(after, 'target-marker').column).toBeGreaterThan(
+		position(before, 'target-marker').column
+	);
+	expect(
+		originalPositionFor(newMap, position(after, 'target-marker'))
+	).toEqual(originalPositionFor(oldMap, position(before, 'target-marker')));
+	expect(
+		originalPositionFor(newMap, position(after, 'target-marker')).line
+	).toBe(3);
+	expect(
+		originalPositionFor(newMap, position(after, 'final-marker'))
+	).toEqual(originalPositionFor(oldMap, position(before, 'final-marker')));
+	expect(
+		originalPositionFor(newMap, position(after, 'final-marker')).line
+	).toBe(7);
+	expect(
+		await Bun.file(
+			join(directory, '_absolute/assets', id, 'vue/indexes/entry.js.map')
+		).exists()
+	).toBe(false);
+});

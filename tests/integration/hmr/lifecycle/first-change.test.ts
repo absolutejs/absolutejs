@@ -21,6 +21,10 @@ afterAll(async () => {
 describe('HMR first change (cold cache)', () => {
 	test('setup: start server and connect', async () => {
 		server = await startDevServer();
+		// Open the lazy page before testing its first watched edit.
+		const response = await fetch(`${server.baseUrl}/react`);
+		expect(response.status).toBe(200);
+		await response.text();
 		client = await connectHMR(server.port);
 		await client.waitFor('manifest');
 		await client.waitFor('connected');

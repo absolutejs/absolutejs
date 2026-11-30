@@ -111,11 +111,14 @@ export const server = new Elysia()
 );
 `,
 	'src/frontend/svelte/pages/SvelteArabic.svelte': `<script lang="ts">
+	import { onMount } from 'svelte';
 	let count = $state(0);
+	let hydrated = $state(false);
+	onMount(() => { hydrated = true; });
 </script>
 
 <h1>${ARABIC}</h1>
-<button onclick={() => (count += 1)} type="button">{count}</button>
+<button data-hydrated={hydrated} onclick={() => (count += 1)} type="button">{count}</button>
 `,
 	'src/frontend/vue/pages/VueArabic.vue': `<template>
 	<h1>${ARABIC}</h1>
@@ -257,7 +260,8 @@ describe('page responses name their charset', () => {
 				'UTF-8'
 			);
 			expect(await page.textContent('h1')).toBe(ARABIC);
-			// Hydrated, and the text is still right afterwards.
+			// A visible SSR button is not evidence that its handler is attached.
+			await page.waitForSelector('button[data-hydrated="true"]');
 			await page.click('button');
 			await page.waitForFunction(
 				() => document.querySelector('button')?.textContent === '1',

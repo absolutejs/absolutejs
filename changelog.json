@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "Compiled browser imports and URL constructors gain the release asset prefix after external maps have been privatized. Rebase generated coordinates alongside those edits so stack frames and performance offsets still identify the original source, preserving source/name mappings and keeping maps private. Invalid or conflicting private maps fail compilation rather than silently misattribute code.",
+					"kind": "fixed",
+					"summary": "Preserve private browser source-map locations when compiled asset URLs are rewritten."
+				}
+			],
+			"date": "2026-11-30",
+			"version": "0.20.0-beta.477"
+		},
+		{
+			"changes": [
+				{
 					"detail": "A page rendered with `client: 'none'` no longer needs its own islands bootstrap for its forms: the default bootstrap enhances the page's `<form data-absolute-action>` forms, so they submit without a page load and the page refreshes in place, islands and their state kept. Such a page is marked with `<meta name=\"absolute-page\" content=\"server-only\">` (it was marked only in dev, for the HMR client), and the bootstrap enhances forms only when it sees the mark: HTML pages and pages that hydrate keep deciding for themselves. Also, `enhanceForm` and `enhanceForms` are now safe to call again on a form already enhanced — it is the same enhancement, with the same cleanup — where each call had added another submit listener, so a form enhanced twice (by an app's own call and the bootstrap, or by a soft navigation running a page's entries again) submitted twice.",
 					"kind": "added",
 					"summary": "Forms on client: 'none' pages are enhanced by the default islands bootstrap"

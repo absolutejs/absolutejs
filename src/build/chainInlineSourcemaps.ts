@@ -573,3 +573,81 @@ export const chainExternalSourcemap = (mapFilePath: string) => {
 	});
 	writeFileSync(mapFilePath, JSON.stringify(chained));
 };
+
+export type GeneratedSourceEdit = { start: number; end: number; value: string };
+
+/** Rebase only generated coordinates after known text edits. Source/name
+ * deltas remain verbatim, including unmapped segments and optional names. */
+export const remapGeneratedEdits = (
+	mappings: string,
+	before: string,
+	after: string,
+	edits: readonly GeneratedSourceEdit[]
+) => {
+	const lineStarts = (text: string) => {
+		const starts = [0];
+		for (let index = 0; index < text.length; index++)
+			if (text[index] === '\n') starts.push(index + 1);
+
+		return starts;
+	};
+	const oldStarts = lineStarts(before),
+		newStarts = lineStarts(after);
+	const ordered = [...edits].sort((left, right) => left.start - right.start);
+	let previousEnd = 0;
+	for (const edit of ordered) {
+		if (
+			!Number.isInteger(edit.start) ||
+			!Number.isInteger(edit.end) ||
+			edit.start < previousEnd ||
+			edit.end < edit.start ||
+			edit.end > before.length
+		)
+			throw Error('Invalid generated source edit');
+		previousEnd = edit.end;
+	}
+	const rows: string[][] = newStarts.map(() => []);
+	let editIndex = 0,
+		shift = 0,
+		newLine = 0,
+		lastColumn = 0;
+	mappings.split(';').forEach((encodedLine, line) => {
+		let column = 0;
+		encodedLine.split(',').forEach((segment) => {
+			if (!segment) return;
+			const first = decodeVlq(segment, 0);
+			column += first.value;
+			const start = oldStarts[line];
+			if (start === undefined)
+				throw Error('Source map refers to a missing generated line');
+			const offset = start + column;
+			let edit = ordered[editIndex];
+			while (edit && edit.end <= offset) {
+				shift += edit.value.length - (edit.end - edit.start);
+				editIndex++;
+				edit = ordered[editIndex];
+			}
+			const updated =
+				edit && edit.start <= offset
+					? edit.start + shift
+					: offset + shift;
+			let nextStart = newStarts[newLine + 1];
+			while (nextStart !== undefined && nextStart <= updated) {
+				newLine++;
+				lastColumn = 0;
+				nextStart = newStarts[newLine + 1];
+			}
+			const lineStart = newStarts[newLine];
+			const row = rows[newLine];
+			if (lineStart === undefined || !row)
+				throw Error('Source map refers to a missing rewritten line');
+			const nextColumn = updated - lineStart;
+			row.push(
+				encodeVlq(nextColumn - lastColumn) + segment.slice(first.pos)
+			);
+			lastColumn = nextColumn;
+		});
+	});
+
+	return rows.map((row) => row.join(',')).join(';');
+};

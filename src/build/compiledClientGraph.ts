@@ -8,12 +8,15 @@ import {
 	mkdirSync,
 	writeFileSync
 } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import {
-	compileSpecifierRewriter,
-	rewriteContentSpecifiers,
-	type SpecifierRewriter
-} from './specifierRewriter';
+	basename,
+	dirname,
+	isAbsolute,
+	join,
+	relative,
+	resolve
+} from 'node:path';
+import { remapGeneratedEdits } from './chainInlineSourcemaps';
 
 type AssetUrlEdit = { end: number; start: number; value: string };
 const assetUrlEdit = (
@@ -21,19 +24,25 @@ const assetUrlEdit = (
 	tree: TS.SourceFile,
 	urls: Record<string, string>
 ) => {
-	if (
-		!ts.isNewExpression(node) ||
-		!ts.isIdentifier(node.expression) ||
-		node.expression.text !== 'URL'
+	let path: TS.Expression | undefined;
+	if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
+		path = node.moduleSpecifier;
+	else if (
+		ts.isCallExpression(node) &&
+		(node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+			(ts.isIdentifier(node.expression) &&
+				node.expression.text === 'require'))
 	)
-		return undefined;
-	const [path, base] = node.arguments ?? [];
-	if (
-		!path ||
-		!ts.isStringLiteral(path) ||
-		base?.getText(tree) !== 'import.meta.url' ||
-		!urls[path.text]
-	)
+		[path] = node.arguments;
+	else if (
+		ts.isNewExpression(node) &&
+		ts.isIdentifier(node.expression) &&
+		node.expression.text === 'URL'
+	) {
+		const [candidate, base] = node.arguments ?? [];
+		if (base?.getText(tree) === 'import.meta.url') path = candidate;
+	}
+	if (!path || !ts.isStringLiteral(path) || !urls[path.text])
 		return undefined;
 	const edit: AssetUrlEdit = {
 		end: path.end,
@@ -46,11 +55,10 @@ const assetUrlEdit = (
 
 // Compiler-generated worker/WASM references use URL constructors rather than
 // imports. Parse expressions so example strings and comments remain untouched.
-const rewriteAssetUrlConstructors = (
+const rewriteAssetReferences = (
 	source: string,
 	urls: Record<string, string>
 ) => {
-	if (!/\bnew\s+URL\s*\(/u.test(source)) return source;
 	const tree = ts.createSourceFile(
 		'client.js',
 		source,
@@ -66,13 +74,16 @@ const rewriteAssetUrlConstructors = (
 	};
 	visit(tree);
 
-	return edits
-		.sort((left, right) => right.start - left.start)
-		.reduce(
+	const sorted = edits.sort((left, right) => right.start - left.start);
+
+	return {
+		edits: sorted,
+		source: sorted.reduce(
 			(text, edit) =>
 				text.slice(0, edit.start) + edit.value + text.slice(edit.end),
 			source
-		);
+		)
+	};
 };
 
 const referencedAsset = (
@@ -230,19 +241,56 @@ const rewriteCssUrls = (source: string, urls: Record<string, string>) =>
 			urls[path] ? `url(${quote}${urls[path]}${suffix}${quote})` : match
 	);
 
+type RewrittenMap = { before: string; after: string };
+const updatePrivateMap = (
+	mapFile: string | undefined,
+	before: string,
+	result: ReturnType<typeof rewriteAssetReferences>,
+	rewrittenMaps: Map<string, RewrittenMap>
+) => {
+	if (!result.edits.length || !mapFile || !existsSync(mapFile)) return;
+	const previous = rewrittenMaps.get(mapFile);
+	if (
+		previous &&
+		(previous.before !== before || previous.after !== result.source)
+	)
+		throw Error(`Conflicting private source map: ${basename(mapFile)}`);
+	if (previous) return;
+	const map: unknown = JSON.parse(readFileSync(mapFile, 'utf8'));
+	if (
+		!map ||
+		typeof map !== 'object' ||
+		!('mappings' in map) ||
+		typeof map.mappings !== 'string'
+	)
+		throw Error(`Invalid private source map: ${basename(mapFile)}`);
+	map.mappings = remapGeneratedEdits(
+		map.mappings,
+		before,
+		result.source,
+		result.edits
+	);
+	writeFileSync(mapFile, JSON.stringify(map));
+	rewrittenMaps.set(mapFile, { after: result.source, before });
+};
+
 const rewriteGraphAsset = (
 	file: string,
-	rewriter: SpecifierRewriter,
-	urls: Record<string, string>
+	urls: Record<string, string>,
+	mapDirectory: string | undefined,
+	rewrittenMaps: Map<string, RewrittenMap>
 ) => {
 	const bytes = readFileSync(file);
-	if (/\.m?js$/.test(file))
-		return rewriteAssetUrlConstructors(
-			rewriteContentSpecifiers(bytes.toString(), rewriter, {
-				sweep: true
-			}),
-			urls
-		);
+	if (/\.m?js$/.test(file)) {
+		const before = bytes.toString();
+		const result = rewriteAssetReferences(before, urls);
+		const mapFile = mapDirectory
+			? join(mapDirectory, `${basename(file)}.map`)
+			: undefined;
+		updatePrivateMap(mapFile, before, result, rewrittenMaps);
+
+		return result.source;
+	}
 	if (file.endsWith('.css')) return rewriteCssUrls(bytes.toString(), urls);
 
 	return bytes;
@@ -266,7 +314,8 @@ const rewriteManifest = (directory: string, urls: Record<string, string>) => {
 export const prepareCompiledClientGraph = (
 	directory: string,
 	serverBundle: string,
-	publicDirectory?: string
+	publicDirectory?: string,
+	sourcemapDirectory?: string
 ) => {
 	const manifest = readBuildManifest(directory);
 	const serverFiles = collectServerGraph(directory, manifest);
@@ -328,7 +377,7 @@ export const prepareCompiledClientGraph = (
 		const url = `/${relative(directory, file).replace(/\\/g, '/')}`;
 		urls[url] = `${prefix}${url}`;
 	}
-	const rewriter = compileSpecifierRewriter(urls);
+	const rewrittenMaps = new Map<string, RewrittenMap>();
 	for (const file of files) {
 		const destination = join(
 			directory,
@@ -336,7 +385,12 @@ export const prepareCompiledClientGraph = (
 			relative(directory, file)
 		);
 		mkdirSync(dirname(destination), { recursive: true });
-		const bytes = rewriteGraphAsset(file, rewriter, urls);
+		const bytes = rewriteGraphAsset(
+			file,
+			urls,
+			sourcemapDirectory,
+			rewrittenMaps
+		);
 		writeFileSync(destination, bytes);
 		writeFileSync(file, bytes);
 	}
