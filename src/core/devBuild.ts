@@ -59,6 +59,7 @@ import {
 	lazyPagesEnabled,
 	updateLazyPageRegistry
 } from '../dev/lazyPages';
+import { setPageSourceLookup } from './renderedPages';
 import { setDevPageWarmer } from './requestContext';
 
 const FRAMEWORK_DIR_KEYS = [
@@ -834,6 +835,20 @@ export const devBuild = async (config: BuildConfig) => {
 		setDevPageWarmer(createDevPageWarmer());
 		console.log(
 			`[hmr] ${pageEntries.length} page${pageEntries.length === 1 ? '' : 's'} build on first request — pass --eager (or ABSOLUTE_DEV_EAGER=1) to build them all at boot.`
+		);
+	}
+
+	/* Page name → source, for `/__absolute/routes` and the dev page
+	 * headers. The lazy registry is kept current as pages come and go; an
+	 * eager build has its entries once. */
+	{
+		const eagerPages = lazyPages
+			? undefined
+			: createLazyPageRegistry(buildResult?.pageEntries ?? []);
+		setPageSourceLookup(
+			(name) =>
+				(state.lazyPages?.registry ?? eagerPages)?.byName.get(name)?.[0]
+					?.source
 		);
 	}
 

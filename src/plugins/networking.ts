@@ -1,3 +1,5 @@
+import { getOriginalPageHandlerSource } from '../core/devRouteRegistrationCallsite';
+import { routePageOf } from '../core/renderedPages';
 import { routeSourceOf } from '../core/routeSources';
 import { headFallback } from './headFallback';
 import { argv } from 'node:process';
@@ -166,6 +168,16 @@ export const networking = <A extends AnyElysia>(app: A) => {
 		app.get('/__absolute/routes', () =>
 			app.routes.map((route) => ({
 				method: route.method,
+				/* The page a GET route renders: as rendered when it has,
+				 * else read from its handler (the raw one, not the dev
+				 * wrapper). Null when neither says. See renderedPages.ts. */
+				page:
+					route.method === 'GET'
+						? routePageOf(
+								route.path,
+								getOriginalPageHandlerSource(route.handler)
+							)
+						: null,
 				path: route.path,
 				source: routeSourceOf(route.handler) ?? null
 			}))

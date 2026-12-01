@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"detail": "`/__absolute/routes` (dev only) now says which page each GET route renders, and a dev page response says which page it is (`x-absolute-page`, `x-absolute-page-framework`, `x-absolute-page-source`). Every framework's page handler names its page as it renders, through `withRenderSpan`, and that is recorded against the route pattern that matched: exact for any way the route was written (a handler passed by reference, a block body, a helper, a group or plugin prefix, a loop). Before a route has rendered, its page is read from its handler's own source (the last page helper it calls, then `Page:` or the `…Index` key), and a route whose handler only calls a helper is reported as unknown rather than guessed. Tools that show a project's pages, like Studio, read this instead of parsing the server's source, which failed on every shape it did not expect (Embroidery Place's admin routes, Management's helper). Nothing is recorded or sent in production.",
+					"kind": "added",
+					"summary": "Dev route listings name each route’s page, and dev page responses say which page they are",
+					"symbols": [
+						"AbsoluteRequestStore"
+					]
+				}
+			],
+			"date": "2026-12-01",
+			"version": "0.20.0-beta.478"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Compiled browser imports and URL constructors gain the release asset prefix after external maps have been privatized. Rebase generated coordinates alongside those edits so stack frames and performance offsets still identify the original source, preserving source/name mappings and keeping maps private. Invalid or conflicting private maps fail compilation rather than silently misattribute code.",
 					"kind": "fixed",
 					"summary": "Preserve private browser source-map locations when compiled asset URLs are rewritten."
