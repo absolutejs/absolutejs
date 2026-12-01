@@ -27,7 +27,12 @@ import type {
 	RenderTracer,
 	TraceAttributes
 } from '../../types/tracing';
-import { getCurrentAbsoluteRoute } from './requestContext';
+import { isProductionRuntime } from '../utils/runtimeMode';
+import { recordRenderedPage } from './renderedPages';
+import {
+	getAbsoluteRequestStore,
+	getCurrentAbsoluteRoute
+} from './requestContext';
 
 /** Render attributes, in `ABS_ATTRS` style. These belong in
  *  `@absolutejs/telemetry`; see the note above. */
@@ -136,20 +141,65 @@ const finish = (span: RenderSpan, error: unknown) => {
  *  render failed, and the caller's own error handling — which renders the
  *  error convention — is unchanged. Swallowing it here would turn a
  *  failed page into a blank one. */
+/* A page span also says which page rendered, for `/__absolute/routes` and
+ * the dev page headers (see renderedPages.ts). Every framework names its
+ * page here, through the input or `setAttribute`, so this is the one place
+ * that hears it for all of them, traced or not. */
+const recordingPage = (
+	span: RenderSpan,
+	framework: string | undefined
+): RenderSpan => {
+	if (isProductionRuntime()) return span;
+	const record = (value: unknown) => {
+		if (typeof value === 'string')
+			recordRenderedPage(
+				getAbsoluteRequestStore(),
+				framework ?? 'unknown',
+				value
+			);
+	};
+
+	return {
+		addEvent: (...args) => span.addEvent(...args),
+		end: (...args) => span.end(...args),
+		isRecording: () => span.isRecording(),
+		recordException: (...args) => span.recordException(...args),
+		setAttribute: (key, value) => {
+			if (key === ABS_RENDER_ATTRS.page) record(value);
+
+			return span.setAttribute(key, value);
+		},
+		setAttributes: (attributes) => {
+			record(attributes[ABS_RENDER_ATTRS.page]);
+
+			return span.setAttributes(attributes);
+		},
+		setStatus: (...args) => span.setStatus(...args)
+	};
+};
+
 export const withRenderSpan = async <Result>(
 	name: string,
 	input: RenderSpanInput,
 	run: (span: RenderSpan) => Promise<Result>
 ) => {
+	if (input.phase === 'page' && input.page !== undefined)
+		recordRenderedPage(
+			getAbsoluteRequestStore(),
+			input.framework ?? 'unknown',
+			input.page
+		);
 	const tracer = getTracer();
-	if (tracer === undefined) return run(NOOP_SPAN);
+	const pageSpan = (span: RenderSpan) =>
+		input.phase === 'page' ? recordingPage(span, input.framework) : span;
+	if (tracer === undefined) return run(pageSpan(NOOP_SPAN));
 
 	return tracer.startActiveSpan(
 		name,
 		{ attributes: attributesFor(input) },
 		async (span) => {
 			try {
-				const result = await run(span);
+				const result = await run(pageSpan(span));
 				finish(span, undefined);
 
 				return result;

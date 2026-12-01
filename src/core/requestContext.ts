@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Elysia } from 'elysia';
 import { buildErrorPage } from '../utils/ssrErrorPage';
+import { pageSourceOf, type RenderedPage } from './renderedPages';
 import { requestIdFor, requestIdHeader } from './requestId';
 
 /** A cookie waiting to be sent: the header line, and what a read of the
@@ -31,6 +32,10 @@ export type AbsoluteRequestStore = {
 	 *  modules that entry imports — see `src/build/modulePreload.ts` for
 	 *  why the browser cannot discover them in time on its own. */
 	pageEntry?: string;
+	/** Dev only: the page this request rendered, named by its framework
+	 *  handler. Sent back as `x-absolute-page` so a tool showing the page
+	 *  (Studio's preview) knows exactly which page and file it is. */
+	renderedPage?: RenderedPage;
 	missingAssets?: string[];
 	/** `useServerData` results from Vue ISLANDS rendered during this
 	 *  request. A Vue page has its own collector; an island on a React,
@@ -85,6 +90,26 @@ const ensureRequestStorage = () => {
 	return storage;
 };
 
+/* Dev only (a production render never records a page). Set on a returned
+ * Response directly, else on Elysia's pending headers. */
+const setRenderedPageHeaders = (
+	page: RenderedPage,
+	responseValue: unknown,
+	set: { headers: Record<string, unknown> }
+) => {
+	const headers: Record<string, string> = {
+		'x-absolute-page': page.name,
+		'x-absolute-page-framework': page.framework
+	};
+	const source = pageSourceOf(page.name);
+	if (source !== null) headers['x-absolute-page-source'] = source;
+	for (const [name, value] of Object.entries(headers)) {
+		if (responseValue instanceof Response)
+			responseValue.headers.set(name, value);
+		else Reflect.set(set.headers, name, value);
+	}
+};
+
 export const absoluteRequestContext = new Elysia({
 	name: 'absolutejs-request-context'
 })
@@ -105,6 +130,8 @@ export const absoluteRequestContext = new Elysia({
 		const store = getRequestStorage()?.getStore();
 		if (!store || store.request !== request) return;
 		store.responseStarted = true;
+		if (store.renderedPage)
+			setRenderedPageHeaders(store.renderedPage, responseValue, set);
 		const queued = [...(store.responseCookies?.values() ?? [])].map(
 			(cookie) => cookie.serialized
 		);
