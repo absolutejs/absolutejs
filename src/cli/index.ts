@@ -164,6 +164,9 @@ const printUsage = (write: (line: string) => void) => {
 		'  migrate       Report what moving this project to AbsoluteJS involves'
 	);
 	write(
+		'  migrate --replacements [--apply] Tools and rules AbsoluteJS replaces 1:1, checked before and after'
+	);
+	write(
 		'  bun-patch [status|install|remove|reset] Bun with the React Fast Refresh fix (oven-sh/bun#32919)'
 	);
 	write(
@@ -480,7 +483,10 @@ if (command === 'dev') {
 	sendTelemetryEvent('cli:command', { command });
 	const { migrate } = await import('./scripts/migrate');
 	const target = parseNamedArg('--target');
-	if (target === 'elysia-2') {
+	if (args.includes('--replacements')) {
+		const { runReplacements } = await import('./scripts/replacements');
+		await runReplacements(args, parseNamedArg('--path') ?? process.cwd());
+	} else if (target === 'elysia-2') {
 		const { migrateElysia2 } = await import('./scripts/migrateElysia2');
 		migrateElysia2(parseNamedArg('--path') ?? process.cwd(), args);
 	} else if (target || args.includes('--json') || args.includes('--check')) {

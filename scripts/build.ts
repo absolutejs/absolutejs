@@ -155,6 +155,9 @@ const SERVER_ENTRY_POINTS = [
 	'src/runtime/productionTls.ts',
 	'src/index.ts',
 	'src/build.ts',
+	// Published as `@absolutejs/absolute/replacements`: the tooling
+	// replacements catalog the platform's portal and Studio read.
+	'src/migrate/replacements.ts',
 	// Published as `@absolutejs/absolute/server-only`. Its own entry point,
 	// not a re-export: importing it must pull in nothing else.
 	'src/serverOnly.ts',
