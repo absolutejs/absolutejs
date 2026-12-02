@@ -256,7 +256,11 @@ const keepRuleOrder = (text: string, key: string) => {
 			...current.slice(moving.last + 1)
 		];
 
-		return [...without.slice(0, insertAt), ...block, ...without.slice(insertAt)];
+		return [
+			...without.slice(0, insertAt),
+			...block,
+			...without.slice(insertAt)
+		];
 	};
 	/* From the bottom up: moving an entry within its object never shifts
 	 * the lines of an object above it. */
