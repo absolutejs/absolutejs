@@ -153,10 +153,6 @@
 			"import": "./dist/build.js",
 			"types": "./dist/src/build.d.ts"
 		},
-		"./replacements": {
-			"import": "./dist/migrate/replacements.js",
-			"types": "./dist/src/migrate/replacements.d.ts"
-		},
 		"./client": {
 			"import": "./dist/client/index.js",
 			"types": "./dist/src/client/index.d.ts"
@@ -213,6 +209,10 @@
 		"./react/server": {
 			"import": "./dist/react/server.js",
 			"types": "./dist/src/react/server.d.ts"
+		},
+		"./replacements": {
+			"import": "./dist/migrate/replacements.js",
+			"types": "./dist/src/migrate/replacements.d.ts"
 		},
 		"./server-only": {
 			"import": "./dist/serverOnly.js",
