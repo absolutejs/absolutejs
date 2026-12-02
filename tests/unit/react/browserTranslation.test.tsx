@@ -1,13 +1,20 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { act } from 'react';
 import { hydrateRoot } from 'react-dom/client';
-import { flushSync } from 'react-dom';
 import {
 	captureSsrTextBaselines,
 	prepareBrowserTranslationHydration
 } from '../../../src/client/browserTranslation';
 
-beforeAll(() => GlobalRegistrator.register());
+/* React runs scheduled work inside act() instead of on its scheduler, so
+ * nothing is left to fire after the fake browser is unregistered: a timer
+ * that outlived a fixed sleep read `window` after afterAll removed it and
+ * failed CI (absolutejs#421, 2026-12-02). */
+beforeAll(() => {
+	GlobalRegistrator.register();
+	Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
+});
 afterAll(() => GlobalRegistrator.unregister());
 
 describe('React browser translation hydration', () => {
@@ -27,7 +34,7 @@ describe('React browser translation hydration', () => {
 		const restoreTranslation =
 			prepareBrowserTranslationHydration(container);
 		let root: ReturnType<typeof hydrateRoot> | undefined;
-		flushSync(() => {
+		await act(async () => {
 			root = hydrateRoot(
 				container,
 				<section>
@@ -36,12 +43,10 @@ describe('React browser translation hydration', () => {
 			);
 		});
 		restoreTranslation();
-		await Bun.sleep(10);
 
 		console.error = originalError;
 		expect(container.querySelector('h3')?.textContent).toBe('AIマッチング');
 		expect(errors).toHaveLength(0);
-		root?.unmount();
-		await Bun.sleep(10);
+		await act(async () => root?.unmount());
 	});
 });
