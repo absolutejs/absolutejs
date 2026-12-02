@@ -2,6 +2,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 import { DEFAULT_PORT } from '../../constants';
+import {
+	findReplacements,
+	type ReplacementFinding
+} from '../../migrate/replacements';
 import { loadRawConfig } from '../../utils/loadConfig';
 import { isPortInUse, portListenerPids } from '../../utils/portInUse';
 import { colors } from '../tuiPrimitives';
@@ -11,6 +15,7 @@ import {
 	typeGraphCoherence
 } from '../typeGraphCoherence';
 import { collectEnvVars } from './env';
+import { diskReader } from './replacements';
 
 type CheckStatus = 'fail' | 'ok' | 'warn';
 
@@ -371,7 +376,11 @@ const gatherChecks = async () => {
 		config === null
 			? check('fail', 'Config', 'absolute.config.ts not found or invalid')
 			: check('ok', 'Config', 'absolute.config.ts loaded');
-	const [env, port] = await Promise.all([envCheck(), portCheck(config)]);
+	const [env, port, replacements] = await Promise.all([
+		envCheck(),
+		portCheck(config),
+		findReplacements(diskReader(process.cwd()))
+	]);
 
 	return [
 		checkBun(),
@@ -382,9 +391,23 @@ const gatherChecks = async () => {
 		...(config === null ? [] : frameworkChecks(config)),
 		env,
 		port,
-		secureHeadersCheck()
+		secureHeadersCheck(),
+		...replacements.map(replacementCheck)
 	];
 };
+
+/* A tool or rule AbsoluteJS has a better 1:1 replacement for: advice, never
+ * a failure. `absolute migrate --replacements` shows and applies it. */
+const replacementCheck = (finding: ReplacementFinding) =>
+	check(
+		'warn',
+		'Better replacement',
+		`${finding.replaces} → ${finding.replacement} (${finding.location}): ${finding.title}. ${
+			finding.blocked
+				? `Not automatic: ${finding.blocked}`
+				: 'Run absolute migrate --replacements to see it, --apply to make it.'
+		}`
+	);
 
 // Create the framework directory (+ pages/) when it's configured but missing.
 const fixFrameworkDirs = (cwd: string, config: object) => {

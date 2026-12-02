@@ -153,6 +153,10 @@
 			"import": "./dist/build.js",
 			"types": "./dist/src/build.d.ts"
 		},
+		"./replacements": {
+			"import": "./dist/migrate/replacements.js",
+			"types": "./dist/src/migrate/replacements.d.ts"
+		},
 		"./client": {
 			"import": "./dist/client/index.js",
 			"types": "./dist/src/client/index.d.ts"
@@ -620,7 +624,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.478",
+	"version": "0.20.0-beta.479",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"

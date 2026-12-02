@@ -77,7 +77,9 @@ const COMMAND_FLAGS: Readonly<
 		'--apply': 'boolean',
 		'--check': 'boolean',
 		'--json': 'boolean',
+		'--no-verify': 'boolean',
 		'--path': 'value',
+		'--replacements': 'boolean',
 		'--target': 'value'
 	},
 	mkcert: {},
