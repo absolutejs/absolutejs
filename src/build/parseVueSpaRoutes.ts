@@ -9,6 +9,7 @@ import type TS from 'typescript';
 import { ts } from '../utils/lazyTypescript';
 
 export type ParsedVueSpaRoute = {
+	nested?: true;
 	path: string;
 	importPath: string;
 };
@@ -92,7 +93,8 @@ const joinRoutePath = (parent: string, path: string) => {
 const collectRoutes = (
 	routes: TS.ArrayLiteralExpression,
 	parentPath: string,
-	entries: ParsedVueSpaRoute[]
+	entries: ParsedVueSpaRoute[],
+	nested = false
 ) => {
 	for (const element of routes.elements) {
 		if (!ts.isObjectLiteralExpression(element)) continue;
@@ -110,6 +112,7 @@ const collectRoutes = (
 		for (const route of parsed)
 			entries.push({
 				...route,
+				...(nested ? { nested: true as const } : {}),
 				path: joinRoutePath(parentPath, route.path)
 			});
 		const children = element.properties.find(
@@ -118,7 +121,7 @@ const collectRoutes = (
 				propertyName(property.name) === 'children'
 		);
 		if (children && ts.isArrayLiteralExpression(children.initializer))
-			collectRoutes(children.initializer, fullPath, entries);
+			collectRoutes(children.initializer, fullPath, entries, true);
 	}
 };
 

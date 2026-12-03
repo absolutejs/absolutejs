@@ -1,4 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
+import postcss from 'postcss';
 import { basename, dirname, relative, resolve } from 'node:path';
 import { canCombineSpaCss, compactSpaCss } from './compactSpaCss';
 import type { ParsedVueSpaRoute } from './parseVueSpaRoutes';
@@ -29,7 +30,7 @@ export const writeSpaSideManifests = async (
 			const parentJsPath = resolveServerJsPath(parentName);
 			if (!parentJsPath) return;
 			const sourceDir = dirname(source);
-			const entries = routes.flatMap(({ path, importPath }) => {
+			const entries = routes.flatMap(({ path, importPath, nested }) => {
 				const childSourcePath = resolve(sourceDir, importPath);
 				const childName = basename(childSourcePath, '.vue');
 				const childJsPath = resolveServerJsPath(childName);
@@ -40,7 +41,7 @@ export const writeSpaSideManifests = async (
 					absoluteCssPath
 				);
 
-				return [{ cssPath, path }];
+				return [{ cssPath, ...(nested ? { nested } : {}), path }];
 			});
 			if (entries.length === 0) return;
 			// Include all routes as before, but compact their overlapping rules with
@@ -84,7 +85,38 @@ export const writeSpaSideManifests = async (
 
 				return;
 			}
+			// Intern exact top-level CSS blocks once. The browser keeps unvisited
+			// routes as inert JSON, not thousands of live CSSOM rules. Text comes
+			// from the same final sidecars as SSR (including asset URL rewriting).
+			const blocks: string[] = [];
+			const blockIds = new Map<string, number>();
+			const intern = (css: string) =>
+				postcss.parse(css).nodes.map((node) => {
+					const text = node.toString();
+					let id = blockIds.get(text);
+					if (id === undefined) {
+						id = blocks.length;
+						blocks.push(text);
+						blockIds.set(text, id);
+					}
+
+					return id;
+				});
+			const runtimeRoutes = entries.map((entry) => ({
+				blocks: intern(cssByPath.get(entry.cssPath) ?? ''),
+				path: entry.path
+			}));
+			const runtimeCssPath = parentJsPath.replace(
+				/\.js$/,
+				'.spa-css.json'
+			);
+			await writeFile(
+				runtimeCssPath,
+				JSON.stringify({ blocks, routes: runtimeRoutes, version: 1 })
+			);
+			manifestEntries[`${parentName}SpaRuntimeCss`] = runtimeCssPath;
 			const combinedPaths = new Map<string, string>();
+			const initialPaths = new Map<string, string>();
 			await Promise.all(
 				cssPaths.map(async (activePath, index) => {
 					const ordered = [
@@ -104,6 +136,25 @@ export const writeSpaSideManifests = async (
 						`.spa-${index}.css`
 					);
 					await writeFile(combinedPath, css);
+					const initialPath = parentJsPath.replace(
+						/\.js$/,
+						`.spa-initial-${index}.css`
+					);
+					await writeFile(
+						initialPath,
+						compactSpaCss(
+							[shellCss, cssByPath.get(activePath) ?? ''].join(
+								'\n'
+							)
+						)
+					);
+					initialPaths.set(
+						activePath,
+						relative(dirname(parentJsPath), initialPath)
+					);
+					manifestEntries[`${parentName}SpaInitialCss${index}`] =
+						initialPath;
+
 					combinedPaths.set(
 						activePath,
 						relative(dirname(parentJsPath), combinedPath)
@@ -116,7 +167,9 @@ export const writeSpaSideManifests = async (
 				...entry,
 				cssPath: combinedPaths.get(entry.cssPath) ?? entry.cssPath,
 				includesShellCss: true,
-				originalCssPath: entry.cssPath
+				originalCssPath: entry.cssPath,
+				runtimeCssPath: relative(dirname(parentJsPath), runtimeCssPath),
+				runtimeInitialCssPath: initialPaths.get(entry.cssPath)
 			}));
 			await writeFile(sideManifestPath, JSON.stringify(compactEntries));
 			manifestEntries[`${parentName}SpaManifest`] = sideManifestPath;

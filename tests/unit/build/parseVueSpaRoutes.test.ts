@@ -53,9 +53,9 @@ export const routes = defineRoutes([
 `);
 
 	expect(routes).toEqual([
-		{ importPath: './Home.vue', path: '/app' },
-		{ importPath: './About.vue', path: '/app/about' },
-		{ importPath: './Help.vue', path: '/help' }
+		{ importPath: './Home.vue', nested: true, path: '/app' },
+		{ importPath: './About.vue', nested: true, path: '/app/about' },
+		{ importPath: './Help.vue', nested: true, path: '/help' }
 	]);
 });
 

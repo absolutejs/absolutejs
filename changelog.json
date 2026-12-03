@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "Literal production landings retain compact shell and active-route CSS. Unvisited route styles remain in escaped inert data until the generated router installs them before navigation. Visited styles retain CSSOM edits and CSP nonces. Older artifacts, missing sidecars, complex initial routes and development/HMR keep the complete-stylesheet fallback. The router bridge uses a dedicated browser-safe export.",
+					"kind": "fixed",
+					"summary": "Load Vue SPA route styles before navigation instead of serializing every unvisited route at startup"
+				}
+			],
+			"date": "2026-12-03",
+			"version": "0.20.0-beta.483"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Retain original route styles if a compact SPA stylesheet is temporarily unavailable"
 				}

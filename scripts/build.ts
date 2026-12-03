@@ -190,6 +190,7 @@ const SERVER_ENTRY_POINTS = [
 	'src/vue/index.ts',
 	'src/vue/browser.ts',
 	'src/vue/server.ts',
+	'src/vue/routeStyles.ts',
 	'src/vue/components/index.ts',
 	'src/vue/components/Image.ts'
 ];

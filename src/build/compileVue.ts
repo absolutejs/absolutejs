@@ -853,9 +853,31 @@ const compileVueFileUncached = async (
 			})
 	);
 
+	// Lazy route modules have their own CSS sidecars. Including them in the
+	// shell makes every route pay for every other route's CSSOM at startup.
+	// Keep imports also used statically (e.g. the shell renders the component).
+	const routeImports = new Set(spaRoutes.map((route) => route.importPath));
+	const staticImports = new Set(
+		[scriptSource, moduleScriptSource].flatMap((source) => {
+			try {
+				return importScanner
+					.scanImports(source)
+					.filter((entry) => entry.kind !== 'dynamic-import')
+					.map((entry) => entry.path);
+			} catch {
+				return extractImports(source);
+			}
+		})
+	);
 	const allCss = dedupeCssBlocks([
 		...localCss,
-		...childBuildResults.flatMap((result) => result.cssCodes)
+		...childBuildResults.flatMap((result, index) => {
+			const path = childComponentPaths[index];
+
+			return path && routeImports.has(path) && !staticImports.has(path)
+				? []
+				: result.cssCodes;
+		})
 	]);
 
 	const cssOutputFile =

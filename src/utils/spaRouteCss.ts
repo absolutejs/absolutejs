@@ -11,18 +11,27 @@
  *  module reads a side manifest the build writes alongside each SPA
  *  page (`<pagePath>.spa.json`), matches the request URL against the
  *  registered child routes, and returns the child-route CSS so the page
- *  handler can inline it next to the parent's. New build manifests instead
- *  point to compact, complete shell-plus-route stylesheets. We include every child
- *  route's CSS for the shell, not just the initially matched route,
- *  because client-side SPA navigations do not make another SSR request
- *  where the next route's extracted CSS could be inlined.
+ *  handler can inline it next to the parent's. Current builds also retain
+ *  an inert route-CSS dictionary. Literal production landings install only
+ *  shell + active-route CSS; the generated router installs subsequent sheets
+ *  before committing navigation. Complex initial routes, older artifacts and
+ *  development/HMR retain the complete stylesheet fallback.
  *
  *  See `core/build.ts` for the build-time side-manifest emission and
  *  `vue/pageHandler.ts` for the call site. */
+import {
+	isVueRouteStyleData,
+	type VueRouteStyleData
+} from '../vue/routeStyles';
+import { nonceAttr } from './cspNonceRef';
+import { isDevelopmentRuntime } from './runtimeMode';
 import { readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve } from 'node:path';
 
 type SpaRouteEntry = {
+	nested?: true;
+	runtimeCssPath?: string;
+	runtimeInitialCssPath?: string;
 	includesShellCss?: boolean;
 	originalCssPath?: string;
 	/** Vue-router-style path pattern from `defineRoutes` — supports
@@ -106,6 +115,7 @@ const childCssCache = new Map<string, string>();
 export const clearSpaRouteCssCaches = () => {
 	sideManifestCache.clear();
 	childCssCache.clear();
+	runtimeCssCache.clear();
 };
 
 const readChildCss = async (cssPath: string, sideManifestPath: string) => {
@@ -148,7 +158,10 @@ const resolveSpaCss = async (
 		// `requestUrl` may be a bare path in tests — fall back to it as-is.
 		pathname = requestUrl.split('?')[0] ?? requestUrl;
 	}
-	const matched = findMatchingRoute(routes, pathname);
+	// Aliases and custom router records may not appear in the static manifest.
+	// New shells omit lazy-route CSS, so an unrecognized landing must retain
+	// complete styles rather than silently rendering that route unstyled.
+	const matched = findMatchingRoute(routes, pathname) ?? routes[0];
 	if (!matched) return { css: '', includesShellCss: false };
 	if (matched.includesShellCss) {
 		const combined = await readChildCss(matched.cssPath, sideManifestPath);
@@ -184,10 +197,78 @@ export const resolveSpaPageCss = async (
 	requestUrl: string | undefined,
 	shellCss: string
 ) => {
+	const runtimeCss = await resolveRuntimeCss(siblingJsPath, requestUrl);
+	if (runtimeCss) return { routeCss: '', runtimeCss, shellCss: '' };
 	const result = await resolveSpaCss(siblingJsPath, requestUrl);
 
 	return {
 		routeCss: result.css,
+		runtimeCss: undefined,
 		shellCss: result.includesShellCss ? '' : shellCss
 	};
+};
+
+const runtimeCssCache = new Map<string, VueRouteStyleData>();
+const resolveRuntimeCss = async (
+	pagePath: string | undefined,
+	url: string | undefined
+) => {
+	if (!pagePath || !url || isDevelopmentRuntime()) return undefined;
+	let pathname: string;
+	try {
+		({ pathname } = new URL(url, 'http://absolute.local'));
+	} catch {
+		return undefined;
+	}
+	const manifestPath = pagePath.replace(/\.js$/, '.spa.json');
+	const entries = await readSideManifest(manifestPath);
+	// Parameterized/regex/nested initial landings keep the complete stylesheet.
+	// The actual Vue router resolves all subsequent navigation, not this matcher.
+	const literal = entries.filter(
+		(entry) => entry.path === pathname && !/[:*()?]/.test(entry.path)
+	);
+	if (
+		findMatchingRoute(entries, pathname)?.path !== pathname ||
+		literal.length !== 1 ||
+		literal[0]?.nested
+	)
+		return undefined;
+	const runtimePath = literal[0]?.runtimeCssPath;
+	if (!runtimePath || !literal[0]?.runtimeInitialCssPath) return undefined;
+	const initialCss = await readChildCss(
+		literal[0].runtimeInitialCssPath,
+		manifestPath
+	);
+	if (!initialCss) return undefined;
+	const resolved = resolve(dirname(manifestPath), runtimePath);
+	const data = await readRuntimeCssData(resolved);
+	if (!data) return undefined;
+	const initial = data.routes.flatMap((route, index) =>
+		route.path === pathname ? [index] : []
+	);
+	if (!initial.length) return undefined;
+	const nonce = nonceAttr();
+	const sheets = initial
+		.map(
+			(index) =>
+				`<style data-absolute-page-css data-absolute-route-slot="${index}"${nonce}>${initialCss.replace(/<\/style/gi, '<\\/style')}</style>`
+		)
+		.join('');
+	const json = JSON.stringify(data).replaceAll('<', '\\u003c');
+
+	return `${sheets}<script id="absolute-spa-css" type="application/json"${nonce}>${json}</script>`;
+};
+
+const readRuntimeCssData = async (path: string) => {
+	const cached = runtimeCssCache.get(path);
+	if (cached) return cached;
+	try {
+		const parsed: unknown = JSON.parse(await readFile(path, 'utf8'));
+		if (!isVueRouteStyleData(parsed)) return undefined;
+		runtimeCssCache.set(path, parsed);
+
+		return parsed;
+	} catch {
+		return undefined;
+	}
 };

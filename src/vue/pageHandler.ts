@@ -1,3 +1,4 @@
+import { insertBeforeMarker } from '../utils/insertBeforeMarker';
 import { clientOnlyResponse } from '../core/clientOnlyPage';
 import type { PageSsrOption } from '../../types/pageRendering';
 import {
@@ -303,10 +304,14 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 		request?.url,
 		siblingCss
 	);
-	const resolvedHeadTag = injectInlineCss(
+	const cssHeadTag = injectInlineCss(
 		injectInlineCss(userHeadTag, pageCss.shellCss),
 		pageCss.routeCss
 	);
+	const resolvedHeadTag = pageCss.runtimeCss
+		? (insertBeforeMarker(cssHeadTag, '</head>', pageCss.runtimeCss) ??
+			cssHeadTag)
+		: cssHeadTag;
 	const maybeProps = input.props;
 	if (resolvedPagePath === '') {
 		throw new Error(`Asset "${pageName || 'Page'}" not found in manifest.`);

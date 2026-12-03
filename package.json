@@ -340,6 +340,10 @@
 			"import": "./dist/vue/components/Image.js",
 			"types": "./dist/src/vue/components/Image.d.ts"
 		},
+		"./vue/route-styles": {
+			"import": "./dist/vue/routeStyles.js",
+			"types": "./dist/src/vue/routeStyles.d.ts"
+		},
 		"./vue/server": {
 			"import": "./dist/vue/server.js",
 			"types": "./dist/src/vue/server.d.ts"
@@ -624,7 +628,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.482",
+	"version": "0.20.0-beta.483",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"
