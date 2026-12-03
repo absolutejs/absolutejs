@@ -115,7 +115,8 @@ export const writeSpaSideManifests = async (
 			const compactEntries = entries.map((entry) => ({
 				...entry,
 				cssPath: combinedPaths.get(entry.cssPath) ?? entry.cssPath,
-				includesShellCss: true
+				includesShellCss: true,
+				originalCssPath: entry.cssPath
 			}));
 			await writeFile(sideManifestPath, JSON.stringify(compactEntries));
 			manifestEntries[`${parentName}SpaManifest`] = sideManifestPath;

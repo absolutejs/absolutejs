@@ -24,6 +24,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 
 type SpaRouteEntry = {
 	includesShellCss?: boolean;
+	originalCssPath?: string;
 	/** Vue-router-style path pattern from `defineRoutes` — supports
 	 *  `:param` segments. We use a simple matcher (not vue-router's full
 	 *  one) since SSR only needs to identify *which* component will
@@ -149,16 +150,17 @@ const resolveSpaCss = async (
 	}
 	const matched = findMatchingRoute(routes, pathname);
 	if (!matched) return { css: '', includesShellCss: false };
-	if (matched.includesShellCss)
-		return {
-			css: await readChildCss(matched.cssPath, sideManifestPath),
-			includesShellCss: true
-		};
-	const { cssPath: routeCssPath } = matched;
+	if (matched.includesShellCss) {
+		const combined = await readChildCss(matched.cssPath, sideManifestPath);
+		if (combined) return { css: combined, includesShellCss: true };
+	}
+	// A transiently absent compact artifact must not hide the shell or every
+	// route. Keep original sidecars as a compatibility/rebuild fallback.
+	const routeCssPath = matched.originalCssPath ?? matched.cssPath;
 
 	const cssPaths = [
 		routeCssPath,
-		...routes.map((route) => route.cssPath)
+		...routes.map((route) => route.originalCssPath ?? route.cssPath)
 	].filter(
 		(childCssPath, index, all) =>
 			childCssPath && all.indexOf(childCssPath) === index

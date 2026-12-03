@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "Retain original route styles if a compact SPA stylesheet is temporarily unavailable"
+				}
+			],
+			"date": "2026-12-03",
+			"version": "0.20.0-beta.482"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "Compact overlapping Vue SPA styles at build time to reduce recorder startup stalls without dropping route styles"
 				}
 			],

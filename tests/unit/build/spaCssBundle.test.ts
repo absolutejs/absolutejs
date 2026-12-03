@@ -53,6 +53,14 @@ test('combined artifacts retain every route, active ordering, shell and cache in
 		}
 		expect(a.routeCss.indexOf('.a')).toBeLessThan(a.routeCss.indexOf('.b'));
 		expect(b.routeCss.indexOf('.b')).toBeLessThan(b.routeCss.indexOf('.a'));
+		const compactPath = entries.PortalSpaCss0;
+		if (!compactPath) throw Error('Missing compact artifact');
+		await rm(compactPath);
+		clearSpaRouteCssCaches();
+		const fallback = await resolveSpaPageCss(page, '/a', 'shell fallback');
+		expect(fallback.shellCss).toBe('shell fallback');
+		expect(fallback.routeCss).toContain('.a');
+		expect(fallback.routeCss).toContain('.b');
 		await writeFile(join(root, 'B.css'), '.changed { color:purple }');
 		await build();
 		clearSpaRouteCssCaches();
