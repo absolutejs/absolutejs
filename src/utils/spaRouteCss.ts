@@ -11,7 +11,8 @@
  *  module reads a side manifest the build writes alongside each SPA
  *  page (`<pagePath>.spa.json`), matches the request URL against the
  *  registered child routes, and returns the child-route CSS so the page
- *  handler can inline it next to the parent's. We include every child
+ *  handler can inline it next to the parent's. New build manifests instead
+ *  point to compact, complete shell-plus-route stylesheets. We include every child
  *  route's CSS for the shell, not just the initially matched route,
  *  because client-side SPA navigations do not make another SSR request
  *  where the next route's extracted CSS could be inlined.
@@ -22,6 +23,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve } from 'node:path';
 
 type SpaRouteEntry = {
+	includesShellCss?: boolean;
 	/** Vue-router-style path pattern from `defineRoutes` — supports
 	 *  `:param` segments. We use a simple matcher (not vue-router's full
 	 *  one) since SSR only needs to identify *which* component will
@@ -127,15 +129,17 @@ const readChildCss = async (cssPath: string, sideManifestPath: string) => {
 /** Resolve SPA child route compiled CSS for a request.
  *  Returns the CSS text (possibly empty) so the page handler can
  *  inline it alongside the parent page's own sibling CSS. */
-export const resolveSpaChildCss = async (
+const resolveSpaCss = async (
 	siblingJsPath: string | undefined,
 	requestUrl: string | undefined
 ) => {
-	if (!siblingJsPath || !requestUrl) return '';
+	if (!siblingJsPath || !requestUrl)
+		return { css: '', includesShellCss: false };
 	const sideManifestPath = siblingJsPath.replace(/\.js$/, '.spa.json');
-	if (sideManifestPath === siblingJsPath) return '';
+	if (sideManifestPath === siblingJsPath)
+		return { css: '', includesShellCss: false };
 	const routes = await readSideManifest(sideManifestPath);
-	if (routes.length === 0) return '';
+	if (routes.length === 0) return { css: '', includesShellCss: false };
 	let pathname: string;
 	try {
 		({ pathname } = new URL(requestUrl));
@@ -144,7 +148,12 @@ export const resolveSpaChildCss = async (
 		pathname = requestUrl.split('?')[0] ?? requestUrl;
 	}
 	const matched = findMatchingRoute(routes, pathname);
-	if (!matched) return '';
+	if (!matched) return { css: '', includesShellCss: false };
+	if (matched.includesShellCss)
+		return {
+			css: await readChildCss(matched.cssPath, sideManifestPath),
+			includesShellCss: true
+		};
 	const { cssPath: routeCssPath } = matched;
 
 	const cssPaths = [
@@ -160,5 +169,23 @@ export const resolveSpaChildCss = async (
 		)
 	);
 
-	return chunks.filter(Boolean).join('\n');
+	return { css: chunks.filter(Boolean).join('\n'), includesShellCss: false };
+};
+
+export const resolveSpaChildCss = async (
+	siblingJsPath: string | undefined,
+	requestUrl: string | undefined
+) => (await resolveSpaCss(siblingJsPath, requestUrl)).css;
+
+export const resolveSpaPageCss = async (
+	siblingJsPath: string | undefined,
+	requestUrl: string | undefined,
+	shellCss: string
+) => {
+	const result = await resolveSpaCss(siblingJsPath, requestUrl);
+
+	return {
+		routeCss: result.css,
+		shellCss: result.includesShellCss ? '' : shellCss
+	};
 };

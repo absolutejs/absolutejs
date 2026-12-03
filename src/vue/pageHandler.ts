@@ -20,7 +20,7 @@ import type { Component as VueComponent } from 'vue';
 import type { SSRContext } from 'vue/server-renderer';
 import type { VuePropsOf, VueSetupApp } from '../../types/vue';
 import { injectInlineCss, readSiblingCss } from '../utils/inlinePageCss';
-import { resolveSpaChildCss } from '../utils/spaRouteCss';
+import { resolveSpaPageCss } from '../utils/spaRouteCss';
 import { renderSpaNotFound } from '../utils/spaRouteManifest';
 import {
 	injectIslandPageContext,
@@ -297,13 +297,15 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 	// child component paints styled on first paint instead of waiting for
 	// the lazy chunk to land. The page's `.spa.json` side manifest, written
 	// in core/build.ts, lists every child route's compiled CSS path.
-	const [siblingCss, spaChildCss] = await Promise.all([
-		readSiblingCss(resolvedPagePath),
-		resolveSpaChildCss(resolvedPagePath, request?.url)
-	]);
+	const siblingCss = await readSiblingCss(resolvedPagePath);
+	const pageCss = await resolveSpaPageCss(
+		resolvedPagePath,
+		request?.url,
+		siblingCss
+	);
 	const resolvedHeadTag = injectInlineCss(
-		injectInlineCss(userHeadTag, siblingCss),
-		spaChildCss
+		injectInlineCss(userHeadTag, pageCss.shellCss),
+		pageCss.routeCss
 	);
 	const maybeProps = input.props;
 	if (resolvedPagePath === '') {
