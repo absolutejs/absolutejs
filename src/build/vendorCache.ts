@@ -164,6 +164,23 @@ export const restoreVendorCache = async (
 	}
 };
 
+const ENTRY_NAME = new RegExp(`^[0-9a-f]{${KEY_LENGTH}}$`);
+/** Entries for other keys: a dependency, framework or Bun change makes a
+ *  new one, and the old ones were never read again but stayed, 20 MB
+ *  each in a mid-sized app, copied along with the project wherever it
+ *  went (a hosted editor shipped four of them on every open). Only the
+ *  entry just written is kept. */
+const pruneOtherEntries = async (key: string, projectRoot: string) => {
+	const root = resolve(projectRoot, CACHE_ROOT);
+	const stale = readdirSync(root).filter(
+		(name) => name !== key && ENTRY_NAME.test(name)
+	);
+	await Promise.all(
+		stale.map((name) =>
+			rm(join(root, name), { force: true, recursive: true })
+		)
+	);
+};
 /** Store the (already rewritten) vendor directories under `key`. Written
  *  to a temp dir and renamed so a concurrent boot never sees a partial
  *  entry. Failures are swallowed: the cache is an optimisation. */
@@ -186,6 +203,7 @@ export const saveVendorCache = async (
 		);
 		await rm(cacheDir, { force: true, recursive: true });
 		await rename(stagingDir, cacheDir);
+		await pruneOtherEntries(key, projectRoot);
 	} catch {
 		await rm(stagingDir, { force: true, recursive: true }).catch(
 			() => undefined

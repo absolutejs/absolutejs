@@ -164,4 +164,28 @@ describe('save/restore round trip', () => {
 			true
 		);
 	});
+
+	test('keeps only the entry just written, never one being written', async () => {
+		const root = await makeProject();
+		const vendorDir = join(root, 'build', 'vendor');
+		mkdirSync(vendorDir, { recursive: true });
+		writeFileSync(join(vendorDir, 'dep.js'), 'dep');
+		const older = 'a'.repeat(32);
+		const newer = 'b'.repeat(32);
+		const cacheRoot = join(root, '.absolutejs', 'vendor-cache');
+		await saveVendorCache(older, [vendorDir], { depPaths: {} }, root);
+		// Another boot's entry still being staged.
+		mkdirSync(join(cacheRoot, `${'c'.repeat(32)}.123.tmp`), {
+			recursive: true
+		});
+		await saveVendorCache(newer, [vendorDir], { depPaths: {} }, root);
+
+		expect(existsSync(join(cacheRoot, older))).toBe(false);
+		expect(await restoreVendorCache(newer, [vendorDir], root)).toEqual({
+			depPaths: {}
+		});
+		expect(existsSync(join(cacheRoot, `${'c'.repeat(32)}.123.tmp`))).toBe(
+			true
+		);
+	});
 });
