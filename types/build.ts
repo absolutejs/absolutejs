@@ -794,6 +794,8 @@ export type BaseBuildConfig = {
 	 */
 	/** Maximum concurrent app bundler passes (1–7). Auto: CPU/memory-aware, capped at 3. ABSOLUTE_BUILD_BUNDLERS overrides. */
 	bundlerConcurrency?: number;
+	/** Concurrent files for production Brotli/gzip generation (1–16). Default is CPU/memory-aware, at most 4. */
+	compressionConcurrency?: number;
 	bunBuild?: BunBuildConfigOverride | BunBuildPassConfig;
 	options?: BuildOptions;
 	// Optional: List of files to rebuild incrementally (absolute paths)

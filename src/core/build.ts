@@ -60,6 +60,7 @@ import { routeMetadataWarnings } from '../build/routeMetadataWarnings';
 import { generateRobots } from '../utils/generateRobots';
 import { scanRouteFolderConventions } from '../build/routeFolderConventions';
 import {
+	productionStaticIgnorePatterns,
 	RUNTIME_FILE_NAMES,
 	SERVER_OUTPUTS_FILE
 } from './serverOnlyStaticFiles';
@@ -1311,6 +1312,7 @@ const buildUnlocked = async ({
 	tailwind,
 	bunBuild: bunBuildConfig,
 	bundlerConcurrency: configuredBundlerConcurrency,
+	compressionConcurrency,
 	clientBoundary,
 	navigation,
 	options,
@@ -3576,20 +3578,26 @@ const buildUnlocked = async ({
 					entry.endsWith('.js.map') && !entry.includes('node_modules')
 			)
 			.map((entry) => join(buildPath, entry));
-		for (const mapPath of mapFiles) {
-			chainExternalSourcemap(mapPath);
-			renameSync(mapPath, join(sourcemapDir, basename(mapPath)));
-			const jsPath = mapPath.slice(0, -4); // drop ".map"
-			try {
-				const javascript = readFileSync(jsPath, 'utf-8').replace(
-					/\n?\/\/# sourceMappingURL=[^\n]*\s*$/,
-					'\n'
-				);
-				writeFileSync(jsPath, javascript);
-			} catch {
-				// best-effort — a missing/locked JS file must not fail the build
-			}
-		}
+		await tracePhase(
+			'postprocess/client-sourcemap-chain',
+			() => {
+				for (const mapPath of mapFiles) {
+					chainExternalSourcemap(mapPath);
+					renameSync(mapPath, join(sourcemapDir, basename(mapPath)));
+					const jsPath = mapPath.slice(0, -4); // drop ".map"
+					try {
+						const javascript = readFileSync(
+							jsPath,
+							'utf-8'
+						).replace(/\n?\/\/# sourceMappingURL=[^\n]*\s*$/, '\n');
+						writeFileSync(jsPath, javascript);
+					} catch {
+						// best-effort — a missing/locked JS file must not fail the build
+					}
+				}
+			},
+			{ maps: mapFiles.length }
+		);
 		console.info(
 			`[absolute] sourcemaps: chained + privatized ${mapFiles.length} client maps → ${relative(projectRoot, sourcemapDir)}/`
 		);
@@ -4587,7 +4595,25 @@ const buildUnlocked = async ({
 	// production server sends to browsers that accept them.
 	if (mode === 'production') {
 		await tracePhase('compress/assets', () =>
-			writePrecompressedAssets(buildPath)
+			writePrecompressedAssets(buildPath, {
+				concurrency: compressionConcurrency,
+				ignorePatterns: productionStaticIgnorePatterns(
+					buildPath,
+					projectRoot
+				),
+				onProgress: traceEnabled
+					? (progress) => {
+							if (
+								progress.completedFiles % 25 === 0 ||
+								progress.completedFiles === progress.totalFiles
+							)
+								journal({
+									...progress,
+									event: 'compression-progress'
+								});
+						}
+					: undefined
+			})
 		);
 	}
 

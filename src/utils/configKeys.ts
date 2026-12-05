@@ -32,6 +32,7 @@ export const CONFIG_KEYS = [
 	'command',
 	'compile',
 	'compression',
+	'compressionConcurrency',
 	'config',
 	'cwd',
 	'dependsOn',

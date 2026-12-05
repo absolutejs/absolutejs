@@ -1,3 +1,4 @@
+import type { VueCompileCacheMissReason } from '../../types/vueCompileCache';
 /* Restart-surviving cache for `compileVueFile` output.
  *
  * `compileVue` is the dominant cost of a cold dev boot on a large Vue app
@@ -180,6 +181,36 @@ const isEntryShape = (value: unknown): value is VueCompileCacheEntry => {
 	);
 };
 
+const validateCacheEntry = (
+	parsed: unknown,
+	key: string,
+	onStaleTypeDep?: (path: string) => void,
+	onMiss?: (reason: VueCompileCacheMissReason) => void
+) => {
+	if (!isEntryShape(parsed)) {
+		onMiss?.('entry-invalid');
+
+		return null;
+	}
+	// Reported even when the key already missed: the compile that
+	// follows reads these files for types, and it must not read them
+	// out of a cache that predates the edit.
+	const stale = staleTypeDeps(parsed.typeDeps);
+	for (const path of stale) onStaleTypeDep?.(path);
+	if (stale.length > 0) {
+		onMiss?.('type-dependency-changed');
+
+		return null;
+	}
+	if (parsed.key !== key) {
+		onMiss?.('key-changed');
+
+		return null;
+	}
+
+	return parsed;
+};
+
 /** Read a cached compile for `sourceFilePath` if its key matches and every
  *  recorded type dependency is unchanged. Any I/O or shape problem is a
  *  miss — the cache can only ever make a build faster, never wrong. */
@@ -187,23 +218,29 @@ export const readVueCompileCacheEntry = (
 	sourceFilePath: string,
 	key: string,
 	projectRoot?: string,
-	onStaleTypeDep?: (path: string) => void
+	onStaleTypeDep?: (path: string) => void,
+	onMiss?: (reason: VueCompileCacheMissReason) => void
 ) => {
-	if (!vueCompileCacheEnabled()) return null;
+	if (!vueCompileCacheEnabled()) {
+		onMiss?.('cache-disabled');
+
+		return null;
+	}
 	const entryFile = entryFileFor(sourceFilePath, projectRoot);
-	if (!existsSync(entryFile)) return null;
+	if (!existsSync(entryFile)) {
+		onMiss?.('entry-missing');
+
+		return null;
+	}
 	try {
 		const parsed: unknown = JSON.parse(readFileSync(entryFile, 'utf-8'));
-		if (!isEntryShape(parsed)) return null;
-		// Reported even when the key already missed: the compile that
-		// follows reads these files for types, and it must not read them
-		// out of a cache that predates the edit.
-		const stale = staleTypeDeps(parsed.typeDeps);
-		for (const path of stale) onStaleTypeDep?.(path);
-		if (parsed.key !== key || stale.length > 0) return null;
 
-		return parsed;
-	} catch {
+		return validateCacheEntry(parsed, key, onStaleTypeDep, onMiss);
+	} catch (error) {
+		onMiss?.(
+			error instanceof SyntaxError ? 'entry-invalid' : 'read-failed'
+		);
+
 		return null;
 	}
 };
@@ -216,7 +253,8 @@ export const readVueCompileCacheEntry = (
 export const writeVueCompileCacheEntry = async (
 	sourceFilePath: string,
 	entry: VueCompileCacheEntry,
-	projectRoot?: string
+	projectRoot?: string,
+	onWriteFailure?: (code: string) => void
 ) => {
 	if (!vueCompileCacheEnabled()) return;
 	const entryFile = entryFileFor(sourceFilePath, projectRoot);
@@ -225,7 +263,14 @@ export const writeVueCompileCacheEntry = async (
 		const tempFile = `${entryFile}.${process.pid}.tmp`;
 		await writeFile(tempFile, JSON.stringify(entry));
 		await rename(tempFile, entryFile);
-	} catch {
+	} catch (error) {
+		onWriteFailure?.(
+			error instanceof Error &&
+				'code' in error &&
+				typeof error.code === 'string'
+				? error.code
+				: 'UNKNOWN'
+		);
 		/* best-effort: a full disk or a read-only checkout just means no
 		 * cache next time */
 	}

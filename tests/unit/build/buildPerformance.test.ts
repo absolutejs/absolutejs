@@ -232,3 +232,38 @@ test('memory allowance includes reclaimable cache but respects a finite cgroup',
 		}, 1024)
 	).toBe(0);
 });
+
+test('nested cgroup and ancestor headroom both constrain scheduling', async () => {
+	const { availableBuildMemory } =
+		await import('../../../src/build/buildPerformance');
+	const files: Record<string, string> = {
+		'/proc/meminfo': 'MemAvailable: 8192 kB\n',
+		'/proc/self/cgroup': '0::/parent/child\n',
+		'/sys/fs/cgroup/memory.current': '0',
+		'/sys/fs/cgroup/memory.max': 'max',
+		'/sys/fs/cgroup/parent/child/memory.current': '1048576',
+		'/sys/fs/cgroup/parent/child/memory.max': '4194304',
+		'/sys/fs/cgroup/parent/memory.current': '3145728',
+		'/sys/fs/cgroup/parent/memory.max': '5242880'
+	};
+	expect(availableBuildMemory((path) => files[path] ?? 'max', 1024)).toBe(
+		2097152
+	);
+});
+
+test('compression settings reject invalid limits and respect the environment override', async () => {
+	const { resolveCompressionConcurrency } =
+		await import('../../../src/build/buildPerformance');
+	expect(
+		resolveCompressionConcurrency(2, {
+			ABSOLUTE_BUILD_COMPRESSION_CONCURRENCY: '1'
+		})
+	).toBe(1);
+	expect(resolveCompressionConcurrency(16, {})).toBe(16);
+	for (const value of ['', '0', '17', '1.5', 'many'])
+		expect(() =>
+			resolveCompressionConcurrency(undefined, {
+				ABSOLUTE_BUILD_COMPRESSION_CONCURRENCY: value
+			})
+		).toThrow();
+});

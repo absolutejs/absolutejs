@@ -1,3 +1,4 @@
+import type { VueCompileCacheMissReason } from '../../types/vueCompileCache';
 import { createBuildJournal } from './buildPerformance';
 import { dedupeCssBlocks } from './dedupeCssBlocks';
 import { withNavigationAutoEnable } from './navigationAutoEnable';
@@ -370,15 +371,30 @@ const computeVueCompileCacheKey = (parts: {
 	contentHash: string;
 	descriptor: SFCDescriptor;
 	fingerprint: string | null;
+	onBypass?: (reason: VueCompileCacheMissReason) => void;
 	isEntryPoint: boolean;
 	relativeWithoutExtension: string;
 }) => {
-	if (!parts.fingerprint || !vueCompileCacheEnabled()) return undefined;
-	if (hasExternalStyleDependency(parts.descriptor)) return undefined;
-	const childKeys: string[] = [];
-	for (const child of parts.childResults) {
-		if (!child.cacheKey) return undefined;
-		childKeys.push(child.cacheKey);
+	if (!vueCompileCacheEnabled()) {
+		parts.onBypass?.('cache-disabled');
+
+		return undefined;
+	}
+	if (!parts.fingerprint) {
+		parts.onBypass?.('fingerprint-unavailable');
+
+		return undefined;
+	}
+	if (hasExternalStyleDependency(parts.descriptor)) {
+		parts.onBypass?.('external-style-dependency');
+
+		return undefined;
+	}
+	const childKeys = parts.childResults.map((child) => child.cacheKey);
+	if (childKeys.some((key) => !key)) {
+		parts.onBypass?.('uncacheable-child');
+
+		return undefined;
 	}
 
 	return hashParts([
@@ -386,7 +402,7 @@ const computeVueCompileCacheKey = (parts: {
 		parts.relativeWithoutExtension,
 		parts.isEntryPoint ? 'entry' : 'child',
 		parts.contentHash,
-		...childKeys
+		...childKeys.filter((key): key is string => Boolean(key))
 	]);
 };
 
@@ -473,6 +489,8 @@ const writeVueOutputs = async ({
  * (the adds are noise next to the work they measure); only the printing
  * is gated. */
 type VueCompileProfile = {
+	cacheMissReasons: Partial<Record<VueCompileCacheMissReason, number>>;
+	cacheWriteFailures: Record<string, number>;
 	files: number;
 	memoHits: number;
 	diskHits: number;
@@ -495,6 +513,8 @@ type VueCompileProfile = {
 };
 
 const EMPTY_VUE_COMPILE_PROFILE: VueCompileProfile = {
+	cacheMissReasons: {},
+	cacheWriteFailures: {},
 	compiles: 0,
 	diskHits: 0,
 	files: 0,
@@ -514,11 +534,25 @@ const EMPTY_VUE_COMPILE_PROFILE: VueCompileProfile = {
 };
 
 let vueCompileProfile: VueCompileProfile = {
-	...EMPTY_VUE_COMPILE_PROFILE
+	...EMPTY_VUE_COMPILE_PROFILE,
+	cacheMissReasons: {},
+	cacheWriteFailures: {}
+};
+
+const recordVueCacheMiss = (reason: VueCompileCacheMissReason) => {
+	vueCompileProfile.cacheMissReasons[reason] =
+		(vueCompileProfile.cacheMissReasons[reason] ?? 0) + 1;
+};
+const recordVueCacheWriteFailure = (code: string) => {
+	vueCompileProfile.cacheWriteFailures[code] =
+		(vueCompileProfile.cacheWriteFailures[code] ?? 0) + 1;
 };
 
 const timed = async <Value>(
-	bucket: keyof VueCompileProfile,
+	bucket: Exclude<
+		keyof VueCompileProfile,
+		'cacheMissReasons' | 'cacheWriteFailures'
+	>,
 	operation: () => Promise<Value>
 ) => {
 	const startedAt = performance.now();
@@ -529,7 +563,10 @@ const timed = async <Value>(
 };
 
 const timedSync = <Value>(
-	bucket: keyof VueCompileProfile,
+	bucket: Exclude<
+		keyof VueCompileProfile,
+		'cacheMissReasons' | 'cacheWriteFailures'
+	>,
 	operation: () => Value
 ) => {
 	const startedAt = performance.now();
@@ -759,6 +796,7 @@ const compileVueFileUncached = async (
 			stylePreprocessors
 		),
 		isEntryPoint,
+		onBypass: recordVueCacheMiss,
 		relativeWithoutExtension: vueRouteAwareOutputPath(
 			'',
 			sourceFilePath
@@ -776,7 +814,8 @@ const compileVueFileUncached = async (
 				sourceFilePath,
 				cacheKey,
 				undefined,
-				(stalePath) => staleTypeDeps.push(stalePath)
+				(stalePath) => staleTypeDeps.push(stalePath),
+				recordVueCacheMiss
 			)
 		: undefined;
 	vueCompileProfile.keyMs += performance.now() - cacheKeyStartedAt;
@@ -918,13 +957,18 @@ const compileVueFileUncached = async (
 	persistentBuildCache.set(sourceFilePath, result);
 	if (cacheKey) {
 		trackWrite(
-			writeVueCompileCacheEntry(sourceFilePath, {
-				clientCode: clientOutput,
-				key: cacheKey,
-				result: cacheableResult,
-				serverCode: serverOutput,
-				typeDeps: typeDepHashes
-			})
+			writeVueCompileCacheEntry(
+				sourceFilePath,
+				{
+					clientCode: clientOutput,
+					key: cacheKey,
+					result: cacheableResult,
+					serverCode: serverOutput,
+					typeDeps: typeDepHashes
+				},
+				undefined,
+				recordVueCacheWriteFailure
+			)
 		);
 	}
 
@@ -998,7 +1042,11 @@ export const compileVue = async (
 	ssrOnlyEntries?: ReadonlySet<string>
 ) => {
 	const compileStartedAt = performance.now();
-	vueCompileProfile = { ...EMPTY_VUE_COMPILE_PROFILE };
+	vueCompileProfile = {
+		...EMPTY_VUE_COMPILE_PROFILE,
+		cacheMissReasons: {},
+		cacheWriteFailures: {}
+	};
 	const runSfc = selectSfcRunner(entryPoints.length);
 	const compilerLoadStartedAt = performance.now();
 	const compiler: VueCompiler = await loadVueCompiler();

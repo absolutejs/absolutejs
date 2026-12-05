@@ -24,7 +24,11 @@ each journal also has its own run ID.
 
 Full compile stage markers distinguish assets, server bundling, prerendering,
 entrypoint generation and binary compilation. Vue records disk hits, memo hits,
-actual compiles and timings; the build records worker utilization and resolved
+actual compiles and timings. Cache misses distinguish missing/invalid entries,
+changed keys or type dependencies, disabled caching, external-style dependencies,
+uncacheable children, and read failures. Cache-write failures include filesystem
+error codes without exposing file contents. These counters preserve validation;
+they do not authorize reusing stale entries. Separately, the build records worker utilization and resolved
 parallelism. Timings for overlapping work must not be added as wall time.
 Production does not use the development vendor cache. Signing a build does not
 prohibit compiler caching; output verification remains a separate requirement.
@@ -35,14 +39,20 @@ prohibit compiler caching; output verification remains a separate requirement.
   application bundler passes. `ABSOLUTE_BUILD_BUNDLERS` overrides it (integer
   1–7). Invalid values fail clearly. Default: at least one, at most three,
   bounded by available CPUs and one slot per 2 GiB available memory.
+- `compressionConcurrency` controls files being read/compressed/written at once.
+  `ABSOLUTE_BUILD_COMPRESSION_CONCURRENCY` overrides it (integer 1–16). Default:
+  available CPUs, at most four, with one slot per 128 MiB currently available.
+  Each file still gets Brotli and gzip; production builds exclude files that
+  the existing static-serving rules already classify as private. Compression
+  progress records the resolved limit, active/peak jobs, input bytes and counts.
 - `ABSOLUTE_BUILD_WORKERS` retains its existing 0–64 override. Zero or one runs
   compiler jobs inline. Automatic selection uses available CPUs, at most eight
   workers, and 384 MiB per worker after reserving 2 GiB for the main process.
   Low-memory systems now fall back to inline work instead of forcing two workers.
 - Available memory uses Linux `MemAvailable` (including reclaimable cache),
-  portable free-memory fallback, and the root cgroup-v2
-  allowance where available. These are scheduling estimates, not hard memory
-  limits; nested or v1 cgroups may require explicit overrides.
+  portable free-memory fallback, and the process’s cgroup-v2 allowance plus
+  its ancestor limits where available. These are scheduling estimates, not hard memory
+  limits; cgroup v1 or inaccessible cgroup mounts may require explicit overrides.
 - These settings do not schedule separate CLI invocations. Run separate dev
   and production release builds sequentially on a memory-constrained laptop.
 
@@ -79,3 +89,32 @@ automatic workers measured 2.89 s / 1,198 MiB. Worker startup is not free.
 These exploratory results are not a production performance guarantee, and the
 automatic-worker report notes brief competing test activity. Larger projects
 must be measured separately before choosing an optimal worker default.
+
+## Application asset-build reproduction (2026-12-05)
+
+A 472-component application asset build was replayed without production
+credentials, using its installed compiler dependencies, one compiler worker and
+one bundler slot. Each run used a cgroup-v2 4 GiB memory limit with swap disabled.
+The original compression stage was killed (exit 137). It queued 908 files,
+including 95 private server artifacts totaling approximately 226 MiB.
+
+Bounding the entire read/compress/write pipeline and excluding private artifacts
+completed a cold build in 39.6 seconds (3,322 MiB sampled root RSS), and a warm
+build in 34.4 seconds (3,530 MiB sampled root RSS). Compression processed 813
+candidate files totaling approximately 101 MiB; all 1,396 generated gzip/Brotli
+copies decoded exactly to their originals. The warm build reused 393 component
+compilations and recompiled 79. Warm caching improved time in this observation,
+not peak RSS. Shared-memory RSS accounting differs from cgroup memory charges.
+
+These are asset builds, not complete application server/binary release builds.
+They establish the compression failure and its repair under the same memory
+limit, not a universal memory ceiling or speed guarantee. Concurrent machine
+activity and sampling granularity limit comparisons.
+
+A subsequent instrumented warm replay explained all 79 recompilations:
+23 external-style dependencies and 56 components depending on uncacheable
+children, with zero cache-write failures. These intentional bypasses preserve
+correctness until external stylesheet dependency invalidation is supported.
+The replay again completed under the same cap; its 59.3-second elapsed time
+also illustrates why exploratory runs under competing host load are not
+controlled speed comparisons.

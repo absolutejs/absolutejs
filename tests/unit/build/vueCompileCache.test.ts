@@ -1,3 +1,4 @@
+import type { VueCompileCacheMissReason } from '../../../types/vueCompileCache';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,6 +7,9 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { clearVueHmrCaches, compileVue } from '../../../src/build/compileVue';
 import {
 	hashContent,
+	readVueCompileCacheEntry,
+	writeVueCompileCacheEntry,
+	type VueCompileCacheEntry,
 	vueCompileCacheDir
 } from '../../../src/build/vueCompileCache';
 import { getFrameworkGeneratedDir } from '../../../src/utils/generatedDir';
@@ -190,4 +194,104 @@ describe('vue compile cache', () => {
 		await compileVue([pagePath], root, false);
 		expect(existsSync(cacheFileFor(pagePath))).toBe(false);
 	}, 30_000);
+});
+
+test('cache diagnostics distinguish missing, changed, invalid and disabled entries', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'vue-cache-reasons-'));
+	cleanups.push(root);
+	const source = join(root, 'Example.vue');
+	const reasons: VueCompileCacheMissReason[] = [];
+	const report = (reason: VueCompileCacheMissReason) => {
+		reasons.push(reason);
+	};
+	expect(
+		readVueCompileCacheEntry(source, 'valid', root, undefined, report)
+	).toBeNull();
+	expect(reasons.pop()).toBe('entry-missing');
+	const entry: VueCompileCacheEntry = {
+		clientCode: 'export default {}',
+		key: 'valid',
+		result: {
+			clientPath: 'client.js',
+			cssCodes: [],
+			cssPaths: [],
+			hmrId: 'fixture',
+			serverPath: 'server.js',
+			tsHelperPaths: []
+		},
+		serverCode: 'export default {}',
+		typeDeps: {}
+	};
+	await writeVueCompileCacheEntry(source, entry, root);
+	expect(
+		readVueCompileCacheEntry(source, 'changed', root, undefined, report)
+	).toBeNull();
+	expect(reasons.pop()).toBe('key-changed');
+	const dependency = join(root, 'types.ts');
+	await Bun.write(dependency, 'before');
+	entry.typeDeps[dependency] = hashContent('before');
+	await writeVueCompileCacheEntry(source, entry, root);
+	await Bun.write(dependency, 'after');
+	const stale: string[] = [];
+	expect(
+		readVueCompileCacheEntry(
+			source,
+			'valid',
+			root,
+			(path) => {
+				stale.push(path);
+			},
+			report
+		)
+	).toBeNull();
+	expect(stale).toEqual([dependency]);
+	expect(reasons.pop()).toBe('type-dependency-changed');
+	const cache = join(
+		vueCompileCacheDir(root),
+		`${hashContent(source).slice(0, FILE_NAME_HASH_LENGTH)}.json`
+	);
+	await Bun.write(cache, '{invalid json');
+	expect(
+		readVueCompileCacheEntry(source, 'valid', root, undefined, report)
+	).toBeNull();
+	expect(reasons.pop()).toBe('entry-invalid');
+	process.env.ABSOLUTE_COMPILE_CACHE = '0';
+	expect(
+		readVueCompileCacheEntry(source, 'valid', root, undefined, report)
+	).toBeNull();
+	expect(reasons.pop()).toBe('cache-disabled');
+});
+
+test('cache write failures remain nonfatal but report their filesystem code', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'vue-cache-write-error-'));
+	cleanups.push(root);
+	const blocked = join(root, 'not-a-directory');
+	await Bun.write(blocked, 'file');
+	const failures: string[] = [];
+	const entry: VueCompileCacheEntry = {
+		clientCode: '',
+		key: 'fixture',
+		result: {
+			clientPath: '',
+			cssCodes: [],
+			cssPaths: [],
+			hmrId: '',
+			serverPath: '',
+			tsHelperPaths: []
+		},
+		serverCode: '',
+		typeDeps: {}
+	};
+	await expect(
+		writeVueCompileCacheEntry(
+			join(root, 'Example.vue'),
+			entry,
+			blocked,
+			(code) => {
+				failures.push(code);
+			}
+		)
+	).resolves.toBeUndefined();
+	expect(failures).toHaveLength(1);
+	expect(failures[0]).not.toBe('UNKNOWN');
 });

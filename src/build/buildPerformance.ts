@@ -1,7 +1,28 @@
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { availableParallelism, freemem, loadavg } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { spawn } from 'node:child_process';
+
+const readCgroupHeadroom = (
+	group: string,
+	readText: (path: string) => string
+) => {
+	try {
+		const limit = Number(readText(join(group, 'memory.max')).trim());
+		const used = Number(readText(join(group, 'memory.current')).trim());
+		if (
+			!Number.isFinite(limit) ||
+			!Number.isFinite(used) ||
+			limit < 0 ||
+			used < 0
+		)
+			return undefined;
+
+		return Math.max(0, limit - used);
+	} catch {
+		return undefined;
+	}
+};
 
 /** Available memory is a scheduling hint, never a hard allocation limit. */
 export const availableBuildMemory = (
@@ -17,18 +38,21 @@ export const availableBuildMemory = (
 	} catch {
 		/* Portable fallback when Linux MemAvailable is unavailable. */
 	}
+	const cgroupRoot = '/sys/fs/cgroup';
+	let group = cgroupRoot;
 	try {
-		const limit = Number(readText('/sys/fs/cgroup/memory.max').trim());
-		const used = Number(readText('/sys/fs/cgroup/memory.current').trim());
-		if (
-			Number.isFinite(limit) &&
-			Number.isFinite(used) &&
-			limit >= 0 &&
-			used >= 0
-		)
-			available = Math.min(available, Math.max(0, limit - used));
+		const membership =
+			readText('/proc/self/cgroup').match(/^0::(.*)$/m)?.[1];
+		if (membership && !membership.split('/').includes('..'))
+			group = join(cgroupRoot, membership);
 	} catch {
-		/* No cgroup v2 limit on this platform. */
+		/* A cgroup namespace can expose only its mount root. */
+	}
+	while (true) {
+		const headroom = readCgroupHeadroom(group, readText);
+		if (headroom !== undefined) available = Math.min(available, headroom);
+		if (group === cgroupRoot) break;
+		group = dirname(group);
 	}
 
 	return available;
@@ -106,6 +130,31 @@ export const resolveBundlerConcurrency = (
 		)
 	);
 };
+export const resolveCompressionConcurrency = (
+	configured?: number,
+	environment = process.env
+) => {
+	const raw = environment.ABSOLUTE_BUILD_COMPRESSION_CONCURRENCY;
+	const override = raw === undefined ? configured : Number(raw);
+	if (override !== undefined) {
+		if (!Number.isInteger(override) || override < 1 || override > 16)
+			throw new Error(
+				'Build compression concurrency must be an integer from 1 to 16'
+			);
+
+		return override;
+	}
+
+	return Math.max(
+		1,
+		Math.min(
+			availableParallelism(),
+			4,
+			Math.floor(availableBuildMemory() / (128 * 1024 ** 2))
+		)
+	);
+};
+
 export const settleBuildPasses = async <T>(passes: readonly Promise<T>[]) => {
 	const results = await Promise.allSettled(passes);
 	const failure = results.find((result) => result.status === 'rejected');

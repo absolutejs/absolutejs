@@ -201,3 +201,60 @@ describe('encoded static paths', () => {
 		expect(unknown.status).toBe(404);
 	});
 });
+
+test('compression bounds active file pipelines while preserving every output', async () => {
+	const root = await buildDir();
+	await Promise.all(
+		Array.from({ length: 20 }, (_, index) =>
+			writeFile(join(root, `chunk-${index}.js`), SCRIPT)
+		)
+	);
+	let peakActive = 0;
+	let completed = 0;
+	const written = await writePrecompressedAssets(root, {
+		concurrency: 2,
+		onProgress(progress) {
+			peakActive = Math.max(peakActive, progress.activeFiles);
+			completed = progress.completedFiles;
+		}
+	});
+	expect(written).toBe(22);
+	expect(peakActive).toBe(2);
+	expect(completed).toBe(23);
+	await Promise.all(
+		Array.from({ length: 20 }, async (_, index) => {
+			const compressed = await Bun.file(
+				join(root, `chunk-${index}.js.br`)
+			).bytes();
+			expect(brotliDecompressSync(compressed).toString()).toBe(SCRIPT);
+		})
+	);
+});
+
+test('production compression skips server-only artifacts using the static visibility rules', async () => {
+	const { productionStaticIgnorePatterns } =
+		await import('../../../src/core/serverOnlyStaticFiles');
+	const root = await buildDir();
+	await writeFile(join(root, 'server-only.js'), SCRIPT);
+	await writeFile(join(root, 'client.js'), SCRIPT);
+	await writeFile(
+		join(root, 'server-outputs.json'),
+		JSON.stringify(['server-only.js'])
+	);
+	await writePrecompressedAssets(root, {
+		concurrency: 1,
+		ignorePatterns: productionStaticIgnorePatterns(
+			root,
+			join(root, 'server.js')
+		)
+	});
+	expect(await Bun.file(join(root, 'server-only.js.br')).exists()).toBe(
+		false
+	);
+	expect(await Bun.file(join(root, 'server-only.js.gz')).exists()).toBe(
+		false
+	);
+	expect(await Bun.file(join(root, 'server-only.js')).text()).toBe(SCRIPT);
+	expect(await Bun.file(join(root, 'client.js.br')).exists()).toBe(true);
+	expect(await Bun.file(join(root, 'client.js.gz')).exists()).toBe(true);
+});
