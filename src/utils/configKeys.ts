@@ -25,6 +25,7 @@ export const CONFIG_KEYS = [
 	'browsers',
 	'buildDirectory',
 	'bunBuild',
+	'bundlerConcurrency',
 	'clientBoundary',
 	'clientModules',
 	'cluster',

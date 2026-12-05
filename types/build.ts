@@ -792,6 +792,8 @@ export type BaseBuildConfig = {
 	 * Framework-owned fields such as entrypoints, outdir, root, target,
 	 * format, throw, and compile are intentionally not user-configurable.
 	 */
+	/** Maximum concurrent app bundler passes (1–7). Auto: CPU/memory-aware, capped at 3. ABSOLUTE_BUILD_BUNDLERS overrides. */
+	bundlerConcurrency?: number;
 	bunBuild?: BunBuildConfigOverride | BunBuildPassConfig;
 	options?: BuildOptions;
 	// Optional: List of files to rebuild incrementally (absolute paths)

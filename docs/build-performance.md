@@ -1,0 +1,81 @@
+# Measuring and controlling builds
+
+Set `ABSOLUTE_BUILD_TRACE=1` for `absolute build` or `absolute compile`.
+Private append-only records go to `.absolutejs/diagnostics/build-*.jsonl`,
+outside served build outputs. Preserve this directory after a crash. Files
+are created owner-readable/writable; no environment values or process command
+lines are recorded. Keep these diagnostics out of public artifacts.
+
+The existing `.absolute-trace` summary remains available and now includes
+compression. Phase start/end records survive a thrown build failure. An
+unfinished phase or operation without a completion event means interrupted,
+not successful. A hard kill cannot run a finalizer; the journal retains the
+last written event, but cannot promise durability across power loss.
+
+On Linux, `absolute compile` starts an independent 100 ms sampler. It records
+root PID RSS, the kernel's process-lifetime high-water mark, and descendant
+PIDs/RSS. Sampling continues when the compiler event loop is blocked. Tree RSS
+is a sum and can double-count shared pages; it is not physical memory usage.
+A sampled peak is a lower bound, not a guaranteed peak. Compiler worker threads
+are already included in root RSS. Other platforms record phase-boundary memory
+and CPU snapshots only. CPU counters are cumulative microseconds; memory fields
+name their units. Match operation, phase and cache records by PID and timestamp;
+each journal also has its own run ID.
+
+Full compile stage markers distinguish assets, server bundling, prerendering,
+entrypoint generation and binary compilation. Vue records disk hits, memo hits,
+actual compiles and timings; the build records worker utilization and resolved
+parallelism. Timings for overlapping work must not be added as wall time.
+Production does not use the development vendor cache. Signing a build does not
+prohibit compiler caching; output verification remains a separate requirement.
+
+## Parallelism
+
+- `bundlerConcurrency` in `absolute.config.ts` controls the seven independent
+  application bundler passes. `ABSOLUTE_BUILD_BUNDLERS` overrides it (integer
+  1–7). Invalid values fail clearly. Default: at least one, at most three,
+  bounded by available CPUs and one slot per 2 GiB available memory.
+- `ABSOLUTE_BUILD_WORKERS` retains its existing 0–64 override. Zero or one runs
+  compiler jobs inline. Automatic selection uses available CPUs, at most eight
+  workers, and 384 MiB per worker after reserving 2 GiB for the main process.
+  Low-memory systems now fall back to inline work instead of forcing two workers.
+- Available memory uses Linux `MemAvailable` (including reclaimable cache),
+  portable free-memory fallback, and the root cgroup-v2
+  allowance where available. These are scheduling estimates, not hard memory
+  limits; nested or v1 cgroups may require explicit overrides.
+- These settings do not schedule separate CLI invocations. Run separate dev
+  and production release builds sequentially on a memory-constrained laptop.
+
+Explicit settings allow repeatable comparisons; automatic settings adapt to
+current machine load. The conservative default is not a claim that three passes
+are universally faster or have lower peak memory. A single bundler or sourcemap
+operation can still require substantial memory.
+
+## Reproducible benchmark
+
+Run `bun scripts/benchmarks/build-memory.ts` from this repository. It generates
+48 synthetic Vue pages, compares 1/2/3/7 bundler slots with three cold/warm pairs
+per setting. Set `ABSOLUTE_BENCH_WORKERS=auto` (or a number) to compare
+worker settings. It saves raw results and per-file hashes in a printed temporary
+directory. Trials run serially, with a 2 GiB sampled root-RSS stop and 120-second
+stop. This is a guardrail, not a kernel-enforced memory limit. Cold means the
+project compiler cache was removed; it does not flush the OS filesystem cache.
+Warm means the same source/path is rebuilt in a new process.
+
+Run without concurrent lint, typecheck or other builds. Compare medians and
+ranges, inspect cache counters, and verify output equivalence. Manifest JSON
+key order can vary with asynchronous completion; do not confuse that with a
+JavaScript/CSS content difference. These fixtures cannot establish Dealroom's
+production memory ceiling or prove the previous 8 GiB peak has been eliminated.
+
+## Initial measurements (2026-12-05)
+
+The retained JSON reports contain 48 successful builds (24 inline-worker,
+24 automatic-worker). All non-manifest artifacts were identical within each
+matrix. The first matrix's cold/warm manifests differed only in key order.
+For this small fixture, inline compilation was faster and generally smaller:
+with three bundler slots, cold median was 1.66 s / 815 MiB sampled root RSS;
+automatic workers measured 2.89 s / 1,198 MiB. Worker startup is not free.
+These exploratory results are not a production performance guarantee, and the
+automatic-worker report notes brief competing test activity. Larger projects
+must be measured separately before choosing an optimal worker default.

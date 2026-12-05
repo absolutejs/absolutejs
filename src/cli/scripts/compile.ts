@@ -1,3 +1,7 @@
+import {
+	createBuildJournal,
+	withBuildMeasurement
+} from '../../build/buildPerformance';
 import { env } from 'bun';
 import { withStaticLocales } from '../../utils/staticLocales';
 import { prepareCompiledClientGraph } from '../../build/compiledClientGraph';
@@ -1509,7 +1513,17 @@ export const compile = async (
 	const resolvedOutdir = resolve(outdir ?? 'dist');
 
 	await withBuildDirectoryLock(resolvedOutdir, () =>
-		compileUnlocked(serverEntry, resolvedOutdir, outfile, configPath)
+		withBuildMeasurement(
+			process.cwd(),
+			/^(1|true|yes)$/i.test(process.env.ABSOLUTE_BUILD_TRACE ?? ''),
+			() =>
+				compileUnlocked(
+					serverEntry,
+					resolvedOutdir,
+					outfile,
+					configPath
+				)
+		)
 	);
 };
 
@@ -1553,6 +1567,11 @@ const compileUnlocked = async (
 	compileBanner(absoluteVersion);
 
 	const totalStart = performance.now();
+	const journal = createBuildJournal(
+		process.cwd(),
+		/^(1|true|yes)$/i.test(env.ABSOLUTE_BUILD_TRACE ?? '')
+	);
+	journal({ event: 'compile-stage', name: 'assets' });
 
 	rmSync(join(resolvedOutdir, '_absolute', 'assets'), {
 		force: true,
@@ -1597,6 +1616,7 @@ const compileUnlocked = async (
 	);
 
 	// ── Step 2: Bundle production server ────────────────────────
+	journal({ event: 'compile-stage', name: 'server-bundle' });
 	const bundleStart = performance.now();
 	process.stdout.write(cliTag('\x1b[36m', 'Bundling production server'));
 
@@ -1757,6 +1777,7 @@ export default server;
 	copyServerRuntimeAssetReferences(resolvedOutdir);
 
 	// ── Step 3: Pre-render all pages ────────────────────────────
+	journal({ event: 'compile-stage', name: 'prerender' });
 	const prerenderStart = performance.now();
 	process.stdout.write(cliTag('\x1b[36m', 'Pre-rendering pages'));
 	rmSync(join(resolvedOutdir, '_prerendered'), {
@@ -1816,6 +1837,7 @@ export default server;
 	}
 
 	// ── Step 4: Generate compile entrypoint ─────────────────────
+	journal({ event: 'compile-stage', name: 'entrypoint' });
 	const compileStart = performance.now();
 	process.stdout.write(cliTag('\x1b[36m', 'Compiling standalone executable'));
 
@@ -1832,6 +1854,7 @@ export default server;
 	mkdirSync(dirname(resolvedOutfile), { recursive: true });
 
 	// ── Step 5: Compile binary ──────────────────────────────────
+	journal({ event: 'compile-stage', name: 'standalone-binary' });
 	const result = await Bun.build({
 		compile: { outfile: resolvedOutfile },
 		define: resolveProductionServerDefine(buildConfig),
@@ -1868,6 +1891,7 @@ export default server;
 		/* best-effort */
 	}
 
+	journal({ event: 'compile-stage', name: 'complete' });
 	// ── Done ────────────────────────────────────────────────────
 	const BYTES_PER_MB = 1_048_576;
 	const size = (Bun.file(resolvedOutfile).size / BYTES_PER_MB).toFixed(0);

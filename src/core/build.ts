@@ -1,3 +1,13 @@
+import {
+	currentBuildWorkerStats,
+	resolveBuildWorkerCount
+} from '../build/workerPool';
+import {
+	createBuildJournal,
+	createBuildLimiter,
+	resolveBundlerConcurrency,
+	settleBuildPasses
+} from '../build/buildPerformance';
 import { DEFAULT_PORT } from '../constants';
 import { createConventionReactRuntimePlugin } from '../build/conventionReactRuntime';
 import {
@@ -1300,6 +1310,7 @@ const buildUnlocked = async ({
 	autoprefixer,
 	tailwind,
 	bunBuild: bunBuildConfig,
+	bundlerConcurrency: configuredBundlerConcurrency,
 	clientBoundary,
 	navigation,
 	options,
@@ -1357,6 +1368,17 @@ const buildUnlocked = async ({
 		? [missingReactRouterPlugin]
 		: [];
 	const traceEnabled = isBuildTraceEnabled();
+	const bundlerConcurrency = resolveBundlerConcurrency(
+		configuredBundlerConcurrency
+	);
+	const limitBundler = createBuildLimiter(bundlerConcurrency);
+	const journal = createBuildJournal(projectRoot, traceEnabled);
+	journal({
+		bundlerConcurrency,
+		bunVersion: Bun.version,
+		event: 'start',
+		workers: resolveBuildWorkerCount()
+	});
 	const traceEvents: BuildTraceEvent[] = [];
 	let traceFrameworkNames: string[] = [];
 	const traceGlobal: typeof globalThis & {
@@ -1377,8 +1399,10 @@ const buildUnlocked = async ({
 	) => {
 		if (!traceEnabled) return runPhase();
 		const phaseStart = performance.now();
+		journal({ event: 'phase-start', name });
 		try {
 			const result = await runPhase();
+			journal({ event: 'phase-end', name, ok: true });
 			traceEvents.push({
 				durationMs: performance.now() - phaseStart,
 				metadata,
@@ -1389,6 +1413,7 @@ const buildUnlocked = async ({
 
 			return result;
 		} catch (error) {
+			journal({ event: 'phase-end', name, ok: false });
 			traceEvents.push({
 				durationMs: performance.now() - phaseStart,
 				metadata: {
@@ -3208,6 +3233,8 @@ const buildUnlocked = async ({
 		});
 	}
 
+	const bundlePhase: BuildTracePhase = (name, run, metadata) =>
+		limitBundler(() => tracePhase(name, run, metadata));
 	// Run the Bun.build passes in parallel — they write to different
 	// directories and have independent entry points.
 	const [
@@ -3218,9 +3245,9 @@ const buildUnlocked = async ({
 		islandClientResult,
 		globalCssResult,
 		vueCssResult
-	] = await Promise.all([
+	] = await settleBuildPasses([
 		serverEntryPoints.length > 0
-			? tracePhase('bun/server', () =>
+			? bundlePhase('bun/server', () =>
 					bunBuild(
 						mergeBunBuildConfig(
 							{
@@ -3263,12 +3290,12 @@ const buildUnlocked = async ({
 						)
 					)
 				)
-			: undefined,
+			: Promise.resolve(undefined),
 		reactBuildConfig
-			? tracePhase('bun/react-client', () => bunBuild(reactBuildConfig))
-			: undefined,
+			? bundlePhase('bun/react-client', () => bunBuild(reactBuildConfig))
+			: Promise.resolve(undefined),
 		nonReactClientEntryPoints.length > 0
-			? tracePhase('bun/non-react-client', () =>
+			? bundlePhase('bun/non-react-client', () =>
 					bunBuild(
 						mergeBunBuildConfig(
 							{
@@ -3336,9 +3363,9 @@ const buildUnlocked = async ({
 						)
 					)
 				)
-			: undefined,
+			: Promise.resolve(undefined),
 		urlReferencedFiles.length > 0
-			? tracePhase('bun/worker-client', () =>
+			? bundlePhase('bun/worker-client', () =>
 					bunBuild(
 						mergeBunBuildConfig(
 							{
@@ -3372,9 +3399,9 @@ const buildUnlocked = async ({
 						)
 					)
 				)
-			: undefined,
+			: Promise.resolve(undefined),
 		islandClientEntryPoints.length > 0
-			? tracePhase('bun/island-client', () =>
+			? bundlePhase('bun/island-client', () =>
 					bunBuild(
 						mergeBunBuildConfig(
 							{
@@ -3437,9 +3464,9 @@ const buildUnlocked = async ({
 						)
 					)
 				)
-			: undefined,
+			: Promise.resolve(undefined),
 		globalCssEntries.length > 0
-			? tracePhase('bun/global-css', () =>
+			? bundlePhase('bun/global-css', () =>
 					bunBuild(
 						mergeBunBuildConfig(
 							{
@@ -3457,9 +3484,9 @@ const buildUnlocked = async ({
 						)
 					)
 				)
-			: undefined,
+			: Promise.resolve(undefined),
 		vueCssPaths.length > 0
-			? tracePhase('bun/vue-css', () =>
+			? bundlePhase('bun/vue-css', () =>
 					bunBuild(
 						mergeBunBuildConfig(
 							{
@@ -3479,7 +3506,7 @@ const buildUnlocked = async ({
 						)
 					)
 				)
-			: undefined
+			: Promise.resolve(undefined)
 	]);
 
 	const serverLogs = serverResult?.logs ?? [];
@@ -3676,11 +3703,18 @@ const buildUnlocked = async ({
 					nonReactClientOutputs
 				)
 			: undefined;
-	const clientRewriteStats: ClientRewriteStats = { files: 0, rewritten: 0 };
+	const clientRewriteStats: ClientRewriteStats = {
+		files: 0,
+		rewritten: 0
+	};
 	const rewriteClientGroups = async () => {
 		await rewriteClientOutputs(
 			reactClientOutputPaths,
-			{ reactPaths: reactExternalPaths, refreshGlobals: hmr, urlFileMap },
+			{
+				reactPaths: reactExternalPaths,
+				refreshGlobals: hmr,
+				urlFileMap
+			},
 			clientRewriteStats
 		);
 		await rewriteClientOutputs(
@@ -4343,7 +4377,10 @@ const buildUnlocked = async ({
 			...host,
 			framework: 'svelte' as const
 		})),
-		...vueSpaHosts.map((host) => ({ ...host, framework: 'vue' as const })),
+		...vueSpaHosts.map((host) => ({
+			...host,
+			framework: 'vue' as const
+		})),
 		...angularSpaHosts.map((host) => ({
 			...host,
 			framework: 'angular' as const
@@ -4440,8 +4477,6 @@ const buildUnlocked = async ({
 			JSON.stringify(conventionsMap, null, '\t')
 		);
 	}
-
-	writeBuildTrace(buildPath);
 
 	// Sitemap is a deterministic build artifact derived from a static
 	// scan of project source for Elysia route registrations. Runs after
@@ -4563,6 +4598,8 @@ const buildUnlocked = async ({
 		disposeTailwindCompiler(tailwind.input);
 	}
 
+	writeBuildTrace(buildPath);
+
 	return {
 		conventions: conventionsMap,
 		errors: passErrors.length > 0 ? passErrors : undefined,
@@ -4600,9 +4637,24 @@ export const build = async (config: BuildConfig) => {
 						writeManifestKeysDeclaration(config, projectRoot),
 						writeRouteMapDeclaration(config, projectRoot)
 					]);
-		const result = await buildUnlocked(config);
-		await declarations;
+		const traceGlobal: typeof globalThis & {
+			__absoluteBuildTracePhase?: BuildTracePhase;
+		} = globalThis;
+		const previousTracePhase = traceGlobal.__absoluteBuildTracePhase;
+		const journal = createBuildJournal(projectRoot, isBuildTraceEnabled());
+		try {
+			const result = await buildUnlocked(config);
+			await declarations;
 
-		return result;
+			return result;
+		} catch (error) {
+			journal({ event: 'failure' });
+			throw error;
+		} finally {
+			journal({ event: 'end', workers: currentBuildWorkerStats() });
+			if (previousTracePhase)
+				traceGlobal.__absoluteBuildTracePhase = previousTracePhase;
+			else delete traceGlobal.__absoluteBuildTracePhase;
+		}
 	});
 };

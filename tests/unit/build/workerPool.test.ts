@@ -44,10 +44,10 @@ describe('resolveBuildWorkerCount', () => {
 		);
 	});
 
-	test('falls back to at least two workers, at most eight, on nonsense', () => {
+	test('falls back to at least one worker, at most eight, on nonsense', () => {
 		for (const env of [{}, { ABSOLUTE_BUILD_WORKERS: 'many' }]) {
 			const count = resolveBuildWorkerCount(env);
-			expect(count).toBeGreaterThanOrEqual(2);
+			expect(count).toBeGreaterThanOrEqual(1);
 			expect(count).toBeLessThanOrEqual(8);
 		}
 	});

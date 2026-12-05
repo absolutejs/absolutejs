@@ -1,0 +1,215 @@
+{
+  "bun": "1.4.4+absolute.2",
+  "equivalence": {
+    "buildsCompared": 24,
+    "nonManifestArtifactsIdentical": true
+  },
+  "fixturePages": 48,
+  "limitations": [
+    "Synthetic fixture, not Dealroom",
+    "Exploratory timings; a brief unit test overlapped the last part of this run",
+    "RSS sampled at 50ms"
+  ],
+  "machine": {
+    "availableCpus": 8,
+    "freeMemoryBytes": 9730048000,
+    "platform": "linux",
+    "release": "6.18.58.1-microsoft-standard-WSL2",
+    "totalMemoryBytes": 12544798720
+  },
+  "results": [
+    {
+      "artifactHash": "41bfde3dd5ab677486d46884e93f62c02542eafa0e8d5eb5fdd82c90bb4f5e35",
+      "cache": "cold",
+      "concurrency": 1,
+      "elapsedMs": 2926.9215249999997,
+      "peakSampledRootRssBytes": 1402318848,
+      "trial": 0
+    },
+    {
+      "artifactHash": "e06157204f6a75230e0f56e9b56c249538f986a7f51b444270ba99b91b30f863",
+      "cache": "warm",
+      "concurrency": 1,
+      "elapsedMs": 2131.5397060000005,
+      "peakSampledRootRssBytes": 1222696960,
+      "trial": 0
+    },
+    {
+      "artifactHash": "c83b8bb58f1812605239248cba250b8f7d2bc4c1a08e05b677cfed61fd76332c",
+      "cache": "cold",
+      "concurrency": 1,
+      "elapsedMs": 2854.865122,
+      "peakSampledRootRssBytes": 1310879744,
+      "trial": 1
+    },
+    {
+      "artifactHash": "7a967c8c7345440dfb7e748313dde5924b61f8b6ddbc98394a853d1ebc7f7c98",
+      "cache": "warm",
+      "concurrency": 1,
+      "elapsedMs": 1949.1684989999994,
+      "peakSampledRootRssBytes": 1032687616,
+      "trial": 1
+    },
+    {
+      "artifactHash": "f08fa7acf1d8090cac488fdb597c39cd30c8b8d1a6a80375f96a53931750cf34",
+      "cache": "cold",
+      "concurrency": 1,
+      "elapsedMs": 2841.6314669999992,
+      "peakSampledRootRssBytes": 1356374016,
+      "trial": 2
+    },
+    {
+      "artifactHash": "bf8bfdb1e01244de0f41eb24bbc42f6720084f56651fca8224597ef6a2b027bd",
+      "cache": "warm",
+      "concurrency": 1,
+      "elapsedMs": 1996.8528999999999,
+      "peakSampledRootRssBytes": 1435734016,
+      "trial": 2
+    },
+    {
+      "artifactHash": "9c674f41561bf52459500f2e82c366014bb6829f4bc3054308f739b2a07dae82",
+      "cache": "cold",
+      "concurrency": 2,
+      "elapsedMs": 2776.993977000002,
+      "peakSampledRootRssBytes": 1379762176,
+      "trial": 0
+    },
+    {
+      "artifactHash": "430729e1cd0545731213a5d040a2f8f1c10f25e3c3d70269bacf72ec081174ae",
+      "cache": "warm",
+      "concurrency": 2,
+      "elapsedMs": 2046.370078,
+      "peakSampledRootRssBytes": 1080811520,
+      "trial": 0
+    },
+    {
+      "artifactHash": "305a912adfbbd9303a180e014c37c6b3b7c81f95718579c45f4090dff1e98f3f",
+      "cache": "cold",
+      "concurrency": 2,
+      "elapsedMs": 2754.7670610000023,
+      "peakSampledRootRssBytes": 1321615360,
+      "trial": 1
+    },
+    {
+      "artifactHash": "c795242dbcaf4165f6efb4139367d16aa1d344683186820145910c0990b5a10e",
+      "cache": "warm",
+      "concurrency": 2,
+      "elapsedMs": 2067.0701270000027,
+      "peakSampledRootRssBytes": 1180356608,
+      "trial": 1
+    },
+    {
+      "artifactHash": "738a6efd21f32e95cf92b30865a3f0bd49f9c6c6e4f11f775916ee28921bf88f",
+      "cache": "cold",
+      "concurrency": 2,
+      "elapsedMs": 3166.098775000002,
+      "peakSampledRootRssBytes": 1479999488,
+      "trial": 2
+    },
+    {
+      "artifactHash": "a6be4d9b79fcec72f6b2d0ff3e0416268b25ac528fb841202c719cdb6a6f794e",
+      "cache": "warm",
+      "concurrency": 2,
+      "elapsedMs": 1912.2514190000002,
+      "peakSampledRootRssBytes": 995876864,
+      "trial": 2
+    },
+    {
+      "artifactHash": "4d44c7da556cbe13aa50f6b777164606a4cb25894efc18d73c5260e70365d4f0",
+      "cache": "cold",
+      "concurrency": 3,
+      "elapsedMs": 2778.597801,
+      "peakSampledRootRssBytes": 1300770816,
+      "trial": 0
+    },
+    {
+      "artifactHash": "6cfa08ff8ae1745781496b9fef6ef166f050301c599f8537ed19702ec9cfdb5d",
+      "cache": "warm",
+      "concurrency": 3,
+      "elapsedMs": 2252.876465999998,
+      "peakSampledRootRssBytes": 1218260992,
+      "trial": 0
+    },
+    {
+      "artifactHash": "b615d0f4551ea3f3252888cdedc94f2b3e0ff0d02ed9f489553d4f2a0a579d00",
+      "cache": "cold",
+      "concurrency": 3,
+      "elapsedMs": 2892.064434,
+      "peakSampledRootRssBytes": 1255862272,
+      "trial": 1
+    },
+    {
+      "artifactHash": "691b192212e0a68e95ed3872270637a6dda6e1ea8f7e2c494ef3f14e974b6bc6",
+      "cache": "warm",
+      "concurrency": 3,
+      "elapsedMs": 2141.339098999997,
+      "peakSampledRootRssBytes": 1234247680,
+      "trial": 1
+    },
+    {
+      "artifactHash": "9b077e0b2145540739f200b0a78e490015fbed2f28af2304116ccadd1c152e93",
+      "cache": "cold",
+      "concurrency": 3,
+      "elapsedMs": 3081.9728500000056,
+      "peakSampledRootRssBytes": 1212559360,
+      "trial": 2
+    },
+    {
+      "artifactHash": "ac12163fc54efab6edd6cc633b46b506aae241912765cd58872f43a12151c6b7",
+      "cache": "warm",
+      "concurrency": 3,
+      "elapsedMs": 1961.585411,
+      "peakSampledRootRssBytes": 971816960,
+      "trial": 2
+    },
+    {
+      "artifactHash": "39e2d5656c6b1cc2a63e6b6baefd7148de4b1a42c721daa56185dd17137f1802",
+      "cache": "cold",
+      "concurrency": 7,
+      "elapsedMs": 2806.8328679999977,
+      "peakSampledRootRssBytes": 1330003968,
+      "trial": 0
+    },
+    {
+      "artifactHash": "8b7922d4c4344cd0d768e802793a022a0efc861659536e2ed3f948c3342a45a6",
+      "cache": "warm",
+      "concurrency": 7,
+      "elapsedMs": 1919.258203999998,
+      "peakSampledRootRssBytes": 1181057024,
+      "trial": 0
+    },
+    {
+      "artifactHash": "861f4b1a160864ee236c9f3345059a748c2bd7beda42cd24e30c8cf20eb2b66d",
+      "cache": "cold",
+      "concurrency": 7,
+      "elapsedMs": 2839.6580600000016,
+      "peakSampledRootRssBytes": 1354948608,
+      "trial": 1
+    },
+    {
+      "artifactHash": "85d28eec26c09179961dfce7292ade7baa69543028ce6e976f945d4faf096184",
+      "cache": "warm",
+      "concurrency": 7,
+      "elapsedMs": 1936.4891040000002,
+      "peakSampledRootRssBytes": 1060859904,
+      "trial": 1
+    },
+    {
+      "artifactHash": "ec54e5a71092aa708d0bc00db9e242dbc57fc8595de8a84753c8da789c178d81",
+      "cache": "cold",
+      "concurrency": 7,
+      "elapsedMs": 2852.989373000004,
+      "peakSampledRootRssBytes": 1292914688,
+      "trial": 2
+    },
+    {
+      "artifactHash": "f275b5c8df3703120e7994c40b5c010dccb40c34773ae8a8a82738f8496e368c",
+      "cache": "warm",
+      "concurrency": 7,
+      "elapsedMs": 1980.8197780000046,
+      "peakSampledRootRssBytes": 1222037504,
+      "trial": 2
+    }
+  ],
+  "workers": "auto"
+}

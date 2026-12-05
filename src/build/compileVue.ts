@@ -1,3 +1,4 @@
+import { createBuildJournal } from './buildPerformance';
 import { dedupeCssBlocks } from './dedupeCssBlocks';
 import { withNavigationAutoEnable } from './navigationAutoEnable';
 import { fileRouteFor } from './fileRoutes';
@@ -1413,6 +1414,10 @@ export const compileVue = async (
 	await Promise.all(pendingWrites);
 	vueCompileProfile.stageFlushMs = performance.now() - stageStartedAt;
 
+	createBuildJournal(
+		process.cwd(),
+		/^(1|true|yes)$/i.test(process.env.ABSOLUTE_BUILD_TRACE ?? '')
+	)({ event: 'vue-cache-summary', ...vueCompileProfile });
 	if (devProfileEnabled) {
 		const profile = vueCompileProfile;
 		console.error(

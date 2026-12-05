@@ -1,6 +1,6 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, parse, relative } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from 'bun:test';
@@ -233,9 +233,9 @@ test('generated source paths never contain the project root', () => {
 });
 
 test('a Vue tree outside the project builds without its absolute path', async () => {
-	// tmpdir shares only the filesystem root with the project, so every
-	// directory of this fixture mirrors to its own hashed directory and the
-	// imports between them (relative, directory index, lazy) are rewritten.
+	// The fixture can be a sibling when the checkout is also in tmpdir.
+	// Both sibling and hashed mirrors must resolve relative, directory-index
+	// and lazy imports without exposing the full absolute source path.
 	const root = await mkdtemp(join(tmpdir(), 'vue-unrelated-tree-'));
 	const vueRoot = join(root, 'vue');
 	const page = join(vueRoot, 'pages', 'TreePage.vue');
@@ -285,7 +285,7 @@ test('a Vue tree outside the project builds without its absolute path', async ()
 				generated,
 				required(result.vueClientPaths[0], 'a Vue client entry')
 			)
-		).not.toContain('vue-unrelated-tree-');
+		).not.toContain(relative(parse(root).root, root));
 		const server = await Bun.build({
 			entrypoints: [
 				required(result.vueServerPaths[0], 'a Vue server entry')
@@ -306,4 +306,24 @@ test('a Vue tree outside the project builds without its absolute path', async ()
 		clearVueHmrCaches();
 		await rm(root, { force: true, recursive: true });
 	}
+});
+
+test('unrelated Vue source directories are hashed regardless of checkout location', () => {
+	const filesystemRoot = parse(process.cwd()).root;
+	const projectRoot = join(filesystemRoot, 'project-machine', 'app');
+	const source = join(
+		filesystemRoot,
+		'source-machine',
+		'private',
+		'Card.vue'
+	);
+	const outputRoot = join(projectRoot, 'generated');
+	const output = relative(
+		outputRoot,
+		vueModuleOutputPath(outputRoot, source, projectRoot)
+	);
+	expect(output).toContain('h-');
+	expect(output).not.toContain('source-machine');
+	expect(output).not.toContain('private');
+	expect(output.endsWith('Card.js')).toBe(true);
 });

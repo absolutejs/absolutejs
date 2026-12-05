@@ -3,7 +3,7 @@
  * Bun `Worker` threads.
  *
  * Shape:
- *   - `Math.max(2, Math.min(availableParallelism(), 8))` workers, capped
+ *   - `Math.max(1, Math.min(availableParallelism(), 8))` workers, capped
  *     by free memory; `ABSOLUTE_BUILD_WORKERS=n` overrides, `0`/`1` runs
  *     every job inline on the main thread (the supported path for
  *     debugging and for environments without worker support — the job
@@ -22,7 +22,8 @@
  * package (see `scripts/build.ts`). */
 
 import { existsSync, readFileSync } from 'node:fs';
-import { availableParallelism, freemem } from 'node:os';
+import { availableParallelism } from 'node:os';
+import { availableBuildMemory } from './buildPerformance';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { MILLISECONDS_IN_A_SECOND } from '../constants';
@@ -44,7 +45,7 @@ import {
 	runBuildWorkerJobUntyped
 } from './workerJobs';
 
-const MIN_WORKERS = 2;
+const MIN_WORKERS = 1;
 const MAX_DEFAULT_WORKERS = 8;
 const MAX_OVERRIDE_WORKERS = 64;
 /** Each worker loads `typescript` + `@vue/compiler-sfc` (~150 MB); never
@@ -65,8 +66,8 @@ const parseWorkerOverride = (raw: string | undefined) => {
 };
 
 /** Worker count for this machine: `ABSOLUTE_BUILD_WORKERS` wins; else
- *  `max(2, min(cores, 8))`, reduced when free memory cannot hold that
- *  many compiler instances. */
+ *  `max(1, min(cores, 8))`, reduced when free memory cannot hold that
+ *  many compiler instances, with 2 GiB reserved for the main compiler. */
 export const resolveBuildWorkerCount = (env = process.env) => {
 	const override = parseWorkerOverride(env.ABSOLUTE_BUILD_WORKERS);
 	if (override !== undefined) return override;
@@ -74,7 +75,10 @@ export const resolveBuildWorkerCount = (env = process.env) => {
 		MIN_WORKERS,
 		Math.min(availableParallelism(), MAX_DEFAULT_WORKERS)
 	);
-	const byMemory = Math.floor(freemem() / WORKER_MEMORY_BUDGET_BYTES);
+	const byMemory = Math.floor(
+		Math.max(0, availableBuildMemory() - 2 * 1024 ** 3) /
+			WORKER_MEMORY_BUDGET_BYTES
+	);
 
 	return Math.max(MIN_WORKERS, Math.min(byCpu, byMemory));
 };
@@ -487,14 +491,12 @@ export const createBuildWorkerPool = (
 let sharedPool: BuildWorkerPool | undefined;
 
 /** Process-wide pool sized from the environment. */
+export const currentBuildWorkerStats = () => sharedPool?.stats();
 export const getBuildWorkerPool = () => {
 	sharedPool ??= createBuildWorkerPool();
 
 	return sharedPool;
 };
-
-/** Tear down the shared pool (tests, or after changing
- *  `ABSOLUTE_BUILD_WORKERS`); the next `getBuildWorkerPool` re-creates it. */
 export const resetBuildWorkerPool = async () => {
 	const pool = sharedPool;
 	sharedPool = undefined;
