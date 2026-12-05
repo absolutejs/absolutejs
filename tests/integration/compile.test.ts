@@ -1710,6 +1710,47 @@ CMD ["/app/compiled-server"]
 		}
 	}, 420_000);
 
+	test('repeat compilation excludes stale server bundles from asset compression', async () => {
+		const root = await compileVueFixture();
+		await writeFile(
+			join(root, 'build', 'server.js'),
+			'stale-server-output;'.repeat(500_000)
+		);
+		await writeFile(
+			join(root, 'build', 'server.js.br'),
+			'stale-compressed-copy'
+		);
+		await writeFile(
+			join(root, 'build', 'server.js.gz'),
+			'stale-compressed-copy'
+		);
+		await runProcess(
+			[
+				'bun',
+				CLI_ENTRY,
+				'compile',
+				'server.ts',
+				'--outdir',
+				'build',
+				'--outfile',
+				'compiled-server'
+			],
+			{
+				cwd: root,
+				env: { COMPILE_RUNTIME_SECRET: 'compile-time-secret' },
+				timeoutMs: 180_000
+			}
+		);
+		expect(existsSync(join(root, 'build', 'server.js.br'))).toBe(false);
+		expect(existsSync(join(root, 'build', 'server.js.gz'))).toBe(false);
+		const port = await getAvailablePort();
+		const proc = await startCompiledServer(root, port, {
+			COMPILE_VUE_SECRET: 'runtime-secret'
+		});
+		await assertCompileVueServer(`http://localhost:${port}`);
+		await stopProcess(proc);
+	}, 360_000);
+
 	test('serves Vue pages and conventions from a copied executable', async () => {
 		const fixtureRoot = await compileVueFixture();
 

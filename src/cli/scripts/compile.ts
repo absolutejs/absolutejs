@@ -1527,6 +1527,23 @@ export const compile = async (
 	);
 };
 
+// A standalone compile crosses several allocation-heavy stages in one process.
+// Reclaim each stage's dead temporary strings/buffers before starting the next;
+// development/HMR keeps its normal cache lifetime and never calls this helper.
+const releaseCompileMemory = (
+	journal: ReturnType<typeof createBuildJournal>,
+	name: string
+) => {
+	journal({ event: 'compile-memory-release-start', name });
+	const startedAt = performance.now();
+	Bun.gc(true);
+	journal({
+		durationMs: performance.now() - startedAt,
+		event: 'compile-memory-release-end',
+		name
+	});
+};
+
 const compileUnlocked = async (
 	serverEntry: string,
 	resolvedOutdir: string,
@@ -1558,6 +1575,16 @@ const compileUnlocked = async (
 
 	const entryName = basename(serverEntry).replace(/\.[^.]+$/, '');
 	const resolvedOutfile = resolve(outfile ?? 'compiled-server');
+
+	// A prior standalone compile leaves its server bundle in the asset directory.
+	// Remove compiler-owned outputs before build() compresses public assets: on a
+	// large application the stale server bundle alone can exceed 200 MiB.
+	for (const suffix of ['', '.br', '.gz', '.map']) {
+		rmSync(join(resolvedOutdir, `${entryName}.js${suffix}`), {
+			force: true
+		});
+	}
+	rmSync(join(resolvedOutdir, '_compile_entrypoint.ts'), { force: true });
 
 	const absoluteVersion = resolvePackageVersion([
 		resolve(import.meta.dir, '..', '..', '..', 'package.json'),
@@ -1614,6 +1641,8 @@ const compileUnlocked = async (
 		buildConfig.publicDirectory,
 		resolve(process.cwd(), 'sourcemaps')
 	);
+
+	releaseCompileMemory(journal, 'after-assets');
 
 	// ── Step 2: Bundle production server ────────────────────────
 	journal({ event: 'compile-stage', name: 'server-bundle' });
@@ -1776,6 +1805,8 @@ export default server;
 
 	copyServerRuntimeAssetReferences(resolvedOutdir);
 
+	releaseCompileMemory(journal, 'before-prerender');
+
 	// ── Step 3: Pre-render all pages ────────────────────────────
 	journal({ event: 'compile-stage', name: 'prerender' });
 	const prerenderStart = performance.now();
@@ -1825,6 +1856,7 @@ export default server;
 	// The standalone executable relocates this bundle into a generated /tmp
 	// directory. Make map sources absolute before embedding so runtime stacks
 	// keep their original project paths instead of resolving as /tmp/server.ts.
+	releaseCompileMemory(journal, 'before-server-sourcemap-rebase');
 	rebaseInlineSourceMap(outputPath);
 	if (buildConfig.mobile) {
 		await finalizeAbsoluteMobileCompatibilityBuild({
@@ -1854,6 +1886,7 @@ export default server;
 	mkdirSync(dirname(resolvedOutfile), { recursive: true });
 
 	// ── Step 5: Compile binary ──────────────────────────────────
+	releaseCompileMemory(journal, 'before-binary');
 	journal({ event: 'compile-stage', name: 'standalone-binary' });
 	const result = await Bun.build({
 		compile: { outfile: resolvedOutfile },

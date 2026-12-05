@@ -118,3 +118,21 @@ correctness until external stylesheet dependency invalidation is supported.
 The replay again completed under the same cap; its 59.3-second elapsed time
 also illustrates why exploratory runs under competing host load are not
 controlled speed comparisons.
+
+## Complete release compiler measurements
+
+The same application was subsequently run through the full standalone compiler,
+including server bundling, prerendering, executable generation and its release
+artifact checks. A 4 GiB cap was not reliable: a repeat hit a kernel-confirmed
+cgroup OOM at executable generation. Final cold/warm runs under a 5 GiB cap both
+passed (115.9 s / 103.6 s), with cgroup peaks of 4.65 / 4.55 GiB and sampled
+compiler RSS peaks of 3,870 / 3,809 MiB. The warm run restored a validated cache
+and reused 393 of 472 Vue compilations.
+
+`absolute compile` now removes its prior server bundle and compressed copies
+before the asset pass, avoiding compression/embedding of obsolete server files.
+It also collects dead temporary allocations between major compiler stages;
+`compile-memory-release-start/end` records report the memory snapshots and
+collection duration. Those collections totaled 4.26 s cold and 3.16 s warm in
+these runs. Development/HMR cache lifetime is unchanged. These measurements
+include competing host activity and are not universal limits or speed guarantees.
