@@ -12,7 +12,8 @@ import { isFile } from '../utils/isFile';
 export const inlineCssImports = (
 	cssContent: string,
 	cssFilePath: string,
-	visited: Set<string> = new Set()
+	visited: Set<string> = new Set(),
+	onDependency?: (path: string) => void
 ): string => {
 	const resolved = realpathSync(cssFilePath);
 	if (visited.has(resolved)) return '';
@@ -23,9 +24,15 @@ export const inlineCssImports = (
 
 	return cssContent.replace(importRegex, (match, _quote, relPath) => {
 		const importedPath = resolve(dirname(cssFilePath), relPath);
+		onDependency?.(importedPath);
 		if (!isFile(importedPath)) return match;
 		const importedContent = readFileSync(importedPath, 'utf-8');
 
-		return inlineCssImports(importedContent, importedPath, visited);
+		return inlineCssImports(
+			importedContent,
+			importedPath,
+			visited,
+			onDependency
+		);
 	});
 };

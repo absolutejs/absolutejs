@@ -35,7 +35,8 @@ export type VueSfcCompileInput = {
 	/** One entry per `<style>` block, in order. Preprocessor languages
 	 *  (`lang="scss"` …) are compiled on the main thread first because
 	 *  that step records dev-server dependency edges; the worker gets
-	 *  plain CSS. */
+	 *  plain CSS with relative imports already expanded. These exact strings
+	 *  are hashed by the persistent cache before the worker compiles them. */
 	styleSources: string[];
 };
 

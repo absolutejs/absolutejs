@@ -165,22 +165,96 @@ describe('vue compile cache', () => {
 		expect(typesEditedChild).toContain('subtitle');
 	}, 60_000);
 
-	test('never caches components with external style dependencies', async () => {
-		const root = await mkdtemp(join(tmpdir(), 'absolutejs-vue-cache-'));
+	test('validates nested styles and parents on same-process builds and restarts', async () => {
+		const root = await projectFixtureDir('vue-style-cache-');
 		cleanups.push(root);
-		const pagePath = join(root, 'Styled.vue');
-		cleanups.push(cacheFileFor(pagePath));
+		const page = join(root, 'Page.vue');
+		const child = join(root, 'Child.vue');
+		const nested = join(root, 'nested.css');
+		cleanups.push(cacheFileFor(page), cacheFileFor(child));
 		await Bun.write(
-			pagePath,
-			`<template><p>styled</p></template>
-<style>@import './base.css';</style>`
+			page,
+			`<script setup>import Child from './Child.vue';</script><template><Child /></template>`
 		);
-		await Bun.write(join(root, 'base.css'), 'p { margin: 0 }');
+		await Bun.write(
+			child,
+			`<template><p>styled</p></template><style scoped>@import './base.css';</style>`
+		);
+		await Bun.write(
+			join(root, 'base.css'),
+			`@import './nested.css'; p { margin: 0 }`
+		);
+		const build = () => compileVue([page], root, false);
+		const entry = () =>
+			JSON.parse(
+				readFileSync(cacheFileFor(page), 'utf8')
+			) as VueCompileCacheEntry;
+		await build();
+		let previousKey = entry().key;
+		tamper(cacheFileFor(page), 'STYLE-CACHE-HIT');
+		const warm = await build();
+		expect(readOutputs(warm.vueClientPaths).join('')).toContain(
+			'STYLE-CACHE-HIT'
+		);
+		for (const color of ['red', 'blue', null, 'green']) {
+			if (color) await Bun.write(nested, `p { color: ${color} }`);
+			else await rm(nested);
+			await build();
+			const changed = entry();
+			expect(changed.key).not.toBe(previousKey);
+			expect(changed.clientCode).not.toContain('STYLE-CACHE-HIT');
+			if (color)
+				expect(changed.result.cssCodes.join('')).toContain(color);
+			previousKey = changed.key;
+			await resetProcessState();
+			await build();
+			expect(entry().key).toBe(previousKey);
+			const cachedCss = entry().result.cssCodes;
+			process.env.ABSOLUTE_COMPILE_CACHE = '0';
+			const uncached = await build();
+			delete process.env.ABSOLUTE_COMPILE_CACHE;
+			expect(readOutputs(uncached.vueCssPaths).join('')).toBe(
+				cachedCss.join('\n')
+			);
+		}
+	}, 60_000);
 
-		await resetProcessState();
-		await compileVue([pagePath], root, false);
-		expect(existsSync(cacheFileFor(pagePath))).toBe(false);
-	}, 30_000);
+	test.each(['scss', 'less', 'stylus'])(
+		'caches %s output and invalidates imported styles',
+		async (lang) => {
+			const root = await projectFixtureDir('vue-preprocessor-cache-');
+			cleanups.push(root);
+			const page = join(root, 'Styled.vue');
+			const partial = join(
+				root,
+				`theme.${lang === 'stylus' ? 'styl' : lang}`
+			);
+			cleanups.push(cacheFileFor(page));
+			const style =
+				lang === 'scss' ? "@use './theme';" : "@import './theme';";
+			await Bun.write(
+				page,
+				`<template><p>styled</p></template><style lang="${lang}" scoped>${style}</style>`
+			);
+			const build = () => compileVue([page], root, false);
+			await Bun.write(partial, 'p { color: red; }');
+			await build();
+			tamper(cacheFileFor(page), 'PREPROCESSOR-HIT');
+			expect(
+				readOutputs((await build()).vueClientPaths).join('')
+			).toContain('PREPROCESSOR-HIT');
+			await Bun.write(partial, 'p { color: blue; }');
+			const changed = await build();
+			expect(readOutputs(changed.vueClientPaths).join('')).not.toContain(
+				'PREPROCESSOR-HIT'
+			);
+			const css = readOutputs(changed.vueCssPaths);
+			expect(css.join('')).toContain(lang === 'stylus' ? '#00f' : 'blue');
+			process.env.ABSOLUTE_COMPILE_CACHE = '0';
+			expect(readOutputs((await build()).vueCssPaths)).toEqual(css);
+		},
+		60_000
+	);
 
 	test('ABSOLUTE_COMPILE_CACHE=0 opts out entirely', async () => {
 		const root = await mkdtemp(join(tmpdir(), 'absolutejs-vue-cache-'));

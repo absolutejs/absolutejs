@@ -25,8 +25,8 @@ each journal also has its own run ID.
 Full compile stage markers distinguish assets, server bundling, prerendering,
 entrypoint generation and binary compilation. Vue records disk hits, memo hits,
 actual compiles and timings. Cache misses distinguish missing/invalid entries,
-changed keys or type dependencies, disabled caching, external-style dependencies,
-uncacheable children, and read failures. Cache-write failures include filesystem
+changed keys or type dependencies, disabled caching, uncacheable children,
+and read failures. Cache-write failures include filesystem
 error codes without exposing file contents. These counters preserve validation;
 they do not authorize reusing stale entries. Separately, the build records worker utilization and resolved
 parallelism. Timings for overlapping work must not be added as wall time.
@@ -136,3 +136,24 @@ It also collects dead temporary allocations between major compiler stages;
 collection duration. Those collections totaled 4.26 s cold and 3.16 s warm in
 these runs. Development/HMR cache lifetime is unchanged. These measurements
 include competing host activity and are not universal limits or speed guarantees.
+
+## Resolved Vue stylesheet caching
+
+Vue cache keys now include the exact preprocessed CSS and expanded relative
+imports consumed by the SFC compiler. Styles are resolved before every lookup;
+Sass/Less/Stylus resolution changes, nested edits and newly added imports therefore
+invalidate the affected component and its ancestors. Workers compile that same
+snapshot rather than reading imports again after the key was calculated.
+
+The source-only in-memory shortcut was removed: same-process rebuilds now use
+the same dependency validation as restarted builds. Per-pass deduplication remains.
+Cache format 6 invalidates older entries. The journal's `styleValidationMs` reports
+this remaining validation work separately; it is an aggregate of overlapping
+operations, not additional wall-clock time. This caches SFC compilation, not
+preprocessor execution or the complete release build.
+
+The credential-free Dealroom asset replay under the same 4 GiB cap completed
+cold/warm in 67.84 s / 49.45 s. Cold compiled 472 components; warm reused all
+472 with zero compilations, cache misses or write failures. Aggregate style
+validation was 270 ms cold / 220 ms warm. These runs had competing host load
+and measure assets only, not the full executable release pipeline.

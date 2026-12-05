@@ -21,7 +21,6 @@ import { isFile } from '../utils/isFile';
 import { loadVueCompiler } from '../utils/vueCompiler';
 import { buildLineRemap, remapGeneratedLines } from './chainInlineSourcemaps';
 import { isStylePath } from './stylePreprocessor';
-import { inlineCssImports } from './inlineCssImports';
 import { hashContent } from './vueCompileCache';
 import { inlineSourceMapComment } from './inlineSourceMapComment';
 import { vueMirrorImport } from './vueModuleOutputPath';
@@ -260,10 +259,7 @@ export const compileVueSfc = async ({
 				filename: sourceFilePath,
 				id: componentId,
 				scoped: styleBlock.scoped,
-				source: inlineCssImports(
-					styleSources[index] ?? styleBlock.content,
-					sourceFilePath
-				),
+				source: styleSources[index] ?? styleBlock.content,
 				trim: true
 			}).code
 	);

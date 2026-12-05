@@ -1,3 +1,4 @@
+import { inlineCssImports } from './inlineCssImports';
 import type { VueCompileCacheMissReason } from '../../types/vueCompileCache';
 import { createBuildJournal } from './buildPerformance';
 import { dedupeCssBlocks } from './dedupeCssBlocks';
@@ -101,12 +102,6 @@ const scriptSetupCache = new Map<string, string>();
 const templateCache = new Map<string, string>();
 const styleCache = new Map<string, string>();
 
-// Persistent build result cache across HMR cycles — avoids recompiling unchanged Vue components
-const persistentBuildCache = new Map<string, BuildResult>();
-
-// Source content hash cache to detect unchanged files
-const vueSourceHashCache = new Map<string, string>();
-
 // HMR metadata storage (exported for rebuildTrigger to access)
 export const vueHmrMetadata = new Map<
 	string,
@@ -118,8 +113,6 @@ export const clearVueHmrCaches = () => {
 	templateCache.clear();
 	styleCache.clear();
 	vueHmrMetadata.clear();
-	persistentBuildCache.clear();
-	vueSourceHashCache.clear();
 };
 
 export const detectVueChangeType = (
@@ -329,18 +322,6 @@ const selectSfcRunner = (entryCount: number) => {
 // with the dev module server (src/dev/moduleServer.ts) so the auto
 // router is present in every served version of a page module.
 
-const EXTERNAL_STYLE_DEPENDENCY = /@(?:import|use|forward)\b/;
-
-/** `<style>` blocks that pull in other files (preprocessor `lang`, or
- *  `@import`/`@use`/`@forward`) make the output depend on content the
- *  cache key cannot see — such components are compiled every time. */
-const hasExternalStyleDependency = (descriptor: SFCDescriptor) =>
-	descriptor.styles.some(
-		(styleBlock) =>
-			Boolean(styleBlock.lang) ||
-			EXTERNAL_STYLE_DEPENDENCY.test(styleBlock.content)
-	);
-
 const fingerprintCache = new Map<string, string | null>();
 const currentVueCompileFingerprint = (
 	compiler: VueCompiler,
@@ -369,7 +350,7 @@ const currentVueCompileFingerprint = (
 const computeVueCompileCacheKey = (parts: {
 	childResults: BuildResult[];
 	contentHash: string;
-	descriptor: SFCDescriptor;
+	styleSources: string[];
 	fingerprint: string | null;
 	onBypass?: (reason: VueCompileCacheMissReason) => void;
 	isEntryPoint: boolean;
@@ -385,11 +366,6 @@ const computeVueCompileCacheKey = (parts: {
 
 		return undefined;
 	}
-	if (hasExternalStyleDependency(parts.descriptor)) {
-		parts.onBypass?.('external-style-dependency');
-
-		return undefined;
-	}
 	const childKeys = parts.childResults.map((child) => child.cacheKey);
 	if (childKeys.some((key) => !key)) {
 		parts.onBypass?.('uncacheable-child');
@@ -402,6 +378,7 @@ const computeVueCompileCacheKey = (parts: {
 		parts.relativeWithoutExtension,
 		parts.isEntryPoint ? 'entry' : 'child',
 		parts.contentHash,
+		JSON.stringify(parts.styleSources),
 		...childKeys.filter((key): key is string => Boolean(key))
 	]);
 };
@@ -498,6 +475,7 @@ type VueCompileProfile = {
 	readMs: number;
 	parseMs: number;
 	keyMs: number;
+	styleValidationMs: number;
 	materialiseMs: number;
 	sfcMs: number;
 	/** Sequential stages of `compileVue` itself. Unlike the buckets above
@@ -530,7 +508,8 @@ const EMPTY_VUE_COMPILE_PROFILE: VueCompileProfile = {
 	stageFlushMs: 0,
 	stageHelperEmitMs: 0,
 	stageHelperScanMs: 0,
-	stagePagesMs: 0
+	stagePagesMs: 0,
+	styleValidationMs: 0
 };
 
 let vueCompileProfile: VueCompileProfile = {
@@ -649,28 +628,7 @@ const compileVueFileUncached = async (
 		? addAutoRouterSetupApp(withLayouts)
 		: withLayouts;
 
-	// Check persistent cache — skip recompilation if source unchanged AND
-	// the compiled outputs still exist on disk. The disk check matters
-	// because an outer process (incremental build, test cleanup, manual
-	// clean of `.absolutejs/generated`) can remove intermediates while
-	// the in-memory cache still believes they're present; bundling the
-	// entry would then fail with `Could not resolve "../components/..."`.
 	const contentHash = Bun.hash(sourceContent).toString(BASE_36_RADIX);
-	const prevHash = vueSourceHashCache.get(sourceFilePath);
-	const persistent = persistentBuildCache.get(sourceFilePath);
-
-	if (
-		prevHash === contentHash &&
-		persistent &&
-		existsSync(persistent.clientPath) &&
-		existsSync(persistent.serverPath)
-	) {
-		cacheMap.set(sourceFilePath, persistent);
-
-		return persistent;
-	}
-
-	vueSourceHashCache.set(sourceFilePath, contentHash);
 	const { descriptor } = timedSync('parseMs', () =>
 		compiler.parse(sourceContent, {
 			filename: sourceFilePath
@@ -779,6 +737,34 @@ const compileVueFileUncached = async (
 		)
 	]);
 
+	// Resolve styles before cache lookup: the exact consumed CSS is part
+	// of the key, including nested imports and preprocessor resolution.
+	// Preprocessor `<style lang>` blocks compile here, not on a worker:
+	// `compileStyleSource` records the partials it read on the dev
+	// server's style dependency graph, and its config may hold functions
+	// (custom sass importers) that cannot cross a thread boundary.
+	const styleValidationStartedAt = performance.now();
+	const styleSources = await Promise.all(
+		descriptor.styles.map(async (styleBlock) =>
+			inlineCssImports(
+				await (styleBlock.lang
+					? compileStyleSource(
+							sourceFilePath,
+							styleBlock.content,
+							styleBlock.lang,
+							stylePreprocessors
+						)
+					: Promise.resolve(styleBlock.content)),
+				sourceFilePath,
+				new Set(),
+				(path) => addStyleImporter(sourceFilePath, path)
+			)
+		)
+	);
+
+	vueCompileProfile.styleValidationMs +=
+		performance.now() - styleValidationStartedAt;
+
 	// Restart-surviving cache lookup. Runs AFTER the child recursion so the
 	// key can fold in every child's key — a child edit invalidates all of
 	// its ancestors, exactly like a fresh compile would re-emit them. All
@@ -788,7 +774,6 @@ const compileVueFileUncached = async (
 	const cacheKey = computeVueCompileCacheKey({
 		childResults: childBuildResults,
 		contentHash,
-		descriptor,
 		fingerprint: currentVueCompileFingerprint(
 			compiler,
 			outputDirs,
@@ -800,7 +785,8 @@ const compileVueFileUncached = async (
 		relativeWithoutExtension: vueRouteAwareOutputPath(
 			'',
 			sourceFilePath
-		).replace(/\.js$/, '')
+		).replace(/\.js$/, ''),
+		styleSources
 	});
 	// Vue keeps the parsed type scope of every file it reads for
 	// `defineProps<Imported>()` in module state and never drops it, so the
@@ -831,7 +817,6 @@ const compileVueFileUncached = async (
 			)
 		);
 		cacheMap.set(sourceFilePath, result);
-		persistentBuildCache.set(sourceFilePath, result);
 
 		return result;
 	}
@@ -843,23 +828,6 @@ const compileVueFileUncached = async (
 	const serverOutputPath = vueRouteAwareOutputPath(
 		outputDirs.server,
 		sourceFilePath
-	);
-
-	// Preprocessor `<style lang>` blocks compile here, not on a worker:
-	// `compileStyleSource` records the partials it read on the dev
-	// server's style dependency graph, and its config may hold functions
-	// (custom sass importers) that cannot cross a thread boundary.
-	const styleSources = await Promise.all(
-		descriptor.styles.map((styleBlock) =>
-			styleBlock.lang
-				? compileStyleSource(
-						sourceFilePath,
-						styleBlock.content,
-						styleBlock.lang,
-						stylePreprocessors
-					)
-				: Promise.resolve(styleBlock.content)
-		)
 	);
 
 	// Bare module .vue imports → compiled output paths. The package
@@ -954,7 +922,6 @@ const compileVueFileUncached = async (
 	const result: BuildResult = { ...cacheableResult, cacheKey };
 
 	cacheMap.set(sourceFilePath, result);
-	persistentBuildCache.set(sourceFilePath, result);
 	if (cacheKey) {
 		trackWrite(
 			writeVueCompileCacheEntry(
@@ -1478,6 +1445,7 @@ export const compileVue = async (
 				`read ${Math.round(profile.readMs)}ms, ` +
 				`parse ${Math.round(profile.parseMs)}ms, ` +
 				`key+cache read ${Math.round(profile.keyMs)}ms, ` +
+				`style validation ${Math.round(profile.styleValidationMs)}ms, ` +
 				`materialise ${Math.round(profile.materialiseMs)}ms, ` +
 				`sfc compile ${Math.round(profile.sfcMs)}ms` +
 				` | stages: compiler ${Math.round(profile.stageCompilerMs)}ms, ` +
