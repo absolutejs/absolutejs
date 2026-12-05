@@ -157,3 +157,68 @@ cold/warm in 67.84 s / 49.45 s. Cold compiled 472 components; warm reused all
 472 with zero compilations, cache misses or write failures. Aggregate style
 validation was 270 ms cold / 220 ms warm. These runs had competing host load
 and measure assets only, not the full executable release pipeline.
+
+## Source maps, compression reuse and executable contents
+
+Source-map chaining now decodes, traces and encodes outer segments incrementally,
+rather than holding both decoded and rewritten object graphs. Source lookup uses
+indexed maps instead of repeated linear searches. A synthetic one-million-segment
+comparison against the retained implementation produced identical output hashes:
+381 ms / 347 MiB post-operation RSS before, 331 ms / 107 MiB after. This fixture
+isolates the algorithm; it is not a full-build memory guarantee.
+
+Production asset compression uses a private, content-addressed cache under
+`.absolutejs/compile-cache/compression`. Keys include input bytes, encoder settings
+and runtime versions. Every restored pair must decode to the original bytes under
+a bounded output size. Invalid or unavailable cache entries cause recompression;
+write failures remain nonfatal and are counted. Shrinking assets remove stale
+compressed sidecars. `ABSOLUTE_COMPILE_CACHE=0` disables reuse. Progress journals
+report hits, misses and write failures.
+
+The standalone compiler hashes embedded files with a bounded buffer and shares
+identical payloads while retaining every runtime path. It does not discard package
+files based on extension or inferred lack of use. The private
+`compile-embedded-files` journal reports total/unique bytes, duplicate bytes, file
+counts and the largest files. The application audit found 9,321 paths backed by
+8,074 unique payloads, eliminating 66.3 MiB of duplicate embedding input.
+
+Before private-payload compression, full production-configured cold/warm checks
+under a 5 GiB limit completed in 92.2 s / 81.1 s. The warm run reused all 472 Vue compilations and all 699 compressed
+assets; compression took 1.21 s versus 4.22 s cold. The executable was 774 MiB.
+Cgroup peaks were 4.33 / 4.86 GiB: the time savings do not establish a consistently
+lower peak. Retain the 5 GiB cap and distinguish cgroup charges from process RSS.
+The independent Linux sampler now reports anonymous, file-cache, kernel and shared
+memory, current/peak/limit bytes, and memory-pressure/OOM counters. Unsupported
+cgroup access is explicit in the journal rather than silently omitted.
+
+Validation includes build/core regression tests; corruption, configuration and
+resolver-invalidation cases; copied executables covering Vue, Angular, Svelte,
+runtime files, dependency assets and duplicate public URLs; and a real 913-file
+artifact signature/extraction round trip using an ephemeral diagnostic key.
+Diagnostic artifacts are not deployable release attestations.
+
+Large private executable payloads (at least 1 MiB) now use streamed, fast gzip
+before embedding when it saves at least 10%. Payloads with any public alias stay
+raw. No source text, mapping or runtime dependency is dropped. Staging is outside
+the served output tree and is removed after the binary build, including failures;
+queued jobs drain before cleanup. At first runtime materialization, four workers
+restore the exact original paths and bytes with bounded decompression sizes.
+This trades one-time startup decompression for smaller executable inputs and
+lower build-memory pressure. Copied-binary tests cover all supported web renderers.
+
+Server-map rebasing also writes base64 in bounded chunks (multiples of three
+bytes), preserving the exact JSON and trailing whitespace instead of allocating
+a complete replacement base64 string and server-file buffer. Tests compare full
+output bytes across Unicode and padding boundaries and preserve identical map
+text that occurs earlier inside the JavaScript.
+
+
+The final full warm production-configured diagnostic build completed in 75.2 s,
+compared with the earlier 103.6 s baseline. It reused all 472 Vue compilations and
+699 compression entries. The executable measured 615.6 MiB versus the original
+803 MiB; eleven compressed private payloads saved approximately 159 MiB before
+executable packaging. Peak cgroup memory was 3.89 GiB with zero OOM events.
+These are observed runs on a shared host, not guaranteed timings. Keep the 5 GiB
+release cap: earlier repeats demonstrate why a single sub-4-GiB result is not
+sufficient headroom evidence. Final build/core regression coverage passed 1,488
+tests; copied-executable integration coverage passed all six scenarios.

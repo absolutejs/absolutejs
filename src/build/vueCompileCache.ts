@@ -3,8 +3,8 @@ import type { VueCompileCacheMissReason } from '../../types/vueCompileCache';
  *
  * `compileVue` is the dominant cost of a cold dev boot on a large Vue app
  * (tens of seconds of `compileScript` + `compileTemplate` across hundreds
- * of SFCs), and the in-memory `persistentBuildCache` in `compileVue.ts`
- * only helps within one process. This module keeps a self-contained copy
+ * of SFCs). Per-pass memoization avoids duplicate work within one compile;
+ * this module keeps a self-contained copy
  * of each compiled component under `.absolutejs/compile-cache/vue/` so
  * the next process can re-materialise the intermediates instead of
  * recompiling. It is deliberately independent of
@@ -19,9 +19,9 @@ import type { VueCompileCacheMissReason } from '../../types/vueCompileCache';
  *   - files `compileScript` reads for cross-file type resolution
  *     (`defineProps<Imported>()`) are recorded with their content hash
  *     and re-verified on every hit;
- *   - components whose `<style>` blocks pull in external files (a
- *     preprocessor `lang`, or `@import`/`@use`/`@forward`) are never
- *     cached, because that CSS depends on content the key cannot see.
+ *   - resolved style output is included in the key after preprocessing
+ *     and relative import expansion, so external dependencies are validated
+ *     even when the component source itself is unchanged.
  *
  * Opt out with `ABSOLUTE_COMPILE_CACHE=0`. */
 

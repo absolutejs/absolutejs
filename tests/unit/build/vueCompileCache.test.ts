@@ -256,6 +256,35 @@ describe('vue compile cache', () => {
 		60_000
 	);
 
+	test('new nearer Sass imports and changed configuration invalidate an unchanged SFC', async () => {
+		const root = await projectFixtureDir('vue-style-resolution-');
+		cleanups.push(root);
+		const page = join(root, 'Styled.vue');
+		cleanups.push(cacheFileFor(page));
+		await Bun.write(
+			page,
+			`<template><p>styled</p></template><style lang="scss">@use 'theme'; p { color: theme.$color; margin: $margin; }</style>`
+		);
+		await Bun.write(join(root, 'shared', '_theme.scss'), '$color: red;');
+		const build = (margin: number) =>
+			compileVue([page], root, false, {
+				scss: {
+					additionalData: `$margin: ${margin}px;`,
+					loadPaths: [join(root, 'shared')]
+				}
+			});
+		await build(1);
+		tamper(cacheFileFor(page), 'OLD-RESOLUTION');
+		await Bun.write(join(root, '_theme.scss'), '$color: blue;');
+		const nearer = await build(1);
+		expect(readOutputs(nearer.vueClientPaths).join('')).not.toContain(
+			'OLD-RESOLUTION'
+		);
+		expect(readOutputs(nearer.vueCssPaths).join('')).toContain('blue');
+		const configured = await build(2);
+		expect(readOutputs(configured.vueCssPaths).join('')).toContain('2px');
+	}, 60_000);
+
 	test('ABSOLUTE_COMPILE_CACHE=0 opts out entirely', async () => {
 		const root = await mkdtemp(join(tmpdir(), 'absolutejs-vue-cache-'));
 		cleanups.push(root);

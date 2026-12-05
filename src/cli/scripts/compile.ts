@@ -1,4 +1,9 @@
 import {
+	planEmbeddedFiles,
+	prepareEmbeddedPayloads,
+	withEmbeddedPayloadDirectory
+} from '../../build/embeddedFilePlan';
+import {
 	createBuildJournal,
 	withBuildMeasurement
 } from '../../build/buildPerformance';
@@ -23,6 +28,8 @@ import {
 import { normalizeAbsoluteMobileConfig } from '../../mobile/config';
 import {
 	cpSync,
+	openSync,
+	closeSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
@@ -103,7 +110,7 @@ const collectFiles = (dir: string) => {
 const INLINE_SOURCE_MAP_RE =
 	/sourceMappingURL=data:application\/json(?:;[^,]+)?;base64,([A-Za-z0-9+/=]+)\s*$/;
 
-const rebaseInlineSourceMap = (filePath: string) => {
+export const rebaseInlineSourceMap = (filePath: string) => {
 	const source = readFileSync(filePath, 'utf-8');
 	const match = source.match(INLINE_SOURCE_MAP_RE);
 	const encoded = match?.[1];
@@ -128,8 +135,25 @@ const rebaseInlineSourceMap = (filePath: string) => {
 	});
 	delete map.sourceRoot;
 
-	const rebased = Buffer.from(JSON.stringify(map)).toString('base64');
-	writeFileSync(filePath, source.replace(encoded, rebased));
+	// Keep the original JSON semantics, but avoid allocating a full base64
+	// string plus a second complete server bundle and its UTF-8 write buffer.
+	const serialized = Buffer.from(JSON.stringify(map));
+	const offset = (match.index ?? 0) + match[0].indexOf(',') + 1;
+	const descriptor = openSync(filePath, 'w');
+	const chunkBytes = 3 * 64 * 1024; // Multiple of three: no interior padding.
+	try {
+		writeFileSync(descriptor, source.slice(0, offset));
+		for (let start = 0; start < serialized.length; start += chunkBytes)
+			writeFileSync(
+				descriptor,
+				serialized
+					.subarray(start, start + chunkBytes)
+					.toString('base64')
+			);
+		writeFileSync(descriptor, source.slice(offset + encoded.length));
+	} finally {
+		closeSync(descriptor);
+	}
 };
 
 const SERVER_RUNTIME_ASSET_RE =
@@ -791,12 +815,13 @@ const rewriteRuntimeModuleSpecifiers = (distDir: string) => {
 };
 
 // ── Generate the compile entrypoint ─────────────────────────────
-const generateEntrypoint = (
+const generateEntrypoint = async (
 	distDir: string,
 	serverEntry: string,
 	prerenderMap: Map<string, string>, // route -> prerendered file path
 	version: string,
-	buildConfig: BuildConfig
+	buildConfig: BuildConfig,
+	payloadDirectory: string
 ) => {
 	const allFiles = collectFiles(distDir);
 	const serverBundleName = `${basename(serverEntry).replace(/\.[^.]+$/, '')}.js`;
@@ -856,16 +881,37 @@ const generateEntrypoint = (
 		);
 	});
 
-	embeddedFiles.forEach((filePath, idx) => {
-		const rel = relative(distDir, filePath).replace(/\\/g, '/');
-		const varName = `__a${idx}`;
-		embeddedVarMap.set(rel, varName);
-
-		imports.push(
-			`import ${varName} from "./${rel}" with { type: "file" };`
-		);
-		embeddedMappings.push(`\t["${rel}", ${varName}],`);
+	const embeddedPlan = planEmbeddedFiles(distDir, embeddedFiles);
+	const prepared = await prepareEmbeddedPayloads(
+		embeddedPlan,
+		[...clientFiles, ...prerenderMap.values()],
+		payloadDirectory
+	);
+	createBuildJournal(
+		process.cwd(),
+		/^(1|true|yes)$/i.test(env.ABSOLUTE_BUILD_TRACE ?? '')
+	)({
+		event: 'compile-embedded-files',
+		...prepared.summary,
+		...embeddedPlan.summary
 	});
+	const importedPayloads = new Set<number>();
+	for (const entry of embeddedPlan.entries) {
+		const rel = entry.relativePath;
+		const payload = prepared.payloads.get(entry.index);
+		if (!payload) throw new Error('Missing embedded payload');
+		const varName = `__a${entry.index}`;
+		embeddedVarMap.set(rel, varName);
+		if (!importedPayloads.has(entry.index)) {
+			imports.push(
+				`import ${varName} from ${JSON.stringify(payload.path)} with { type: "file" };`
+			);
+			importedPayloads.add(entry.index);
+		}
+		embeddedMappings.push(
+			`\t[${JSON.stringify(rel)}, ${varName}, ${payload.originalBytes}],`
+		);
+	}
 
 	clientFiles.forEach((filePath) => {
 		const rel = relative(distDir, filePath).replace(/\\/g, '/');
@@ -928,6 +974,7 @@ import { homedir, tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { gunzipSync } from "node:zlib";
 // Elysia's WebSocket dispatcher (stateless: routes every event through
 // ws.data.*). Wiring it into Bun.serve below is what lets compiled servers
 // serve .ws() routes — without it every upgrade falls through to a 404.
@@ -961,7 +1008,7 @@ ${mappings.join('\n')}
 };
 
 // ── Embedded build files → source paths ─────────────────────────
-const EMBEDDED_FILES: Array<[string, string | Blob]> = [
+const EMBEDDED_FILES: Array<[string, string | Blob, number]> = [
 ${embeddedMappings.join('\n')}
 ];
 
@@ -1068,16 +1115,26 @@ const materializeRuntimeFiles = async () => {
 	}
 
 	await mkdir(runtimeDir, { recursive: true });
-	await Promise.all(
-		EMBEDDED_FILES.map(async ([rel, source]) => {
+	let nextFile = 0;
+	const extractFiles = async () => {
+		while (nextFile < EMBEDDED_FILES.length) {
+			const entry = EMBEDDED_FILES[nextFile++];
+			if (!entry) continue;
+			const [rel, source, originalBytes] = entry;
 			const target = join(runtimeDir, rel);
 			await mkdir(dirname(target), { recursive: true });
-			await Bun.write(
-				target,
-				typeof source === "string" ? Bun.file(source) : source
-			);
-		})
-	);
+			const input = typeof source === "string" ? Bun.file(source) : source;
+			if (!originalBytes) {
+				await Bun.write(target, input);
+				continue;
+			}
+			const decoded = gunzipSync(await input.arrayBuffer(), { maxOutputLength: originalBytes });
+			if (decoded.length !== originalBytes) throw new Error("Embedded payload size mismatch");
+			await Bun.write(target, decoded);
+		}
+	};
+	await Promise.all(Array.from({ length: 4 }, extractFiles));
+
 	writeFileSync(
 		configPath,
 		"export default " + RUNTIME_CONFIG_SOURCE + ";\\n"
@@ -1873,39 +1930,45 @@ export default server;
 	const compileStart = performance.now();
 	process.stdout.write(cliTag('\x1b[36m', 'Compiling standalone executable'));
 
-	const entrypointCode = generateEntrypoint(
-		resolvedOutdir,
-		serverEntry,
-		prerenderMap,
-		absoluteVersion,
-		buildConfig
-	);
-
 	const entrypointPath = join(resolvedOutdir, '_compile_entrypoint.ts');
-	await Bun.write(entrypointPath, entrypointCode);
-	mkdirSync(dirname(resolvedOutfile), { recursive: true });
+	const result = await withEmbeddedPayloadDirectory(
+		async (payloadDirectory) => {
+			const entrypointCode = await generateEntrypoint(
+				resolvedOutdir,
+				serverEntry,
+				prerenderMap,
+				absoluteVersion,
+				buildConfig,
+				payloadDirectory
+			);
 
-	// ── Step 5: Compile binary ──────────────────────────────────
-	releaseCompileMemory(journal, 'before-binary');
-	journal({ event: 'compile-stage', name: 'standalone-binary' });
-	const result = await Bun.build({
-		compile: { outfile: resolvedOutfile },
-		define: resolveProductionServerDefine(buildConfig),
-		entrypoints: [entrypointPath],
-		plugins: [
-			createStubPlugin({
-				stubAngular: !buildConfig.angularDirectory,
-				stubReact: !buildConfig.reactDirectory,
-				stubSvelte: !buildConfig.svelteDirectory,
-				stubVue: !buildConfig.vueDirectory
-			}),
-			createBunStringRawUnicodePlugin()
-		],
-		target: 'bun',
-		// Like the server bundle above: report failures as data so each log
-		// is printed below, rather than a bare `AggregateError: Bundle failed`.
-		throw: false
-	});
+			await Bun.write(entrypointPath, entrypointCode);
+			mkdirSync(dirname(resolvedOutfile), { recursive: true });
+
+			// ── Step 5: Compile binary ──────────────────────────────────
+			releaseCompileMemory(journal, 'before-binary');
+			journal({ event: 'compile-stage', name: 'standalone-binary' });
+
+			return Bun.build({
+				compile: { outfile: resolvedOutfile },
+				define: resolveProductionServerDefine(buildConfig),
+				entrypoints: [entrypointPath],
+				plugins: [
+					createStubPlugin({
+						stubAngular: !buildConfig.angularDirectory,
+						stubReact: !buildConfig.reactDirectory,
+						stubSvelte: !buildConfig.svelteDirectory,
+						stubVue: !buildConfig.vueDirectory
+					}),
+					createBunStringRawUnicodePlugin()
+				],
+				target: 'bun',
+				// Like the server bundle above: report failures as data so each log
+				// is printed below, rather than a bare `AggregateError: Bundle failed`.
+				throw: false
+			});
+		}
+	);
 
 	if (!result.success) {
 		result.logs.forEach((log) => console.error(log));

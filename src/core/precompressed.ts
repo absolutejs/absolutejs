@@ -1,10 +1,15 @@
 import {
+	compressionCacheKey,
+	readCompressionCache,
+	writeCompressionCache
+} from '../build/compressionCache';
+import {
 	createBuildLimiter,
 	resolveCompressionConcurrency,
 	settleBuildPasses
 } from '../build/buildPerformance';
 import { isServerOnlyBuildFile } from './serverOnlyStaticFiles';
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip } from 'node:zlib';
@@ -241,6 +246,9 @@ export const isFingerprintedAsset = (
 	(hashed?.has(pathname) ?? false);
 
 type PrecompressionProgress = {
+	cacheHits: number;
+	cacheMisses: number;
+	cacheWriteFailures: number;
 	activeFiles: number;
 	completedFiles: number;
 	concurrency: number;
@@ -251,10 +259,17 @@ type PrecompressionProgress = {
 };
 
 type PrecompressionOptions = {
+	/** Private build cache, outside the served output tree. */
+	cacheDirectory?: string;
 	concurrency?: number;
 	ignorePatterns?: readonly (string | RegExp)[];
 	onProgress?: (progress: PrecompressionProgress) => void;
 };
+
+const removeCompressedCopies = (path: string) =>
+	Promise.all(
+		['.br', '.gz'].map((suffix) => rm(path + suffix, { force: true }))
+	);
 
 /** Writes `.br` and `.gz` beside every compressible file in `buildDir` that
  *  compression actually shrinks. Returns how many files got copies. */
@@ -262,6 +277,22 @@ export const writePrecompressedAssets = async (
 	buildDir: string,
 	options: PrecompressionOptions = {}
 ) => {
+	const cacheDirectory =
+		process.env.ABSOLUTE_COMPILE_CACHE === '0'
+			? undefined
+			: options.cacheDirectory;
+	if (cacheDirectory) {
+		const rel = relative(resolve(buildDir), resolve(cacheDirectory));
+		if (
+			!rel ||
+			(!rel.startsWith(`..${sep}`) &&
+				rel !== '..' &&
+				!rel.startsWith(sep))
+		)
+			throw new Error(
+				'Compression cache must be outside the served build directory'
+			);
+	}
 	const concurrency = resolveCompressionConcurrency(options.concurrency);
 	const limitJob = createBuildLimiter(concurrency);
 	const ignored = isServerOnlyBuildFile(options.ignorePatterns ?? []);
@@ -272,6 +303,9 @@ export const writePrecompressedAssets = async (
 	);
 	const progress: PrecompressionProgress = {
 		activeFiles: 0,
+		cacheHits: 0,
+		cacheMisses: 0,
+		cacheWriteFailures: 0,
 		completedFiles: 0,
 		concurrency,
 		inputBytes: 0,
@@ -281,6 +315,67 @@ export const writePrecompressedAssets = async (
 	};
 	const report = () => options.onProgress?.({ ...progress });
 	report();
+	const compressFile = async (path: string) => {
+		const { size } = await stat(path);
+		if (size < MIN_COMPRESSIBLE_BYTES) {
+			await removeCompressedCopies(path);
+
+			return false;
+		}
+		progress.inputBytes += size;
+		const content = await readFile(path);
+		const limit = content.byteLength * MIN_SAVING_RATIO;
+		const key = cacheDirectory
+			? compressionCacheKey(
+					content,
+					JSON.stringify({
+						brotliQuality: BROTLI_QUALITY,
+						gzipLevel: GZIP_LEVEL,
+						minSavingRatio: MIN_SAVING_RATIO
+					})
+				)
+			: undefined;
+		const restored =
+			cacheDirectory && key
+				? await readCompressionCache(cacheDirectory, key, content)
+				: null;
+		if (restored) progress.cacheHits++;
+		else if (cacheDirectory) progress.cacheMisses++;
+		const [brotli, gzipped] = restored
+			? [restored.brotli, restored.gzipped]
+			: await Promise.all([
+					brotliAsync(content, {
+						params: {
+							[constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY,
+							[constants.BROTLI_PARAM_SIZE_HINT]:
+								content.byteLength
+						}
+					}),
+					gzipAsync(content, { level: GZIP_LEVEL })
+				]);
+		if (brotli.byteLength > limit) {
+			await removeCompressedCopies(path);
+
+			return false;
+		}
+		if (
+			!restored &&
+			cacheDirectory &&
+			key &&
+			!(await writeCompressionCache(cacheDirectory, key, {
+				brotli,
+				gzipped
+			}))
+		)
+			progress.cacheWriteFailures++;
+		await Promise.all([
+			writeFile(`${path}.br`, brotli),
+			writeFile(`${path}.gz`, gzipped)
+		]);
+		progress.writtenFiles++;
+
+		return true;
+	};
 	const written = await settleBuildPasses(
 		files.map((path) =>
 			limitJob(async () => {
@@ -291,30 +386,7 @@ export const writePrecompressedAssets = async (
 				);
 				report();
 				try {
-					const { size } = await stat(path);
-					if (size < MIN_COMPRESSIBLE_BYTES) return false;
-					progress.inputBytes += size;
-					const content = await readFile(path);
-					const limit = content.byteLength * MIN_SAVING_RATIO;
-					const [brotli, gzipped] = await Promise.all([
-						brotliAsync(content, {
-							params: {
-								[constants.BROTLI_PARAM_QUALITY]:
-									BROTLI_QUALITY,
-								[constants.BROTLI_PARAM_SIZE_HINT]:
-									content.byteLength
-							}
-						}),
-						gzipAsync(content, { level: GZIP_LEVEL })
-					]);
-					if (brotli.byteLength > limit) return false;
-					await Promise.all([
-						writeFile(`${path}.br`, brotli),
-						writeFile(`${path}.gz`, gzipped)
-					]);
-					progress.writtenFiles++;
-
-					return true;
+					return await compressFile(path);
 				} finally {
 					progress.activeFiles--;
 					progress.completedFiles++;

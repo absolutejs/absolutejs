@@ -4596,6 +4596,12 @@ const buildUnlocked = async ({
 	if (mode === 'production') {
 		await tracePhase('compress/assets', () =>
 			writePrecompressedAssets(buildPath, {
+				cacheDirectory: join(
+					projectRoot,
+					'.absolutejs',
+					'compile-cache',
+					'compression'
+				),
 				concurrency: compressionConcurrency,
 				ignorePatterns: productionStaticIgnorePatterns(
 					buildPath,

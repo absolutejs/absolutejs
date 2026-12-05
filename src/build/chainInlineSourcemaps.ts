@@ -337,7 +337,6 @@ export const chainSourcemap = (
 	outer: SourceMap,
 	fetchInner: (sourcePath: string) => SourceMap | null
 ) => {
-	const outerSegs = decodeMappings(outer.mappings);
 	const innerMaps = outer.sources.map((source) =>
 		source ? fetchInner(source) : null
 	);
@@ -345,11 +344,13 @@ export const chainSourcemap = (
 		inner ? decodeMappings(inner.mappings) : null
 	);
 
+	const sourceIndices = new Map<string, number>();
 	const newSources: string[] = [];
 	const newSourcesContent: (string | null)[] = [];
 	const addSource = (src: string, content: string | null) => {
-		const existing = newSources.indexOf(src);
-		if (existing >= 0) return existing;
+		const existing = sourceIndices.get(src);
+		if (existing !== undefined) return existing;
+		sourceIndices.set(src, newSources.length);
 		newSources.push(src);
 		newSourcesContent.push(content);
 
@@ -410,11 +411,50 @@ export const chainSourcemap = (
 			sourceLine: traced.line
 		};
 	};
-	const chained: Segment[][] = outerSegs.map((line) =>
-		line.map(chainSegment)
-	);
+	// Decode, trace and encode one outer segment at a time. Holding both the
+	// decoded and chained object graphs made large server maps dominate RSS.
+	const state: DecodeState = {
+		genCol: 0,
+		pos: 0,
+		sourceCol: 0,
+		sourceIdx: 0,
+		sourceLine: 0
+	};
+	const encodedState: EncodeState = {
+		sourceCol: 0,
+		sourceIdx: 0,
+		sourceLine: 0
+	};
+	const lines: string[] = [];
+	let line: string[] = [];
+	let lastGenCol = 0;
+	const visitOuterSegment = () => {
+		const code = outer.mappings.charCodeAt(state.pos);
+		if (code === SEMICOLON) {
+			lines.push(line.join(','));
+			line = [];
+			lastGenCol = 0;
+			state.genCol = 0;
+			state.pos++;
+
+			return;
+		}
+		if (code === COMMA) {
+			state.pos++;
+
+			return;
+		}
+		const segment = chainSegment(decodeSegment(outer.mappings, state));
+		line.push(
+			encodeVlq(segment.genCol - lastGenCol) +
+				encodeSource(segment, encodedState)
+		);
+		lastGenCol = segment.genCol;
+	};
+	while (state.pos < outer.mappings.length) visitOuterSegment();
+	lines.push(line.join(','));
 	const chainedMap: SourceMap = {
-		mappings: encodeMappings(chained),
+		mappings: lines.join(';'),
 		names: outer.names,
 		sources: newSources,
 		sourcesContent: newSourcesContent,
@@ -507,9 +547,14 @@ export const chainBundleInlineSourcemap = (
 	const text = readFileSync(bundleFilePath, 'utf-8');
 	const outerMap = extractInlineMap(text);
 	if (!outerMap) return false;
+	const sourceIndices = new Map<string, number>();
+	outerMap.sources.forEach((source, index) => {
+		if (source !== null && !sourceIndices.has(source))
+			sourceIndices.set(source, index);
+	});
 	const chained = chainSourcemap(outerMap, (src) => {
-		const idx = outerMap.sources.indexOf(src);
-		if (idx < 0) return null;
+		const idx = sourceIndices.get(src);
+		if (idx === undefined) return null;
 		const content = outerMap.sourcesContent?.[idx];
 		if (!content) return null;
 
@@ -563,9 +608,14 @@ const readSourceMapFile = (mapFilePath: string) => {
 export const chainExternalSourcemap = (mapFilePath: string) => {
 	const outerMap = readSourceMapFile(mapFilePath);
 	if (!outerMap) return;
+	const sourceIndices = new Map<string, number>();
+	outerMap.sources.forEach((source, index) => {
+		if (source !== null && !sourceIndices.has(source))
+			sourceIndices.set(source, index);
+	});
 	const chained = chainSourcemap(outerMap, (src) => {
-		const idx = outerMap.sources.indexOf(src);
-		if (idx < 0) return null;
+		const idx = sourceIndices.get(src);
+		if (idx === undefined) return null;
 		const content = outerMap.sourcesContent?.[idx];
 		if (!content) return null;
 

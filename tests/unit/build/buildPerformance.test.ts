@@ -109,6 +109,12 @@ test('independent sampler captures memory while main thread is blocked, then exi
 			expect(samples.length).toBeGreaterThanOrEqual(3);
 			expect(
 				samples.every(
+					(event) =>
+						typeof event.cgroupMemory?.available === 'boolean'
+				)
+			).toBe(true);
+			expect(
+				samples.every(
 					(event) => event.pid === process.pid && event.rssBytes > 0
 				)
 			).toBe(true);

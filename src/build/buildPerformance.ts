@@ -184,6 +184,23 @@ const failed = (stage, error) => {
 const identity = () => fs.readFileSync('/proc/' + pid + '/stat', 'utf8').split(') ')[1].split(' ')[19];
 let original;
 try { original = identity(); } catch (error) { failed('identity', error); }
+const cgroupMemory = () => {
+ try {
+  const membership = fs.readFileSync('/proc/' + pid + '/cgroup', 'utf8').match(/^0::(.*)$/m)?.[1];
+  if (membership === undefined || membership.split('/').includes('..')) return {available:false};
+  const group = require('node:path').join('/sys/fs/cgroup', membership);
+  const read = name => fs.readFileSync(group + '/' + name, 'utf8').trim();
+  const pairs = text => Object.fromEntries(text.split('\n').map(line => line.split(/\s+/)));
+  const stat = pairs(read('memory.stat'));
+  const events = pairs(read('memory.events'));
+  const limit = read('memory.max');
+  return {available:true,currentBytes:Number(read('memory.current')),peakBytes:Number(read('memory.peak')),
+   limitBytes:limit === 'max' ? null : Number(limit),anonymousBytes:Number(stat.anon),
+   fileBytes:Number(stat.file),kernelBytes:Number(stat.kernel),sharedBytes:Number(stat.shmem),
+   fileMappedBytes:Number(stat.file_mapped),slabReclaimableBytes:Number(stat.slab_reclaimable),
+   maxEvents:Number(events.max),oomEvents:Number(events.oom),oomKillEvents:Number(events.oom_kill)};
+ } catch (error) { return {available:false,code:typeof error?.code === 'string' ? error.code : 'UNKNOWN'}; }
+};
 const sample = () => {
  try {
   if (identity() !== original) process.exit(0);
@@ -205,7 +222,7 @@ const sample = () => {
    }
   };
   walk(pid);
-  fs.appendFileSync(output, JSON.stringify({version:1,runId,event:'resource-sample',pid,timestamp:new Date().toISOString(),rssBytes:kib('VmRSS')*1024,processLifetimePeakRssBytes:kib('VmHWM')*1024,descendants,processTreeRssSumBytes:kib('VmRSS')*1024+descendants.reduce((sum,child)=>sum+child.rssBytes,0)}) + '\n', {mode:384});
+  fs.appendFileSync(output, JSON.stringify({version:1,runId,event:'resource-sample',pid,cgroupMemory:cgroupMemory(),timestamp:new Date().toISOString(),rssBytes:kib('VmRSS')*1024,processLifetimePeakRssBytes:kib('VmHWM')*1024,descendants,processTreeRssSumBytes:kib('VmRSS')*1024+descendants.reduce((sum,child)=>sum+child.rssBytes,0)}) + '\n', {mode:384});
  } catch (error) { failed('sample', error); }
 };
 sample();

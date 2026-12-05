@@ -763,6 +763,12 @@ const assertCompileFilesServer = async (baseUrl: string) => {
 	expect(publicFile.headers.get('content-type')).toContain('text/plain');
 	expect(await publicFile.text()).toBe('PUBLIC_FILE_READY\n');
 
+	for (const name of ['duplicate-one.txt', 'duplicate-two.txt']) {
+		const duplicate = await fetch(`${baseUrl}/${name}`);
+		expect(duplicate.status).toBe(200);
+		expect(await duplicate.text()).toBe('IDENTICAL_EMBEDDED_PAYLOAD\n');
+	}
+
 	const xmlFile = await fetch(`${baseUrl}/feed.xml`);
 	expect(xmlFile.status).toBe(200);
 	expect(xmlFile.headers.get('content-type')).toContain('application/xml');
