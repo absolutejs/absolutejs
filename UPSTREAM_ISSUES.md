@@ -453,6 +453,11 @@ refuses to start is worse than one that shares a port.
 
 **Upstream:** [oven-sh/bun#50166](https://github.com/oven-sh/bun/issues/50166).
 Filed with the standalone process-local clock reproducer and tested patch.
+The report now reproduces on **official Bun 1.4.5** (`1.4.5+a7733435c`),
+downloaded from the upstream release and checked against its published SHA256.
+Its self-contained JavaScript uses standard `libfaketime`: no downstream checkout
+or custom C compiler is needed. The identical test passes on Node v26.14.0 and
+our repaired Bun. Only the test process's wall clock changes.
 Current upstream main (`b4928cbc25057180b02c94720de2bb0a50edcdf2`) still contains
 the faulty timestamp and duplicate-window condition (source inspection only).
 Keep downstream patch 0004 until an upstream release includes and verifies an
