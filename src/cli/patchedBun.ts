@@ -186,15 +186,26 @@ const parsePreference = (parsed: unknown) => {
 	return later;
 };
 
+/** Preserve a compatible running Bun, or a newer upstream version, before
+ * consulting an older bvm installation. Return the actual executable, not a
+ * PATH lookup that can change between the CLI and its server child. */
+export const currentDevBunExecutable = (
+	version: string,
+	supported: boolean,
+	executable: string
+) =>
+	supported || compareVersions(version, PATCHED_BUN_RELEASE.bunVersion) > 0
+		? executable
+		: null;
+
 /** Whether `absolute dev` should offer the patched build, and if not, why. */
 export const patchedBunOfferState = (context: OfferContext) => {
 	if (context.supported) return 'runtime-supports-refresh';
+	if (compareVersions(context.bunVersion, PATCHED_BUN_RELEASE.bunVersion) > 0)
+		return 'runtime-newer';
 	if (context.installed) return 'installed';
 	if (!context.usesReact) return 'not-a-react-project';
 	if (!context.bvm) return 'unsupported-platform';
-	// Never trade a newer Bun for an older one behind the user's back.
-	if (compareVersions(context.bunVersion, PATCHED_BUN_RELEASE.bunVersion) > 0)
-		return 'runtime-newer';
 	if (context.preference?.decision === 'never') return 'declined';
 	if (
 		context.preference?.decision === 'later' &&
@@ -414,7 +425,8 @@ export const migrateLegacyPatchedBun = (
 
 /**
  * The Bun executable `absolute dev` runs its server with: the patched build
- * bvm installed, when there is one, otherwise `bun` from PATH after offering
+ * currently running, when compatible/newer; otherwise the build bvm installed,
+ * or `bun` from PATH after offering
  * the patched build once (Install now / Ask me later / Don't ask again).
  * Set ABSOLUTE_PATCHED_BUN=0 to always use PATH's bun.
  */
@@ -423,6 +435,12 @@ export const resolveDevBunExecutable = async (
 	home = homedir()
 ) => {
 	if (process.env.ABSOLUTE_PATCHED_BUN === '0') return 'bun';
+	const current = currentDevBunExecutable(
+		Bun.version,
+		runtimeSupportsReactFastRefresh(),
+		process.execPath
+	);
+	if (current) return current;
 	const run = defaultRunner();
 	const installed =
 		installedPatchedBun(run) ?? migrateLegacyPatchedBun(home, run);

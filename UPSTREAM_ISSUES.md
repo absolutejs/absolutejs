@@ -15,16 +15,17 @@ its issue's state. Upstream closes issues that are not fixed (as a duplicate,
 "unable to reproduce", or "fixed" for a narrower case), so **only a passing
 repro retires an entry**.
 
-| #   | Problem                                           | Upstream                                         | Fixed?      |
-| --- | ------------------------------------------------- | ------------------------------------------------ | ----------- |
-| 3   | `@playwright/mcp` orphans Chrome trees            | playwright#41013 closed (dismissed), #43098 open | No          |
-| 4   | Svelte HMR drops `$state`                         | svelte#17995 (ours) open                         | No          |
-| 5   | Tailwind v4 at-rule warnings                      | bun#12878 open                                   | No (1.4.4)  |
-| 6   | `String.raw` escapes non-ASCII on `target: "bun"` | bun#8745 open                                    | No (1.4.4)  |
-| 7   | `Bun.Transpiler` ignores `reactFastRefresh`       | bun#32919 (ours) open                            | No (1.4.4)  |
-| 8   | `Bun.serve` binds a port another server holds     | not filed yet                                    | No (1.4.4)  |
-| 9   | A thrown Vue render leaks `getCurrentInstance()`  | not filed yet                                    | No (3.5.27) |
-| 10  | `node:net` `listen` does not raise `EADDRINUSE`   | not filed yet                                    | No (1.4.4)  |
+| #   | Problem                                                 | Upstream                                         | Fixed?             |
+| --- | ------------------------------------------------------- | ------------------------------------------------ | ------------------ |
+| 3   | `@playwright/mcp` orphans Chrome trees                  | playwright#41013 closed (dismissed), #43098 open | No                 |
+| 4   | Svelte HMR drops `$state`                               | svelte#17995 (ours) open                         | No                 |
+| 5   | Tailwind v4 at-rule warnings                            | bun#12878 open                                   | No (1.4.4)         |
+| 6   | `String.raw` escapes non-ASCII on `target: "bun"`       | bun#8745 open                                    | No (1.4.4)         |
+| 7   | `Bun.Transpiler` ignores `reactFastRefresh`             | bun#32919 (ours) open                            | No (1.4.4)         |
+| 8   | `Bun.serve` binds a port another server holds           | not filed yet                                    | No (1.4.4)         |
+| 9   | A thrown Vue render leaks `getCurrentInstance()`        | not filed yet                                    | No (3.5.27)        |
+| 10  | `node:net` `listen` does not raise `EADDRINUSE`         | not filed yet                                    | No (1.4.4)         |
+| 11  | POSIX `fs.watch` drops edits after backward clock steps | not filed yet                                    | No (1.4.4 / 1.4.5) |
 
 The Bun entries (#5, #6, #7) were re-run on **Bun 1.4.3** on 2026-10-12, and
 all three still reproduce. 1.4.3's React Fast Refresh fixes are in the dev
@@ -447,6 +448,48 @@ binding: nothing of ours is listening, so an accepted connection is
 somebody else's server. Both the dev server's early listener and its port
 resolution now share it. The probe fails open, because a dev server that
 refuses to start is worse than one that shares a port.
+
+## 11. POSIX `fs.watch` drops real edits when wall time moves backward
+
+**Confirmed 2026-12-06** on `1.4.4+absolute.2` and `1.4.5+absolute.1`.
+The repeated React-island HMR browser test intermittently stopped updating even
+though the source contained the new text. This also reproduced on unchanged
+framework main (`e24e537e`). Linux inotify recorded the writes; neither Bun
+recursive watcher delivered a callback for the missed edit. In one captured
+failure, the file modification timestamp moved backward by 279 ms.
+
+**Root cause.** `src/runtime/node/path_watcher.rs` calls
+`bun_core::time::milli_timestamp()` and suppresses identical path/event pairs
+unless `timestamp - previous_timestamp > 1`. Wall-clock corrections make that
+interval negative, so a real event is silently lost. Source content hashes,
+React rebuilding and browser WebSocket delivery never see the edit.
+
+**Regression.** Patched Bun's `scripts/verify-fs-watch-clock.sh` uses a child-only
+Linux clock interposer to shift wall time backward/forward while writing the
+same watched file. Both versions above deterministically fail the backward step.
+The host clock is never changed. Increasing browser timeouts cannot recover an
+event already discarded by the runtime.
+
+**Repair verified locally.** Patched Bun patch 0004 uses real monotonic time and
+restricts duplicate suppression to a nonnegative one-millisecond interval.
+Windows already uses the monotonic libuv loop clock. The native diagnostic
+`1.4.5+absolute.2` build passes the deterministic clock regression, 362 upstream
+watcher/transpiler tests, and both lockdown tests. The original 40-edit browser
+test passes, followed by 200 edits with repeated forward/backward clock steps
+injected only into the dev server: all 1,002 assertions pass, preserving host
+and island state and delivering exactly one update per edit. The actual server
+executable was verified. No polling loop or extra framework rebuild is introduced
+as a workaround. Cross-platform runtime release artifacts, publication and default
+framework adoption remain pending; the diagnostic build alone is not a release.
+
+The framework audit also found two wall-clock assumptions: atomic-save recovery
+rejected source files whose ctime appeared in the future, and configuration
+event suppression measured elapsed time with `Date.now()`. Recovery now keeps
+future-timestamp candidates (content hashes deduplicate unchanged files), and
+configuration timing uses `performance.now()`. The atomic-save regression fails
+before this change and passes afterward. Runtime selection also preserves the
+exact compatible/newer running Bun before looking up an older installed patch,
+so selecting Bun 1.4.5 does not silently run a 1.4.4 dev-server child.
 
 ## Resolved
 

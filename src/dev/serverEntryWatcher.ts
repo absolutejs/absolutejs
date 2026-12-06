@@ -238,9 +238,9 @@ export const startServerEntryWatcher = () => {
 		triggerEntryReload(cause, true);
 
 	const triggerConfigChange = async (cause: string) => {
-		const now = Date.now();
-		const last = recentlyHandled.get(`config:${cause}`) ?? 0;
-		if (now - last < 100) return;
+		const now = performance.now();
+		const last = recentlyHandled.get(`config:${cause}`);
+		if (last !== undefined && now - last < 100) return;
 		recentlyHandled.set(`config:${cause}`, now);
 		const nextConfigHash = fileHash(configPath);
 		if (nextConfigHash && nextConfigHash === acceptedConfigHash) return;

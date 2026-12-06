@@ -6,6 +6,7 @@ import {
 	PATCHED_BUN_RELEASE,
 	type BvmRunner,
 	bvmPlatformPackage,
+	currentDevBunExecutable,
 	findBvm,
 	installPatchedBun,
 	installVerifiedPatchedBun,
@@ -94,7 +95,8 @@ describe('when absolute dev offers the patched Bun', () => {
 		expect(
 			patchedBunOfferState({
 				...offerContext,
-				bunVersion: `${major}.${minor}.${Number(patch) + 1}`
+				bunVersion: `${major}.${minor}.${Number(patch) + 1}`,
+				installed: true
 			})
 		).toBe('runtime-newer');
 		expect(
@@ -232,5 +234,41 @@ describe('installing the patched Bun with bvm', () => {
 		const untouched = fakeBvm();
 		expect(migrateLegacyPatchedBun(tempHome(), untouched.run)).toBeNull();
 		expect(untouched.calls).toEqual([]);
+	});
+});
+
+describe('dev server runtime selection', () => {
+	test('keeps the exact compatible executable even when PATH or bvm differs', () => {
+		expect(
+			currentDevBunExecutable(
+				PATCHED_BUN_RELEASE.version,
+				true,
+				'/private/verified/bun'
+			)
+		).toBe('/private/verified/bun');
+	});
+	test('does not downgrade a newer stock Bun to an installed patch', () => {
+		const [major, minor, patch] = PATCHED_BUN_RELEASE.bunVersion
+			.split('.')
+			.map(Number);
+		expect(
+			currentDevBunExecutable(
+				`${major}.${minor}.${Number(patch) + 1}`,
+				false,
+				'/newer/bun'
+			)
+		).toBe('/newer/bun');
+	});
+	test('still selects the installed patch for unsupported same-version or older Bun', () => {
+		expect(
+			currentDevBunExecutable(
+				PATCHED_BUN_RELEASE.bunVersion,
+				false,
+				'/stock/bun'
+			)
+		).toBeNull();
+		expect(
+			currentDevBunExecutable('1.3.14', false, '/older/bun')
+		).toBeNull();
 	});
 });

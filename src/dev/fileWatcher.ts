@@ -111,7 +111,9 @@ const setupWatcher = (
 			}
 			if (!st.isFile()) continue;
 			const age = now - st.ctimeMs;
-			if (age < 0 || age > ATOMIC_RECOVERY_WINDOW_MS) continue;
+			// A clock correction can put ctime ahead of wall time. Include
+			// those candidates; queueFileChange deduplicates by content.
+			if (age > ATOMIC_RECOVERY_WINDOW_MS) continue;
 			onFileChange(child);
 			safeAddToGraph(state.dependencyGraph, child);
 		}
