@@ -15,17 +15,17 @@ its issue's state. Upstream closes issues that are not fixed (as a duplicate,
 "unable to reproduce", or "fixed" for a narrower case), so **only a passing
 repro retires an entry**.
 
-| #   | Problem                                                 | Upstream                                         | Fixed?             |
-| --- | ------------------------------------------------------- | ------------------------------------------------ | ------------------ |
-| 3   | `@playwright/mcp` orphans Chrome trees                  | playwright#41013 closed (dismissed), #43098 open | No                 |
-| 4   | Svelte HMR drops `$state`                               | svelte#17995 (ours) open                         | No                 |
-| 5   | Tailwind v4 at-rule warnings                            | bun#12878 open                                   | No (1.4.4)         |
-| 6   | `String.raw` escapes non-ASCII on `target: "bun"`       | bun#8745 open                                    | No (1.4.4)         |
-| 7   | `Bun.Transpiler` ignores `reactFastRefresh`             | bun#32919 (ours) open                            | No (1.4.4)         |
-| 8   | `Bun.serve` binds a port another server holds           | not filed yet                                    | No (1.4.4)         |
-| 9   | A thrown Vue render leaks `getCurrentInstance()`        | not filed yet                                    | No (3.5.27)        |
-| 10  | `node:net` `listen` does not raise `EADDRINUSE`         | not filed yet                                    | No (1.4.4)         |
-| 11  | POSIX `fs.watch` drops edits after backward clock steps | not filed yet                                    | No (1.4.4 / 1.4.5) |
+| #   | Problem                                                 | Upstream                                                             | Fixed?             |
+| --- | ------------------------------------------------------- | -------------------------------------------------------------------- | ------------------ |
+| 3   | `@playwright/mcp` orphans Chrome trees                  | playwright#41013 closed (dismissed), #43098 open                     | No                 |
+| 4   | Svelte HMR drops `$state`                               | svelte#17995 (ours) open                                             | No                 |
+| 5   | Tailwind v4 at-rule warnings                            | bun#12878 open                                                       | No (1.4.4)         |
+| 6   | `String.raw` escapes non-ASCII on `target: "bun"`       | bun#8745 open                                                        | No (1.4.4)         |
+| 7   | `Bun.Transpiler` ignores `reactFastRefresh`             | bun#32919 (ours) open                                                | No (1.4.4)         |
+| 8   | `Bun.serve` binds a port another server holds           | not filed yet                                                        | No (1.4.4)         |
+| 9   | A thrown Vue render leaks `getCurrentInstance()`        | not filed yet                                                        | No (3.5.27)        |
+| 10  | `node:net` `listen` does not raise `EADDRINUSE`         | not filed yet                                                        | No (1.4.4)         |
+| 11  | POSIX `fs.watch` drops edits after backward clock steps | [bun#50166](https://github.com/oven-sh/bun/issues/50166) (ours) open | No (1.4.4 / 1.4.5) |
 
 The Bun entries (#5, #6, #7) were re-run on **Bun 1.4.3** on 2026-10-12, and
 all three still reproduce. 1.4.3's React Fast Refresh fixes are in the dev
@@ -450,6 +450,13 @@ resolution now share it. The probe fails open, because a dev server that
 refuses to start is worse than one that shares a port.
 
 ## 11. POSIX `fs.watch` drops real edits when wall time moves backward
+
+**Upstream:** [oven-sh/bun#50166](https://github.com/oven-sh/bun/issues/50166).
+Filed with the standalone process-local clock reproducer and tested patch.
+Current upstream main (`b4928cbc25057180b02c94720de2bb0a50edcdf2`) still contains
+the faulty timestamp and duplicate-window condition (source inspection only).
+Keep downstream patch 0004 until an upstream release includes and verifies an
+equivalent fix; publishing our patched runtime does not resolve the upstream issue.
 
 **Confirmed 2026-12-06** on `1.4.4+absolute.2` and `1.4.5+absolute.1`.
 The repeated React-island HMR browser test intermittently stopped updating even
