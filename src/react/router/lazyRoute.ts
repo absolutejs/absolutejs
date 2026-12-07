@@ -3,7 +3,8 @@ import {
 	createElement,
 	type ReactNode,
 	Suspense,
-	use
+	use,
+	useState
 } from 'react';
 
 // What a page component takes: its props when it is one, else nothing.
@@ -93,15 +94,22 @@ export const lazyRoute = <
 	// renders the page instead of suspending on it.
 	if (typeof window === 'undefined') void start().catch(() => undefined);
 
-	const Page = (props: Props) =>
-		createElement(resolved ?? use(start()), props);
+	// A suspended render must read the same promise again on replay (#424).
+	const Page = (props: Props) => createElement(use(start()), props);
 
-	const Route = (props: Props) =>
-		createElement(
+	const Route = (props: Props) => {
+		// Keep the same child type when the parent re-renders. A route that
+		// was preloaded before mount can render synchronously, including SSR.
+		const [Component] = useState<ComponentType<Props>>(
+			() => resolved ?? Page
+		);
+
+		return createElement(
 			Suspense,
 			{ fallback: options.pending ?? null },
-			createElement(Page, props)
+			createElement(Component, props)
 		);
+	};
 	Route.displayName = `lazyRoute(${String(name)})`;
 
 	return Object.assign(Route, {

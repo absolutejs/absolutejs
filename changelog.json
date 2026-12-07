@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"detail": "A cold lazyRoute now reads the same page promise when React retries the suspended render. This removes the React 19.3 development error on first load. Preloaded pages still render synchronously.",
+					"kind": "fixed",
+					"summary": "React lazy routes resume cleanly after a cold page load",
+					"symbols": [
+						"lazyRoute"
+					]
+				}
+			],
+			"date": "2026-12-07",
+			"version": "0.20.0-beta.486"
+		},
+		{
+			"changes": [
+				{
 					"detail": "At widths up to 600 px the toolbar becomes a 44 px button. Drag it with a mouse or touch, choose a corner in the Page panel, or set the initial corner with dev.toolbar.position. The browser remembers your choice.",
 					"kind": "fixed",
 					"summary": "Mobile dev toolbar leaves the center action tappable and snaps to any corner",

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ReactNode } from 'react';
-import { renderToReadableStream } from 'react-dom/server';
+import { renderToReadableStream, renderToString } from 'react-dom/server';
 import { lazyRoute } from '../../../src/react/router/lazyRoute';
 
 const html = async (node: ReactNode) =>
@@ -45,7 +45,8 @@ describe('lazyRoute', () => {
 	test('preload loads once, and a loaded page renders at once', async () => {
 		await CountedBilling.preload();
 		await CountedBilling.preload();
-		await html(<CountedBilling plan="pro" />);
+		// This renderer cannot wait for Suspense. A warm route must be synchronous.
+		expect(renderToString(<CountedBilling plan="pro" />)).toContain('<h1>');
 
 		expect(loads).toBe(1);
 	});
