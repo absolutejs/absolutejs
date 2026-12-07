@@ -82,8 +82,11 @@ await runStage('immutable source checks', [
 
 await runStage('quality and builds', [
 	{ command: ['bun', 'run', 'lint'], name: 'lint' },
-	{ command: ['bun', 'run', 'test:unit'], name: 'unit tests' },
+	// Before the unit tests: a compiled Vue page imports the package's
+	// `vue/route-styles` export, which resolves into `dist`, so on a clean
+	// checkout the tests fail without the build.
 	{ command: ['bun', 'run', 'build'], name: 'package build' },
+	{ command: ['bun', 'run', 'test:unit'], name: 'unit tests' },
 	{
 		command: ['bun', 'run', 'verify:client-bundle'],
 		name: 'published client bundle isolation'

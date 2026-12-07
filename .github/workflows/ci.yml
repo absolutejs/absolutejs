@@ -1,6 +1,6 @@
 # Runs the fast half of `scripts/releaseGate.ts` on every pull request, in the
-# order the gate runs it: typecheck and the changelog check both read `dist`,
-# so the build comes first.
+# order the gate runs it: the unit tests, typecheck and the changelog check all
+# read `dist`, so the build comes first.
 #
 # Bun is 1.4.4 rather than the 1.4.2 of `engines.bun` and publish.yml, because
 # `absolute fmt` is Bun's own formatter and refuses to run below 1.4.4. The
@@ -69,8 +69,11 @@ jobs:
             - run: bun install --frozen-lockfile
             - name: Link the package into its own node_modules
               run: .github/scripts/link-self.sh
-            - run: bun run test:unit
+            # The build comes first: a compiled Vue page imports
+            # `@absolutejs/absolute/vue/route-styles`, which the package's
+            # exports map to `dist`, so the unit tests need it built.
             - run: bun run build
+            - run: bun run test:unit
             - name: Verify the published client bundle stays isolated
               run: bun run verify:client-bundle
             - name: Typecheck (reads dist, so it follows the build)
