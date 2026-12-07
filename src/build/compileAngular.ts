@@ -21,6 +21,11 @@ import { compileStyleFileIfNeeded } from './stylePreprocessor';
 import { getFrameworkGeneratedDir } from '../utils/generatedDir';
 import { isAngularZoneMode } from '../angular/zoneRuntime';
 import { downlevelAsyncForZone } from './downlevelAsyncForZone';
+import {
+	createAngularJitTranspiler,
+	finishAngularJitOutput,
+	withAngularJitSourcemap
+} from './angularJitSourcemap';
 import { withNavigationAutoEnable } from './navigationAutoEnable';
 import { aotCacheKey, readAotCache, writeAotCache } from './angularAotCache';
 import type {
@@ -1770,15 +1775,14 @@ export const compileAngularFileJIT = async (
 	const baseDir = resolve(rootDir ?? process.cwd());
 	let usesLegacyAnimations = false;
 
-	const angularTranspiler = new Bun.Transpiler({
-		loader: 'ts',
-		tsconfig: JSON.stringify({
+	const transpileAngularSource = createAngularJitTranspiler(
+		JSON.stringify({
 			compilerOptions: {
 				emitDecoratorMetadata: true,
 				experimentalDecorators: true
 			}
 		})
-	});
+	);
 	const tsconfigAliases = readTsconfigPathAliases();
 
 	const resolveJitSourceFile = (candidate: string) => {
@@ -1861,12 +1865,17 @@ export const compileAngularFileJIT = async (
 		actualPath: string,
 		importRewrites: Map<string, string>
 	) => {
+		const transpiled = transpileAngularSource(
+			hoistExportPastDecorators(sourceCode)
+		);
 		let processedContent = downlevelAsyncForZone(
-			angularTranspiler.transformSync(
-				hoistExportPastDecorators(sourceCode)
-			),
+			transpiled.code,
 			actualPath
 		);
+		// The zone downlevel re-emits the file, so the transpiler's map no
+		// longer describes it; such a file keeps its unmapped output.
+		const map =
+			processedContent === transpiled.code ? transpiled.map : null;
 		const outputPath = toOutputPath(actualPath);
 		const rewriteBareImport = (
 			prefix: string,
@@ -1929,7 +1938,7 @@ export const compileAngularFileJIT = async (
 			processedContent += buildIslandMetadataExports(sourceCode);
 		}
 
-		return processedContent;
+		return { code: processedContent, map };
 	};
 
 	/** Transpile a single .ts file and recursively process its local imports */
@@ -1961,17 +1970,17 @@ export const compileAngularFileJIT = async (
 		if (!actualPath.endsWith('.ts')) actualPath += '.ts';
 		if (!existsSync(actualPath)) return;
 
-		let sourceCode = await fs.readFile(actualPath, 'utf-8');
+		const diskSource = await fs.readFile(actualPath, 'utf-8');
 
 		// Angular HMR Runtime Layer (Level 3) — Inline templateUrl and styleUrls
 		// This resolves external resources at transpile time so Angular JIT
 		// doesn't try to fetch them via HTTP (which fails on the server)
 		const inlined = await inlineResources(
-			sourceCode,
+			diskSource,
 			dirname(actualPath),
 			stylePreprocessors
 		);
-		sourceCode = inlineTemplateAndLowerDeferSync(
+		let sourceCode = inlineTemplateAndLowerDeferSync(
 			inlined.source,
 			dirname(actualPath)
 		).source;
@@ -2062,25 +2071,26 @@ export const compileAngularFileJIT = async (
 				: jitContentCache.get(cacheKey) !== contentHash ||
 					!existsSync(targetPath);
 		if (shouldWriteFile) {
-			const processedContent = transpileAndRewrite(
+			const transpiled = transpileAndRewrite(
 				sourceCode,
 				relativeDir,
 				actualPath,
 				importRewrites
 			);
+			// On a Bun whose transpiler returns a source map, the
+			// intermediate carries one naming this `.ts`, so a server
+			// stack frame points at the line the developer wrote. On any
+			// other Bun there is no map and the frame names the on-disk
+			// intermediate under `.absolutejs/generated/angular/...`, as
+			// it always has. See ./angularJitSourcemap.ts.
+			const processedContent = withAngularJitSourcemap({
+				...transpiled,
+				diskSource,
+				sourcePath: actualPath,
+				targetPath,
+				transformInput: hoistExportPastDecorators(sourceCode)
+			});
 
-			// No inline sourcemap on the intermediate for Angular.
-			// Bun.Transpiler doesn't emit sourcemaps, and the
-			// decorator-metadata rewrite reshapes the class body
-			// aggressively enough that content-matching the
-			// original .ts to the transpiled output produces only
-			// trivial mappings (imports). Server-side stack frames
-			// therefore point at the on-disk intermediate `.js`
-			// under `.absolutejs/generated/angular/...` — a real
-			// file the developer can open. See docs/HMR_COVERAGE.md
-			// open-issues for the path forward (switch the per-file
-			// transpile to a Bun.build pass so we get its native
-			// sourcemap output).
 			// Preserve a providers-injection block that the bundle pass
 			// appended to the previous output. The JIT transpile only
 			// sees the user's source, so a plain rewrite would strip
@@ -2093,7 +2103,7 @@ export const compileAngularFileJIT = async (
 			await fs.mkdir(targetDir, { recursive: true });
 			await writeTextFileAtomically(
 				targetPath,
-				processedContent + preservedInjection
+				finishAngularJitOutput(processedContent + preservedInjection)
 			);
 			jitContentCache.set(cacheKey, contentHash);
 		}
@@ -2115,9 +2125,11 @@ export const compileAngularFileJIT = async (
 			/\nexport const __ABSOLUTE_PAGE_USES_LEGACY_ANIMATIONS__ = true;\n?/g,
 			'\n'
 		);
-		const nextEntryOutput = usesLegacyAnimations
-			? `${withoutLegacyFlag}\nexport const __ABSOLUTE_PAGE_USES_LEGACY_ANIMATIONS__ = true;\n`
-			: withoutLegacyFlag;
+		const nextEntryOutput = finishAngularJitOutput(
+			usesLegacyAnimations
+				? `${withoutLegacyFlag}\nexport const __ABSOLUTE_PAGE_USES_LEGACY_ANIMATIONS__ = true;\n`
+				: withoutLegacyFlag
+		);
 		if (nextEntryOutput !== entryOutput)
 			await writeTextFileAtomically(entryOutputPath, nextEntryOutput);
 	}
@@ -2682,7 +2694,11 @@ export const compileAngular = async (
 
 		await traceAngularPhase(
 			'wrapper/write-server-output',
-			() => writeTextFileAtomically(serverOutputFile, rewritten),
+			() =>
+				writeTextFileAtomically(
+					serverOutputFile,
+					finishAngularJitOutput(rewritten)
+				),
 			{ entry: resolvedEntry }
 		);
 

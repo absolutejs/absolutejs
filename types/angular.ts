@@ -54,3 +54,28 @@ export type AngularRouteMount = {
 	pattern: RegExp;
 	basePath: string;
 };
+
+/** `Bun.Transpiler` options plus `sourcemap`, which Bun's published typings
+ *  declare without the value that makes `transformSync` return a map. */
+export type AngularJitTranspilerOptions = ConstructorParameters<
+	typeof Bun.Transpiler
+>[0] & { sourcemap?: 'inline' };
+
+/** A source map as `splitInlineSourcemap` reads it; null when there is none. */
+export type AngularJitSourceMap = ReturnType<
+	typeof import('../src/build/chainInlineSourcemaps').splitInlineSourcemap
+>['map'];
+
+/** One transpiled Angular file before it is written. */
+export type AngularJitOutput = {
+	/** Transpiled JavaScript, without a source map comment. */
+	code: string;
+	/** The file as it is on disk, which the map has to name lines of. */
+	diskSource: string;
+	/** Map from `code` to `transformInput`; null when none was emitted. */
+	map: AngularJitSourceMap;
+	sourcePath: string;
+	targetPath: string;
+	/** What the transpiler was given: `diskSource` after resource inlining. */
+	transformInput: string;
+};

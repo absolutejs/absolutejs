@@ -516,6 +516,43 @@ export const remapGeneratedLines = (mappings: string, lineRemap: number[]) => {
 	return encodeMappings(remapped);
 };
 
+/* Rewrite the SOURCE lines of `mappings` through `lineRemap` (transform-input
+ * line -> on-disk line). For a compiler that was handed an edited copy of the
+ * file: its map names lines of the copy, and the developer reads the file. A
+ * segment whose line has no counterpart on disk is dropped, so that frame
+ * falls back to the generated position. */
+export const remapSourceLines = (mappings: string, lineRemap: number[]) => {
+	const remapSegment = (segment: Segment) => {
+		if (segment.sourceLine === undefined) return [segment];
+		const sourceLine = lineRemap[segment.sourceLine];
+		if (sourceLine === undefined || sourceLine < 0) return [];
+
+		return [{ ...segment, sourceLine }];
+	};
+
+	return encodeMappings(
+		decodeMappings(mappings).map((line) => line.flatMap(remapSegment))
+	);
+};
+
+/* An inline source map comment on its own line, wherever it sits: a later
+ * pass may have appended code after it. */
+const SOURCEMAP_INLINE_LINE_RE =
+	/\n?\/\/# sourceMappingURL=data:application\/json(?:;[^,\n]+)?;base64,([A-Za-z0-9+/=]+)[ \t]*(?=\n|$)/;
+
+/* Split generated code from its inline source map. `map` is null when the
+ * text carries none, or one that cannot be read. */
+export const splitInlineSourcemap = (text: string) => {
+	const [comment, encoded] = text.match(SOURCEMAP_INLINE_LINE_RE) ?? [];
+	if (!comment || !encoded) return { body: text, map: null };
+	const map = parseSourceMap(
+		Buffer.from(encoded, 'base64').toString('utf-8')
+	);
+	if (!map) return { body: text, map: null };
+
+	return { body: text.replace(comment, ''), map };
+};
+
 type ChainInlineOptions = {
 	/** Keep the source text in the rewritten map's `sourcesContent`. Off
 	 *  by default: the chained sources are real files on disk (`.vue`,

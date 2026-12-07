@@ -156,9 +156,11 @@ records the component's file by basename, so `compileSvelte` resolves
 each source against the original file's directory before inlining;
 without that, a frame named `<build>/svelte/pages/Page.svelte`, a file
 that doesn't exist. Verified in production by
-`tests/integration/server/production-sourcemaps.test.ts`. Angular
-intermediates still carry no map, so the chainer leaves Angular frames on
-the generated `.js`.
+`tests/integration/server/production-sourcemaps.test.ts`. Angular's
+dev (JIT) intermediates carry a map only on a Bun whose `Bun.Transpiler`
+returns one (AbsoluteJS's patched build, 1.4.5+absolute.1 and later; see
+`src/build/angularJitSourcemap.ts`). On stock Bun they carry none, so the
+chainer leaves Angular frames on the generated `.js`.
 
 ## What to do when Bun fixes it
 

@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { startDevServer, type DevServer } from '../../../helpers/devServer';
 import { connectHMR, type HMRClient } from '../../../helpers/ws';
 import { mutateFile, restoreAllFiles } from '../../../helpers/file';
+import { angularJitSourcemapsSupported } from '../../../../src/build/angularJitSourcemap';
 
 const PROJECT_ROOT = resolve(import.meta.dir, '..', '..', '..', '..');
 
@@ -181,7 +182,7 @@ describe('SSR error logging reaches dev-server stderr', () => {
 		expect(trace).toMatch(/SvelteExample\.svelte(?::\d+)?/);
 	}, 60_000);
 
-	test('a thrown error in an Angular component frame points at the on-disk intermediate JS', async () => {
+	test('a thrown error in an Angular component frame points at the TypeScript source, or at the on-disk intermediate JS on a Bun without transpiler source maps', async () => {
 		const { server: srv } = await startAll();
 
 		const sentinel = `SOURCEMAP_NG_${Date.now()}`;
@@ -212,21 +213,18 @@ describe('SSR error logging reaches dev-server stderr', () => {
 		expect(trace).toContain(sentinel);
 		expect(trace).toMatch(/at\s+\w[\w$]*\s+\([^)]+:\d+:\d+\)/);
 
-		// Angular SSR consumes compileAngular's per-file
-		// intermediates directly (no Bun.build for the server
-		// path). Bun.Transpiler doesn't emit sourcemaps and the
-		// decorator-metadata rewrite reshapes the class body
-		// aggressively enough that content-matching the
-		// original .ts gives only trivial mappings — so the
-		// frame currently lands on the on-disk intermediate
-		// `.js` under `.absolutejs/generated/angular/...`. The
-		// developer can still open and read that file; line
-		// numbers won't match the `.ts` they edit. Tracked in
-		// docs/HMR_COVERAGE.md open issues as the next step
-		// (switching to a per-file Bun.build pass would unlock
-		// chainable sourcemaps for Angular).
-		expect(trace).toMatch(
-			/\.absolutejs[/\\]generated[/\\]angular[/\\].*counter\.component\.js/
-		);
+		// Angular SSR imports compileAngular's per-file intermediates
+		// directly (no Bun.build for the server path). On a Bun whose
+		// `Bun.Transpiler` returns a source map (AbsoluteJS's patched
+		// build, 1.4.5+absolute.1 and later) the intermediate carries a
+		// map and the frame names the `.ts` the developer edits. Stock
+		// Bun accepts the option and returns no map (oven-sh/bun#30538),
+		// so there the frame lands on the on-disk intermediate `.js`
+		// under `.absolutejs/generated/angular/...`, which the developer
+		// can still open. See src/build/angularJitSourcemap.ts.
+		const frame = angularJitSourcemapsSupported()
+			? /example[/\\]angular[/\\]components[/\\]counter\.component\.ts:\d+/
+			: /\.absolutejs[/\\]generated[/\\]angular[/\\].*counter\.component\.js/;
+		expect(trace).toMatch(frame);
 	}, 60_000);
 });

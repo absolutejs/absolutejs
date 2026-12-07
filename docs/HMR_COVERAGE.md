@@ -437,7 +437,7 @@ remounting the page from its module instead of Fast Refresh.
 | Dev-server RSS stays within 3× the warmed baseline across 100 Vue HMR cycles (Linux-only) | [`lifecycle/dev-server-memory-ratchet.test.ts`](tests/integration/hmr/lifecycle/dev-server-memory-ratchet.test.ts) |
 | SSR error stack frames map back to the `.vue` source (sourcemap chain composes through compileVue intermediates) | [`lifecycle/sourcemap-stack-traces.test.ts`](tests/integration/hmr/lifecycle/sourcemap-stack-traces.test.ts) "Vue SFC" |
 | SSR error stack frames map back to the `.svelte` source (sourcemap chain composes through compileSvelte intermediates) | [`lifecycle/sourcemap-stack-traces.test.ts`](tests/integration/hmr/lifecycle/sourcemap-stack-traces.test.ts) "Svelte SFC" |
-| Angular SSR error stack frames land on the on-disk intermediate `.js` (real file the dev can open; full `.ts` mapping pending — see open issues) | [`lifecycle/sourcemap-stack-traces.test.ts`](tests/integration/hmr/lifecycle/sourcemap-stack-traces.test.ts) "Angular component" |
+| Angular SSR error stack frames name the `.ts` source on a Bun whose `Bun.Transpiler` returns a source map (AbsoluteJS's patched build, 1.4.5+absolute.1 and later), and the on-disk intermediate `.js` on any other Bun | [`lifecycle/sourcemap-stack-traces.test.ts`](tests/integration/hmr/lifecycle/sourcemap-stack-traces.test.ts) "Angular component" |
 | Behavioral snapshot: natural `delete cache + await import` pattern on `bun --hot` after atomic-rename — returns fresh bytes (tripwire — if this regresses, restore the sibling-copy workaround from git history) | [`lifecycle/bun-entry-natural-pattern-sentinel.test.ts`](tests/integration/hmr/lifecycle/bun-entry-natural-pattern-sentinel.test.ts) |
 | Cold-start with a syntax error in a page — dev server boots with an empty manifest, file watcher alive, recovery rebuild converges to working state once the user fixes the file | [`lifecycle/cold-start-with-broken-page.test.ts`](tests/integration/hmr/lifecycle/cold-start-with-broken-page.test.ts) |
 | server.ts top-level throw mid-session → `[abs:restart]` marker fires + OLD app keeps serving until supervisor respawns | [`lifecycle/server-entry-top-level-throw.test.ts`](tests/integration/hmr/lifecycle/server-entry-top-level-throw.test.ts) |
@@ -506,23 +506,21 @@ remounting the page from its module instead of Fast Refresh.
   `src/build/chainInlineSourcemaps.ts` composes the chain
   post-build. Vue and Svelte SSR stack frames now resolve to
   `.vue` / `.svelte` source through this chain.
-- **Angular SSR stack frames don't map back to the `.ts`
-  source.** Filed: oven-sh/bun#30538 — request for
-  `Bun.Transpiler.transformSync` to optionally emit a v3
-  sourcemap. `compileAngular` uses `Bun.Transpiler` for
-  per-file TS-stripping + Angular decorator-metadata emission;
-  `Bun.Transpiler` currently returns only a string. The
-  decorator-metadata rewrite reshapes the class body enough
-  that content-matching the original `.ts` to the transpiled
-  output yields only trivial mappings (imports). Frames
-  currently land on the on-disk intermediate `.js` under
-  `.absolutejs/generated/angular/...` — a real file the dev
-  can navigate to, just one hop short of the `.ts` they edit.
-  When the upstream feature lands, capture the emitted map
-  alongside the code, inline it on the intermediate, and the
-  existing `chainBundleInlineSourcemap` post-build pass for
-  the Angular client bundle will compose the chain through to
-  the user's `.ts` — same shape as the Vue/Svelte fix.
+- **Angular SSR stack frames map back to the `.ts` source only on
+  the patched Bun.** `compileAngular` transpiles each file with
+  `Bun.Transpiler`, and stock Bun's returns no source map
+  (oven-sh/bun#30538, closed as not planned). AbsoluteJS's
+  patched Bun carries the fix from 1.4.5+absolute.1, and
+  `src/build/angularJitSourcemap.ts` then writes each
+  intermediate with an inline map, so a frame names the line in
+  the `.ts`. On stock Bun, and for the two kinds of file below,
+  frames still land on the intermediate `.js` under
+  `.absolutejs/generated/angular/...`:
+  a file with non-ASCII text next to a tagged template (Bun
+  1.4.5 escapes a template's raw strings for `target: "bun"`,
+  oven-sh/bun#8745, fixed upstream for 1.4.6), and, in zone
+  mode, a file that uses `async`, because the zone downlevel
+  re-emits it.
 
 ---
 
