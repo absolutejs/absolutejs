@@ -20,12 +20,13 @@ repro retires an entry**.
 | 3   | `@playwright/mcp` orphans Chrome trees                  | playwright#41013 closed (dismissed), #43098 open                     | No                 |
 | 4   | Svelte HMR drops `$state`                               | svelte#17995 (ours) open                                             | No                 |
 | 5   | Tailwind v4 at-rule warnings                            | bun#12878 open                                                       | No (1.4.4)         |
-| 6   | `String.raw` escapes non-ASCII on `target: "bun"`       | bun#8745 open                                                        | No (1.4.4)         |
-| 7   | `Bun.Transpiler` ignores `reactFastRefresh`             | bun#32919 (ours) open                                                | No (1.4.4)         |
+| 6   | `String.raw` escapes non-ASCII on `target: "bun"`       | bun#8745 closed 2026-11-22; fix is in 1.4.6, not 1.4.5               | No (1.4.5)         |
+| 7   | `Bun.Transpiler` ignores `reactFastRefresh`             | bun#32919 (ours) open                                                | No (1.4.5)         |
 | 8   | `Bun.serve` binds a port another server holds           | not filed yet                                                        | No (1.4.4)         |
 | 9   | A thrown Vue render leaks `getCurrentInstance()`        | not filed yet                                                        | No (3.5.27)        |
 | 10  | `node:net` `listen` does not raise `EADDRINUSE`         | not filed yet                                                        | No (1.4.4)         |
 | 11  | POSIX `fs.watch` drops edits after backward clock steps | [bun#50166](https://github.com/oven-sh/bun/issues/50166) (ours) open | No (1.4.4 / 1.4.5) |
+| 12  | `Bun.Transpiler` cannot return a source map             | bun#30538 (ours) closed as not planned                               | No (1.4.5)         |
 
 The Bun entries (#5, #6, #7) were re-run on **Bun 1.4.3** on 2026-10-12, and
 all three still reproduce. 1.4.3's React Fast Refresh fixes are in the dev
@@ -36,6 +37,15 @@ Re-run again on **Bun 1.4.4** on 2026-10-22: #5 still warns on `@theme` and
 `@tailwind`, #6 still escapes `“` to `\u201C` for `target: "bun"`, and #7 still
 emits no `$RefreshReg$`. 1.4.4 moved `Bun.Transpiler`'s options to a generated
 binding, so patched-bun's fix was rebased onto it (bun-v1.4.4+absolute.1).
+
+Re-run on **stock Bun 1.4.5** on 2026-12-06 (the official release binary):
+#6 still escapes (``String.raw`a§b` `` is `a\u00A7b`), #7 still emits no
+`$RefreshReg$`, and #12 still returns no map. bun#8745 was closed as completed
+on 2026-11-22, but the fix is part of bun#44833, which is on Bun's main branch
+for 1.4.6 and is not in 1.4.5, so #6 stays open here until a release passes
+the repro. patched-bun moved to 1.4.5 (`1.4.5+absolute.2`) and now carries the
+fixes for #7, #11 and #12; #6 is not carried, because its upstream change is
+too large to backport.
 
 Resolved entries are kept at the end so the fix is on record.
 
@@ -237,8 +247,10 @@ const r = await Bun.build({
 ## 6. Bun escapes non-ASCII text inside `String.raw` tagged templates
 
 - **Dependency:** Bun (`bun`)
-- **Status:** open upstream; **still reproduces on Bun 1.4.2** (re-checked
-  2026-10-05 — `target: "bun"` escapes, `target: "browser"` keeps the literal)
+- **Status:** closed upstream as completed on 2026-11-22; the fix (part of
+  bun#44833) is on Bun's main branch for 1.4.6. **Still reproduces on Bun
+  1.4.5** (re-checked 2026-12-06 — `target: "bun"` escapes, `target:
+"browser"` keeps the literal)
     - **oven-sh/bun#8745** — "raw tagged template literals show escapes for non
       ascii text" — **open, the canonical issue now**:
       https://github.com/oven-sh/bun/issues/8745
@@ -502,6 +514,27 @@ configuration timing uses `performance.now()`. The atomic-save regression fails
 before this change and passes afterward. Runtime selection also preserves the
 exact compatible/newer running Bun before looking up an older installed patch,
 so selecting Bun 1.4.5 does not silently run a 1.4.4 dev-server child.
+
+## 12. `Bun.Transpiler` cannot return a source map
+
+- **Dependency:** Bun (`bun`)
+- **Upstream:** [oven-sh/bun#30538](https://github.com/oven-sh/bun/issues/30538)
+  (ours), **closed as not planned**. The fix exists as the unmerged
+  [oven-sh/bun#30540](https://github.com/oven-sh/bun/pull/30540).
+- **Status:** **reproduces on stock Bun 1.4.5** (re-checked 2026-12-06).
+  `new Bun.Transpiler({ sourcemap: "inline" })` is accepted and ignored:
+  `transformSync` returns the code with no map, so support has to be detected
+  by behavior, not by whether the option is accepted.
+- **Why it matters here:** Angular's dev compile transpiles each file with
+  `Bun.Transpiler`. `Bun.build` cannot stand in for it: it ignores
+  `experimentalDecorators` / `emitDecoratorMetadata` for in-memory files and is
+  about 100 times slower per file. Without a map, a server stack frame names
+  the generated `.js` under `.absolutejs/generated/angular/`.
+- **Our answer:** patched-bun carries bun#30540 rebased onto 1.4.5 as patch
+  0003 (since `1.4.5+absolute.1`). `src/build/angularJitSourcemap.ts` uses it
+  when the running Bun has it and leaves the output unchanged otherwise.
+- **Remove when:** a Bun release returns a map from `Bun.Transpiler`. Search
+  for `BUN-TRANSPILER-SOURCEMAP-LEGACY`.
 
 ## Resolved
 
