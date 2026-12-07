@@ -132,7 +132,8 @@ export const handleClientConnect = (
 				lastBroadcastAt: state.lastBroadcastTimestamp,
 				manifest,
 				serverStartedAt: SERVER_STARTED_AT,
-				serverVersions
+				serverVersions,
+				toolbarPosition: state.config.dev?.toolbar?.position
 			},
 			timestamp: Date.now(),
 			type: 'manifest'

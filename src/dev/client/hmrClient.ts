@@ -103,10 +103,6 @@ const removeNativeSyncDevtools =
 		? () => undefined
 		: installAbsoluteNativeSyncDevtools();
 
-/* The dev toolbar, on web only: a native shell has no page to inspect in
- * this sense, and nowhere sensible to put a floating pill. */
-if (hmrClientTarget === 'web') installDevToolbar();
-
 /* Lightweight "server disconnected" banner, shown while the socket is
  * down (a dropped network or a restarting server) and the client reconnects.
  * The page reloads on recovery only if it missed an update. Kept separate from the compile
@@ -232,6 +228,7 @@ const hmrUpdateTypes = new Set([
 type HMRMessage = {
 	data: {
 		assetUrl?: string;
+		toolbarPosition?: unknown;
 		affectedFrameworks?: string[];
 		column?: number;
 		error?: string;
@@ -294,6 +291,8 @@ const handleHMRMessage = (message: HMRMessage) => {
 
 	switch (message.type) {
 		case 'manifest':
+			if (hmrClientTarget === 'web')
+				installDevToolbar(message.data?.toolbarPosition);
 			handleManifest(message);
 			break;
 		case 'rebuild-start':

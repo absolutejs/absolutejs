@@ -25,6 +25,7 @@
 		"@elysia/server-timing": "^2.0.0-rc.0",
 		"@elysia/static": "^2.0.0-rc.0",
 		"@tailwindcss/oxide": "^4.1.0",
+		"@use-gesture/vanilla": "^10.3.1",
 		"exact-mirror": ">=1.2.6 <2.0.0",
 		"jiti": "2.6.1",
 		"typebox": ">=1.3.16 <2.0.0",
@@ -628,7 +629,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.484",
+	"version": "0.20.0-beta.485",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"

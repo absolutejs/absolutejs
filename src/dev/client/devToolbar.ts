@@ -32,6 +32,8 @@
  *     element that shifts nothing, so it does not move the CLS and LCP the
  *     vitals badge is reporting two corners away. */
 
+import { DragGesture } from '@use-gesture/vanilla';
+import type { DevToolbarPosition } from '../../../types/build';
 import { detectCurrentFramework } from './frameworkDetect';
 import { subscribeHmrApplies } from './hmrTiming';
 import { withClientBasePath } from './basePath';
@@ -52,7 +54,17 @@ export type IslandFact = {
 	persist: string | undefined;
 };
 
+const corners = [
+	'top-left',
+	'top-right',
+	'bottom-left',
+	'bottom-right'
+] as const;
+const isCorner = (value: unknown): value is DevToolbarPosition =>
+	corners.some((corner) => corner === value);
+
 type ToolbarState = {
+	position?: DevToolbarPosition;
 	open: boolean;
 	panel: Panel;
 };
@@ -64,9 +76,11 @@ const readState = () => {
 		const open = Reflect.get(Object(parsed), 'open') === true;
 		const panel: unknown = Reflect.get(Object(parsed), 'panel');
 
+		const position: unknown = Reflect.get(Object(parsed), 'position');
 		const stored: ToolbarState = {
 			open,
-			panel: panel === 'hmr' || panel === 'network' ? panel : 'page'
+			panel: panel === 'hmr' || panel === 'network' ? panel : 'page',
+			position: isCorner(position) ? position : undefined
 		};
 
 		return stored;
@@ -102,8 +116,19 @@ export const islandFacts = (root: ParentNode) =>
 const STYLES = `
 	:host { all: initial; }
 	* { box-sizing: border-box; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
-	.wrap { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-	.pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #2b3245; border-radius: 999px; background: #10131d; color: #e8ecff; cursor: pointer; box-shadow: 0 2px 10px rgb(0 0 0 / 0.3); }
+	.wrap { position: fixed; pointer-events: none; z-index: 2147483000; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+	.wrap[data-position^="bottom"] { bottom: max(16px, env(safe-area-inset-bottom)); }
+	.wrap[data-position^="top"] { top: max(16px, env(safe-area-inset-top)); flex-direction: column-reverse; }
+	.wrap[data-position$="left"] { left: max(16px, env(safe-area-inset-left)); align-items: flex-start; }
+	.wrap[data-position$="right"] { right: max(16px, env(safe-area-inset-right)); }
+	.pill, .panel { pointer-events: auto; }
+	.pill { touch-action: none; user-select: none; display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #2b3245; border-radius: 999px; background: #10131d; color: #e8ecff; cursor: pointer; box-shadow: 0 2px 10px rgb(0 0 0 / 0.3); }
+	.mark { display: none; }
+	@media (max-width: 600px) {
+		.pill { width: 44px; height: 44px; padding: 0; justify-content: center; }
+		.pill .label, .pill .dot, .pill .count { display: none; }
+		.mark { display: inline; font: bold 19px system-ui; }
+	}
 	.pill:hover { border-color: #4d5675; }
 	.dot { width: 7px; height: 7px; border-radius: 50%; background: #5ee0a0; }
 	.count { opacity: 0.65; }
@@ -252,7 +277,7 @@ export const devToolbarWanted = (target: Window = window) => {
 	}
 };
 
-export const installDevToolbar = () => {
+export const installDevToolbar = (configuredPosition?: unknown) => {
 	if (typeof document === 'undefined') return;
 	if (!devToolbarWanted()) return;
 	const element = host();
@@ -267,9 +292,71 @@ export const installDevToolbar = () => {
 	element.dataset.installed = 'true';
 	let state = readState();
 
+	const defaultPosition = isCorner(configuredPosition)
+		? configuredPosition
+		: 'bottom-right';
+	const wrap = document.createElement('div');
+	wrap.className = 'wrap';
+	wrap.dataset.position = state.position ?? defaultPosition;
+	const pill = document.createElement('button');
+	pill.className = 'pill';
+	pill.type = 'button';
+	pill.dataset.toggle = '';
+	pill.setAttribute('aria-label', 'AbsoluteJS dev toolbar');
+	pill.title = 'AbsoluteJS dev toolbar · Drag to move';
+	pill.innerHTML =
+		'<span class="dot"></span><span class="mark">A</span><span class="label">AbsoluteJS</span>';
+	const count = document.createElement('span');
+	count.className = 'count';
+	pill.append(count);
+	wrap.append(pill);
+	const style = applyPageNonce(document.createElement('style'));
+	style.textContent = STYLES;
+	root.replaceChildren(style, wrap);
+
+	const setCorner = (position: DevToolbarPosition) => {
+		wrap.dataset.position = position;
+		const select = wrap.querySelector<HTMLSelectElement>('[data-corner]');
+		if (select) select.value = position;
+		state.position = position;
+		writeState(state);
+	};
+
+	new DragGesture(
+		pill,
+		({
+			movement: [offsetX, offsetY],
+			xy: [clientX, clientY],
+			last,
+			tap,
+			event,
+			canceled
+		}) => {
+			if (tap) return;
+			if (!last) {
+				wrap.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+
+				return;
+			}
+			wrap.style.removeProperty('transform');
+			if (
+				canceled ||
+				event.type === 'pointercancel' ||
+				event.type === 'touchcancel'
+			)
+				return;
+			setCorner(
+				`${clientY < window.innerHeight / 2 ? 'top' : 'bottom'}-${clientX < window.innerWidth / 2 ? 'left' : 'right'}`
+			);
+		},
+		{ filterTaps: true, pointer: { keys: false } }
+	);
+
 	const render = async () => {
 		const framework = detectCurrentFramework() ?? 'unknown';
 		const islands = islandFacts(document);
+		count.textContent = `${islands.length} island${islands.length === 1 ? '' : 's'}`;
+		pill.setAttribute('aria-expanded', String(state.open));
 		const body = state.open
 			? `<div class="panel"><div class="tabs">${(
 					[
@@ -284,7 +371,7 @@ export const installDevToolbar = () => {
 					)
 					.join('')}</div><div class="body" data-body>${
 					state.panel === 'page'
-						? `<p class="muted">rendered by <span class="fw">${escapeHtml(framework)}</span> · <kbd>shift</kbd>+<kbd>alt</kbd>+<kbd>${TOGGLE_KEY}</kbd> toggles</p>${pageRows()}`
+						? `<p class="muted">rendered by <span class="fw">${escapeHtml(framework)}</span> · <kbd>shift</kbd>+<kbd>alt</kbd>+<kbd>${TOGGLE_KEY}</kbd> toggles</p><label>Toolbar position <select data-corner>${corners.map((corner) => `<option value="${corner}" ${corner === wrap.dataset.position ? 'selected' : ''}>${corner.replace('-', ' ')}</option>`).join('')}</select></label><p>${count.textContent}</p>${pageRows()}`
 						: ''
 				}${state.panel === 'hmr' ? hmrRows() : ''}${
 					state.panel === 'network'
@@ -292,18 +379,11 @@ export const installDevToolbar = () => {
 						: ''
 				}</div></div>`
 			: '';
-		root.innerHTML = `<div class="wrap">${body}<button class="pill" data-toggle><span class="dot"></span>AbsoluteJS<span class="count">${islands.length} island${islands.length === 1 ? '' : 's'}</span></button></div>`;
-		/* As an element carrying the page's nonce, not as markup: a
-		 * `<style>` written through innerHTML has none, so under
-		 * secureHeaders() the browser blocked it — the toolbar came up
-		 * unstyled and every page reported a CSP violation in dev. */
-		const style = applyPageNonce(document.createElement('style'));
-		style.textContent = STYLES;
-		root.prepend(style);
-		if (state.open && state.panel === 'network') {
-			const markup = await networkRows();
-			const target = root.querySelector('[data-body]');
-			if (target !== null) target.innerHTML = markup;
+		wrap.querySelector('.panel')?.remove();
+		pill.insertAdjacentHTML('beforebegin', body);
+		const target = wrap.querySelector('[data-body]');
+		if (state.open && state.panel === 'network' && target) {
+			target.innerHTML = await networkRows();
 		}
 	};
 
@@ -313,6 +393,15 @@ export const installDevToolbar = () => {
 		void render();
 	};
 
+	root.addEventListener('change', (event) => {
+		const select = event.target;
+		if (
+			select instanceof HTMLSelectElement &&
+			select.matches('[data-corner]') &&
+			isCorner(select.value)
+		)
+			setCorner(select.value);
+	});
 	root.addEventListener('click', (event) => {
 		const { target } = event;
 		if (!(target instanceof Element)) return;

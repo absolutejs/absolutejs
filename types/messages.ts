@@ -72,6 +72,7 @@ export type HMRClientMessage =
 export type ManifestMessage = {
 	type: 'manifest';
 	data: {
+		toolbarPosition?: import('./build').DevToolbarPosition;
 		manifest: Record<string, string>;
 		serverVersions?: Record<string, number>;
 	};

@@ -40,7 +40,10 @@ describe('handleClientConnect', () => {
 	});
 
 	test('sends manifest message on connect', () => {
-		const state = createHMRState(makeConfig());
+		const state = createHMRState({
+			...makeConfig(),
+			dev: { toolbar: { position: 'top-left' } }
+		});
 		const client = makeMockClient();
 		const manifest: Record<string, string> = {
 			ReactExample: '/react-abc123.js'
@@ -55,6 +58,7 @@ describe('handleClientConnect', () => {
 		const manifestMsg = JSON.parse(String(call[0]));
 		expect(manifestMsg.type).toBe('manifest');
 		expect(manifestMsg.data.manifest).toEqual(manifest);
+		expect(manifestMsg.data.toolbarPosition).toBe('top-left');
 		expect(manifestMsg.data.serverVersions).toBeDefined();
 	});
 

@@ -5,6 +5,21 @@
 		{
 			"changes": [
 				{
+					"detail": "At widths up to 600 px the toolbar becomes a 44 px button. Drag it with a mouse or touch, choose a corner in the Page panel, or set the initial corner with dev.toolbar.position. The browser remembers your choice.",
+					"kind": "fixed",
+					"summary": "Mobile dev toolbar leaves the center action tappable and snaps to any corner",
+					"symbols": [
+						"BaseBuildConfig",
+						"ManifestMessage"
+					]
+				}
+			],
+			"date": "2026-12-07",
+			"version": "0.20.0-beta.485"
+		},
+		{
+			"changes": [
+				{
 					"detail": "In `absolute dev`, an error thrown while rendering an Angular page was reported at a line of the generated `.js` under `.absolutejs/generated/angular/`, because stock Bun's `Bun.Transpiler` cannot return a source map (oven-sh/bun#30538, closed as not planned). AbsoluteJS's patched Bun has the fix from 1.4.5+absolute.1. On a Bun that has it, each compiled Angular file now carries a source map, so the frame names the line in the `.ts` you wrote. On any other Bun nothing changes: the output is byte-for-byte what it was, and frames still name the generated file. Two kinds of file keep the old behavior even on the patched Bun: a file with non-ASCII text next to a tagged template, and, with `angular.changeDetection: 'zone'`, a file that uses `async`.",
 					"kind": "fixed",
 					"summary": "Angular server stack traces point at your .ts source on the patched Bun"

@@ -107,6 +107,24 @@ describe('reading the page', () => {
 });
 
 describe('mounting', () => {
+	test('uses the configured corner for existing toolbar preferences without a saved position', () => {
+		window.localStorage.setItem(
+			'absolute:devtoolbar',
+			JSON.stringify({ open: false, panel: 'hmr' })
+		);
+		try {
+			installDevToolbar('top-right');
+			expect(
+				document
+					.querySelector(HOST)
+					?.shadowRoot?.querySelector('.wrap')
+					?.getAttribute('data-position')
+			).toBe('top-right');
+		} finally {
+			window.localStorage.removeItem('absolute:devtoolbar');
+		}
+	});
+
 	test('mounts outside the body', () => {
 		installDevToolbar();
 		const host = document.querySelector(HOST);

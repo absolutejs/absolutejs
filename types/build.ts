@@ -849,6 +849,8 @@ export type BaseBuildConfig = {
 			/** Shared secret matching the relay's token (env: ABSOLUTE_TUNNEL_TOKEN). */
 			token?: string;
 		};
+		/** Initial dev toolbar corner. Dragging overrides it in this browser. */
+		toolbar?: { position?: DevToolbarPosition };
 		devtools?: {
 			// Override the workspace root reported to Chrome DevTools.
 			projectRoot?: string;
@@ -1126,6 +1128,9 @@ export type CommandServiceConfig = {
 
 export type ServiceConfig = AbsoluteServiceConfig | CommandServiceConfig;
 export type WorkspaceConfig = Record<string, ServiceConfig>;
+export type DevToolbarPosition =
+	'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
 export type BuildConfig = AbsoluteServiceConfig;
 export type ConfigInput = BuildConfig | WorkspaceConfig;
 export type ReservedConfigKey = keyof BuildConfig;

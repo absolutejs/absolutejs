@@ -5,7 +5,24 @@ of. It appears as a small pill in the bottom-right corner while
 `absolute dev` is running, and never in a production build.
 
 `shift` + `alt` + `D` toggles it, as does clicking the pill. Whether it is
-open, and which panel, is remembered per browser.
+open, the selected panel, and a corner you choose are remembered for this origin.
+
+At viewport widths of 600 px or less the pill becomes a 44 px icon. Open
+the Page panel to see the island count. Drag the button with a mouse or
+touch to snap it to the nearest corner. You can also choose a corner
+using the **Toolbar position** selector in the Page panel.
+
+Set the initial corner in `absolute.config.ts`. A corner selected in
+the browser takes precedence over the project default.
+
+```ts
+export default defineConfig({
+	dev: { toolbar: { position: 'top-left' } }
+});
+```
+
+Supported positions are `top-left`, `top-right`, `bottom-left`, and
+`bottom-right` (default).
 
 ## Panels
 
