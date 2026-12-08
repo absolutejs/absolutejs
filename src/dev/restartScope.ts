@@ -18,11 +18,38 @@ import { isTestSourcePath } from '../utils/isTestSourcePath';
  *     when this process has loaded it as a module. One a loader reads
  *     when a request needs it is read again by the next request, so
  *     there is nothing to restart for;
- *   - anything else (`.env`, `package.json`, `tsconfig.json`, …) still
- *     does, since it is read once at startup. */
+ *   - a database file (SQLite and its -wal/-shm/-journal files) never does:
+ *     the server reads it live, and is usually the one writing it. A dev
+ *     server writing its own SQLite file every few seconds restarted itself
+ *     ~3 times a second (status.absolutejs.ai's observer, 2026-12-08);
+ *   - `.env` files do, gitignored or not: they are read at startup;
+ *   - any other file git ignores doesn't: it is something the app or a
+ *     tool produced at run time (a cache, an upload, a report), not
+ *     source. git decides, so this follows the project's own .gitignore;
+ *   - anything else (`package.json`, `tsconfig.json`, …) still does,
+ *     since it is read once at startup. */
 
 const MODULE_FILE = /\.(?:[cm]?[jt]sx?|mts|cts)$/;
 const DOCUMENT_FILE = /\.(?:md|mdx|markdown|txt|rst|adoc|log|csv)$/i;
+const DATABASE_FILE =
+	/\.(?:sqlite3?|db|db3)(?:-(?:wal|shm|journal))?$/i;
+const ENV_FILE = /(?:^|\/)\.env(?:\.[^/]*)?$/;
+
+/* Whether git ignores the path in the project being served. Not a
+ * repository, no git, or a path outside it: not ignored. */
+const gitIgnores = (path: string) => {
+	try {
+		return (
+			Bun.spawnSync(['git', 'check-ignore', '-q', '--', path], {
+				cwd: process.cwd(),
+				stderr: 'ignore',
+				stdout: 'ignore'
+			}).exitCode === 0
+		);
+	} catch {
+		return false;
+	}
+};
 
 const realPath = (path: string) => {
 	try {
@@ -55,11 +82,15 @@ const isDeclaredCatalog = (path: string) => {
 
 export const changeNeedsRestart = (
 	path: string,
-	isLoaded: (path: string) => boolean = isLoadedByThisProcess
+	isLoaded: (path: string) => boolean = isLoadedByThisProcess,
+	isIgnored: (path: string) => boolean = gitIgnores
 ) => {
 	if (DOCUMENT_FILE.test(path) || isTestSourcePath(path)) return false;
 	if (MODULE_FILE.test(path) || isDeclaredCatalog(path))
 		return isLoaded(path);
+	if (DATABASE_FILE.test(path)) return false;
+	if (ENV_FILE.test(path.replace(/\\/g, '/'))) return true;
+	if (isDirectory(path)) return false;
 
-	return !isDirectory(path);
+	return !isIgnored(path);
 };

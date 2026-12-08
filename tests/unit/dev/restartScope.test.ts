@@ -90,4 +90,56 @@ describe('changeNeedsRestart', () => {
 			rmSync(root, { force: true, recursive: true });
 		}
 	});
+
+	test('a database file never restarts the server: it is read live', () => {
+		for (const file of [
+			'/app/data/status.sqlite',
+			'/app/data/status.sqlite-shm',
+			'/app/data/status.sqlite-wal',
+			'/app/data/app.db',
+			'/app/data/app.db-journal',
+			'/app/local.sqlite3'
+		])
+			expect(changeNeedsRestart(file, isLoaded, () => false)).toBe(false);
+	});
+
+	test('.env restarts the server even when git ignores it', () => {
+		expect(changeNeedsRestart('/app/.env', isLoaded, () => true)).toBe(true);
+		expect(
+			changeNeedsRestart('/app/.env.local', isLoaded, () => true)
+		).toBe(true);
+	});
+
+	test('another file git ignores is run-time output, not a restart', () => {
+		expect(
+			changeNeedsRestart('/app/cache/report.json', isLoaded, () => true)
+		).toBe(false);
+		expect(
+			changeNeedsRestart('/app/config/app.json', isLoaded, () => false)
+		).toBe(true);
+	});
+
+	test("the project's own .gitignore decides", () => {
+		const project = mkdtempSync(join(tmpdir(), 'restart-scope-git-'));
+		const cwd = process.cwd();
+		try {
+			Bun.spawnSync(['git', 'init', '-q'], { cwd: project });
+			writeFileSync(join(project, '.gitignore'), 'uploads/\n');
+			mkdirSync(join(project, 'uploads'));
+			mkdirSync(join(project, 'config'));
+			writeFileSync(join(project, 'uploads', 'avatar.png'), '');
+			writeFileSync(join(project, 'config', 'flags.json'), '{}');
+			process.chdir(project);
+
+			expect(
+				changeNeedsRestart(join(project, 'uploads', 'avatar.png'), isLoaded)
+			).toBe(false);
+			expect(
+				changeNeedsRestart(join(project, 'config', 'flags.json'), isLoaded)
+			).toBe(true);
+		} finally {
+			process.chdir(cwd);
+			rmSync(project, { force: true, recursive: true });
+		}
+	});
 });
