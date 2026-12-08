@@ -104,7 +104,9 @@ describe('changeNeedsRestart', () => {
 	});
 
 	test('.env restarts the server even when git ignores it', () => {
-		expect(changeNeedsRestart('/app/.env', isLoaded, () => true)).toBe(true);
+		expect(changeNeedsRestart('/app/.env', isLoaded, () => true)).toBe(
+			true
+		);
 		expect(
 			changeNeedsRestart('/app/.env.local', isLoaded, () => true)
 		).toBe(true);
@@ -132,10 +134,16 @@ describe('changeNeedsRestart', () => {
 			process.chdir(project);
 
 			expect(
-				changeNeedsRestart(join(project, 'uploads', 'avatar.png'), isLoaded)
+				changeNeedsRestart(
+					join(project, 'uploads', 'avatar.png'),
+					isLoaded
+				)
 			).toBe(false);
 			expect(
-				changeNeedsRestart(join(project, 'config', 'flags.json'), isLoaded)
+				changeNeedsRestart(
+					join(project, 'config', 'flags.json'),
+					isLoaded
+				)
 			).toBe(true);
 		} finally {
 			process.chdir(cwd);

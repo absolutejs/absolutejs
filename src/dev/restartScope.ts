@@ -31,8 +31,7 @@ import { isTestSourcePath } from '../utils/isTestSourcePath';
 
 const MODULE_FILE = /\.(?:[cm]?[jt]sx?|mts|cts)$/;
 const DOCUMENT_FILE = /\.(?:md|mdx|markdown|txt|rst|adoc|log|csv)$/i;
-const DATABASE_FILE =
-	/\.(?:sqlite3?|db|db3)(?:-(?:wal|shm|journal))?$/i;
+const DATABASE_FILE = /\.(?:sqlite3?|db|db3)(?:-(?:wal|shm|journal))?$/i;
 const ENV_FILE = /(?:^|\/)\.env(?:\.[^/]*)?$/;
 
 /* Whether git ignores the path in the project being served. Not a
