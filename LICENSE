@@ -35,6 +35,19 @@ any of the following:
    the Licensed Work must prominently credit AbsoluteJS and include a link to
    the original project repository (https://github.com/absolutejs/absolutejs).
 
+4. **Commercial Relationships.** If you, an entity under common control
+   with you, or anyone acting on your behalf has a written agreement with the
+   Licensor, or with any business that provides the Licensed Work to you with
+   the Licensor's authorization, covering software or services that
+   incorporate the Licensed Work (a "Commercial Agreement"), your production
+   use of the Licensed Work depends on your remaining in good standing under
+   that agreement. Good standing includes paying undisputed amounts when due.
+   If you materially breach a Commercial Agreement and do not cure the breach
+   within thirty (30) days of written notice from the Licensor, this
+   Additional Use Grant ends for you and for anyone acting on your behalf.
+   Further production use then requires a separate commercial license from
+   the Licensor.
+
 For clarity, the following uses are expressly permitted:
 
 - Using the Licensed Work to build and operate your own applications, websites,
@@ -44,9 +57,17 @@ For clarity, the following uses are expressly permitted:
   sell, as long as the software is not itself a competing managed service of
   the kind described in clause 1.
 - Providing consulting, development, or professional services to clients using
-  the Licensed Work.
+  the Licensed Work, subject to clause 4.
 - Forking and modifying the Licensed Work for your own internal use, provided
   attribution is maintained.
+
+### Termination
+
+Any use of the Licensed Work in violation of this License automatically
+terminates your rights under this License for the current and all other
+versions of the Licensed Work. If it is your first violation and you cure it
+within thirty (30) days of written notice from the Licensor, your rights are
+reinstated.
 
 ### Change Date and Change License
 

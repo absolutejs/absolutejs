@@ -359,7 +359,7 @@
 		"dist"
 	],
 	"homepage": "https://github.com/absolutejs/absolutejs",
-	"license": "BSL-1.1",
+	"license": "BUSL-1.1",
 	"main": "./dist/index.js",
 	"name": "@absolutejs/absolute",
 	"overrides": {
@@ -629,7 +629,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.487",
+	"version": "0.20.0-beta.488",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"

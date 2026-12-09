@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "License: production use depends on good standing under any commercial agreement with the Licensor, and the license gains a termination clause with a 30-day cure period"
+				}
+			],
+			"date": "2026-12-09",
+			"version": "0.20.0-beta.488"
+		},
+		{
+			"changes": [
+				{
 					"detail": "The dev server restarted for any non-code file that changed in a watched directory, so an app writing its own SQLite database every few seconds restarted itself about three times a second. A database file (SQLite and its -wal, -shm and -journal files) no longer restarts it: the server reads it live. Any other file git ignores no longer restarts it either, since it is run-time output rather than source; `.env` files still do, ignored or not, because they are read at startup.",
 					"kind": "fixed",
 					"summary": "The dev server no longer restarts when the app writes its database or other gitignored files"
