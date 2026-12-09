@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Pins @absolutejs/deploy 0.34.2, devices 0.7.2, devices-capacitor 0.8.2 and devices-expo 0.0.13 exactly again, and absolute mobile provisions those same versions; 0.20.0-beta.489 had loosened them to ranges"
+				}
+			],
+			"date": "2026-12-09",
+			"version": "0.20.0-beta.490"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Depends on @absolutejs/deploy 0.34.2, @absolutejs/devices 0.7.2, @absolutejs/devices-capacitor 0.8.2, @absolutejs/http 0.0.2, @absolutejs/pwa 0.18.1, @absolutejs/vulnerabilities 0.17.5, so an app installs one copy of each instead of a nested older one; Accepts @absolutejs/devices-expo 0.0.13 as a peer"
 				}
