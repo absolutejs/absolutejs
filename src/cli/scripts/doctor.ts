@@ -8,6 +8,11 @@ import {
 } from '../../migrate/replacements';
 import { loadRawConfig } from '../../utils/loadConfig';
 import { isPortInUse, portListenerPids } from '../../utils/portInUse';
+import {
+	describeDuplicate,
+	duplicatedAbsolutePackages,
+	findAbsolutePackageCopies
+} from '../absolutePackageCopies';
 import { colors } from '../tuiPrimitives';
 import { measureTypeCost, type TypeCostReport } from '../typeCost';
 import {
@@ -172,6 +177,33 @@ const typeGraphCheck = () => {
 		'ok',
 		'Elysia type graph',
 		`${consumers.size} consumer${consumers.size === 1 ? '' : 's'} share one package identity`
+	);
+};
+
+/* More than one copy of an `@absolutejs/*` package: two sets of types and
+ * two module instances, which is how a nested copy breaks a typecheck the
+ * app's own code did nothing to cause. A warning, not a failure: a nested
+ * copy can be deliberate while its dependents catch up. */
+const DUPLICATES_SHOWN = 5;
+
+const absoluteDuplicates = () =>
+	duplicatedAbsolutePackages(
+		findAbsolutePackageCopies(
+			typeGraphCoherence.findInstallRoot(process.cwd())
+		)
+	);
+
+const absolutePackagesCheck = () => {
+	const duplicated = absoluteDuplicates();
+	if (duplicated.length === 0)
+		return check('ok', 'AbsoluteJS packages', 'one copy of each');
+	const shown = duplicated.slice(0, DUPLICATES_SHOWN).map(describeDuplicate);
+	const more = duplicated.length - shown.length;
+
+	return check(
+		'warn',
+		'AbsoluteJS packages',
+		`${duplicated.length} installed more than once: ${shown.join('; ')}${more > 0 ? `; and ${more} more (--json lists every copy)` : ''}`
 	);
 };
 
@@ -386,6 +418,7 @@ const gatherChecks = async () => {
 		checkBun(),
 		checkAbsolute(),
 		typeGraphCheck(),
+		absolutePackagesCheck(),
 		...(usesAngular(config) ? [angularRuntimeCheck()] : []),
 		configCheck,
 		...(config === null ? [] : frameworkChecks(config)),
@@ -511,7 +544,7 @@ export const runDoctor = async (args: string[]) => {
 	];
 	if (args.includes('--json')) {
 		process.stdout.write(
-			`${JSON.stringify({ checks, fixes, ...(types ? { types } : {}) }, null, 2)}\n`
+			`${JSON.stringify({ absoluteDuplicates: absoluteDuplicates(), checks, fixes, ...(types ? { types } : {}) }, null, 2)}\n`
 		);
 	} else {
 		printReport(checks);

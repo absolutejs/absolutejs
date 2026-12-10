@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import {
 	absoluteCliVersion,
+	COMMAND_USAGE,
+	commandUsageLines,
 	GLOBAL_FLAGS,
 	HELP_FLAGS,
+	usageLines,
 	validateCommandFlags,
 	validatesFlags,
 	VERSION_FLAGS
@@ -111,6 +114,40 @@ describe('help and version words', () => {
 	test('--help is a global flag, so no command rejects it', () => {
 		expect(GLOBAL_FLAGS['--help']).toBe('boolean');
 		expect(validateCommandFlags('build', ['--help'])).toBeNull();
+	});
+});
+
+describe('per-command help', () => {
+	/* `absolute doctor --help` printed the whole command list, so a
+	 * command's own help looked unreachable. */
+	test('prints only the lines for that command', () => {
+		const lines = commandUsageLines('doctor');
+		const commandLines = lines?.filter((line) =>
+			line.startsWith('  absolute ')
+		);
+
+		expect(commandLines).toHaveLength(1);
+		expect(commandLines?.[0]).toStartWith('  absolute doctor [--fix]');
+		expect(lines).toContain('Global flags:');
+	});
+
+	test('keeps every line of a command that has several', () => {
+		const lines = commandUsageLines('migrate') ?? [];
+
+		expect(
+			lines.filter((line) => line.startsWith('  absolute migrate'))
+		).toHaveLength(2);
+	});
+
+	test('does not match a command whose name only starts the same way', () => {
+		expect(commandUsageLines('mo')).toBeNull();
+	});
+
+	test('the full help still lists every command', () => {
+		const lines = usageLines();
+
+		expect(lines[0]).toBe('Usage: absolute <command>');
+		for (const line of COMMAND_USAGE) expect(lines).toContain(`  ${line}`);
 	});
 });
 

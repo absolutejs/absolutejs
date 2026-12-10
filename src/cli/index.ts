@@ -9,8 +9,10 @@ import {
 import { DEFAULT_SERVER_ENTRY } from './utils';
 import {
 	absoluteCliVersion,
+	commandUsageLines,
 	HELP_FLAGS,
 	validateCommandFlags,
+	usageLines,
 	validatesFlags,
 	VERSION_FLAGS
 } from './usage';
@@ -64,126 +66,7 @@ const parseDevPort = (value: string | undefined, given: boolean) => {
 };
 
 const printUsage = (write: (line: string) => void) => {
-	write('Usage: absolute <command>');
-	write('Commands:');
-	write(
-		'  dev [entry] [--port n] [--host] [--eager] [--no-mobile] [--android-device serial] [--ios-device identifier] Start web and configured mobile development (--port picks the port, --host listens on the network, --eager builds every page at boot instead of on first request)'
-	);
-	write('  workspace dev [--no-tui] Start multi-service workspace dev');
-	write('  build [--outdir dir] [--profile] Build production assets');
-	write(
-		'  prepare [entry] [--outdir dir] Build production assets and server without launching'
-	);
-	write(
-		'  start [entry] [--outdir dir] [--prebuilt] Start production server'
-	);
-	write(
-		'  compile [entry] [--outdir dir] [--outfile path] Compile standalone executable'
-	);
-	write(
-		'  export [entry] [--to dir] [--outdir dir] [--flat] [--precompressed] [--json] Build, pre-render and assemble a directory for a static host'
-	);
-	write(
-		'  mobile <init|sync|assets|inspect|ci|pair|remotes|doctor|test> Manage Capacitor apps and the experimental Expo hybrid shell'
-	);
-	write(
-		'  config [--port n] Open the unified config UI (ESLint, tsconfig, Prettier)'
-	);
-	write(
-		'  db <backup|restore|seed> Backup/restore (ORM-agnostic JSON, upsert by PK) PostgreSQL, CockroachDB, MySQL, MariaDB, SingleStore, SQLite, libSQL/Turso or SQL Server, or run the seed script'
-	);
-	write(
-		'  doctor [--fix] [--json] [--types] Diagnose the project (bun, type graph, config, framework dirs, env, port; --types measures what type-checking costs and why)'
-	);
-	write(
-		'  env [--check] [--json] Report env vars the app reads (getEnv) and which are missing'
-	);
-	write(
-		'  add <framework> [--no-install] Add a framework (deps, config, starter page)'
-	);
-	write(
-		'  analyze [--save] [--json] [--check] [--modules] [--treemap FILE] Bundle sizes, a diff against a saved baseline, the size budgets in your config as a gate, or which modules a bundle is made of'
-	);
-	write(
-		'  bench [--save] [--json] [--check] Build time, bundle size and render throughput, against a committed baseline'
-	);
-	write(
-		'  api [--open] [--json] Show the API surface or open the OpenAPI UI (@elysia/openapi)'
-	);
-	write('  eslint        Run ESLint (cached)');
-	write(
-		'  lint-proof <run|verify> -- <command> Record or verify an exact-source local lint pass'
-	);
-	write(
-		'  proof <run|verify> -- <command> Record or verify a signed pass of any command (a test suite) on this exact tree and Bun'
-	);
-	write(
-		'  generate <page|api|component> <name> [--framework <fw>] Scaffold a page, API plugin, or component'
-	);
-	write(
-		'  htmx [version] Self-host htmx — report or install/upgrade the pinned copy'
-	);
-	write('  info          Print system info for bug reports');
-	write('  inspect [--json] Live request inspector for a running dev server');
-	write(
-		'  islands [--sizes] [--json] List islands by framework, hydration, pages (cross-framework aware)'
-	);
-	write(
-		'  remove <framework> [--prune] Remove a framework from config (keeps source)'
-	);
-	write(
-		"  logs <name> [-f] [-n <lines>] Tail a running server's log by name"
-	);
-	write(
-		"  ls [--sizes] [--budget <size>] [--json] List the project's pages by framework"
-	);
-	write(
-		'  mem [--json] | mem diff <a> <b>  Memory report (RSS), or diff two heap snapshots'
-	);
-	write(
-		'  ps [--watch] [--json] [--kill <pid|port>] [--kill-all] List/manage running servers'
-	);
-	write(
-		'  fmt [--check] Format with bun fmt (Bun 1.4.4+; reads your Prettier config)'
-	);
-	write('  prettier      Run Prettier check (cached)');
-	write(
-		'  routes [--json] List every route (pages + API) of a running dev server'
-	);
-	write('  typecheck     Run type checkers for all frameworks');
-	write(
-		'  links [--config path] Report literal <a href="/…"> links no route serves (exits 1 on findings)'
-	);
-	write(
-		'  content [paths…] [--url origin] [--min-words n] [--strict] [--json] Report what each page of a running server says to a crawler that runs no JavaScript (exits 1 on findings)'
-	);
-	write(
-		'  upgrade [--to version] [--dry-run] Apply the migrations between the installed version and a newer one, and list the ones a person has to make'
-	);
-	write(
-		'  migrate       Report what moving this project to AbsoluteJS involves'
-	);
-	write(
-		'  migrate --replacements [--apply] Tools and rules AbsoluteJS replaces 1:1, checked before and after'
-	);
-	write(
-		'  bun-patch [status|install|remove|reset] Bun with the React Fast Refresh fix (oven-sh/bun#32919)'
-	);
-	write(
-		'  scan          Check source exposure, dependencies and registry images'
-	);
-	write('  telemetry     Manage anonymous telemetry');
-	write(
-		'  tunnel-relay  Run the public reverse-tunnel relay (for webhook dev)'
-	);
-	/* Named here because nine commands read `--config` and the lines above
-	 * mention it on only some of them, which made an accepted flag look
-	 * like an unknown one. */
-	write('');
-	write('Global flags:');
-	write('  --config <path> Use this config instead of ./absolute.config.ts');
-	write('  --help, -h      Print this list');
-	write('  --version, -v   Print the installed @absolutejs/absolute version');
+	for (const line of usageLines()) write(line);
 };
 
 /* Help and version first, so neither is treated as a command name. Both
@@ -209,7 +92,8 @@ if (
 	command !== 'scan' &&
 	args.some((arg) => HELP_FLAGS.has(arg))
 ) {
-	printUsage(console.log);
+	for (const line of commandUsageLines(command) ?? usageLines())
+		console.log(line);
 	process.exit(0);
 }
 /* A flag no command reads was ignored in silence, and so was a flag whose

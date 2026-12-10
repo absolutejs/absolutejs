@@ -91,11 +91,89 @@ const COMMAND_FLAGS: Readonly<
 	workspace: { '--no-tui': 'boolean' }
 };
 
+/** One line per command, as `absolute --help` lists them. `absolute
+ *  <command> --help` prints only the lines that begin with that command:
+ *  it used to print this whole list, so a command's own flags were hard to
+ *  find and its help looked unreachable. */
+export const COMMAND_USAGE: readonly string[] = [
+	'dev [entry] [--port n] [--host] [--eager] [--no-mobile] [--android-device serial] [--ios-device identifier] Start web and configured mobile development (--port picks the port, --host listens on the network, --eager builds every page at boot instead of on first request)',
+	'workspace dev [--no-tui] Start multi-service workspace dev',
+	'build [--outdir dir] [--profile] Build production assets',
+	'prepare [entry] [--outdir dir] Build production assets and server without launching',
+	'start [entry] [--outdir dir] [--prebuilt] Start production server',
+	'compile [entry] [--outdir dir] [--outfile path] Compile standalone executable',
+	'export [entry] [--to dir] [--outdir dir] [--flat] [--precompressed] [--json] Build, pre-render and assemble a directory for a static host',
+	'mobile <init|sync|assets|inspect|ci|pair|remotes|doctor|test> Manage Capacitor apps and the experimental Expo hybrid shell',
+	'config [--port n] Open the unified config UI (ESLint, tsconfig, Prettier)',
+	'db <backup|restore|seed> Backup/restore (ORM-agnostic JSON, upsert by PK) PostgreSQL, CockroachDB, MySQL, MariaDB, SingleStore, SQLite, libSQL/Turso or SQL Server, or run the seed script',
+	'doctor [--fix] [--json] [--types] Diagnose the project (bun, type graph, config, framework dirs, env, port; --types measures what type-checking costs and why)',
+	'env [--check] [--json] Report env vars the app reads (getEnv) and which are missing',
+	'add <framework> [--no-install] Add a framework (deps, config, starter page)',
+	'analyze [--save] [--json] [--check] [--modules] [--treemap FILE] Bundle sizes, a diff against a saved baseline, the size budgets in your config as a gate, or which modules a bundle is made of',
+	'bench [--save] [--json] [--check] Build time, bundle size and render throughput, against a committed baseline',
+	'api [--open] [--json] Show the API surface or open the OpenAPI UI (@elysia/openapi)',
+	'eslint        Run ESLint (cached)',
+	'lint-proof <run|verify> -- <command> Record or verify an exact-source local lint pass',
+	'proof <run|verify> -- <command> Record or verify a signed pass of any command (a test suite) on this exact tree and Bun',
+	'generate <page|api|component> <name> [--framework <fw>] Scaffold a page, API plugin, or component',
+	'htmx [version] Self-host htmx — report or install/upgrade the pinned copy',
+	'info          Print system info for bug reports',
+	'inspect [--json] Live request inspector for a running dev server',
+	'islands [--sizes] [--json] List islands by framework, hydration, pages (cross-framework aware)',
+	'remove <framework> [--prune] Remove a framework from config (keeps source)',
+	"logs <name> [-f] [-n <lines>] Tail a running server's log by name",
+	"ls [--sizes] [--budget <size>] [--json] List the project's pages by framework",
+	'mem [--json] | mem diff <a> <b>  Memory report (RSS), or diff two heap snapshots',
+	'ps [--watch] [--json] [--kill <pid|port>] [--kill-all] List/manage running servers',
+	'fmt [--check] Format with bun fmt (Bun 1.4.4+; reads your Prettier config)',
+	'prettier      Run Prettier check (cached)',
+	'routes [--json] List every route (pages + API) of a running dev server',
+	'typecheck     Run type checkers for all frameworks',
+	'links [--config path] Report literal <a href="/…"> links no route serves (exits 1 on findings)',
+	'content [paths…] [--url origin] [--min-words n] [--strict] [--json] Report what each page of a running server says to a crawler that runs no JavaScript (exits 1 on findings)',
+	'upgrade [--to version] [--dry-run] Apply the migrations between the installed version and a newer one, and list the ones a person has to make',
+	'migrate       Report what moving this project to AbsoluteJS involves',
+	'migrate --replacements [--apply] Tools and rules AbsoluteJS replaces 1:1, checked before and after',
+	'bun-patch [status|install|remove|reset] Bun with the React Fast Refresh fix (oven-sh/bun#32919)',
+	'scan          Check source exposure, dependencies and registry images',
+	'telemetry     Manage anonymous telemetry',
+	'tunnel-relay  Run the public reverse-tunnel relay (for webhook dev)'
+];
+
+/* Named here because nine commands read `--config` and the command lines
+ * mention it on only some of them, which made an accepted flag look like
+ * an unknown one. */
+const GLOBAL_FLAG_USAGE: readonly string[] = [
+	'  --config <path> Use this config instead of ./absolute.config.ts',
+	'  --help, -h      Print help',
+	'  --version, -v   Print the installed @absolutejs/absolute version'
+];
+
+/** The full help: every command, then the global flags. */
 export const HELP_FLAGS = new Set(['--help', '-h', 'help']);
 export const VERSION_FLAGS = new Set(['--version', '-v']);
+export const commandUsageLines = (command: string) => {
+	const own = COMMAND_USAGE.filter(
+		(line) => line === command || line.startsWith(`${command} `)
+	);
+	if (own.length === 0) return null;
 
-/** Whether this command's flags are checked. False for a command that
- *  forwards its arguments to something else. */
+	return [
+		'Usage:',
+		...own.map((line) => `  absolute ${line}`),
+		'',
+		'Global flags:',
+		...GLOBAL_FLAG_USAGE
+	];
+};
+export const usageLines = () => [
+	'Usage: absolute <command>',
+	'Commands:',
+	...COMMAND_USAGE.map((line) => `  ${line}`),
+	'',
+	'Global flags:',
+	...GLOBAL_FLAG_USAGE
+];
 export const validatesFlags = (command: string) =>
 	Object.hasOwn(COMMAND_FLAGS, command);
 

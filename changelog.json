@@ -6,6 +6,20 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "absolute <command> --help prints that command's own usage instead of the whole command list"
+				},
+				{
+					"kind": "added",
+					"summary": "absolute doctor warns when an @absolutejs package is installed more than once, listing each version and the package that carries it, and --json lists every copy"
+				}
+			],
+			"date": "2026-12-10",
+			"version": "0.20.0-beta.491"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "Pins @absolutejs/deploy 0.34.2, devices 0.7.2, devices-capacitor 0.8.2 and devices-expo 0.0.13 exactly again, and absolute mobile provisions those same versions; 0.20.0-beta.489 had loosened them to ranges"
 				}
 			],
