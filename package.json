@@ -37,10 +37,10 @@
 		"@absolutejs/blob": "0.7.3",
 		"@absolutejs/changelog": "^0.9.1",
 		"@absolutejs/devices-expo": "0.0.13",
-		"@absolutejs/dispatch": "0.9.4",
+		"@absolutejs/dispatch": "0.9.5",
 		"@absolutejs/manifest": "0.10.0",
 		"@absolutejs/scoped-state": "0.3.2",
-		"@absolutejs/sync": "3.4.6",
+		"@absolutejs/sync": "4.0.0",
 		"@absolutejs/sync-capacitor": "0.9.5",
 		"@absolutejs/sync-expo": "0.0.5",
 		"@angular/animations": "21.2.6",
@@ -369,7 +369,7 @@
 	},
 	"peerDependencies": {
 		"@absolutejs/devices-expo": "0.0.13",
-		"@absolutejs/sync": ">=3.0.0 <4",
+		"@absolutejs/sync": ">=3.0.0 <5",
 		"@angular/animations": "^21.0.0",
 		"@angular/common": "^21.0.0",
 		"@angular/compiler": "^21.0.0",
@@ -629,7 +629,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.493",
+	"version": "0.20.0-beta.494",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"

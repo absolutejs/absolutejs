@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Admits @absolutejs/sync 4.0.0 alongside 3.x, so an app on sync 4 installs one copy"
+				}
+			],
+			"date": "2026-12-10",
+			"version": "0.20.0-beta.494"
+		},
+		{
+			"changes": [
+				{
 					"detail": "The build reads its memory allowance by walking from its own cgroup up to /sys/fs/cgroup. Inside a container, /proc/self/cgroup reads `0::/`, and joining that kept a trailing slash, so the walk never matched the root and spun forever at \"Building assets\" (beta.492 builds on AbsoluteJS hosts hung until their 15-minute deadline). The path is now resolved, and the walk stops wherever dirname stops moving.",
 					"kind": "fixed",
 					"summary": "Builds inside a container no longer hang at \"Building assets\""
