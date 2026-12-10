@@ -15,7 +15,7 @@
  * separately from the call that consumes it, which nobody would keep in
  * step. */
 
-import type { TProperties, TSchema } from '@sinclair/typebox';
+import type { TProperties, TSchema } from 'typebox';
 import { ENV_FORMAT_SAMPLES } from './envFormats';
 
 const SCHEMAS_KEY = Symbol.for('absolutejs.envSchemas');

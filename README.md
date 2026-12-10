@@ -1099,7 +1099,7 @@ Elysia application is repeatedly extended and re-aliased.
 - Mount independent route surfaces at the platform root. Export each real
   sub-application type for Eden consumers instead of exporting an accumulated
   server alias.
-- Keep `elysia` and `@sinclair/typebox` on one physical installed identity
+- Keep `elysia` and `typebox` on one physical installed identity
   across the workspace. Run `absolute doctor`; `absolute doctor --fix` aligns
   root overrides and rebuilds Bun's dependency graph when peer contexts drift.
 

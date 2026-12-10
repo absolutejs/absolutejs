@@ -7,15 +7,15 @@
       "dependencies": {
         "@absolutejs/angular-check": ">=0.1.1 <0.2.0",
         "@absolutejs/auth": ">=0.101.0 <1",
-        "@absolutejs/beacon": ">=0.7.0-beta.4 <0.8.0",
+        "@absolutejs/beacon": "^0.7.0-beta.42",
         "@absolutejs/bvm": "^0.1.1",
         "@absolutejs/deploy": "0.34.2",
         "@absolutejs/devices": "0.7.2",
         "@absolutejs/devices-capacitor": "0.8.2",
         "@absolutejs/http": "0.0.2",
-        "@absolutejs/pwa": "^0.18.1",
+        "@absolutejs/pwa": "^0.18.2",
         "@absolutejs/vue-check": ">=0.4.0 <0.5.0",
-        "@absolutejs/vulnerabilities": "0.17.5",
+        "@absolutejs/vulnerabilities": "^0.17.6",
         "@capacitor/browser": "8.0.4",
         "@capacitor/filesystem": "8.1.3",
         "@capacitor/preferences": "8.0.1",
@@ -31,13 +31,13 @@
         "zustand": "^5.0.12",
       },
       "devDependencies": {
-        "@absolutejs/blob": "0.5.2",
-        "@absolutejs/changelog": "^0.9.0",
+        "@absolutejs/blob": "0.7.3",
+        "@absolutejs/changelog": "^0.9.1",
         "@absolutejs/devices-expo": "0.0.13",
-        "@absolutejs/dispatch": "0.9.0",
-        "@absolutejs/manifest": "0.9.0",
-        "@absolutejs/scoped-state": "0.2.2",
-        "@absolutejs/sync": "3.0.0",
+        "@absolutejs/dispatch": "0.9.4",
+        "@absolutejs/manifest": "0.10.0",
+        "@absolutejs/scoped-state": "0.3.2",
+        "@absolutejs/sync": "3.4.6",
         "@absolutejs/sync-capacitor": "0.9.5",
         "@absolutejs/sync-expo": "0.0.5",
         "@angular/animations": "21.2.6",
@@ -81,7 +81,6 @@
         "@simple-dom/document": "^1.4.0",
         "@simple-dom/serializer": "^1.4.0",
         "@simple-dom/void-map": "^1.4.0",
-        "@sinclair/typebox": "0.34.52",
         "@stylistic/eslint-plugin": "^5.10.0",
         "@types/bun": "1.4.2",
         "@types/mssql": "12.3.0",
@@ -120,6 +119,7 @@
         "svelte-check": "^4.7.8",
         "svelte2tsx": "0.7.52",
         "tailwindcss": "4.1.7",
+        "typebox": "1.4.8",
         "typescript": "5.9.3",
         "typescript-eslint": "8.56.1",
         "vue": "3.5.27",
@@ -412,9 +412,9 @@
 
     "@absolutejs/auth": ["@absolutejs/auth@0.101.0", "", { "dependencies": { "@absolutejs/linked-providers": "0.0.6", "@absolutejs/manifest": "^0.10.0", "@neondatabase/serverless": "1.0.0", "@opentelemetry/api": "1.9.1", "@simplewebauthn/browser": "13.3.0", "citra": "0.31.0", "typebox": "^1.3.16" }, "peerDependencies": { "@node-saml/node-saml": ">=5.1.0 <6", "@simplewebauthn/server": ">=13.3.2 <14", "drizzle-orm": ">=1.0.0-rc.4 <2", "elysia": "^2.0.0-rc.0", "react": ">=18 <20", "solid-js": ">=1.9.14 <2", "svelte": ">=5.56.7 <6", "vue": ">=3.5.40 <4" }, "optionalPeers": ["@node-saml/node-saml", "@simplewebauthn/server", "react", "solid-js", "svelte", "vue"], "bin": { "absolute-auth": "dist/cli/migrate.js" } }, "sha512-OZWoMcMAEoX83x8szFRD5WGvMAiYEMklks6nyhQYAMc3cYxRlWEjsAaCuRXIbYYoLHGfOwwRW9+0rB8H38QzGw=="],
 
-    "@absolutejs/beacon": ["@absolutejs/beacon@0.7.0-beta.4", "", { "dependencies": { "@absolutejs/manifest": "0.9.0", "@sinclair/typebox": "0.34.52" }, "peerDependencies": { "web-vitals": ">=4" }, "optionalPeers": ["web-vitals"] }, "sha512-Cqog1V8q1vEPtdxvQ9cVMlIux0h3QFTyO6Gwz/LlhxD+NxDSRLEXyW0HvLopeaJRVxFDYRe3g5PW+afYjMqkzw=="],
+    "@absolutejs/beacon": ["@absolutejs/beacon@0.7.0-beta.42", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "web-vitals": ">=4" }, "optionalPeers": ["web-vitals"] }, "sha512-F5d0zpkpWZNjsl0s+mYdTsqFGpY64Di+mlTNA5z6Q0kgBc+89KJHyDlHUwgUd2/CQeYBLH9YmGSpaicw5O41iw=="],
 
-    "@absolutejs/blob": ["@absolutejs/blob@0.5.2", "", { "dependencies": { "@absolutejs/manifest": "^0.7.2", "@sinclair/typebox": "^0.34.0" }, "peerDependencies": { "@aws-sdk/client-s3": "^3.1087.0", "@aws-sdk/lib-storage": "^3.1087.0", "@aws-sdk/s3-request-presigner": "^3.1087.0", "uploadthing": "^7.7.4" }, "optionalPeers": ["@aws-sdk/client-s3", "@aws-sdk/lib-storage", "@aws-sdk/s3-request-presigner", "uploadthing"] }, "sha512-3g6aR8B2G5lRdP6kRcih7FGRk0aII+FXq+VvM/+aFV3rfmDHGkyBHJg1ggawjAoMhjuhPCEmc8RLKaQC0CTkSQ=="],
+    "@absolutejs/blob": ["@absolutejs/blob@0.7.3", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "fflate": "0.8.2", "typebox": "^1.4.8" }, "peerDependencies": { "@aws-sdk/client-s3": "^3.1087.0", "@aws-sdk/lib-storage": "^3.1087.0", "@aws-sdk/s3-request-presigner": "^3.1087.0", "uploadthing": "^7.7.4" }, "optionalPeers": ["@aws-sdk/client-s3", "@aws-sdk/lib-storage", "@aws-sdk/s3-request-presigner", "uploadthing"] }, "sha512-oPJ3UcbcHyVo08DYYBQvJpUOojoabOH9JiqHj5Ul4BQjKXadyUb7VfzSQ8+uXyUOprEDAMCiHAReNZlC1aUeeg=="],
 
     "@absolutejs/bvm": ["@absolutejs/bvm@0.1.1", "", { "optionalDependencies": { "@absolutejs/bvm-darwin-arm64": "0.1.1", "@absolutejs/bvm-darwin-x64": "0.1.1", "@absolutejs/bvm-linux-arm64": "0.1.1", "@absolutejs/bvm-linux-x64": "0.1.1", "@absolutejs/bvm-windows-arm64": "0.1.1", "@absolutejs/bvm-windows-x64": "0.1.1" }, "bin": { "bvm": "bin/bvm.js" } }, "sha512-7bvg3t3nIHUKxMGouL6KHKN1MBF3i4bdQTQypqZ6TunEyJLR+sPcJI2d/lsZLGYLyso7Vtz8xd7ZawN2O2pt8Q=="],
 
@@ -430,7 +430,7 @@
 
     "@absolutejs/bvm-windows-x64": ["@absolutejs/bvm-windows-x64@0.1.1", "", { "os": "win32", "cpu": "x64" }, "sha512-XlkK3c89uRaTsMHJHdewgF/aS+Eb5V8kx8tJTXVXnnGCgZ7GUQZfUnLeptVEuToeGe3dgncNzBOgT2+RGzOFqA=="],
 
-    "@absolutejs/changelog": ["@absolutejs/changelog@0.9.0", "", { "dependencies": { "typescript": "^5.8.3" }, "bin": { "absolute-changelog": "dist/cli.js" } }, "sha512-O7h4y+9Cs2Rt/HPpIGJcyd7bWUGQpb5t5vFVULLhY7Zzqq6OcraOq7AvJevKeFnf27JPefqKhQdbJx6eDJpnOw=="],
+    "@absolutejs/changelog": ["@absolutejs/changelog@0.9.1", "", { "dependencies": { "typescript": "^5.8.3" }, "bin": { "absolute-changelog": "dist/cli.js" } }, "sha512-IwTgqv/kf8jIdOQnQJaBvdo0a+fBy8jxdKf5dVXwXcEKxtIO7DH5Nssg1hR0alOBksw4vxn8WlLTa4qpvg7UaA=="],
 
     "@absolutejs/deploy": ["@absolutejs/deploy@0.34.2", "", { "dependencies": { "google-auth-library": "10.9.0" } }, "sha512-SQOEAGDA3qwyBOPj2b1pT7ehYNYasSLa77D9Ag2huOfWx4z7Ejg94gEkSHCq/FC7YfAWm5kjxEg6ObEKSEcxGQ=="],
 
@@ -440,7 +440,7 @@
 
     "@absolutejs/devices-expo": ["@absolutejs/devices-expo@0.0.13", "", { "dependencies": { "@react-native-async-storage/async-storage": "2.2.0", "expo-application": "~57.0.2", "expo-device": "~57.0.1", "expo-linking": "~57.0.8", "expo-localization": "~57.0.1", "expo-network": "~57.0.1" }, "peerDependencies": { "@absolutejs/devices": "^0.7.0", "expo": ">=57 <58", "expo-clipboard": ">=57 <58", "expo-document-picker": ">=57 <58", "expo-file-system": ">=57 <58", "expo-haptics": ">=57 <58", "expo-image-manipulator": ">=57 <58", "expo-image-picker": ">=57 <58", "expo-location": ">=57 <58", "expo-navigation-bar": ">=57 <58", "expo-notifications": ">=57 <58", "expo-sharing": ">=57 <58", "expo-status-bar": ">=57 <58", "react-native": ">=0.86 <0.87" }, "optionalPeers": ["expo-clipboard", "expo-document-picker", "expo-file-system", "expo-haptics", "expo-image-manipulator", "expo-image-picker", "expo-location", "expo-navigation-bar", "expo-notifications", "expo-sharing", "expo-status-bar"] }, "sha512-Q743g2e71I2Y1BM4XkcUIIKg0D+KjyQaKSGlEKjcQ7gYn4YSW3RsOU5w0ODNNDDj/2CviLdYq5QqHKkFDaMryw=="],
 
-    "@absolutejs/dispatch": ["@absolutejs/dispatch@0.9.0", "", { "dependencies": { "@absolutejs/manifest": "^0.9.0", "@absolutejs/telemetry": "^0.2.0", "@sinclair/typebox": "^0.34.0" }, "peerDependencies": { "@absolutejs/audit": ">= 0.0.1" }, "optionalPeers": ["@absolutejs/audit"] }, "sha512-8rF1diMvDomvm5f9JIU31LjmFdWF8sUnFANkjT/faqBYyWNkLhm1C/or7bX+q6lWxdKOOv+Cp/x/84Om0meAkw=="],
+    "@absolutejs/dispatch": ["@absolutejs/dispatch@0.9.4", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@absolutejs/reliability": "^0.1.2", "@absolutejs/telemetry": ">=0.2.0 <0.4.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/audit": ">=0.0.1 <0.3.0" }, "optionalPeers": ["@absolutejs/audit"] }, "sha512-NddqlzKy2BkCuekDRSihML8sY6TxViyNd5nzmfmxvuGMuRmPUk3SvH9Zzpl2TbRwx2SfNRDWQWxkaW0FVWlr6g=="],
 
     "@absolutejs/fixture-capacitor-android-authenticated-release": ["@absolutejs/fixture-capacitor-android-authenticated-release@workspace:tests/fixtures/capacitor-android-authenticated-release"],
 
@@ -470,25 +470,27 @@
 
     "@absolutejs/fixture-vue-package-picker": ["@absolutejs/fixture-vue-package-picker@workspace:tests/fixtures/_packages/vue-package-picker"],
 
-    "@absolutejs/handoff": ["@absolutejs/handoff@0.1.0", "", { "dependencies": { "@absolutejs/manifest": "0.7.2", "@sinclair/typebox": "0.34.52" } }, "sha512-P9Wr2oyYBcj7mriCV4h9zRlLGijee/7DW8USVkl/m4ovql7zpITy547jy6j8+HC5v5Ocs+TVcMYmrROEEBupNg=="],
+    "@absolutejs/handoff": ["@absolutejs/handoff@0.1.2", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-Gp6/JAqKQbKESDm/3QLDh9t7QPbllz7u/vgmXrIR3WrPFAlAGOyjOwFLtRlR2xpFiqYv9tODi1NcJENsFoWK1Q=="],
 
     "@absolutejs/http": ["@absolutejs/http@0.0.2", "", {}, "sha512-dR7gIgS/05dpn7bfdBDiesPZp+32Mm4wBWDMoQHIsJIhWf5RtyGNoQrDrczBfoql4ehjD/p9DdDOgHD1RDSe3g=="],
 
     "@absolutejs/linked-providers": ["@absolutejs/linked-providers@0.0.6", "", {}, "sha512-mk9vZLqUowxHo4dGuKjOU+MwI4/PxwlR9SehMdkivQv2QzoIYOO0vnIfPhc3TdNy+8YFQJggxk3UyErujrAu2A=="],
 
-    "@absolutejs/manifest": ["@absolutejs/manifest@0.9.0", "", { "peerDependencies": { "@sinclair/typebox": ">=0.34.0 <0.35.0" }, "bin": { "absolute-manifest": "dist/cli.js" } }, "sha512-naNDdwNoWQgJ3HuFbAu1UcOVR7SGpLBJz/seO8MMX32vrxk6esgzY7OB1CL8YDOegtI/EqQfcvnulnP66A9aGg=="],
+    "@absolutejs/manifest": ["@absolutejs/manifest@0.10.0", "", { "peerDependencies": { "typebox": ">=1.3.0 <2" }, "bin": { "absolute-manifest": "dist/cli.js" } }, "sha512-aBzi7PPFfEl51DdJfB2XXT5KHBiLlB0KeNHsU68XnfeqZmjOtFdxlcxYjbGep94sDTCgAbapNLCT+D4azDL5Eg=="],
 
-    "@absolutejs/pwa": ["@absolutejs/pwa@0.18.1", "", { "dependencies": { "@absolutejs/devices": ">=0.6.0 <0.8.0", "@absolutejs/manifest": "^0.9.0", "@absolutejs/sync": ">=2.29.0 <4", "@sinclair/typebox": "^0.34.0", "web-push": "^3.6.7" } }, "sha512-eeXySLz37ppIX/cfkP6mSCVtk0qQiZhy9KzWdacVAeM0yyyqabkhcPMGsbcyQ8qIbiWyFZgzhQRwgrYlRDf9oA=="],
+    "@absolutejs/pwa": ["@absolutejs/pwa@0.18.2", "", { "dependencies": { "@absolutejs/devices": ">=0.6.0 <0.8.0", "@absolutejs/manifest": "^0.10.0", "@absolutejs/sync": "^3.4.6", "typebox": "^1.4.8", "web-push": "^3.6.7" } }, "sha512-UB+6pt6q52LK/5yAnjWSRCeQu38FNh+zrmkCSa5hP+gASJGV8gvDJKAQNnI9xAdr58vWBdAXjuG4WAD+Z3V5MA=="],
 
-    "@absolutejs/scoped-state": ["@absolutejs/scoped-state@0.2.2", "", { "dependencies": { "@absolutejs/manifest": "^0.9.0", "@sinclair/typebox": "^0.34.0" }, "peerDependencies": { "elysia": "^2.0.0-beta.6" } }, "sha512-Z5MdenEWVrOR9C9X9zeJJEY7NUNJu1yPLVnJOxE9wXxTtsgOod5pcg2WZQVOK+Pkm6kGYI3F13K12pdO59TZXQ=="],
+    "@absolutejs/reliability": ["@absolutejs/reliability@0.1.2", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-XAz1sfJEwN9RJkTQwEsetKMQidKHHENaIyzvNTFUqa2AzwFSXR4S8nHoQTqcQBZLF99nLLDm9HzMa0/ydQGDSA=="],
 
-    "@absolutejs/sync": ["@absolutejs/sync@3.0.0", "", { "dependencies": { "@absolutejs/manifest": "^0.9.0", "@absolutejs/telemetry": ">=0.2.0 <0.4.0", "@sinclair/typebox": "^0.34.0" }, "peerDependencies": { "@absolutejs/isolated-jsc": ">=0.12.2 <0.13.0", "@angular/core": ">=21.2.18 <22", "@elysia/cron": "^2.0.0-rc.0", "@modelcontextprotocol/sdk": ">=1.29.0 <2", "@tanstack/db": ">=0.6.16 <0.7", "drizzle-orm": ">=1.0.0-rc.4 <2", "elysia": "^2.0.0-rc.0", "react": ">=19.2.8 <20", "svelte": ">=5.56.7 <6", "vue": ">=3.5.40 <4" }, "optionalPeers": ["@absolutejs/isolated-jsc", "@angular/core", "@elysia/cron", "@modelcontextprotocol/sdk", "@tanstack/db", "drizzle-orm", "elysia", "react", "svelte", "vue"] }, "sha512-mBIUUICEDTqsg9lTq0BHpk113YGeIvJnAEHBAcRt0X8h2M9fnQgkcfbzGDWNk8t2i6T6kxmvrfzSFJz1+kBwlw=="],
+    "@absolutejs/scoped-state": ["@absolutejs/scoped-state@0.3.2", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "elysia": "^2.0.0-beta.6" } }, "sha512-uliw9vEH02k4CmUO6NRNoOoxy4e76Oa+tFL8VaU5eVJJs7ZHTpUnlG9e5umn1MK3K1WOBnCbaMcPojO8puq3lg=="],
+
+    "@absolutejs/sync": ["@absolutejs/sync@3.4.6", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@absolutejs/telemetry": ">=0.2.0 <0.4.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/isolated-jsc": ">=0.12.2 <1.0.0", "@angular/core": ">=21.2.18 <22", "@elysia/cron": "^2.0.0-rc.0", "@modelcontextprotocol/sdk": ">=1.29.0 <2", "@tanstack/db": ">=0.6.16 <0.7", "drizzle-orm": ">=1.0.0-rc.4 <2", "elysia": "^2.0.0-rc.0", "react": ">=19.2.8 <20", "svelte": ">=5.56.7 <6", "vue": ">=3.5.40 <4" }, "optionalPeers": ["@absolutejs/isolated-jsc", "@angular/core", "@elysia/cron", "@modelcontextprotocol/sdk", "@tanstack/db", "drizzle-orm", "elysia", "react", "svelte", "vue"] }, "sha512-vDQRaPxdfTZV23zWabcpfW8EXJ7N4b6vbklnqWOQ9D6+LScrCaBxxAbAdcRrt52KBZoXrxe6Qv/XGbLQdUAXMA=="],
 
     "@absolutejs/sync-capacitor": ["@absolutejs/sync-capacitor@0.9.5", "", { "dependencies": { "@noble/ciphers": "^2.3.0" }, "peerDependencies": { "@absolutejs/devices": ">=0.2.0 <0.4.0 || ^0.7.0", "@absolutejs/devices-capacitor": ">=0.3.1 <0.5.0 || ^0.8.0", "@absolutejs/sync": ">=2.29.0 <4", "@capacitor-community/sqlite": ">=8.1.1 <9", "@capacitor/core": ">=8 <9" } }, "sha512-IfJVQTNmh8PJXGNDFAHGjW805Jm81X31WTzjbChTcZYvsYeLqjlM76LLSIsTU1AFmC1Cw9mZ3EbC39dGMeAK2A=="],
 
     "@absolutejs/sync-expo": ["@absolutejs/sync-expo@0.0.5", "", { "dependencies": { "@noble/ciphers": "^2.3.0" }, "peerDependencies": { "@absolutejs/sync": ">=2.31.0 <4", "expo-background-task": ">=57 <58", "expo-crypto": ">=57 <58", "expo-network": ">=57 <58", "expo-secure-store": ">=57 <58", "expo-sqlite": ">=57 <58", "expo-task-manager": ">=57 <58", "react-native": ">=0.86 <0.87" } }, "sha512-EYjfCcGS1WSSVeYysJeEVGImaK0Jqrll1dio+LVBZvPUkgopbPErNHIWL0YB3EpeTC2ihsFePXB5Ts0TWBSwCQ=="],
 
-    "@absolutejs/telemetry": ["@absolutejs/telemetry@0.2.1", "", { "dependencies": { "@absolutejs/handoff": "0.1.0" } }, "sha512-F3xGrKQ9d9MILlTw3glURAaMWzYTq7zo3XPvIdybWS7tv0KTRXqrC73I0AB5hjwj3k3zYCEWf0IgHPtBU2sMhA=="],
+    "@absolutejs/telemetry": ["@absolutejs/telemetry@0.3.3", "", { "dependencies": { "@absolutejs/handoff": "^0.1.1" }, "peerDependencies": { "drizzle-orm": ">=1.0.0-rc.4 <2" }, "optionalPeers": ["drizzle-orm"] }, "sha512-VLYyGCUOQ+zUQwLL9VKiRf3jZJ+6BM074VutSMyc1ZyfZLHhlUOc6gvx5IQ6FXjzGBE6EGTbTTVGpK6L+vLZ8g=="],
 
     "@absolutejs/test-expo-hmr": ["@absolutejs/test-expo-hmr@workspace:tests/fixtures/expo-hmr"],
 
@@ -506,7 +508,7 @@
 
     "@absolutejs/vue-check-windows-x64": ["@absolutejs/vue-check-windows-x64@0.4.0", "", { "os": "win32", "cpu": "x64" }, "sha512-q2a+KBAW9GgMlQa3hb+D0bkrsVweXXb/PNpWKElgWRI+4nLgPnu0n7rx/Q66AkmryEVl78nOtJWCK9mN3VGQkQ=="],
 
-    "@absolutejs/vulnerabilities": ["@absolutejs/vulnerabilities@0.17.5", "", { "dependencies": { "@absolutejs/manifest": "0.9.0", "@renovatebot/pep440": "5.0.0", "@sinclair/typebox": "0.34.52", "packageurl-js": "2.0.1", "semver": "7.8.5" }, "bin": { "absolute-vulnerability-evidence": "dist/evidence-cli.js" } }, "sha512-bJ01wIImwOQ/FF8iwE5TJhbyJHhuYojAg6BMW0X7Q7b3ZADbofnqiT5iz3KY+EIWaTFAtasXCJVjHC2aO0Vw3A=="],
+    "@absolutejs/vulnerabilities": ["@absolutejs/vulnerabilities@0.17.6", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@renovatebot/pep440": "5.0.0", "packageurl-js": "2.0.1", "semver": "7.8.5", "typebox": "^1.4.8" }, "bin": { "absolute-vulnerability-evidence": "dist/evidence-cli.js" } }, "sha512-xSCooConktMRVKSeC0uAMqJaB8xLG8Ewy3ZKa04aFrNiS5XsabwGIzr5hiWSXnAxgDhqnz+iv/bGvm3ZVr6vyw=="],
 
     "@adobe/css-tools": ["@adobe/css-tools@4.3.3", "", {}, "sha512-rE0Pygv0sEZ4vBWHlAgJLGDU7Pm8xoO6p3wsEceb7GYAjScrOHpEo8KK/eVkAcnSM+slAEtXjA2JpdjLp4fJQQ=="],
 
@@ -1912,6 +1914,8 @@
 
     "fetch-nodeshim": ["fetch-nodeshim@0.4.10", "", {}, "sha512-m6I8ALe4L4XpdETy7MJZWs6L1IVMbjs99bwbpIKphxX+0CTns4IKDWJY0LWfr4YsFjfg+z1TjzTMU8lKl8rG0w=="],
 
+    "fflate": ["fflate@0.8.2", "", {}, "sha512-cPJU47OaAoCbg0pBvzsgpTPhmhqI5eJjh/JIu8tPj5q+T7iLvW/JAYUqmE7KOB4R1ZyEhzBaIQpQpardBF5z8A=="],
+
     "file-entry-cache": ["file-entry-cache@8.0.0", "", { "dependencies": { "flat-cache": "^4.0.0" } }, "sha512-XXTUwCvisa5oacNGRP9SfNtYBNAMi+RPwBFmblZEF7N7swHYQS6/Zfk7SRwx4D5j3CH211YNRco1DEMNVfZCnQ=="],
 
     "fill-range": ["fill-range@7.1.1", "", { "dependencies": { "to-regex-range": "^5.0.1" } }, "sha512-YsGpe3WHLK8ZYi4tWDg2Jy3ebRz2rXowDxnld4bkQB00cc/1Zw9AWnC0i9ztDJitivtQvaI9KaLyKrc+hBW0yg=="],
@@ -2754,7 +2758,7 @@
 
     "type-fest": ["type-fest@0.7.1", "", {}, "sha512-Ne2YiiGN8bmrmJJEuTWTLJR32nh/JdL1+PSicowtNb0WFpn59GK8/lfD61bVtzguz7b3PBt74nxpv/Pw5po5Rg=="],
 
-    "typebox": ["typebox@1.4.3", "", {}, "sha512-u3nyf7ZciAv1GOijVpI0TDt9At5wmEi7lSHSlRrnjuThv1DcB7fgGBqqrz+fGZ54jAfTpOOX0JXwxSIg3pnxQA=="],
+    "typebox": ["typebox@1.4.8", "", {}, "sha512-f+JRzrqPeTFAPWt7V8GA5T42MZHOIpjLVAqZYo/wQ4Wze/hjd3xz4Vul2ps53Bky1Ko+fees1Pe7CWH121Rhaw=="],
 
     "typescript": ["typescript@5.9.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="],
 
@@ -2898,13 +2902,13 @@
 
     "zustand": ["zustand@5.0.12", "", { "peerDependencies": { "@types/react": ">=18.0.0", "immer": ">=9.0.6", "react": ">=18.0.0", "use-sync-external-store": ">=1.2.0" }, "optionalPeers": ["@types/react", "immer", "react", "use-sync-external-store"] }, "sha512-i77ae3aZq4dhMlRhJVCYgMLKuSiZAaUPAct2AksxQ+gOtimhGMdXljRT21P5BNpeT4kXlLIckvkPM029OljD7g=="],
 
-    "@absolutejs/auth/@absolutejs/manifest": ["@absolutejs/manifest@0.10.0", "", { "peerDependencies": { "typebox": ">=1.3.0 <2" }, "bin": { "absolute-manifest": "dist/cli.js" } }, "sha512-aBzi7PPFfEl51DdJfB2XXT5KHBiLlB0KeNHsU68XnfeqZmjOtFdxlcxYjbGep94sDTCgAbapNLCT+D4azDL5Eg=="],
-
-    "@absolutejs/blob/@absolutejs/manifest": ["@absolutejs/manifest@0.7.2", "", { "peerDependencies": { "@sinclair/typebox": ">=0.34.0 <0.35.0" }, "bin": { "absolute-manifest": "dist/cli.js" } }, "sha512-NSVzC4yHbH+n+WCNdWYrpbc+3k5rOfO4X85Ku9VCP8teRaa2VEibp29Cyvg9rQARUGaQjGGTz+l+APqM0+odxg=="],
+    "@absolutejs/auth/typebox": ["typebox@1.4.3", "", {}, "sha512-u3nyf7ZciAv1GOijVpI0TDt9At5wmEi7lSHSlRrnjuThv1DcB7fgGBqqrz+fGZ54jAfTpOOX0JXwxSIg3pnxQA=="],
 
     "@absolutejs/fixture-capacitor-android-authenticated-release/@absolutejs/devices": ["@absolutejs/devices@0.7.0", "", {}, "sha512-yRMk/Fvyiv/n7btoDmS2YNos3uZ4URxpV6zsJ71bZaFVCR/rqwma1rhonluj15yBMWUhhwWF3jb2avfEZynzWw=="],
 
     "@absolutejs/fixture-capacitor-android-authenticated-release/@absolutejs/devices-capacitor": ["@absolutejs/devices-capacitor@0.8.1", "", { "dependencies": { "@capacitor/app": "^8.0.0", "@capacitor/browser": "^8.0.0", "@capacitor/network": "^8.0.0", "@capacitor/preferences": "^8.0.0" }, "peerDependencies": { "@absolutejs/devices": "^0.7.0", "@capacitor/camera": ">=8.1 <9", "@capacitor/clipboard": ">=8 <9", "@capacitor/core": ">=8 <9", "@capacitor/file-viewer": ">=2 <3", "@capacitor/filesystem": ">=8.1 <9", "@capacitor/geolocation": ">=8.2 <9", "@capacitor/haptics": ">=8 <9", "@capacitor/keyboard": ">=8 <9", "@capacitor/local-notifications": ">=8.2 <8.3", "@capacitor/push-notifications": ">=8.1 <9", "@capacitor/share": ">=8 <9" }, "optionalPeers": ["@capacitor/camera", "@capacitor/clipboard", "@capacitor/file-viewer", "@capacitor/filesystem", "@capacitor/geolocation", "@capacitor/haptics", "@capacitor/keyboard", "@capacitor/local-notifications", "@capacitor/push-notifications", "@capacitor/share"] }, "sha512-CZBsF4rYVsKLNhGcdKuddfc2LPpR9VnLqHxDm0mImq25TEjSKxzmdHyCqcqW0BD2tkF/DjcQPAmIHlyNQ6B7dQ=="],
+
+    "@absolutejs/fixture-capacitor-android-authenticated-release/@absolutejs/sync": ["@absolutejs/sync@3.0.0", "", { "dependencies": { "@absolutejs/manifest": "^0.9.0", "@absolutejs/telemetry": ">=0.2.0 <0.4.0", "@sinclair/typebox": "^0.34.0" }, "peerDependencies": { "@absolutejs/isolated-jsc": ">=0.12.2 <0.13.0", "@angular/core": ">=21.2.18 <22", "@elysia/cron": "^2.0.0-rc.0", "@modelcontextprotocol/sdk": ">=1.29.0 <2", "@tanstack/db": ">=0.6.16 <0.7", "drizzle-orm": ">=1.0.0-rc.4 <2", "elysia": "^2.0.0-rc.0", "react": ">=19.2.8 <20", "svelte": ">=5.56.7 <6", "vue": ">=3.5.40 <4" }, "optionalPeers": ["@absolutejs/isolated-jsc", "@angular/core", "@elysia/cron", "@modelcontextprotocol/sdk", "@tanstack/db", "drizzle-orm", "elysia", "react", "svelte", "vue"] }, "sha512-mBIUUICEDTqsg9lTq0BHpk113YGeIvJnAEHBAcRt0X8h2M9fnQgkcfbzGDWNk8t2i6T6kxmvrfzSFJz1+kBwlw=="],
 
     "@absolutejs/fixture-capacitor-android-release/@absolutejs/devices": ["@absolutejs/devices@0.7.0", "", {}, "sha512-yRMk/Fvyiv/n7btoDmS2YNos3uZ4URxpV6zsJ71bZaFVCR/rqwma1rhonluj15yBMWUhhwWF3jb2avfEZynzWw=="],
 
@@ -2914,13 +2918,11 @@
 
     "@absolutejs/fixture-expo-android-authenticated-release/@absolutejs/devices-expo": ["@absolutejs/devices-expo@0.0.12", "", { "dependencies": { "@react-native-async-storage/async-storage": "2.2.0", "expo-application": "~57.0.2", "expo-device": "~57.0.1", "expo-linking": "~57.0.8", "expo-localization": "~57.0.1", "expo-network": "~57.0.1" }, "peerDependencies": { "@absolutejs/devices": "^0.7.0", "expo": ">=57 <58", "expo-clipboard": ">=57 <58", "expo-document-picker": ">=57 <58", "expo-file-system": ">=57 <58", "expo-haptics": ">=57 <58", "expo-image-manipulator": ">=57 <58", "expo-image-picker": ">=57 <58", "expo-location": ">=57 <58", "expo-navigation-bar": ">=57 <58", "expo-notifications": ">=57 <58", "expo-sharing": ">=57 <58", "expo-status-bar": ">=57 <58", "react-native": ">=0.86 <0.87" }, "optionalPeers": ["expo-clipboard", "expo-document-picker", "expo-file-system", "expo-haptics", "expo-image-manipulator", "expo-image-picker", "expo-location", "expo-navigation-bar", "expo-notifications", "expo-sharing", "expo-status-bar"] }, "sha512-5gp54JSZfrvgs8HOagE1lqbqjsnwUWg4nLrgXCNkzSXwLd7kU4d37USM5itPRRZt8BG99qbl+XG6dQDPji8z6g=="],
 
+    "@absolutejs/fixture-expo-android-authenticated-release/@absolutejs/sync": ["@absolutejs/sync@3.0.0", "", { "dependencies": { "@absolutejs/manifest": "^0.9.0", "@absolutejs/telemetry": ">=0.2.0 <0.4.0", "@sinclair/typebox": "^0.34.0" }, "peerDependencies": { "@absolutejs/isolated-jsc": ">=0.12.2 <0.13.0", "@angular/core": ">=21.2.18 <22", "@elysia/cron": "^2.0.0-rc.0", "@modelcontextprotocol/sdk": ">=1.29.0 <2", "@tanstack/db": ">=0.6.16 <0.7", "drizzle-orm": ">=1.0.0-rc.4 <2", "elysia": "^2.0.0-rc.0", "react": ">=19.2.8 <20", "svelte": ">=5.56.7 <6", "vue": ">=3.5.40 <4" }, "optionalPeers": ["@absolutejs/isolated-jsc", "@angular/core", "@elysia/cron", "@modelcontextprotocol/sdk", "@tanstack/db", "drizzle-orm", "elysia", "react", "svelte", "vue"] }, "sha512-mBIUUICEDTqsg9lTq0BHpk113YGeIvJnAEHBAcRt0X8h2M9fnQgkcfbzGDWNk8t2i6T6kxmvrfzSFJz1+kBwlw=="],
+
     "@absolutejs/fixture-expo-android-release/@absolutejs/devices": ["@absolutejs/devices@0.7.1", "", {}, "sha512-DKNxkho6BGmdf0/tLnteXCYd3FYzCKFWvnLyk9oTSzqB0zGR1lOiFWHuErW5CrFxCK/iKVLDL+8Wx5W6H+1IZQ=="],
 
     "@absolutejs/fixture-expo-android-release/@absolutejs/devices-expo": ["@absolutejs/devices-expo@0.0.12", "", { "dependencies": { "@react-native-async-storage/async-storage": "2.2.0", "expo-application": "~57.0.2", "expo-device": "~57.0.1", "expo-linking": "~57.0.8", "expo-localization": "~57.0.1", "expo-network": "~57.0.1" }, "peerDependencies": { "@absolutejs/devices": "^0.7.0", "expo": ">=57 <58", "expo-clipboard": ">=57 <58", "expo-document-picker": ">=57 <58", "expo-file-system": ">=57 <58", "expo-haptics": ">=57 <58", "expo-image-manipulator": ">=57 <58", "expo-image-picker": ">=57 <58", "expo-location": ">=57 <58", "expo-navigation-bar": ">=57 <58", "expo-notifications": ">=57 <58", "expo-sharing": ">=57 <58", "expo-status-bar": ">=57 <58", "react-native": ">=0.86 <0.87" }, "optionalPeers": ["expo-clipboard", "expo-document-picker", "expo-file-system", "expo-haptics", "expo-image-manipulator", "expo-image-picker", "expo-location", "expo-navigation-bar", "expo-notifications", "expo-sharing", "expo-status-bar"] }, "sha512-5gp54JSZfrvgs8HOagE1lqbqjsnwUWg4nLrgXCNkzSXwLd7kU4d37USM5itPRRZt8BG99qbl+XG6dQDPji8z6g=="],
-
-    "@absolutejs/handoff/@absolutejs/manifest": ["@absolutejs/manifest@0.7.2", "", { "peerDependencies": { "@sinclair/typebox": ">=0.34.0 <0.35.0" }, "bin": { "absolute-manifest": "dist/cli.js" } }, "sha512-NSVzC4yHbH+n+WCNdWYrpbc+3k5rOfO4X85Ku9VCP8teRaa2VEibp29Cyvg9rQARUGaQjGGTz+l+APqM0+odxg=="],
-
-    "@absolutejs/sync/@absolutejs/telemetry": ["@absolutejs/telemetry@0.3.1", "", { "dependencies": { "@absolutejs/handoff": "0.1.0" }, "peerDependencies": { "drizzle-orm": ">=1.0.0-rc.4 <2" }, "optionalPeers": ["drizzle-orm"] }, "sha512-Apd/FfS1BbDyeMDwoWsSx8ql5MeLjLY7MQn0yAHz1T1wxqpnQgFTdYKbvqcfAJ6/hpQLTHw4EY/QkihwtQuPjQ=="],
 
     "@absolutejs/vue-check/@vue/language-core": ["@vue/language-core@3.3.14", "", { "dependencies": { "@volar/language-core": "2.4.30", "@vue/compiler-dom": "^3.5.0", "@vue/shared": "^3.5.0", "alien-signals": "^3.2.1", "muggle-string": "^0.4.1", "path-browserify": "^1.0.1", "picomatch": "^4.0.4" } }, "sha512-kRB+3hHg0c+BdD1XLAvwjVMQd5pC05zijSlPDRI3ERvC/s04JlRs5upy2KjeMg/9m9oD5zuMVh9yVvkKfZqoJg=="],
 
@@ -3349,6 +3351,10 @@
     "xml2js/sax": ["sax@1.6.0", "", {}, "sha512-6R3J5M4AcbtLUdZmRv2SygeVaM7IhrLXu9BmnOGmmACak8fiUtOsYNWUS4uK7upbmHIBbLBeFeI//477BKLBzA=="],
 
     "xml2js/xmlbuilder": ["xmlbuilder@11.0.1", "", {}, "sha512-fDlsI/kFEx7gLvbecc0/ohLG50fugQp8ryHzMTuW9vSa1GJ0XYWKnhsUx7oie3G98+r56aTQIUB4kht42R3JvA=="],
+
+    "@absolutejs/fixture-capacitor-android-authenticated-release/@absolutejs/sync/@absolutejs/manifest": ["@absolutejs/manifest@0.9.0", "", { "peerDependencies": { "@sinclair/typebox": ">=0.34.0 <0.35.0" }, "bin": { "absolute-manifest": "dist/cli.js" } }, "sha512-naNDdwNoWQgJ3HuFbAu1UcOVR7SGpLBJz/seO8MMX32vrxk6esgzY7OB1CL8YDOegtI/EqQfcvnulnP66A9aGg=="],
+
+    "@absolutejs/fixture-expo-android-authenticated-release/@absolutejs/sync/@absolutejs/manifest": ["@absolutejs/manifest@0.9.0", "", { "peerDependencies": { "@sinclair/typebox": ">=0.34.0 <0.35.0" }, "bin": { "absolute-manifest": "dist/cli.js" } }, "sha512-naNDdwNoWQgJ3HuFbAu1UcOVR7SGpLBJz/seO8MMX32vrxk6esgzY7OB1CL8YDOegtI/EqQfcvnulnP66A9aGg=="],
 
     "@absolutejs/vue-check/@vue/language-core/alien-signals": ["alien-signals@3.2.1", "", {}, "sha512-I8FjmltrfnDFoZedi5CG8DghVYNhzb/Ijluz7tCSJH0xpd0484Kowhbb1XDYOxfJpU1p5wnM2X54dA+IfGyD1g=="],
 

@@ -1,8 +1,9 @@
 import { env as bunEnv } from 'bun';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { Type, type TProperties } from '@sinclair/typebox';
-import { Value, type ValueError } from '@sinclair/typebox/value';
+import { Type, type TProperties } from 'typebox';
+import type { TLocalizedValidationError } from 'typebox/error';
+import { Value } from 'typebox/value';
 import { registerEnvFormats } from './envFormats';
 import {
 	envPlaceholders,
@@ -17,11 +18,19 @@ const isSensitive = (key: string) => SENSITIVE_PATTERN.test(key);
 const formatEnvErrors = (
 	properties: TProperties,
 	converted: Record<string, unknown>,
-	errors: ValueError[]
+	errors: TLocalizedValidationError[]
 ) => {
-	const errorsByKey = new Map<string, ValueError>();
-	for (const error of errors) {
-		const key = error.path.replace(/^\//, '');
+	const errorsByKey = new Map<string, TLocalizedValidationError>();
+	/* A missing property is reported on the object, not under its own
+	 * path: the names are in the error's `requiredProperties`. */
+	const keysOf = (error: TLocalizedValidationError) =>
+		error.keyword === 'required'
+			? error.params.requiredProperties
+			: [error.instancePath.replace(/^\//, '')];
+	const keyed = errors.flatMap((error) =>
+		keysOf(error).map((key) => ({ error, key }))
+	);
+	for (const { error, key } of keyed) {
 		if (!key || errorsByKey.has(key)) continue;
 		errorsByKey.set(key, error);
 	}
@@ -101,15 +110,20 @@ export const defineEnv = <T extends TProperties>(properties: T) => {
 		);
 	}
 
+	/* Only the variables that are set. `Value.Convert` turns an
+	 * `undefined` into `""` or `0`, so a key carried as `undefined` would
+	 * reach validation as a value and a required variable that is not set
+	 * would pass. */
 	const raw: Record<string, unknown> = {};
 	for (const key of Object.keys(properties)) {
-		raw[key] = bunEnv[key];
+		const value = bunEnv[key];
+		if (value !== undefined) raw[key] = value;
 	}
 
 	Value.Default(schema, raw);
 	const converted = Value.Convert(schema, raw);
 
-	const errors = [...Value.Errors(schema, converted)];
+	const errors = Value.Errors(schema, converted);
 	if (errors.length > 0) {
 		throw new Error(formatEnvErrors(properties, raw, errors));
 	}

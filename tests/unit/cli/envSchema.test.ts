@@ -19,7 +19,7 @@ let previousCwd = '';
 
 beforeEach(async () => {
 	/* Inside the repo so the fixture's `import { Type } from
-	 * '@sinclair/typebox'` resolves from node_modules — a fixture in the
+	 * 'typebox'` resolves from node_modules — a fixture in the
 	 * OS temp directory cannot see it, and the import failure then looks
 	 * exactly like the schema being unreadable. */
 	directory = await mkdtemp(
@@ -38,7 +38,7 @@ const writeEnvModule = async (path: string, body: string) => {
 	await mkdir(join(directory, path, '..'), { recursive: true });
 	await writeFile(
 		join(directory, path),
-		`import { Type } from '@sinclair/typebox';\nimport { defineEnv } from ${JSON.stringify(DEFINE_ENV)};\n${body}\n`
+		`import { Type } from 'typebox';\nimport { defineEnv } from ${JSON.stringify(DEFINE_ENV)};\n${body}\n`
 	);
 
 	return join(directory, path);

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { env, Glob } from 'bun';
-import { Value } from '@sinclair/typebox/value';
+import { Value } from 'typebox/value';
 import { LIST_TUI_COLUMN_GAP } from '../../constants';
 import { colors, padLine } from '../tuiPrimitives';
 import {

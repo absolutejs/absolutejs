@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { Type } from '@sinclair/typebox';
+import { t } from 'elysia';
+import { Type } from 'typebox';
+import { Format } from 'typebox/format';
 import { defineEnv } from '../../../src/utils/defineEnv';
 import { ENV_FORMATS } from '../../../src/utils/envFormats';
 import { ENV_INSPECT_VARIABLE } from '../../../src/utils/envInspect';
@@ -29,6 +31,22 @@ describe('reading the environment', () => {
 		);
 	});
 
+	/* An app declares its env with Elysia's `t`, which is TypeBox 1.x. On
+	 * @sinclair/typebox, `Value.Default` did not recognise those schemas
+	 * and skipped their defaults, so an unset variable with a default
+	 * failed as missing. */
+	test("a default on Elysia's `t` fills in", () => {
+		expect(defineEnv({ PORT: t.Number({ default: 3000 }) }).PORT).toBe(
+			3000
+		);
+	});
+
+	test('an optional variable that is not set stays unset', () => {
+		expect(
+			defineEnv({ LOG_LEVEL: Type.Optional(Type.String()) }).LOG_LEVEL
+		).toBeUndefined();
+	});
+
 	/* Everything arrives as a string, so a schema asking for a number has
 	 * to coerce or no numeric variable could ever be declared. */
 	test('a numeric string is coerced', () => {
@@ -47,7 +65,7 @@ describe('reading the environment', () => {
 		process.env.PORT = 'notanumber';
 
 		expect(() => defineEnv({ PORT: Type.Number() })).toThrow(
-			/PORT — Expected number, got "notanumber"/u
+			/PORT — must be number, got "notanumber"/u
 		);
 	});
 
@@ -85,7 +103,7 @@ describe('string formats', () => {
 
 		expect(() =>
 			defineEnv({ DATABASE_URL: Type.String({ format: 'uri' }) })
-		).toThrow(/match 'uri' format/u);
+		).toThrow(/must match format "uri"/u);
 	});
 
 	/* `uri` is absolute. The first version of this accepted a relative one
@@ -96,6 +114,27 @@ describe('string formats', () => {
 	test('a relative reference is not a uri', () => {
 		expect(ENV_FORMATS.uri?.('/callback')).toBe(false);
 		expect(ENV_FORMATS['uri-reference']?.('/callback')).toBe(true);
+	});
+
+	/* TypeBox 1.x arrives with its own format checks registered, so
+	 * "already registered" no longer means a project registered it. */
+	test('these checks replace the ones TypeBox registers itself', () => {
+		process.env.PORT = '1';
+		defineEnv({ PORT: Type.Number() });
+
+		expect(Format.Get('uri')).toBe(ENV_FORMATS.uri);
+		expect(Format.Get('duration')).toBe(ENV_FORMATS.duration);
+	});
+
+	test('a format the project registered itself is left alone', () => {
+		const previous = Format.Get('hostname');
+		const projectCheck = (value: string) => value.startsWith('host:');
+		Format.Set('hostname', projectCheck);
+		process.env.PORT = '1';
+		defineEnv({ PORT: Type.Number() });
+
+		expect(Format.Get('hostname')).toBe(projectCheck);
+		if (previous !== undefined) Format.Set('hostname', previous);
 	});
 
 	test('the registered formats accept and reject', () => {

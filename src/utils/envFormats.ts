@@ -1,7 +1,7 @@
 /* The string formats an env schema can use.
  *
- * TypeBox ships no format validators: `FormatRegistry` starts empty, and a
- * schema naming a format it does not hold fails CLOSED. So the most
+ * TypeBox 0.34 shipped no format validators: its registry started empty,
+ * and a schema naming a format it did not hold failed CLOSED. So the most
  * natural way to declare a database URL —
  *
  *   DATABASE_URL: Type.String({ format: 'uri' })
@@ -9,7 +9,10 @@
  * — rejected every value, including correct ones, with
  * `Unknown format 'uri', got "postgres://user:pw@localhost:5432/db"`: a
  * message that blames the value and leaves the real cause unsaid. An app
- * written that way could not start at all.
+ * written that way could not start at all. TypeBox 1.x registers its own
+ * full-grammar checks and lets an unknown format through; these replace
+ * its checks for the formats below so an env schema behaves the same
+ * whichever TypeBox the project's other schemas came from.
  *
  * These are deliberately simple checks rather than the full grammars. A
  * format here answers "did someone paste the wrong KIND of thing into this
@@ -18,7 +21,7 @@
  * a precise grammar should carry a `pattern`, which TypeBox has always
  * enforced itself. */
 
-import { FormatRegistry } from '@sinclair/typebox';
+import { Format } from 'typebox/format';
 
 const HOSTNAME =
 	/^[a-z\d]([a-z\d-]{0,61}[a-z\d])?(\.[a-z\d]([a-z\d-]{0,61}[a-z\d])?)*$/iu;
@@ -103,11 +106,24 @@ export const ENV_FORMATS: Record<string, (value: string) => boolean> = {
 	uuid: isUuid
 };
 
+/* What TypeBox registered for each format before anything else could.
+ * TypeBox 1.x fills its registry with defaults when it loads, so "the
+ * registry has this format" no longer means a project registered it: the
+ * check that was there when this module loaded is TypeBox's own. */
+const TYPEBOX_DEFAULT_FORMATS = new Map(
+	Object.keys(ENV_FORMATS).map((name) => [name, Format.Get(name)])
+);
+
 /** Registers them once. Called by `defineEnv`, so a project never has to;
  *  a format the project registered itself is left alone, since its
  *  definition is more likely to be the one it meant. */
 export const registerEnvFormats = () => {
 	for (const [name, check] of Object.entries(ENV_FORMATS)) {
-		if (!FormatRegistry.Has(name)) FormatRegistry.Set(name, check);
+		const current = Format.Get(name);
+		if (
+			current === undefined ||
+			current === TYPEBOX_DEFAULT_FORMATS.get(name)
+		)
+			Format.Set(name, check);
 	}
 };

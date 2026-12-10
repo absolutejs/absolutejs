@@ -5,7 +5,7 @@ than at the first request.
 
 ```ts
 // src/env.ts
-import { Type } from '@sinclair/typebox';
+import { Type } from 'typebox';
 import { defineEnv } from '@absolutejs/absolute';
 
 export const env = defineEnv({
@@ -29,7 +29,7 @@ stack trace:
 Environment validation failed:
   ✗ DATABASE_URL — required but not set
   ✓ LOG_LEVEL — "info"
-  ✗ PORT — Expected number, got "notanumber"
+  ✗ PORT — must be number, got "notanumber"
 ```
 
 A variable whose name looks like a secret (`SECRET`, `KEY`, `TOKEN`,
@@ -42,9 +42,9 @@ becomes the place a credential leaks.
 anywhere** in the repo or its docs. Two things were wrong with it in
 practice.
 
-**A string format could never pass.** TypeBox ships no format validators —
-`FormatRegistry` starts empty and a schema naming a format it does not
-hold fails closed — so the obvious way to declare a database URL rejected
+**A string format could never pass.** TypeBox 0.34 shipped no format
+validators — `FormatRegistry` started empty and a schema naming a format it
+did not hold failed closed — so the obvious way to declare a database URL rejected
 every value, including correct ones:
 
 ```

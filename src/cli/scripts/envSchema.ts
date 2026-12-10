@@ -15,11 +15,7 @@
 
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-	OptionalKind,
-	type TProperties,
-	type TSchema
-} from '@sinclair/typebox';
+import { Type, type TProperties, type TSchema } from 'typebox';
 import {
 	clearInspectedEnvSchemas,
 	ENV_INSPECT_VARIABLE,
@@ -84,11 +80,11 @@ const declarationsOf = (properties: TProperties) =>
 	Object.entries(properties).map(([key, schema]) => ({
 		default: Reflect.get(schema, 'default'),
 		key,
-		/* TypeBox marks optionality with its own symbol, not by accepting
+		/* TypeBox marks optionality on the schema, not by accepting
 		 * `undefined`: `Value.Check(Type.Optional(Type.Boolean()),
 		 * undefined)` is false, so testing the value reported every
 		 * optional variable as required. */
-		optional: Reflect.get(schema, OptionalKind) === 'Optional',
+		optional: Type.IsOptional(schema),
 		schema,
 		type: describeType(schema)
 	}));
