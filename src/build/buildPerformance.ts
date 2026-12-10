@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { availableParallelism, freemem, loadavg } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve as resolvePath } from 'node:path';
 import { spawn } from 'node:child_process';
 
 const readCgroupHeadroom = (
@@ -43,16 +43,22 @@ export const availableBuildMemory = (
 	try {
 		const membership =
 			readText('/proc/self/cgroup').match(/^0::(.*)$/m)?.[1];
+		/* resolve, not join: a container's own namespace reads `0::/`, and
+		 * join keeps its trailing slash ("/sys/fs/cgroup/"), which never
+		 * equals the root the walk below stops at. */
 		if (membership && !membership.split('/').includes('..'))
-			group = join(cgroupRoot, membership);
+			group = resolvePath(join(cgroupRoot, membership));
 	} catch {
 		/* A cgroup namespace can expose only its mount root. */
 	}
 	while (true) {
 		const headroom = readCgroupHeadroom(group, readText);
 		if (headroom !== undefined) available = Math.min(available, headroom);
-		if (group === cgroupRoot) break;
-		group = dirname(group);
+		const parent = dirname(group);
+		/* Up to the root and no further, whatever the path looked like:
+		 * past `/`, dirname returns `/` forever. */
+		if (group === cgroupRoot || parent === group) break;
+		group = parent;
 	}
 
 	return available;

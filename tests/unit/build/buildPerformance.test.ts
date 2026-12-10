@@ -273,3 +273,39 @@ test('compression settings reject invalid limits and respect the environment ove
 			})
 		).toThrow();
 });
+
+test('a container namespace (`0::/`) reads the cgroup root once and finishes', async () => {
+	const { availableBuildMemory } =
+		await import('../../../src/build/buildPerformance');
+	const read: string[] = [];
+	const files: Record<string, string> = {
+		'/proc/meminfo': 'MemAvailable: 8192 kB\n',
+		'/proc/self/cgroup': '0::/\n',
+		'/sys/fs/cgroup/memory.current': '1048576',
+		'/sys/fs/cgroup/memory.max': '4194304'
+	};
+	const readText = (path: string) => {
+		read.push(path);
+		if (read.length > 100) throw new Error('the cgroup walk did not stop');
+
+		return files[path] ?? 'max';
+	};
+	expect(availableBuildMemory(readText, 1024)).toBe(3145728);
+	expect(read.filter((path) => path.endsWith('memory.max'))).toEqual([
+		'/sys/fs/cgroup/memory.max'
+	]);
+});
+
+test('a membership with a trailing slash still stops at the root', async () => {
+	const { availableBuildMemory } =
+		await import('../../../src/build/buildPerformance');
+	let reads = 0;
+	const readText = (path: string) => {
+		reads += 1;
+		if (reads > 100) throw new Error('the cgroup walk did not stop');
+		if (path === '/proc/self/cgroup') return '0::/parent/\n';
+
+		return path === '/proc/meminfo' ? 'MemAvailable: 4096 kB\n' : 'max';
+	};
+	expect(availableBuildMemory(readText, 1024)).toBe(4194304);
+});
