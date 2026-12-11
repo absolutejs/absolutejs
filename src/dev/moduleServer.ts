@@ -347,19 +347,65 @@ const resolveRelativeImport = (
 const NODE_BUILTIN_RE =
 	/^(?:node:|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:\/|$))/;
 
-const resolveAbsoluteSpecifier = (specifier: string, projectRoot: string) => {
+/* The nearest node_modules above a directory that holds a package, as
+ * Node and Bun look it up. */
+const findInstalledPackage = (
+	packageName: string,
+	directory: string
+): string | undefined => {
+	const candidate = join(directory, 'node_modules', packageName);
+	if (existsSync(join(candidate, 'package.json'))) return candidate;
+	const parent = dirname(directory);
+
+	return parent === directory
+		? undefined
+		: findInstalledPackage(packageName, parent);
+};
+
+const packageNameOf = (specifier: string) => {
+	const parts = specifier.split('/');
+
+	return specifier.startsWith('@') ? `${parts[0]}/${parts[1]}` : parts[0];
+};
+
+/* `searchFrom` is where to look the package up: the app by default, or the
+ * real directory of a file inside another package, whose own dependencies a
+ * strict install (Bun's isolated linker) keeps out of the app's
+ * node_modules. */
+const resolveAbsoluteSpecifier = (
+	specifier: string,
+	projectRoot: string,
+	searchFrom = projectRoot
+) => {
 	if (NODE_BUILTIN_RE.test(specifier)) return undefined;
+	const installedAt =
+		searchFrom === projectRoot
+			? undefined
+			: findInstalledPackage(packageNameOf(specifier) ?? '', searchFrom);
+	if (searchFrom !== projectRoot && installedAt === undefined)
+		return undefined;
+	/* Outside the app, a file is served by its real path: a package reached
+	 * through two symlinks must still be one module, or its module-level
+	 * state splits in two. */
+	const served = (path: string) =>
+		relative(
+			projectRoot,
+			searchFrom === projectRoot ? path : realpathSync(path)
+		);
 	try {
-		const fromExports = resolvePackageImport(specifier, [
-			'browser',
-			'import'
-		]);
-		if (fromExports) return relative(projectRoot, fromExports);
+		const fromExports = resolvePackageImport(
+			specifier,
+			['browser', 'import'],
+			installedAt
+		);
+		if (fromExports) return served(fromExports);
 
 		// Manual ESM-preferring lookup for packages with no `exports` field.
 		// `module` and `browser` win over `main` for browser dev contexts —
 		// without this, vue-router's `@vue/devtools-api` resolves to the CJS
 		// entry which has no ESM named exports and breaks at module load.
+		// A subpath that is a directory with its own package.json
+		// (`@use-gesture/core/actions`) is looked up the same way.
 		try {
 			const isScoped = specifier.startsWith('@');
 			const parts = specifier.split('/');
@@ -367,32 +413,48 @@ const resolveAbsoluteSpecifier = (specifier: string, projectRoot: string) => {
 			const subpath = isScoped
 				? parts.slice(2).join('/')
 				: parts.slice(1).join('/');
-			if (!subpath) {
-				const pkgDir = resolve(
-					projectRoot,
-					'node_modules',
-					packageName ?? ''
-				);
-				const pkgJsonPath = join(pkgDir, 'package.json');
-				if (existsSync(pkgJsonPath)) {
-					const pkg = JSON.parse(readFileSync(pkgJsonPath, 'utf-8'));
-					const esmEntry =
-						(typeof pkg.module === 'string' && pkg.module) ||
-						(typeof pkg.browser === 'string' && pkg.browser);
-					if (esmEntry) {
-						const resolved = resolve(pkgDir, esmEntry);
-						if (existsSync(resolved))
-							return relative(projectRoot, resolved);
-					}
+			const pkgDir =
+				installedAt ??
+				resolve(projectRoot, 'node_modules', packageName ?? '');
+			const entryDir = subpath ? join(pkgDir, subpath) : pkgDir;
+			const pkgJsonPath = join(entryDir, 'package.json');
+			if (existsSync(pkgJsonPath)) {
+				const pkg = JSON.parse(readFileSync(pkgJsonPath, 'utf-8'));
+				const esmEntry =
+					(typeof pkg.module === 'string' && pkg.module) ||
+					(typeof pkg.browser === 'string' && pkg.browser);
+				if (esmEntry) {
+					const resolved = resolve(entryDir, esmEntry);
+					if (existsSync(resolved)) return served(resolved);
 				}
 			}
 		} catch {
 			// Fall through to Bun's resolver.
 		}
 
-		return relative(projectRoot, Bun.resolveSync(specifier, projectRoot));
+		return served(Bun.resolveSync(specifier, searchFrom));
 	} catch {
 		// Resolution failed — caller falls through to stub
+		return undefined;
+	}
+};
+
+/* A bare import the app can't see, looked up from the importing file
+ * instead: the framework's own dev client imports its dependencies
+ * (@use-gesture/vanilla), which an isolated install keeps beside the
+ * framework rather than in the app's node_modules. */
+const resolveFromImporter = (
+	specifier: string,
+	filePath: string,
+	projectRoot: string
+) => {
+	try {
+		return resolveAbsoluteSpecifier(
+			specifier,
+			projectRoot,
+			dirname(realpathSync(filePath))
+		);
+	} catch {
 		return undefined;
 	}
 };
@@ -465,7 +527,9 @@ const rewriteImports = (
 		// the user actually installed (vue-router, react-router,
 		// svelte-routing, axios, etc.) should hydrate as real modules so
 		// they share a Vue/React/etc. instance with the rest of the page.
-		const resolved = resolveAbsoluteSpecifier(specifier, projectRoot);
+		const resolved =
+			resolveAbsoluteSpecifier(specifier, projectRoot) ??
+			resolveFromImporter(specifier, filePath, projectRoot);
 		if (resolved) {
 			return `${prefix}${srcUrl(resolved, projectRoot)}${suffix}`;
 		}
@@ -1675,8 +1739,9 @@ const transformAndCache = async (
 			};
 			let sourcePath = filePath;
 			if (!(await fileExists(sourcePath))) {
-				const { getFrameworkGeneratedDir } =
-					await import('../utils/generatedDir');
+				const { getFrameworkGeneratedDir } = await import(
+					'../utils/generatedDir'
+				);
 				const generatedAngularRoot = getFrameworkGeneratedDir(
 					'angular'
 				).replace(/\\/g, '/');
@@ -1705,8 +1770,9 @@ const transformAndCache = async (
 						resolve(projectRoot, tail)
 					];
 					try {
-						const { loadConfig } =
-							await import('../utils/loadConfig');
+						const { loadConfig } = await import(
+							'../utils/loadConfig'
+						);
 						const cfg = await loadConfig();
 						const angularDir =
 							cfg.angularDirectory &&
@@ -1794,10 +1860,12 @@ const transformAndCache = async (
 	if (isAngularGeneratedJs) {
 		const userAngularRoot = await getAngularUserRoot(projectRoot);
 		if (userAngularRoot) {
-			const { applyAngularHmrInjection } =
-				await import('./angular/hmrInjectionPlugin');
-			const { getFrameworkGeneratedDir } =
-				await import('../utils/generatedDir');
+			const { applyAngularHmrInjection } = await import(
+				'./angular/hmrInjectionPlugin'
+			);
+			const { getFrameworkGeneratedDir } = await import(
+				'../utils/generatedDir'
+			);
 			const generatedAngularRoot = getFrameworkGeneratedDir('angular');
 			const transformed = applyAngularHmrInjection(content, filePath, {
 				generatedAngularRoot,
