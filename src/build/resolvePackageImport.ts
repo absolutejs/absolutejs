@@ -25,7 +25,11 @@ const resolveExportPath = (entry: unknown, conditions: ExportConditions[]) => {
 
 export const resolvePackageImport = (
 	specifier: string,
-	conditions: ExportConditions[] = ['import']
+	conditions: ExportConditions[] = ['import'],
+	/* Where the package is installed, when it isn't in the app's own
+	 * node_modules (a dependency of another package under a strict
+	 * install). */
+	installedAt?: string
 ) => {
 	// Only handle bare module imports (not relative or absolute paths)
 	if (specifier.startsWith('.') || specifier.startsWith('/')) return null;
@@ -40,12 +44,14 @@ export const resolvePackageImport = (
 	const exportKey = subpath ? `./${subpath}` : '.';
 
 	const currentPackageJsonPath = resolve(process.cwd(), 'package.json');
-	const currentPackageJson = existsSync(currentPackageJsonPath)
-		? JSON.parse(readFileSync(currentPackageJsonPath, 'utf-8'))
-		: null;
+	const currentPackageJson =
+		installedAt === undefined && existsSync(currentPackageJsonPath)
+			? JSON.parse(readFileSync(currentPackageJsonPath, 'utf-8'))
+			: null;
 	const currentPackageDir =
 		currentPackageJson?.name === packageName ? process.cwd() : null;
 	const packageDir =
+		installedAt ??
 		currentPackageDir ??
 		resolve(process.cwd(), 'node_modules', packageName ?? '');
 	const packageJsonPath = join(packageDir, 'package.json');

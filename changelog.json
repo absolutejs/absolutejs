@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "In development, every page opened with \"DragGesture is not a constructor\": the dev toolbar's own dependency, @use-gesture/vanilla, is installed beside the framework rather than in the app's node_modules under an isolated install, so the dev server could not find it from the app and served an empty stub. A bare import the app can't resolve is now looked up from the importing file, as Node does, preferring each package's ESM entry (including a subpath folder with its own package.json), and a package reached through symlinks is served by its real path so it stays one module.",
+					"kind": "fixed",
+					"summary": "The dev toolbar works in apps installed with Bun's isolated linker or pnpm"
+				}
+			],
+			"date": "2026-12-11",
+			"version": "0.20.0-beta.496"
+		},
+		{
+			"changes": [
+				{
 					"detail": "In development, an edit that made a module throw as it loaded (a component used before the line importing it was written) reloaded the page, and the reloaded page threw before React mounted, leaving the server's HTML with nothing running. Fast Refresh then had no root to refresh, so the fix that followed never showed until someone reloaded by hand. The HMR client now notes an error from the page's own code before the page finished loading, and the next code update reloads such a page instead of patching it. Errors from other origins don't count.",
 					"kind": "fixed",
 					"summary": "A page whose code threw while it loaded comes back by itself once the fix is saved"
