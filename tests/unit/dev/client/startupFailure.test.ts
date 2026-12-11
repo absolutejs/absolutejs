@@ -3,16 +3,47 @@ import { watchStartup } from '../../../../src/dev/client/startupFailure';
 
 const ORIGIN = 'http://localhost:3000';
 
-const fakeWindow = (readyState: DocumentReadyState = 'loading') => {
-	const target = new EventTarget();
-
-	return Object.assign(target, {
-		document: { readyState },
-		location: { origin: ORIGIN }
-	});
+/* Its own listener list, not EventTarget: other unit tests install a DOM
+ * whose Event the built-in EventTarget refuses. */
+type Listener = (event: Event) => void;
+type FakePage = {
+	addEventListener: (type: string, listener: Listener) => void;
+	document: { readyState: DocumentReadyState };
+	emit: (type: string, fields?: Record<string, unknown>) => void;
+	location: { origin: string };
+	removeEventListener: (type: string, listener: Listener) => void;
 };
-const fail = (target: EventTarget, filename: string) =>
-	target.dispatchEvent(Object.assign(new Event('error'), { filename }));
+
+const fakeWindow = (readyState: DocumentReadyState = 'loading') => {
+	const listeners = new Map<string, Set<Listener>>();
+	const page: FakePage = {
+		document: { readyState },
+		location: { origin: ORIGIN },
+		addEventListener: (type: string, listener: (event: Event) => void) => {
+			const forType = listeners.get(type) ?? new Set();
+			forType.add(listener);
+			listeners.set(type, forType);
+		},
+		emit: (type: string, fields: Record<string, unknown> = {}) => {
+			const event: Record<string, unknown> = { type, ...fields };
+			listeners
+				.get(type)
+				?.forEach((listener) =>
+					Reflect.apply(listener, undefined, [event])
+				);
+		},
+		removeEventListener: (
+			type: string,
+			listener: (event: Event) => void
+		) => {
+			listeners.get(type)?.delete(listener);
+		}
+	};
+
+	return page;
+};
+const fail = (page: FakePage, filename: string) =>
+	page.emit('error', { filename });
 
 describe('a page that failed to start', () => {
 	test('its own module throwing while it loads counts', () => {
@@ -33,7 +64,7 @@ describe('a page that failed to start', () => {
 	test('an error after the page loaded does not', () => {
 		const page = fakeWindow();
 		const failed = watchStartup(page);
-		page.dispatchEvent(new Event('load'));
+		page.emit('load');
 		fail(page, `${ORIGIN}/@src/react/App.tsx`);
 		expect(failed()).toBe(false);
 	});
