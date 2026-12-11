@@ -1,7 +1,7 @@
 # Publishes every package in this repository whose version is not on npm yet.
 #
 # Managed from absolutejs/scripts (publishing/publish.yml); edit it there and
-# roll it out with publishing/rollout.ts rather than editing a copy.
+# roll it out with publishing/rollout.sh rather than editing a copy.
 #
 # There is no npm token. npm trusts this exact repository, workflow file and
 # the `npm-publish` environment, which only main can deploy to, and each run
@@ -12,110 +12,185 @@
 name: Publish
 
 on:
-    push:
-        branches: [main]
-        paths:
-            - package.json
-            - '*/package.json'
-            - packages/*/package.json
-    workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - package.json
+      - '*/package.json'
+      - packages/*/package.json
+  workflow_dispatch:
 
 concurrency:
-    group: npm-publish
-    cancel-in-progress: false
+  group: npm-publish
+  cancel-in-progress: false
 
 permissions: {}
 
 jobs:
-    build:
-        runs-on: ubuntu-latest
-        permissions:
-            contents: read
-        outputs:
-            pending: ${{ steps.plan.outputs.pending }}
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-            - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-              with:
-                  bun-version: 1.4.2
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-              with:
-                  node-version: 24
-            - id: plan
-              name: Find versions npm does not have
-              run: |
-                  : > plan.tsv
-                  for manifest in package.json */package.json packages/*/package.json; do
-                    [ -f "$manifest" ] || continue
-                    case "$manifest" in node_modules/*) continue ;; esac
-                    dir=$(dirname "$manifest")
-                    [ "$(jq -r '.private // false' "$manifest")" = "true" ] && continue
-                    name=$(jq -r .name "$manifest")
-                    version=$(jq -r .version "$manifest")
-                    [ "$name" = "null" ] || [ "$version" = "null" ] && continue
-                    if npm view "$name@$version" version >/dev/null 2>&1; then
-                      echo "$name@$version is already on npm"
-                      continue
-                    fi
-                    tag=latest
-                    case "$version" in *-*) tag=$(printf '%s' "${version#*-}" | sed 's/[.0-9]*$//') ;; esac
-                    printf '%s\t%s\t%s\t%s\n' "$dir" "$name" "$version" "${tag:-next}" >> plan.tsv
-                    echo "will publish $name@$version (tag ${tag:-next})"
-                  done
-                  if [ -s plan.tsv ]; then echo pending=true >> "$GITHUB_OUTPUT"; else echo pending=false >> "$GITHUB_OUTPUT"; fi
-            - if: steps.plan.outputs.pending == 'true'
-              run: bun install --frozen-lockfile
-            - if: steps.plan.outputs.pending == 'true'
-              name: Build, check and pack
-              run: |
-                  mkdir -p "$RUNNER_TEMP/out"
-                  : > "$RUNNER_TEMP/out/plan.tsv"
-                  while IFS="$(printf '\t')" read -r dir name version tag; do
-                    echo "::group::$name@$version"
-                    file="$(printf '%s' "$name" | tr -d @ | tr / -)-$version.tgz"
-                    (
-                      cd "$dir"
-                      has() { jq -e --arg s "$1" '.scripts[$s] // empty' package.json >/dev/null; }
-                      if has build; then bun run build; fi
-                      if has check:package; then bun run check:package; fi
-                      # bun rewrites workspace: ranges to real versions; npm pack would not.
-                      bun pm pack --ignore-scripts --quiet --filename "$RUNNER_TEMP/out/$file"
-                    )
-                    printf '%s\t%s\t%s\t%s\n' "$file" "$name" "$version" "$tag" >> "$RUNNER_TEMP/out/plan.tsv"
-                    echo "::endgroup::"
-                  done < plan.tsv
-            - if: steps.plan.outputs.pending == 'true'
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              with:
-                  name: packages
-                  path: ${{ runner.temp }}/out
-                  retention-days: 7
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      pending: ${{ steps.plan.outputs.pending }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - id: plan
+        name: Find versions npm does not have
+        run: |
+          : > plan.tsv
+          for manifest in package.json */package.json packages/*/package.json; do
+            [ -f "$manifest" ] || continue
+            case "$manifest" in node_modules/*) continue ;; esac
+            dir=$(dirname "$manifest")
+            [ "$(jq -r '.private // false' "$manifest")" = "true" ] && continue
+            name=$(jq -r .name "$manifest")
+            version=$(jq -r .version "$manifest")
+            [ "$name" = "null" ] || [ "$version" = "null" ] && continue
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version is already on npm"
+              continue
+            fi
+            tag=latest
+            case "$version" in *-*) tag=$(printf '%s' "${version#*-}" | sed 's/[.0-9]*$//') ;; esac
+            printf '%s\t%s\t%s\t%s\n' "$dir" "$name" "$version" "${tag:-next}" >> plan.tsv
+            echo "will publish $name@$version (tag ${tag:-next})"
+          done
+          if [ -s plan.tsv ]; then echo pending=true >> "$GITHUB_OUTPUT"; else echo pending=false >> "$GITHUB_OUTPUT"; fi
+      - if: steps.plan.outputs.pending == 'true'
+        name: Install pending package dependencies
+        run: |
+          if [ -f package.json ]; then
+            bun install --frozen-lockfile
+          else
+            while IFS="$(printf '\t')" read -r dir name version tag; do
+              (cd "$dir" && bun install --frozen-lockfile)
+            done < plan.tsv
+          fi
+      - if: steps.plan.outputs.pending == 'true'
+        name: Build, check and pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          # A planned package may import a workspace sibling that is already on
+          # npm and so is not in the plan; build every workspace package first so
+          # those siblings resolve to built output. Only workspace members: a
+          # directory outside the workspaces has no dependencies installed here
+          # (its build fails with `tsc: command not found`), and repositories of
+          # independent package roots have no workspace to prebuild. Siblings
+          # typecheck against each other's dist, so build in dependency order (a
+          # package after every workspace package it depends on), not
+          # alphabetically, and stop on a dependency cycle.
+          if [ -f package.json ]; then
+            bun --eval '
+              const { readFileSync } = require("node:fs");
+              const { dirname } = require("node:path");
+              const root = JSON.parse(readFileSync("package.json", "utf8"));
+              const patterns = Array.isArray(root.workspaces) ? root.workspaces : (root.workspaces?.packages ?? []);
+              const scan = (pattern) =>
+                [...new Bun.Glob(`${pattern.replace(/^\.\//, "").replace(/\/+$/, "")}/package.json`).scanSync(".")]
+                  .filter((file) => !file.split("/").includes("node_modules"))
+                  .map((file) => dirname(file));
+              const excluded = new Set(patterns.filter((p) => p.startsWith("!")).flatMap((p) => scan(p.slice(1))));
+              const dirs = [...new Set(patterns.filter((p) => !p.startsWith("!")).flatMap(scan))].filter((dir) => dir !== "." && !excluded.has(dir));
+              const manifests = new Map();
+              for (const dir of dirs) {
+                const manifest = JSON.parse(readFileSync(`${dir}/package.json`, "utf8"));
+                if (typeof manifest.name === "string") manifests.set(manifest.name, { dir, manifest });
+              }
+              const fields = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+              const order = [];
+              const state = new Map();
+              const visit = (name, path) => {
+                if (state.get(name) === "done") return;
+                if (state.get(name) === "visiting") throw new Error(`workspace dependency cycle: ${[...path, name].join(" -> ")}`);
+                state.set(name, "visiting");
+                const { dir, manifest } = manifests.get(name);
+                for (const field of fields)
+                  for (const dependency of Object.keys(manifest[field] ?? {}))
+                    if (dependency !== name && manifests.has(dependency)) visit(dependency, [...path, name]);
+                state.set(name, "done");
+                if (typeof manifest.scripts?.build === "string") order.push(dir);
+              };
+              for (const name of [...manifests.keys()].sort()) visit(name, []);
+              console.log(order.join("\n"));
+            ' > "$RUNNER_TEMP/build-order.txt"
+            while IFS= read -r dir; do
+              [ -n "$dir" ] || continue
+              echo "::group::prebuild $dir"
+              (cd "$dir" && bun run build)
+              echo "::endgroup::"
+            done < "$RUNNER_TEMP/build-order.txt"
+          fi
+          : > "$RUNNER_TEMP/out/plan.tsv"
+          while IFS="$(printf '\t')" read -r dir name version tag; do
+            echo "::group::$name@$version"
+            file="$(printf '%s' "$name" | tr -d @ | tr / -)-$version.tgz"
+            (
+              cd "$dir"
+              has() { jq -e --arg s "$1" '.scripts[$s] // empty' package.json >/dev/null; }
+              if has build; then bun run build; fi
+              if has check:package; then bun run check:package; fi
+              # bun rewrites workspace: ranges to real versions; npm pack would not.
+              bun pm pack --ignore-scripts --quiet --filename "$RUNNER_TEMP/out/$file"
+              # A package whose command is missing installs a dead `bin` link: renown 0.3.9
+              # built its CLI only in prepack (skipped here) and shipped without it.
+              listing=$(tar -tzf "$RUNNER_TEMP/out/$file")
+              for bin in $(jq -r '(.bin // {}) | if type == "string" then . else .[] end' package.json); do
+                printf '%s\n' "$listing" | grep -qxF "package/${bin#./}" || { echo "::error::$name@$version does not contain its command $bin"; exit 1; }
+              done
+            )
+            printf '%s\t%s\t%s\t%s\n' "$file" "$name" "$version" "$tag" >> "$RUNNER_TEMP/out/plan.tsv"
+            echo "::endgroup::"
+          done < plan.tsv
+      - if: steps.plan.outputs.pending == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/out
+          retention-days: 7
 
-    publish:
-        needs: build
-        if: needs.build.outputs.pending == 'true'
-        runs-on: ubuntu-latest
-        environment: npm-publish
-        permissions:
-            contents: read
-            id-token: write
-        steps:
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-              with:
-                  node-version: 24
-                  registry-url: https://registry.npmjs.org
-            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-              with:
-                  name: packages
-                  path: out
-            - name: Publish
-              working-directory: out
-              run: |
-                  npm --version
-                  while IFS="$(printf '\t')" read -r file name version tag; do
-                    echo "::group::$name@$version"
-                    npm publish --ignore-scripts --access public --tag "$tag" "./$file"
-                    echo "::endgroup::"
-                  done < plan.tsv
+  publish:
+    needs: build
+    if: needs.build.outputs.pending == 'true'
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: out
+      - name: Publish
+        working-directory: out
+        run: |
+          npm --version
+          # One package npm refuses (e.g. no trusted publisher configured for it)
+          # must not keep the others in the plan from publishing; the job still
+          # fails and names every refused package.
+          failed=""
+          while IFS="$(printf '\t')" read -r file name version tag; do
+            echo "::group::$name@$version"
+            if ! npm publish --ignore-scripts --access public --tag "$tag" "./$file"; then
+              echo "::error::npm refused $name@$version"
+              failed="$failed $name@$version"
+            fi
+            echo "::endgroup::"
+          done < plan.tsv
+          if [ -n "$failed" ]; then
+            echo "Not published:$failed"
+            exit 1
+          fi
