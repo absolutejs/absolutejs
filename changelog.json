@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "In development, an edit that made a module throw as it loaded (a component used before the line importing it was written) reloaded the page, and the reloaded page threw before React mounted, leaving the server's HTML with nothing running. Fast Refresh then had no root to refresh, so the fix that followed never showed until someone reloaded by hand. The HMR client now notes an error from the page's own code before the page finished loading, and the next code update reloads such a page instead of patching it. Errors from other origins don't count.",
+					"kind": "fixed",
+					"summary": "A page whose code threw while it loaded comes back by itself once the fix is saved"
+				}
+			],
+			"date": "2026-12-11",
+			"version": "0.20.0-beta.495"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Admits @absolutejs/sync 4.0.0 alongside 3.x, so an app on sync 4 installs one copy"
 				}

@@ -25,6 +25,7 @@ import { dispatchAngularComponentUpdate } from './handlers/angularHmrShim';
 import { handleIslandUpdate } from './handlers/islands';
 import { reloadServerOnlyPage, reloadsServerOnlyPage } from './serverOnlyPage';
 import { handleReactServerReload, handleReactUpdate } from './handlers/react';
+import { CODE_UPDATES, watchStartup } from './startupFailure';
 import { handleHTMLUpdate, handleScriptUpdate } from './handlers/html';
 import { handleHTMXUpdate } from './handlers/htmx';
 import { handleSvelteUpdate } from './handlers/svelte';
@@ -275,7 +276,16 @@ const handleStylesheetUpdate = (message: HMRMessage) => {
 	);
 };
 
+const startupFailed = watchStartup(window);
+
 const handleHMRMessage = (message: HMRMessage) => {
+	/* The page never started: a fresh load is the only way the new code
+	 * reaches it (startupFailure.ts). */
+	if (startupFailed() && CODE_UPDATES.has(message.type)) {
+		window.location.reload();
+
+		return;
+	}
 	if (hmrUpdateTypes.has(message.type)) {
 		hmrState.isHMRUpdating = true;
 		setTimeout(() => {
