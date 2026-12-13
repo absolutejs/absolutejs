@@ -65,6 +65,18 @@ const SCHEDULING_MS = 15;
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, SCHEDULING_MS));
 
+/* Starting a hydration is only half of it: the runtime then imports the
+ * framework's hydrator before it resolves the component, and a cold import
+ * takes longer than one scheduling turn. A fixed wait made the first
+ * hydrating test in a run fail, whichever it was. A test that expects a
+ * hydration waits for it; one that expects none still waits a fixed turn. */
+const HYDRATION_DEADLINE_MS = 5_000;
+
+const hydrated = async () => {
+	const deadline = Date.now() + HYDRATION_DEADLINE_MS;
+	while (resolved.length === 0 && Date.now() < deadline) await tick();
+};
+
 const start = async () => {
 	startIslands({ registry: {}, resolveComponent, root: root ?? document });
 	await tick();
@@ -105,6 +117,7 @@ describe('hydrate on interaction', () => {
 		element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 		await tick();
 
+		await hydrated();
 		expect(resolved).toEqual(['svelte:Widget']);
 	});
 
@@ -118,6 +131,7 @@ describe('hydrate on interaction', () => {
 		input.dispatchEvent(new Event('focusin', { bubbles: true }));
 		await tick();
 
+		await hydrated();
 		expect(resolved).toEqual(['svelte:Widget']);
 	});
 
@@ -129,6 +143,7 @@ describe('hydrate on interaction', () => {
 		element.dispatchEvent(new Event('keydown', { bubbles: true }));
 		await tick();
 
+		await hydrated();
 		expect(resolved).toEqual(['svelte:Widget']);
 	});
 });
@@ -139,6 +154,7 @@ describe('hydrate on a media query', () => {
 		island('media', '(min-width: 48rem)');
 		await start();
 
+		await hydrated();
 		expect(resolved).toEqual(['svelte:Widget']);
 	});
 
@@ -160,6 +176,7 @@ describe('hydrate on a media query', () => {
 		for (const listener of listeners) listener({ matches: true });
 		await tick();
 
+		await hydrated();
 		expect(resolved).toEqual(['svelte:Widget']);
 	});
 
@@ -195,6 +212,7 @@ describe('hydrate on a media query', () => {
 		island('media', '(min-width: 48rem)');
 		await start();
 
+		await hydrated();
 		expect(resolved).toEqual(['svelte:Widget']);
 	});
 
@@ -203,6 +221,7 @@ describe('hydrate on a media query', () => {
 		island('media');
 		await start();
 
+		await hydrated();
 		expect(resolved).toEqual(['svelte:Widget']);
 	});
 });
@@ -215,6 +234,7 @@ describe('an unknown strategy', () => {
 		island('vislble');
 		await start();
 
+		await hydrated();
 		expect(resolved).toEqual(['svelte:Widget']);
 	});
 });
