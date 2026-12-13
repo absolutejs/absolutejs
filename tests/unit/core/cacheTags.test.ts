@@ -11,6 +11,7 @@ import {
 	decodeCacheTags,
 	encodeCacheTags,
 	readCacheTags,
+	REQUEST_READS_HEADER,
 	routesTagged,
 	writeCacheTags
 } from '../../../src/core/cacheTags';
@@ -19,6 +20,8 @@ import {
 	PRERENDER_BYPASS_TOKEN
 } from '../../../src/core/prerender';
 import { absoluteRequestContext } from '../../../src/core/requestContext';
+
+import { cookies, headers } from '../../../src/core/requestHelpers';
 
 /* Cache tags end to end inside one process: a render declares them,
  * the response carries them to whoever is pre-rendering — and to nobody
@@ -233,4 +236,62 @@ describe('tags kept beside a pre-rendered page', () => {
 		expect(routesTagged(dir, ['posts'])).not.toContain('/blog/late');
 		await rm(live('blog/late.tags'));
 	});
+});
+
+test('a visitor gets headers before the stream produces its first byte', async () => {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	const server = new Elysia()
+		.use(absoluteRequestContext)
+		.use(cacheTagEmitter())
+		.get(
+			'/',
+			() =>
+				new Response(
+					new ReadableStream({
+						async start(controller) {
+							await promise;
+							controller.enqueue(
+								new TextEncoder().encode('ready')
+							);
+							controller.close();
+						}
+					})
+				)
+		);
+	const response = await server.handle(new Request('http://localhost/'));
+	resolve();
+	expect(await response.text()).toBe('ready');
+});
+
+test('a streamed pre-render retains status, cookies and late request reads', async () => {
+	const server = new Elysia()
+		.use(absoluteRequestContext)
+		.use(cacheTagEmitter())
+		.get('/', () => {
+			cookies().set('theme', 'dark');
+			const response = streamed(() => {
+				cacheTag('late');
+				headers().get('x-theme');
+			});
+			return new Response(response.body, {
+				status: 201,
+				statusText: 'Created',
+				headers: { 'set-cookie': 'route=yes', 'x-page': 'kept' }
+			});
+		});
+	const response = await server.handle(
+		new Request('http://localhost/', { headers: asPrerenderer })
+	);
+	expect(response.status).toBe(201);
+	expect(response.statusText).toBe('Created');
+	expect(response.headers.get('x-page')).toBe('kept');
+	expect(response.headers.getSetCookie()).toEqual([
+		'route=yes',
+		expect.stringContaining('theme=dark')
+	]);
+	expect(response.headers.get(CACHE_TAGS_HEADER)).toBe('late');
+	expect(
+		decodeCacheTags(response.headers.get(REQUEST_READS_HEADER))
+	).toContain("headers().get('x-theme')");
+	expect(await response.text()).toBe('<p>page</p>');
 });

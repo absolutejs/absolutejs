@@ -109,9 +109,27 @@ export const cacheTag = (...tags: string[]) => {
  * read to the end first. That costs nothing a visitor sees: this runs
  * only for the pre-renderer's own request, which reads the whole
  * document before doing anything with it anyway. */
+const capturePrerenderResponse = async (
+	responseValue: Response,
+	store: AbsoluteRequestStore
+) => {
+	const body = await responseValue.arrayBuffer();
+	const headers = new Headers(responseValue.headers);
+	const declared = encodeCacheTags(store.cacheTags ?? []);
+	const read = encodeCacheTags(store.requestReads ?? []);
+	if (declared !== '') headers.set(CACHE_TAGS_HEADER, declared);
+	if (read !== '') headers.set(REQUEST_READS_HEADER, read);
+
+	return new Response(body, {
+		headers,
+		status: responseValue.status,
+		statusText: responseValue.statusText
+	});
+};
+
 export const cacheTagEmitter = () =>
 	new Elysia({ name: 'absolutejs-cache-tags' })
-		.mapResponse(async ({ request, responseValue, set }) => {
+		.mapResponse(({ request, responseValue, set }) => {
 			if (!wantsCacheTags(request)) return undefined;
 			const store = getAbsoluteRequestStore();
 			if (!store || store.request !== request) return undefined;
@@ -123,18 +141,7 @@ export const cacheTagEmitter = () =>
 
 				return undefined;
 			}
-			const body = await responseValue.arrayBuffer();
-			const headers = new Headers(responseValue.headers);
-			const declared = encodeCacheTags(store.cacheTags ?? []);
-			const read = encodeCacheTags(store.requestReads ?? []);
-			if (declared !== '') headers.set(CACHE_TAGS_HEADER, declared);
-			if (read !== '') headers.set(REQUEST_READS_HEADER, read);
-
-			return new Response(body, {
-				headers,
-				status: responseValue.status,
-				statusText: responseValue.statusText
-			});
+			return capturePrerenderResponse(responseValue, store);
 		})
 		.as('global');
 

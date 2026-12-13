@@ -132,19 +132,21 @@ export const absoluteRequestContext = new Elysia({
 		store.responseStarted = true;
 		if (store.renderedPage)
 			setRenderedPageHeaders(store.renderedPage, responseValue, set);
-		const queued = [...(store.responseCookies?.values() ?? [])].map(
-			(cookie) => cookie.serialized
-		);
-		if (queued.length === 0) return;
+		const cookies = store.responseCookies;
+		if (!cookies?.size) return;
 		if (responseValue instanceof Response) {
-			queued.forEach((cookie) => {
-				responseValue.headers.append('set-cookie', cookie);
+			cookies.forEach(({ serialized }) => {
+				responseValue.headers.append('set-cookie', serialized);
 			});
 
 			return;
 		}
 		// Appended to, never replaced: a route's own `cookie.x.set()`
 		// and an earlier hook's header are in here too.
+		const queued = Array.from(
+			cookies.values(),
+			(cookie) => cookie.serialized
+		);
 		const existing: unknown = set.headers['set-cookie'];
 		const kept = Array.isArray(existing)
 			? existing.filter((value) => typeof value === 'string')
