@@ -6,6 +6,7 @@
  * the handler's result or the flattened error, and the pool decides what
  * runs here versus on the main thread. */
 
+import { parentPort } from 'node:worker_threads';
 import type {
 	BuildWorkerRequest,
 	BuildWorkerResponse
@@ -16,9 +17,10 @@ import {
 	serialiseWorkerError
 } from './workerJobs';
 
-declare const self: Worker;
+if (!parentPort) throw new Error('Expected build worker thread');
+const port = parentPort;
 
-const reply = (message: BuildWorkerResponse) => self.postMessage(message);
+const reply = (message: BuildWorkerResponse) => port.postMessage(message);
 /** `ABSOLUTE_BUILD_WORKERS_TRACE=1` logs every job's handler time per
  *  thread — the quickest way to see whether workers are slow because of
  *  cold caches (first jobs slow, then fast) or contention (uniformly). */
@@ -64,9 +66,9 @@ const handle = async (request: BuildWorkerRequest) => {
 	}
 };
 
-self.onmessage = (event: MessageEvent<unknown>) => {
-	if (!isRequest(event.data)) return;
-	void handle(event.data);
-};
+port.on('message', (request: unknown) => {
+	if (!isRequest(request)) return;
+	void handle(request);
+});
 
 reply({ type: 'ready' });

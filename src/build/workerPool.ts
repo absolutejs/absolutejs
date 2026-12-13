@@ -22,39 +22,38 @@
  * package (see `scripts/build.ts`). */
 
 import { existsSync, readFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
-import { availableBuildMemory } from './buildPerformance';
+import { capacity } from '@absolutejs/compute/budget';
+import { createScheduler, ComputeError } from '@absolutejs/compute/scheduler';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { MILLISECONDS_IN_A_SECOND } from '../constants';
 import { devProfileEnabled } from '../utils/startupTimings';
-import { unrefTimer } from '../utils/unrefTimer';
+
 import type {
 	BuildWorkerJobKind,
 	BuildWorkerJobs,
 	BuildWorkerPool,
 	BuildWorkerPoolOptions,
 	BuildWorkerPoolStats,
+	BuildWorkerRequest,
 	BuildWorkerResponse,
 	BuildWorkerRunOptions,
 	BuildWorkerStats
 } from '../../types/workerPool';
-import {
-	deserialiseWorkerError,
-	runBuildWorkerJob,
-	runBuildWorkerJobUntyped
-} from './workerJobs';
+import { deserialiseWorkerError, runBuildWorkerJob } from './workerJobs';
 
 const MIN_WORKERS = 1;
 const MAX_DEFAULT_WORKERS = 8;
 const MAX_OVERRIDE_WORKERS = 64;
 /** Each worker loads `typescript` + `@vue/compiler-sfc` (~150 MB); never
  *  spawn more than free memory comfortably covers. */
-const WORKER_MEMORY_BUDGET_BYTES = 384 * 1024 * 1024;
+const WORKER_MEMORY_MIB = 384;
 const DEFAULT_IDLE_TIMEOUT_MS = 2_000;
 const DEFAULT_MIN_BATCH = 4;
 const PACKAGE_WALK_DEPTH = 6;
 const PERCENT = 100;
+// The compiler already owns the finite batch. Keep queued payloads by reference.
+const MAX_BUILD_PENDING = 2_147_483_647;
 const OWN_PACKAGE_NAME = '@absolutejs/absolute';
 
 const parseWorkerOverride = (raw: string | undefined) => {
@@ -71,16 +70,17 @@ const parseWorkerOverride = (raw: string | undefined) => {
 export const resolveBuildWorkerCount = (env = process.env) => {
 	const override = parseWorkerOverride(env.ABSOLUTE_BUILD_WORKERS);
 	if (override !== undefined) return override;
-	const byCpu = Math.max(
-		MIN_WORKERS,
-		Math.min(availableParallelism(), MAX_DEFAULT_WORKERS)
-	);
-	const byMemory = Math.floor(
-		Math.max(0, availableBuildMemory() - 2 * 1024 ** 3) /
-			WORKER_MEMORY_BUDGET_BYTES
-	);
 
-	return Math.max(MIN_WORKERS, Math.min(byCpu, byMemory));
+	return Math.max(
+		MIN_WORKERS,
+		capacity({
+			maxWorkers: MAX_DEFAULT_WORKERS,
+			memoryMiB: MAX_DEFAULT_WORKERS * WORKER_MEMORY_MIB,
+			processes: 1,
+			reserveMiB: 2048,
+			workerMiB: WORKER_MEMORY_MIB
+		})
+	);
 };
 
 const isOwnPackageRoot = (dir: string) => {
@@ -128,28 +128,6 @@ export const resolveBuildWorkerEntry = (fromDir = import.meta.dir) => {
 	return ordered.find((candidate) => existsSync(candidate)) ?? null;
 };
 
-type PendingJob = {
-	affinityIndex: number | null;
-	kind: BuildWorkerJobKind;
-	payload: unknown;
-	reject: (error: Error) => void;
-	resolve: (result: unknown) => void;
-};
-
-type ActiveJob = PendingJob & { id: number; startedAt: number };
-
-/** `lib.dom`'s `Worker` hides Bun's `ref`/`unref` (the project compiles
- *  with the DOM lib for the client runtime). */
-type BunWorker = Worker & { ref: () => void; unref: () => void };
-
-type WorkerSlot = {
-	active: ActiveJob | null;
-	index: number;
-	ready: boolean;
-	stats: BuildWorkerStats;
-	worker: BunWorker;
-};
-
 const formatPercent = (ratio: number) => `${Math.round(ratio * PERCENT)}%`;
 
 export const createBuildWorkerPool = (
@@ -162,13 +140,26 @@ export const createBuildWorkerPool = (
 	const minBatch = options.minBatch ?? DEFAULT_MIN_BATCH;
 	const enabled = size > 1 && entry !== null;
 
-	const slots: WorkerSlot[] = [];
-	const queue: PendingJob[] = [];
-	let nextJobId = 1;
-	let inFlight = 0;
+	const workers: BuildWorkerStats[] = [];
+	const create = () =>
+		entry && enabled
+			? createScheduler<
+					Omit<BuildWorkerRequest, 'id'>,
+					Exclude<BuildWorkerResponse, { type: 'ready' }>
+				>({
+					deferClone: true,
+					entry: pathToFileURL(entry),
+					idleMs: idleTimeoutMs,
+					limit: size,
+					maxPending: MAX_BUILD_PENDING,
+					unrefIdle: true,
+					waitForReady: true
+				})
+			: null;
+	let scheduler = create();
+	const active = new Set<Promise<unknown>>();
 	let broken = false;
 	let draining = false;
-	let idleTimer: ReturnType<typeof setTimeout> | undefined;
 	let burstStartedAt: number | null = null;
 	let burstBusyAtStart = 0;
 	let burstWorkAtStart = 0;
@@ -177,16 +168,8 @@ export const createBuildWorkerPool = (
 	let wallMs = 0;
 	let workerJobs = 0;
 	let inlineJobs = 0;
-	/** Busy / in-handler time of workers that have already been terminated. */
-	let retiredBusyMs = 0;
-	let retiredWorkMs = 0;
-	const retiredStats: BuildWorkerStats[] = [];
-
-	const liveBusyMs = () =>
-		slots.reduce((sum, slot) => sum + slot.stats.busyMs, 0) + retiredBusyMs;
-	const liveWorkMs = () =>
-		slots.reduce((sum, slot) => sum + slot.stats.workMs, 0) + retiredWorkMs;
-
+	const liveBusyMs = () => workers.reduce((sum, w) => sum + w.busyMs, 0);
+	const liveWorkMs = () => workers.reduce((sum, w) => sum + w.workMs, 0);
 	const runInline = <Kind extends BuildWorkerJobKind>(
 		kind: Kind,
 		payload: BuildWorkerJobs[Kind]['input']
@@ -196,40 +179,16 @@ export const createBuildWorkerPool = (
 		return runBuildWorkerJob(kind, payload);
 	};
 
-	const runQueuedInline = (job: PendingJob) => {
-		inlineJobs += 1;
-
-		return runBuildWorkerJobUntyped(job.kind, job.payload);
-	};
-
-	const clearIdleTimer = () => {
-		if (idleTimer === undefined) return;
-		clearTimeout(idleTimer);
-		idleTimer = undefined;
-	};
-
-	const terminateWorkers = () => {
-		clearIdleTimer();
-		for (const slot of slots) {
-			retiredBusyMs += slot.stats.busyMs;
-			retiredWorkMs += slot.stats.workMs;
-			retiredStats.push({ ...slot.stats });
-			slot.worker.terminate();
-		}
-		slots.length = 0;
-	};
-
 	const reportBurst = (elapsedMs: number) => {
 		if (!devProfileEnabled) return;
 		const busyMs = liveBusyMs() - burstBusyAtStart;
 		const workMs = liveWorkMs() - burstWorkAtStart;
 		const jobs = workerJobs - burstJobsAtStart;
 		const capacityMs = Math.max(1, elapsedMs * size);
-		const perWorker = slots
-			.map((slot) =>
+		const perWorker = workers
+			.map((worker, index) =>
 				formatPercent(
-					(slot.stats.busyMs -
-						(burstBusyBySlot.get(slot.index) ?? 0)) /
+					(worker.busyMs - (burstBusyBySlot.get(index) ?? 0)) /
 						elapsedMs
 				)
 			)
@@ -246,12 +205,10 @@ export const createBuildWorkerPool = (
 		burstWorkAtStart = liveWorkMs();
 		burstJobsAtStart = workerJobs;
 		burstBusyBySlot.clear();
-		for (const slot of slots) {
-			burstBusyBySlot.set(slot.index, slot.stats.busyMs);
-		}
-		clearIdleTimer();
+		workers.forEach((worker, index) =>
+			burstBusyBySlot.set(index, worker.busyMs)
+		);
 	};
-
 	const onIdle = () => {
 		if (burstStartedAt !== null) {
 			const elapsed = performance.now() - burstStartedAt;
@@ -259,158 +216,62 @@ export const createBuildWorkerPool = (
 			reportBurst(elapsed);
 			burstStartedAt = null;
 		}
-		for (const slot of slots) slot.worker.unref();
-		clearIdleTimer();
-		if (slots.length === 0) return;
-		idleTimer = setTimeout(terminateWorkers, idleTimeoutMs);
-		unrefTimer(idleTimer);
 	};
-
-	const takeJobFor = (slot: WorkerSlot) => {
-		const affine = queue.findIndex(
-			(job) => job.affinityIndex === slot.index
-		);
-		const [job] = queue.splice(affine >= 0 ? affine : 0, 1);
-
-		return job;
-	};
-
-	const dispatch = (slot: WorkerSlot, job: PendingJob) => {
-		const id = nextJobId;
-		nextJobId += 1;
-		const active: ActiveJob = { ...job, id, startedAt: performance.now() };
-		slot.active = active;
-		slot.worker.ref();
-		slot.worker.postMessage({ id, kind: job.kind, payload: job.payload });
-	};
-
-	const pump = () => {
-		for (const slot of slots) {
-			if (queue.length === 0) break;
-			if (!slot.ready || slot.active !== null) continue;
-			const job = takeJobFor(slot);
-			if (job) dispatch(slot, job);
-		}
-		if (inFlight === 0 && queue.length === 0) onIdle();
-	};
-
-	const drainInline = () => {
-		const pending = queue.splice(0, queue.length);
-		for (const job of pending) {
-			inFlight -= 1;
-			job.resolve(runQueuedInline(job));
-		}
-		if (inFlight === 0) onIdle();
-	};
-
-	const settle = (slot: WorkerSlot, response: BuildWorkerResponse) => {
-		if ('type' in response) {
-			slot.ready = true;
-			pump();
-
-			return;
-		}
-		const { active } = slot;
-		if (!active || active.id !== response.id) return;
-		slot.active = null;
-		slot.stats.busyMs += performance.now() - active.startedAt;
-		if (response.ok) slot.stats.workMs += response.durationMs;
-		slot.stats.jobs += 1;
-		inFlight -= 1;
-		workerJobs += 1;
-		if (response.ok) active.resolve(response.result);
-		else active.reject(deserialiseWorkerError(response.error));
-		pump();
-	};
-
-	const retire = (slot: WorkerSlot, error: Error) => {
-		const position = slots.indexOf(slot);
-		if (position >= 0) slots.splice(position, 1);
-		retiredBusyMs += slot.stats.busyMs;
-		retiredWorkMs += slot.stats.workMs;
-		retiredStats.push({ ...slot.stats });
-		slot.worker.terminate();
-		if (slot.active) {
-			inFlight -= 1;
-			slot.active.reject(error);
-		}
-		if (slots.length > 0) {
-			pump();
-
-			return;
-		}
-		// Every worker died (typically an import failure at startup —
-		// the entry is missing or the runtime lacks Worker support).
-		// Finish the batch inline and stay inline for the process.
-		broken = true;
-		drainInline();
-	};
-
-	const spawn = (index: number, workerEntry: string) => {
-		// eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- lib.dom's Worker type lacks Bun's ref/unref
-		const worker = new Worker(pathToFileURL(workerEntry).href) as BunWorker;
-		const slot: WorkerSlot = {
-			active: null,
-			index,
-			ready: false,
-			stats: { busyMs: 0, jobs: 0, workMs: 0 },
-			worker
-		};
-		worker.onmessage = (event: MessageEvent<BuildWorkerResponse>) => {
-			settle(slot, event.data);
-		};
-		worker.onerror = (event: ErrorEvent) => {
-			const error =
-				event.error instanceof Error
-					? event.error
-					: new Error(
-							event.message ||
-								`build worker ${index} failed to start`
-						);
-			retire(slot, error);
-		};
-		worker.unref();
-
-		return slot;
-	};
-
-	const ensureWorkers = () => {
-		if (slots.length > 0 || entry === null) return;
-		for (let index = 0; index < size; index++) {
-			slots.push(spawn(index, entry));
-		}
-	};
-
-	const isWarm = () => slots.length > 0;
-
+	const isWarm = () => Boolean(scheduler?.stats().workers);
 	const shouldUse = (jobCount: number) =>
 		enabled && !broken && !draining && (isWarm() || jobCount >= minBatch);
 
 	const enqueue = <Kind extends BuildWorkerJobKind>(
 		kind: Kind,
 		payload: BuildWorkerJobs[Kind]['input'],
-		affinity: string | undefined
-	) =>
-		new Promise<BuildWorkerJobs[Kind]['output']>((resolve, reject) => {
-			onBurstStart();
-			inFlight += 1;
-			queue.push({
-				affinityIndex:
-					affinity === undefined
-						? null
-						: Number(BigInt(Bun.hash(affinity)) % BigInt(size)),
-				kind,
-				payload,
-				reject,
-				resolve: (result) => {
-					// eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- wire boundary: results arrive untyped from postMessage
-					resolve(result as BuildWorkerJobs[Kind]['output']);
+		affinity?: string
+	) => {
+		if (!scheduler) return runInline(kind, payload);
+		onBurstStart();
+		const job = scheduler
+			.submit(
+				{ kind, payload },
+				{
+					affinity:
+						affinity === undefined
+							? undefined
+							: Number(BigInt(Bun.hash(affinity)) % BigInt(size))
 				}
-			});
-			ensureWorkers();
-			pump();
-		});
+			)
+			.then(
+				({ reply, worker, busyMs }) => {
+					while (workers.length <= worker)
+						workers.push({ busyMs: 0, jobs: 0, workMs: 0 });
+					const stats = workers[worker];
+					if (!stats) throw new Error('Missing worker statistics');
+					stats.busyMs += busyMs;
+					stats.jobs += 1;
+					workerJobs += 1;
+					if (!reply.ok) throw deserialiseWorkerError(reply.error);
+					stats.workMs += reply.durationMs;
 
+					// eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- worker results cross an untyped message boundary
+					return reply.result as BuildWorkerJobs[Kind]['output'];
+				},
+				(error: unknown) => {
+					// Only startup failure guarantees this job has never been dispatched.
+					if (!(
+						error instanceof ComputeError &&
+						error.code === 'STARTUP'
+					))
+						throw error;
+					broken = true;
+
+					return runInline(kind, payload);
+				}
+			);
+		active.add(job);
+
+		return job.finally(() => {
+			active.delete(job);
+			if (!active.size) onIdle();
+		});
+	};
 	const run = <Kind extends BuildWorkerJobKind>(
 		kind: Kind,
 		payload: BuildWorkerJobs[Kind]['input'],
@@ -425,11 +286,11 @@ export const createBuildWorkerPool = (
 
 	const warm = (kind: BuildWorkerJobKind) => {
 		if (!enabled || broken || draining) return;
-		ensureWorkers();
+
 		// One warm job per worker: every worker is idle at spawn and the
 		// load takes far longer than the ready-stagger, so each takes
 		// exactly one; a stray second one is a memoised no-op.
-		for (let index = 0; index < slots.length; index++) {
+		for (let index = 0; index < size; index++) {
 			enqueue('warm', { kinds: [kind] }, undefined).catch(() => {
 				/* a failed warm-up only costs the first real job its load */
 			});
@@ -451,35 +312,17 @@ export const createBuildWorkerPool = (
 			size,
 			utilisation: capacityMs > 0 ? busyMs / capacityMs : 0,
 			wallMs: totalWallMs,
-			workers: [
-				...retiredStats,
-				...slots.map((slot) => ({ ...slot.stats }))
-			],
+			workers: workers.map((worker) => ({ ...worker })),
 			workMs
 		};
-	};
-
-	const activeJobsSettled = () => {
-		if (inFlight === 0) return Promise.resolve();
-
-		return new Promise<void>((resolve) => {
-			const poll = () => {
-				if (inFlight === 0) {
-					resolve();
-
-					return;
-				}
-				setTimeout(poll, 10);
-			};
-			poll();
-		});
 	};
 
 	const shutdown = async () => {
 		draining = true;
 		try {
-			await activeJobsSettled();
-			terminateWorkers();
+			await Promise.allSettled(active);
+			await scheduler?.close();
+			scheduler = create();
 		} finally {
 			draining = false;
 		}

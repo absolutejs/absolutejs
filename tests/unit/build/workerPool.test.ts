@@ -128,6 +128,14 @@ describe('build worker pool', () => {
 		expect(pool.isWarm()).toBe(false);
 	});
 
+	test('falls back inline only for jobs that could not start', async () => {
+		const pool = makePool({
+			entry: join(PROJECT_ROOT, 'does-not-exist', 'worker.ts')
+		});
+		expect(await pool.run('echo', { value: 1 })).toBe(1);
+		expect(pool.stats().inlineJobs).toBe(1);
+		expect(pool.shouldUse(100)).toBe(false);
+	});
 	test('small batches stay inline until the pool is warm', async () => {
 		const pool = makePool({ minBatch: 4 });
 		expect(pool.shouldUse(3)).toBe(false);

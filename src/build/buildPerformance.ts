@@ -1,68 +1,14 @@
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
-import { availableParallelism, freemem, loadavg } from 'node:os';
-import { dirname, join, resolve as resolvePath } from 'node:path';
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { availableParallelism, loadavg } from 'node:os';
+import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 
-const readCgroupHeadroom = (
-	group: string,
-	readText: (path: string) => string
-) => {
-	try {
-		const limit = Number(readText(join(group, 'memory.max')).trim());
-		const used = Number(readText(join(group, 'memory.current')).trim());
-		if (
-			!Number.isFinite(limit) ||
-			!Number.isFinite(used) ||
-			limit < 0 ||
-			used < 0
-		)
-			return undefined;
+import { resources } from '@absolutejs/compute/budget';
 
-		return Math.max(0, limit - used);
-	} catch {
-		return undefined;
-	}
-};
-
-/** Available memory is a scheduling hint, never a hard allocation limit. */
 export const availableBuildMemory = (
-	readText = (path: string) => readFileSync(path, 'utf8'),
-	fallbackBytes = freemem()
-) => {
-	let available = fallbackBytes;
-	try {
-		const match = readText('/proc/meminfo').match(
-			/^MemAvailable:\s+(\d+)\s+kB$/m
-		);
-		if (match?.[1]) available = Number(match[1]) * 1024;
-	} catch {
-		/* Portable fallback when Linux MemAvailable is unavailable. */
-	}
-	const cgroupRoot = '/sys/fs/cgroup';
-	let group = cgroupRoot;
-	try {
-		const membership =
-			readText('/proc/self/cgroup').match(/^0::(.*)$/m)?.[1];
-		/* resolve, not join: a container's own namespace reads `0::/`, and
-		 * join keeps its trailing slash ("/sys/fs/cgroup/"), which never
-		 * equals the root the walk below stops at. */
-		if (membership && !membership.split('/').includes('..'))
-			group = resolvePath(join(cgroupRoot, membership));
-	} catch {
-		/* A cgroup namespace can expose only its mount root. */
-	}
-	while (true) {
-		const headroom = readCgroupHeadroom(group, readText);
-		if (headroom !== undefined) available = Math.min(available, headroom);
-		const parent = dirname(group);
-		/* Up to the root and no further, whatever the path looked like:
-		 * past `/`, dirname returns `/` forever. */
-		if (group === cgroupRoot || parent === group) break;
-		group = parent;
-	}
-
-	return available;
-};
+	readText?: (path: string) => string,
+	fallbackBytes?: number
+) => resources(readText, fallbackBytes).bytes;
 
 export const createBuildJournal = (root: string, enabled: boolean) => {
 	const started = performance.now();
