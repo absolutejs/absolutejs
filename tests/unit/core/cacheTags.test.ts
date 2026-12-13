@@ -20,8 +20,10 @@ import {
 	PRERENDER_BYPASS_TOKEN
 } from '../../../src/core/prerender';
 import { absoluteRequestContext } from '../../../src/core/requestContext';
-
-import { cookies, headers } from '../../../src/core/requestHelpers';
+import {
+	cookies,
+	headers as requestHeaders
+} from '../../../src/core/requestHelpers';
 
 /* Cache tags end to end inside one process: a render declares them,
  * the response carries them to whoever is pre-rendering — and to nobody
@@ -271,12 +273,13 @@ test('a streamed pre-render retains status, cookies and late request reads', asy
 			cookies().set('theme', 'dark');
 			const response = streamed(() => {
 				cacheTag('late');
-				headers().get('x-theme');
+				requestHeaders().get('x-theme');
 			});
+
 			return new Response(response.body, {
+				headers: { 'set-cookie': 'route=yes', 'x-page': 'kept' },
 				status: 201,
-				statusText: 'Created',
-				headers: { 'set-cookie': 'route=yes', 'x-page': 'kept' }
+				statusText: 'Created'
 			});
 		});
 	const response = await server.handle(

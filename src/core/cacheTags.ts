@@ -141,6 +141,7 @@ export const cacheTagEmitter = () =>
 
 				return undefined;
 			}
+
 			return capturePrerenderResponse(responseValue, store);
 		})
 		.as('global');
