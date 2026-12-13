@@ -240,10 +240,14 @@ const getProjectSourceEntries = () => {
 	];
 };
 
-const getProjectTypecheckIncludes = () => [
-	...getProjectSourceEntries().map(toGeneratedConfigPath),
-	...ABSOLUTE_TYPECHECK_FILES
-];
+/* The style shim is not here: it sits in node_modules, which the excludes
+ * name, and an exclude removes an include match even when the include names
+ * the file itself. Every checker's config lists it under `files`, which an
+ * exclude does not touch. Listed here, an installed project's checks never
+ * read it, so every side-effect stylesheet import failed with TS2882 until
+ * the project declared `*.css` itself (2026-12-13). */
+const getProjectTypecheckIncludes = () =>
+	getProjectSourceEntries().map(toGeneratedConfigPath);
 
 const LEAF_SEGMENT_REGEX = /[*?]|\.[^./]+$/;
 
@@ -514,10 +518,8 @@ const buildVueTscCheck = async (cacheDir: string) => {
 				},
 				exclude: getProjectTypecheckExcludes(),
 				extends: resolve('tsconfig.json'),
-				include: getProjectTypecheckIncludes(),
-				...(generatedDeclarations.length > 0
-					? { files: generatedDeclarations }
-					: {})
+				files: [...ABSOLUTE_TYPECHECK_FILES, ...generatedDeclarations],
+				include: getProjectTypecheckIncludes()
 			},
 			null,
 			'\t'
@@ -656,6 +658,7 @@ const writeTypecheckConfig = async (
 	 * reads each .svelte file as its own shim declares it. */
 	const shim = checker === 'vue' ? svelteShimPath : vueShimPath;
 	const shimFiles = [
+		...ABSOLUTE_TYPECHECK_FILES,
 		...(shim === null ? [] : [shim]),
 		...generatedDeclarations
 	];
@@ -680,8 +683,8 @@ const writeTypecheckConfig = async (
 				},
 				exclude: getProjectTypecheckExcludes(),
 				extends: resolve('tsconfig.json'),
-				include: getProjectTypecheckIncludes(),
-				...(shimFiles.length > 0 ? { files: shimFiles } : {})
+				files: shimFiles,
+				include: getProjectTypecheckIncludes()
 			},
 			null,
 			'\t'
