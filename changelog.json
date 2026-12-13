@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "In an installed project whose tsconfig excludes node_modules (as the starter's does), `absolute typecheck` never read the framework's stylesheet declarations: they were listed as an include, and an exclude removes an include match even when it names the file. Every side-effect import such as `import './site.css'` failed with TS2882 until the project declared `*.css` itself. The declarations are now listed as files, which an exclude does not touch, for bun check, tsc and vue-check alike.",
+					"kind": "fixed",
+					"summary": "`import './site.css'` type-checks in a project that excludes node_modules"
+				}
+			],
+			"date": "2026-12-13",
+			"version": "0.20.0-beta.497"
+		},
+		{
+			"changes": [
+				{
 					"detail": "In development, every page opened with \"DragGesture is not a constructor\": the dev toolbar's own dependency, @use-gesture/vanilla, is installed beside the framework rather than in the app's node_modules under an isolated install, so the dev server could not find it from the app and served an empty stub. A bare import the app can't resolve is now looked up from the importing file, as Node does, preferring each package's ESM entry (including a subpath folder with its own package.json), and a package reached through symlinks is served by its real path so it stays one module.",
 					"kind": "fixed",
 					"summary": "The dev toolbar works in apps installed with Bun's isolated linker or pnpm"
