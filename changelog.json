@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Build workers use the same scheduler as @absolutejs/compute"
+				}
+			],
+			"date": "2026-12-13",
+			"version": "0.20.0-beta.498"
+		},
+		{
+			"changes": [
+				{
 					"detail": "In an installed project whose tsconfig excludes node_modules (as the starter's does), `absolute typecheck` never read the framework's stylesheet declarations: they were listed as an include, and an exclude removes an include match even when it names the file. Every side-effect import such as `import './site.css'` failed with TS2882 until the project declared `*.css` itself. The declarations are now listed as files, which an exclude does not touch, for bun check, tsc and vue-check alike.",
 					"kind": "fixed",
 					"summary": "`import './site.css'` type-checks in a project that excludes node_modules"
