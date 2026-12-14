@@ -8,8 +8,7 @@
 					"kind": "fixed",
 					"summary": "React <Script> rendered in the browser (a client navigation or a re-created tree) now runs, once, unless its identity is already in the page; a tag sent with the page is still adopted unchanged, and React 19.3 no longer warns about it",
 					"symbols": [
-						"Script",
-						"runScript"
+						"Script"
 					]
 				}
 			],
