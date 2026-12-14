@@ -535,7 +535,19 @@ export type AbsoluteHot = {
 	forward: typeof forward;
 };
 
+// Shared with @absolutejs/compute. Each dev pool registers a callback
+// until close. Refresh on any successful backend edit, including helpers
+// imported by a task whose own source has not changed.
+const computeKey = Symbol.for('absolutejs.compute.reload');
 /** Expose the runtime to rewritten modules. Dev only. */
 export const installHotRuntime = () => {
+	if (!Reflect.has(globalThis, computeKey))
+		Reflect.set(globalThis, computeKey, new Set());
 	globalThis.__absoluteHot ??= { begin, facade, forward };
+};
+
+export const refreshComputeWorkers = () => {
+	const hooks: unknown = Reflect.get(globalThis, computeKey);
+	if (hooks instanceof Set)
+		for (const hook of hooks) if (typeof hook === 'function') hook();
 };

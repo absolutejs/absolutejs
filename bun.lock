@@ -9,7 +9,7 @@
         "@absolutejs/auth": ">=0.101.0 <1",
         "@absolutejs/beacon": "^0.7.0-beta.42",
         "@absolutejs/bvm": "^0.1.1",
-        "@absolutejs/compute": "0.1.0",
+        "@absolutejs/compute": "0.1.3",
         "@absolutejs/deploy": "0.34.2",
         "@absolutejs/devices": "0.7.2",
         "@absolutejs/devices-capacitor": "0.8.2",
@@ -433,7 +433,7 @@
 
     "@absolutejs/changelog": ["@absolutejs/changelog@0.9.1", "", { "dependencies": { "typescript": "^5.8.3" }, "bin": { "absolute-changelog": "dist/cli.js" } }, "sha512-IwTgqv/kf8jIdOQnQJaBvdo0a+fBy8jxdKf5dVXwXcEKxtIO7DH5Nssg1hR0alOBksw4vxn8WlLTa4qpvg7UaA=="],
 
-    "@absolutejs/compute": ["@absolutejs/compute@0.1.0", "", { "peerDependencies": { "elysia": "^2.0.0-rc.0" }, "optionalPeers": ["elysia"] }, "sha512-dOjhkbZY3Ywv2ghGWNQzD3ikNlCbJIufCtbxJB2zL1+DXmwMfrsRNGrUr2F7gD7LFOgnw560rEzB0bw7SL3fFQ=="],
+    "@absolutejs/compute": ["@absolutejs/compute@0.1.3", "", { "peerDependencies": { "elysia": "^2.0.0-rc.0" }, "optionalPeers": ["elysia"] }, "sha512-58Yb6nOfk9OwchQo2xEeV0n3VTquziTgYNyyiL3qPlID1ghydNYWf8vg8iEfVQOSuoTJpPgd6wS6TFhFaUEvxg=="],
 
     "@absolutejs/deploy": ["@absolutejs/deploy@0.34.2", "", { "dependencies": { "google-auth-library": "10.9.0" } }, "sha512-SQOEAGDA3qwyBOPj2b1pT7ehYNYasSLa77D9Ag2huOfWx4z7Ejg94gEkSHCq/FC7YfAWm5kjxEg6ObEKSEcxGQ=="],
 

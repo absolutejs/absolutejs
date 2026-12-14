@@ -42,7 +42,11 @@ try {
 		ABSOLUTE_TEST_PACKAGE_SPEC: tarballPath,
 		ABSOLUTE_TEST_PUBLISHED_BETA: '1'
 	});
-	console.log('Fresh local package compile and browser acceptance passed.');
+	console.log(
+		'Packed prebuilt server and standalone executable acceptance passed.'
+	);
+	if (process.env.ABSOLUTE_TEST_PUBLISHED_BROWSER === '1' && 'WebView' in Bun)
+		console.log('Browser acceptance passed.');
 } finally {
 	await rm(packRoot, { force: true, recursive: true });
 }
