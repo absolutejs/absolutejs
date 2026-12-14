@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "TypeScript helpers that import or re-export Vue components now resolve compiled JavaScript and include component styles on the importing page"
+				}
+			],
+			"date": "2026-12-14",
+			"version": "0.20.0-beta.500"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Skip empty cookie queues and reserve asynchronous cache-tag collection for streamed pre-render responses."
 				}

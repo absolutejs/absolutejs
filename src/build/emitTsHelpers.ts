@@ -41,9 +41,8 @@ import {
 import { vueMirrorImport } from './vueModuleOutputPath';
 
 const CACHE_DIR_NAME = 'vue-helpers';
-/* 2: relative imports that cross the project-root edge of the generated
- * source mirror are rewritten (see `rewriteMirrorImports`). */
-const CACHE_FORMAT_VERSION = 2;
+/* 3: Vue imports in helpers point at generated JavaScript. */
+const CACHE_FORMAT_VERSION = 3;
 const HASH_LENGTH = 24;
 
 /* One transpiler per thread. `loader: 'ts'` + `target: 'browser'` matches
@@ -159,7 +158,7 @@ const copyBoth = async (
 /* The generated mirror keeps the source layout only within one region (see
  * vueModuleOutputPath.ts). A relative import that crosses into another
  * region is re-derived from the two generated locations, so it has to name
- * the file it really resolves to; every other specifier is left as is. */
+ * the file it really resolves to; Vue imports always name the compiled file. */
 const QUOTES = ['"', "'"];
 const MIRRORED_MODULE = /\.(?:[cm]?[jt]s|vue)$/;
 const IMPORT_CANDIDATE_SUFFIXES = [
@@ -197,7 +196,10 @@ const rewriteMirrorImports = (code: string, sourcePath: string) => {
 		const target = resolveImportTarget(sourceDir, path);
 		// Only modules land in the mirror; leave style or asset imports be.
 		if (!MIRRORED_MODULE.test(target)) continue;
-		const specifier = vueMirrorImport(sourcePath, path, target);
+		const specifier = vueMirrorImport(sourcePath, path, target).replace(
+			/\.vue$/,
+			'.js'
+		);
 		if (specifier !== path) rewrites.set(path, specifier);
 	}
 	const replacements = Array.from(rewrites).flatMap(([written, mirrored]) =>

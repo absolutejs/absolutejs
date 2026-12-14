@@ -1369,42 +1369,56 @@ export const compileVue = async (
 	// Breadth-first in waves: a helper graph is hundreds of files wide on
 	// a real app and reading them one await at a time serialised hundreds
 	// of filesystem round trips into the critical path.
-	const helperDependencies = (tsPath: string, sourceCode: string) =>
-		extractImports(sourceCode)
-			.filter(
-				(dep) =>
-					dep.startsWith('.') &&
-					!isStylePath(dep) &&
-					!dep.endsWith('.vue')
-			)
-			.map((dep) => resolveHelperTsPath(dirname(tsPath), dep))
-			.filter(
-				(resolved) =>
-					existsSync(resolved) && !allTsHelperPaths.has(resolved)
+	// Keep the edges for per-page styles. A component may itself import
+	// the barrel that exports it, so follow each path only once.
+	const dependencies = new Map<string, string[]>();
+	const helperComponents = new Map<string, BuildResult>();
+	const readDependencies = async (path: string) => {
+		if (path.endsWith('.vue')) {
+			const component = await compileVueFile(
+				path,
+				{
+					client: clientOutputDir,
+					css: cssOutputDir,
+					server: serverOutputDir
+				},
+				buildCache,
+				false,
+				vueRootDir,
+				compiler,
+				runSfc,
+				stylePreprocessors
 			);
-	const readHelperWave = (paths: readonly string[]) =>
-		Promise.all(
-			paths.map((tsPath) =>
-				file(tsPath)
-					.text()
-					.then((sourceCode) =>
-						helperDependencies(tsPath, sourceCode)
-					)
-					.catch(() => [])
+			helperComponents.set(path, component);
+
+			return component.tsHelperPaths;
+		}
+		allTsHelperPaths.add(path);
+		const source = await file(path)
+			.text()
+			.catch(() => null);
+		if (!source) return [];
+
+		return extractImports(source)
+			.filter((dep) => dep.startsWith('.') && !isStylePath(dep))
+			.map((dep) =>
+				dep.endsWith('.vue')
+					? resolve(dirname(path), dep)
+					: resolveHelperTsPath(dirname(path), dep)
 			)
-		);
+			.filter((dep) => existsSync(dep));
+	};
 	const expandHelpers = async (
 		frontier: readonly string[]
 	): Promise<void> => {
 		if (frontier.length === 0) return;
-		const nextFrontier: string[] = [];
-		const wave = await readHelperWave(frontier);
-		for (const resolved of wave.flat()) {
-			if (allTsHelperPaths.has(resolved)) continue;
-			allTsHelperPaths.add(resolved);
-			nextFrontier.push(resolved);
-		}
-		await expandHelpers(nextFrontier);
+		const wave = await Promise.all(frontier.map(readDependencies));
+		frontier.forEach((path, index) =>
+			dependencies.set(path, wave[index] ?? [])
+		);
+		await expandHelpers([
+			...new Set(wave.flat().filter((path) => !dependencies.has(path)))
+		]);
 	};
 	await expandHelpers(Array.from(allTsHelperPaths));
 
@@ -1427,6 +1441,32 @@ export const compileVue = async (
 	stageStartedAt = performance.now();
 
 	await Promise.all(pendingWrites);
+	// Merge after pending writes so the entry's original CSS cannot
+	// overwrite styles reached through helpers, including on cache hits.
+	if (helperComponents.size > 0) {
+		await Promise.all(
+			compiledPages.map(async (page) => {
+				const entry = await buildCache.get(page.sourcePath);
+				if (!entry) return;
+				const reachable = new Set(entry.tsHelperPaths);
+				const extra: string[] = [];
+				for (const path of reachable) {
+					for (const dep of dependencies.get(path) ?? [])
+						reachable.add(dep);
+					const component = helperComponents.get(path);
+					if (component) extra.push(...component.cssCodes);
+				}
+				if (!extra.length) return;
+				const css = dedupeCssBlocks([...entry.cssCodes, ...extra]);
+				if (css.length === entry.cssCodes.length) return;
+				const name = toKebab(basename(page.sourcePath, '.vue'));
+				const output = join(cssOutputDir, `${name}-compiled.css`);
+				page.cssPaths = [output];
+				await write(output, css.join('\n'));
+			})
+		);
+	}
+
 	vueCompileProfile.stageFlushMs = performance.now() - stageStartedAt;
 
 	createBuildJournal(

@@ -59,6 +59,56 @@ defineProps<{ status: Status }>();
 		}
 	});
 
+	test('resolves Vue imports and re-exports through TypeScript helpers in both builds', async () => {
+		const root = await projectFixtureDir('compile-vue-');
+		const pagePath = join(root, 'TestPage.vue');
+		try {
+			await Promise.all([
+				writeTempFile(
+					pagePath,
+					`<script setup lang="ts">
+import { Panel } from './sections';
+</script>
+<template><Panel /></template>`
+				),
+				writeTempFile(
+					join(root, 'sections.ts'),
+					"export { default as Panel } from './Panel.vue';\nexport const lazy = () => import('./Lazy.vue');"
+				),
+				writeTempFile(
+					join(root, 'Panel.vue'),
+					'<template>Panel</template><style>.panel { color: red }</style>'
+				),
+				writeTempFile(
+					join(root, 'Lazy.vue'),
+					'<template>Lazy</template>'
+				)
+			]);
+			const { vueClientPaths, vueServerPaths, vueCssPaths } =
+				await compileVue([pagePath], root, false);
+			expect(
+				await Bun.file(required(vueCssPaths[0], 'page styles')).text()
+			).toContain('.panel');
+			for (const paths of [vueClientPaths, vueServerPaths]) {
+				const entry = required(
+					paths.find((path) => path.endsWith('TestPage.js')),
+					'page entry'
+				);
+				const helper = await Bun.file(
+					join(entry, '..', 'sections.js')
+				).text();
+				for (const name of ['Panel', 'Lazy']) {
+					expect(helper).toContain(`./${name}.js`);
+					expect(
+						await Bun.file(join(entry, '..', `${name}.js`)).exists()
+					).toBe(true);
+				}
+			}
+		} finally {
+			await rm(root, { force: true, recursive: true });
+		}
+	});
+
 	test('copies helpers that are only re-exported (export { } from, export * from)', async () => {
 		const root = await projectFixtureDir('compile-vue-');
 		const pagePath = join(root, 'SignalsPage.vue');
