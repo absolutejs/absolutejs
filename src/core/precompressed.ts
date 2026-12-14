@@ -108,6 +108,12 @@ export const createAssetCachePlugin = (hashed?: FingerprintedAssets) =>
 		'global',
 		({ request, responseValue, set }) => {
 			if (request.method !== 'GET' && request.method !== 'HEAD') return;
+			// Ordinary API values without a cache policy need no asset lookup.
+			if (
+				!(responseValue instanceof Response) &&
+				set.headers['cache-control'] === undefined
+			)
+				return;
 			const { pathname } = new URL(request.url);
 			if (pathname.endsWith('/') || !/\.[0-9a-z]+$/i.test(pathname))
 				return;
@@ -117,8 +123,7 @@ export const createAssetCachePlugin = (hashed?: FingerprintedAssets) =>
 
 				return;
 			}
-			if (set.headers['cache-control'] !== undefined)
-				set.headers['cache-control'] = policy;
+			set.headers['cache-control'] = policy;
 		}
 	);
 
@@ -161,39 +166,39 @@ export const createPrecompressedPlugin = async (
 		copies.set(pathname, known);
 	}
 
-	return new Elysia({ name: 'absolutejs-precompressed' }).onRequest(
-		({ request }) => {
-			if (copies.size === 0) return undefined;
-			if (request.method !== 'GET' && request.method !== 'HEAD')
-				return undefined;
-			const { pathname } = new URL(request.url);
-			let decodedPathname: string;
-			try {
-				decodedPathname = decodeURIComponent(pathname);
-			} catch {
-				return new Response('Malformed URL path', { status: 400 });
-			}
-			const available = copies.get(decodedPathname);
-			if (!available) return undefined;
-			const chosen = acceptedEncodings(
-				request.headers.get('accept-encoding')
-			).find(({ encoding }) => available.has(encoding));
-			if (!chosen) return undefined;
-			const original = Bun.file(join(root, decodedPathname));
+	const plugin = new Elysia({ name: 'absolutejs-precompressed' });
+	if (copies.size === 0) return plugin;
 
-			return new Response(
-				Bun.file(`${join(root, decodedPathname)}${chosen.suffix}`),
-				{
-					headers: {
-						'cache-control': assetCacheControl(pathname, hashed),
-						'content-encoding': chosen.encoding,
-						'content-type': original.type,
-						vary: 'Accept-Encoding'
-					}
-				}
-			);
+	return plugin.onRequest(({ request }) => {
+		if (request.method !== 'GET' && request.method !== 'HEAD')
+			return undefined;
+		const { pathname } = new URL(request.url);
+		let decodedPathname: string;
+		try {
+			decodedPathname = decodeURIComponent(pathname);
+		} catch {
+			return new Response('Malformed URL path', { status: 400 });
 		}
-	);
+		const available = copies.get(decodedPathname);
+		if (!available) return undefined;
+		const chosen = acceptedEncodings(
+			request.headers.get('accept-encoding')
+		).find(({ encoding }) => available.has(encoding));
+		if (!chosen) return undefined;
+		const original = Bun.file(join(root, decodedPathname));
+
+		return new Response(
+			Bun.file(`${join(root, decodedPathname)}${chosen.suffix}`),
+			{
+				headers: {
+					'cache-control': assetCacheControl(pathname, hashed),
+					'content-encoding': chosen.encoding,
+					'content-type': original.type,
+					vary: 'Accept-Encoding'
+				}
+			}
+		);
+	});
 };
 
 /* A code-splitting chunk: `chunk-k3x9a0bq.js`, emitted by the client
