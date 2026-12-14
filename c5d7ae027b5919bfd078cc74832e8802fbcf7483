@@ -1,0 +1,50 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "One-time local key. No CI trust is granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAqd2jKvOps199wngpin6ZGs6PaF0Fl9F5zHF5vnJsOOo=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "package": "@absolutejs/absolute",
+    "version": "0.20.0-beta.503",
+    "scope": "Local build only. The npm workflow builds independently.",
+    "commit": "b127e023f4b62f53c2524c19a3e39049e7348a4e",
+    "sourceTree": "b5fcae8f75dc151b41dc09136ac894336009dd4d",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.5+absolute.2",
+    "environment": {
+      "ABSOLUTE_BUILD_WORKERS": 2,
+      "ABSOLUTE_TEST_PUBLISHED_BROWSER": 1,
+      "TELEMETRY_OFF": 1,
+      "BUN_RUNTIME_TRANSPILER_CACHE_PATH": 0
+    },
+    "checkReceipt": {
+      "bun": "1.4.5+absolute.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail; git archive HEAD | tar -xC \"$BUILD_TEMP\"; cd \"$BUILD_TEMP\"; bun install --frozen-lockfile; bash .github/scripts/link-self.sh; for step in format:check lint build verify:client-bundle check:package typecheck test:packed-compile test:unit; do echo \"RUN $step\"; bun run \"$step\"; done; bun pm pack --ignore-scripts --filename \"$BUILD_TEMP.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-14T13:21:22.177Z",
+      "sourceTree": "b5fcae8f75dc151b41dc09136ac894336009dd4d",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "d98983fa47ba44350c52b369f092597475f1fac555cd023fdf57c37a9492126f",
+        "signature": "k9SUMwy38b0zxhPmOYlND5ZqXYUCl7lo5tADY3NrzieHYgNBfO8SsYLyR4SnJyt5Yq1wyI+P4Dx4kdVxb8+2AQ=="
+      }
+    },
+    "logsSha256": "1867dfe6d87f6fa9867336e3786a6650c5751d8739ba0e1a5e1d50e64029fc99",
+    "unit": {
+      "pass": 4242,
+      "fail": 0,
+      "skip": 2
+    },
+    "artifact": {
+      "name": "absolutejs-absolute-0.20.0-beta.503.tgz",
+      "sha256": "44333c971ed8ab85f9acaff4f754ad9e057507ad08883bc6d55d9a08e1d01039",
+      "bytes": 13206999,
+      "signature": "RvwwHQ+/fqtzWAULQkFkPk1uacA72PMKNmEWdt14hp+qmspDzDZdY8ypxAt54MkaFlKVV8FyHeT65GmMUmioDg=="
+    }
+  },
+  "signatureOfCompactJson": "pfNJC3Aya2bq0IoJHTPMJ9K8ERMdWljcBTQU06x+poYGU2jXTox0lO+QKB6yYR6fH0Z2+9iHvZtHUQ9P5cdKDw=="
+}
