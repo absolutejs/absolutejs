@@ -156,8 +156,11 @@ const pool = createPool({ maxWorkers: 2, maxPending: 8 });
 const sum = bindTask(pool, total, { timeoutMs: 5000 });
 
 export const app = new Elysia()
-	.post('/total', { body: t.Array(t.Number(), { maxItems: 100000 }) },
-		({ body, request }) => sum.run(body, { signal: request.signal }))
+	.post(
+		'/total',
+		{ body: t.Array(t.Number(), { maxItems: 100000 }) },
+		({ body, request }) => sum.run(body, { signal: request.signal })
+	)
 	.onStop(() => pool.close());
 ```
 

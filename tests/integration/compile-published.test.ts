@@ -5,6 +5,7 @@ import {
 	copyFile,
 	mkdir,
 	mkdtemp,
+	readFile,
 	rm,
 	writeFile
 } from 'node:fs/promises';
@@ -217,7 +218,7 @@ export const server = new Elysia()
 			index: asset(manifest, 'MultiIndex')
 		})
 	)
-	.get('/api/square',()=>computeSquare.run(7))
+	.get('/api/square', () => computeSquare.run(7))
 	.get('/api/env', () => ({
 		secret: process.env.COMPILE_ACCEPTANCE_SECRET ?? null
 	}))
@@ -344,6 +345,46 @@ export function MultiPage() {
 	await writeFile(join(root, 'src/runtime.txt'), 'RUNTIME_FILE_READY\n');
 };
 
+const assertCompute = async (baseUrl: string) => {
+	const task = await fetch(`${baseUrl}/api/square`);
+	expect(await task.json()).toEqual({ square: 49, worker: true });
+};
+
+type ComputeManifest = { compute: Record<string, string> };
+const assertPreparedCompute = async (cwd: string) => {
+	const port = await getAvailablePort();
+	const env = { ...process.env, PORT: String(port), TELEMETRY_OFF: '1' };
+	await runProcess(['bun', 'run', 'absolute', 'prepare', 'server.ts'], {
+		cwd,
+		env
+	});
+	const runtime: ComputeManifest = JSON.parse(
+		await readFile(join(cwd, 'dist', 'absolute-runtime.json'), 'utf8')
+	);
+	const paths = Object.keys(runtime.compute);
+	expect(paths).toHaveLength(3);
+	const proc = Bun.spawn(
+		['bun', 'run', 'absolute', 'start', 'server.ts', '--prebuilt'],
+		{ cwd, env, stderr: 'inherit', stdout: 'ignore' }
+	);
+	serverProcesses.add(proc);
+	const baseUrl = `http://localhost:${port}`;
+	try {
+		await waitForServer(`${baseUrl}/`, 80, 250);
+		await assertCompute(baseUrl);
+		await Promise.all(
+			paths.map(async (name) => {
+				const response = await fetch(
+					`${baseUrl}/.absolute-compute/server/${name}`
+				);
+				expect(response.status).toBe(404);
+			})
+		);
+	} finally {
+		await stopProcess(proc);
+	}
+};
+
 const assertHttpAcceptance = async (baseUrl: string) => {
 	const assertPage = async (path: string, marker: string) => {
 		const response = await fetch(`${baseUrl}${path}`);
@@ -351,8 +392,7 @@ const assertHttpAcceptance = async (baseUrl: string) => {
 		expect(await response.text()).toContain(marker);
 	};
 
-	const task = await fetch(`${baseUrl}/api/square`);
-	expect(await task.json()).toEqual({ square: 49, worker: true });
+	await assertCompute(baseUrl);
 	await assertPage('/', 'GOOD_PAGE');
 	await assertPage('/default', 'DEFAULT_PAGE');
 	await assertPage('/lower', 'LOWER_PAGE');
@@ -554,6 +594,7 @@ describe('published beta compile acceptance', () => {
 					timeoutMs: 120_000
 				}
 			);
+			await assertPreparedCompute(appRoot);
 			const compilePort = await getAvailablePort();
 			await runProcess(['bun', 'run', 'compile'], {
 				cwd: appRoot,
