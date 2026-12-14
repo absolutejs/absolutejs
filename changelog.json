@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Discover Compute task modules in production servers and standalone executables, check worker file digests and refresh workers on backend edits."
+				}
+			],
+			"date": "2026-12-14",
+			"version": "0.20.0-beta.503"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Skip unnecessary asset checks on API responses and reuse the shared request storage instance."
 				}

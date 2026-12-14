@@ -1,3 +1,4 @@
+import { computeTasks } from '../../build/computeTasks';
 import { env } from 'bun';
 import { withStaticLocales } from '../../utils/staticLocales';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
@@ -749,6 +750,7 @@ export const start = async (
 			? ['react', 'react/*', 'react-dom', 'react-dom/*']
 			: [])
 	];
+	const compute = computeTasks(resolvedOutdir);
 	const serverBundle = await Bun.build({
 		define: resolveProductionServerDefine(buildConfig),
 		entrypoints: [resolve(serverEntry)],
@@ -758,6 +760,7 @@ export const start = async (
 		],
 		outdir: resolvedOutdir,
 		plugins: [
+			compute.plugin,
 			createOptionalPeerPlugin(),
 			...(islandRegistryPlugin ? [islandRegistryPlugin] : []),
 			// The same route-page splitting the browser build applies, so
@@ -846,7 +849,7 @@ export const start = async (
 		}
 	}
 
-	writeProductionRuntime(buildConfig, resolvedOutdir);
+	writeProductionRuntime(buildConfig, resolvedOutdir, await compute.emit());
 
 	if (buildConfig.mobile) {
 		await finalizeAbsoluteMobileCompatibilityBuild({

@@ -131,6 +131,54 @@ every command and the global flags; these are the ones reached for most:
 `--config <path>` works on every command that reads one, and
 `absolute --version` prints the installed version.
 
+### Compute tasks
+
+Install `@absolutejs/compute@^0.1.3` in the app. Keep each task in a
+separate server module with a direct default export. The CLI discovers
+these imports from the server entry without a task list.
+
+```ts
+// total.ts
+import { defineTask } from '@absolutejs/compute';
+
+export default defineTask(import.meta.url, (values: number[]) => ({
+	total: values.reduce((sum, value) => sum + value, 0)
+}));
+```
+
+```ts
+// server.ts
+import { bindTask, createPool } from '@absolutejs/compute';
+import { Elysia, t } from 'elysia';
+import total from './total';
+
+const pool = createPool({ maxWorkers: 2, maxPending: 8 });
+const sum = bindTask(pool, total, { timeoutMs: 5000 });
+
+export const app = new Elysia()
+	.post('/total', { body: t.Array(t.Number(), { maxItems: 100000 }) },
+		({ body, request }) => sum.run(body, { signal: request.signal }))
+	.onStop(() => pool.close());
+```
+
+Use this pattern for computations large enough to justify copying the input.
+With backend HMR enabled, a successful server edit refreshes Compute workers,
+including changes to imported helpers. Active tasks finish before their
+workers exit. Queued calls use the new code. If Queue shares the pool, drain
+both consumers before closing it.
+
+`absolute prepare server.ts` and `absolute start server.ts` preserve each
+task's module URL in the production bundle. Deploy the entire build directory
+including `.absolute-compute/server` and `absolute-runtime.json`. Starting with
+`--prebuilt` checks the worker files against the recorded SHA-256 digests.
+`absolute compile server.ts` embeds and verifies the files in the executable's
+extracted runtime. `absolute build` alone produces frontend assets.
+
+Use static imports and the exact `export default defineTask(import.meta.url, …)`
+form above in local JS or TS files. Keep helpers bundleable into one JS file
+per task. External native libraries, runtime file lookups and dynamically
+constructed task paths need separate packaging.
+
 ### Health checks
 
 `GET /__absolute/live` and `GET /__absolute/ready` are on by default with no

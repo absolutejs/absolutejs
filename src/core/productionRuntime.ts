@@ -15,6 +15,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BuildConfig } from '../../types/build';
+import { verifyComputeFiles } from './computeFiles';
 import { withoutRevalidateToken } from './staticRuntimeOptions';
 
 export const PRODUCTION_RUNTIME_FILE = 'absolute-runtime.json';
@@ -104,6 +105,7 @@ export type ProductionRuntimeConfig = Pick<
 };
 
 type ProductionRuntimeFile = {
+	compute?: Record<string, string>;
 	config: ProductionRuntimeConfig;
 	version: number;
 };
@@ -126,9 +128,11 @@ export const productionRuntimeConfigOf = (config: BuildConfig) => {
 
 export const writeProductionRuntime = (
 	config: BuildConfig,
-	buildDirectory: string
+	buildDirectory: string,
+	compute: Record<string, string> = {}
 ) => {
 	const file: ProductionRuntimeFile = {
+		...(Object.keys(compute).length ? { compute } : {}),
 		config: productionRuntimeConfigOf(config),
 		version: PRODUCTION_RUNTIME_VERSION
 	};
@@ -155,6 +159,7 @@ export const readProductionRuntime = (buildDirectory: string) => {
 	if (!existsSync(path)) return null;
 	const parsed: unknown = JSON.parse(readFileSync(path, 'utf-8'));
 	if (!isRuntimeFile(parsed)) return null;
+	if (parsed.compute) verifyComputeFiles(buildDirectory, parsed.compute);
 	// Where the build is now, not where it was written: a build can be
 	// copied (a release artifact, a standalone executable's temp dir).
 	const config: BuildConfig = { ...parsed.config, buildDirectory };

@@ -9,6 +9,7 @@ import {
 	markExportsChanged,
 	moduleRecord,
 	nextTag,
+	refreshComputeWorkers,
 	rollback,
 	setCurrent
 } from './runtime';
@@ -354,6 +355,7 @@ const applyOnce = async (
 				status: 'failed'
 			};
 	}
+	refreshComputeWorkers();
 	const elapsed = Math.round(performance.now() - startedAt);
 	const others = modules.slice(1).map(display);
 	console.log(

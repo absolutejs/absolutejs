@@ -542,3 +542,33 @@ describe('inline stateful factory calls', () => {
 		);
 	});
 });
+
+test('Compute refreshes task and helper imports after backend edits without replacing the pool', async () => {
+	const { createPool } = await import('@absolutejs/compute');
+	const pool = createPool({ maxWorkers: 1 });
+	const file = 'double.task.ts';
+	write('multiply.ts', 'export const factor=2;');
+	write(
+		file,
+		`import {defineTask} from ${JSON.stringify(Bun.resolveSync('@absolutejs/compute', process.cwd()))};
+ import {factor} from './multiply';
+ export default defineTask(import.meta.url,(n:number)=>n*factor);`
+	);
+	try {
+		const task: {
+			default: { url: string; execute: (n: number) => number };
+		} = await import(path(file));
+		const run = () => pool.run(task.default, 7);
+		expect(await run()).toBe(14);
+		expect((await edit('multiply.ts', 'factor=2', 'factor=3')).status).toBe(
+			'applied'
+		);
+		expect(await run()).toBe(21);
+		expect((await edit(file, 'n*factor', 'n+factor')).status).toBe(
+			'applied'
+		);
+		expect(await run()).toBe(10);
+	} finally {
+		await pool.close();
+	}
+});

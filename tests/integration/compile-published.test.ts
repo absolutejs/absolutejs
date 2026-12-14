@@ -129,6 +129,8 @@ const writeAcceptanceApp = async (root: string) => {
 			{
 				dependencies: {
 					'@absolutejs/absolute': publishedPackageSpec,
+					'@absolutejs/compute':
+						packageJson.dependencies['@absolutejs/compute'],
 					'@vitejs/plugin-react': 'latest',
 					elysia: packageJson.peerDependencies.elysia,
 					react: 'latest',
@@ -169,8 +171,17 @@ export default defineConfig({
 	);
 
 	await writeFile(
+		join(root, 'square.ts'),
+		`import {defineTask} from '@absolutejs/compute';
+import {isMainThread} from 'node:worker_threads';
+export default defineTask(import.meta.url, (n:number)=>({square:n*n,worker:!isMainThread}));`
+	);
+	await writeFile(
 		join(root, 'server.ts'),
 		`import { Elysia } from 'elysia';
+import {bindTask,createPool} from '@absolutejs/compute';
+import square from './square';
+const computeSquare=bindTask(createPool({maxWorkers:1}),square);
 import { asset, networking, prepare } from '@absolutejs/absolute';
 import { handleReactPageRequest } from '@absolutejs/absolute/react';
 import { GoodPage } from './react/pages/good';
@@ -206,6 +217,7 @@ export const server = new Elysia()
 			index: asset(manifest, 'MultiIndex')
 		})
 	)
+	.get('/api/square',()=>computeSquare.run(7))
 	.get('/api/env', () => ({
 		secret: process.env.COMPILE_ACCEPTANCE_SECRET ?? null
 	}))
@@ -339,6 +351,8 @@ const assertHttpAcceptance = async (baseUrl: string) => {
 		expect(await response.text()).toContain(marker);
 	};
 
+	const task = await fetch(`${baseUrl}/api/square`);
+	expect(await task.json()).toEqual({ square: 49, worker: true });
 	await assertPage('/', 'GOOD_PAGE');
 	await assertPage('/default', 'DEFAULT_PAGE');
 	await assertPage('/lower', 'LOWER_PAGE');

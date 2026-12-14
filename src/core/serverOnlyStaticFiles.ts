@@ -33,6 +33,7 @@ export const RUNTIME_FILE_NAMES = [
 ] as const;
 
 const SERVER_ONLY_PATTERNS = [
+	/^\/\.absolute-compute\//,
 	// SSR bundles and server vendors: svelte/server, vue/server,
 	// angular/vendor/server, …
 	/^\/(?:angular|ember|react|svelte|vue)\/(?:vendor\/)?server\//,

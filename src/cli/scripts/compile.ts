@@ -1,3 +1,5 @@
+import { COMPUTE_DIRECTORY, digest } from '../../core/computeFiles';
+import { computeTasks } from '../../build/computeTasks';
 import {
 	planEmbeddedFiles,
 	prepareEmbeddedPayloads,
@@ -381,7 +383,7 @@ export const shouldEmbedCompiledAsset = (
 	if (skip.has(relativePath)) return false;
 	if (relativePath.split(/[\\/]/).includes('.generated')) return false;
 	if (relativePath.split(/[\\/]/).includes('node_modules')) return false;
-	if (relativePath.includes('/server/')) return false;
+	if (relativePath.replaceAll('\\', '/').includes('/server/')) return false;
 
 	return true;
 };
@@ -847,6 +849,7 @@ const generateEntrypoint = async (
 	const nativeImports: string[] = [];
 	const nativeMappings: string[] = [];
 	const embeddedMappings: string[] = [];
+	const computeFiles: Record<string, string> = {};
 	const mappings: string[] = [];
 	/* The paths the build hashed, read from the manifest and inlined: the
 	 * compiled server decides its cache policy from this rather than from
@@ -898,6 +901,8 @@ const generateEntrypoint = async (
 	const importedPayloads = new Set<number>();
 	for (const entry of embeddedPlan.entries) {
 		const rel = entry.relativePath;
+		if (rel.startsWith(`${COMPUTE_DIRECTORY}/`))
+			computeFiles[rel] = digest(readFileSync(join(distDir, rel)));
 		const payload = prepared.payloads.get(entry.index);
 		if (!payload) throw new Error('Missing embedded payload');
 		const varName = `__a${entry.index}`;
@@ -1105,12 +1110,20 @@ const getRuntimeDir = () => {
 	return join(tmpdir(), "absolutejs-compiled-runtime-" + hash);
 };
 
+const COMPUTE_FILES: Record<string,string> = ${JSON.stringify(computeFiles)};
+const verifyComputeFiles = (runtimeDir: string) => {
+	for(const [name, expected] of Object.entries(COMPUTE_FILES)){
+		if(createHash("sha256").update(readFileSync(join(runtimeDir,name))).digest("hex") !== expected)
+			throw new Error("Compute artifact mismatch: " + name);
+	}
+};
 const materializeRuntimeFiles = async () => {
 	const runtimeDir = getRuntimeDir();
 	const marker = join(runtimeDir, ".ready");
 	const configPath = join(runtimeDir, "absolute.config.mjs");
 
 	if (existsSync(marker) && existsSync(configPath)) {
+		verifyComputeFiles(runtimeDir);
 		return { configPath, runtimeDir };
 	}
 
@@ -1141,6 +1154,7 @@ const materializeRuntimeFiles = async () => {
 	);
 	rewriteRuntimeJsonPaths(runtimeDir, "manifest.json");
 	rewriteRuntimeJsonPaths(runtimeDir, "conventions.json");
+	verifyComputeFiles(runtimeDir);
 	writeFileSync(marker, String(Date.now()));
 
 	return { configPath, runtimeDir };
@@ -1758,12 +1772,14 @@ export default server;
 `
 	);
 
+	const compute = computeTasks(resolvedOutdir);
 	const serverBundle = await Bun.build({
 		define: resolveProductionServerDefine(buildConfig),
 		entrypoints: [serverBundleEntry],
 		external: resolveServerBundleExternals(buildConfig),
 		outdir: resolvedOutdir,
 		plugins: [
+			compute.plugin,
 			createOptionalPeerPlugin(),
 			...(islandRegistryPlugin ? [islandRegistryPlugin] : []),
 			// The same route-page splitting the browser build applies, so
@@ -1860,6 +1876,7 @@ export default server;
 		` \x1b[2m(${getDurationString(performance.now() - bundleStart)})\x1b[0m`
 	);
 
+	await compute.emit();
 	copyServerRuntimeAssetReferences(resolvedOutdir);
 
 	releaseCompileMemory(journal, 'before-prerender');
