@@ -57,3 +57,22 @@ test('hashed static files get the immutable policy on a plain GET', async () => 
 	const api = await app.handle(new Request('http://localhost/api/data.json'));
 	expect(api.headers.get('cache-control')).toBeNull();
 });
+
+test('asset policies preserve extensionless API responses and cover file responses', async () => {
+	const app = new Elysia()
+		.use(createAssetCachePlugin())
+		.get('/api', ({ set }) => {
+			set.headers['cache-control'] = 'private';
+
+			return { ok: true };
+		})
+		.get('/download.pdf', () => new Response('pdf'));
+	const api = await app.handle(
+		new Request('http://localhost/api?name=file.pdf')
+	);
+	expect(api.headers.get('cache-control')).toBe('private');
+	const file = await app.handle(new Request('http://localhost/download.pdf'));
+	expect(file.headers.get('cache-control')).toBe(
+		'public, max-age=0, must-revalidate'
+	);
+});

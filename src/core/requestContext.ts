@@ -74,10 +74,16 @@ const isAbsoluteRequestStorage = (
 	'run' in value &&
 	typeof value.run === 'function';
 
+// Each module copy resolves the process-wide instance once. The store
+// itself remains local to the current async request chain.
+let sharedStorage: AbsoluteRequestStorage | undefined;
 const getRequestStorage = () => {
+	if (sharedStorage) return sharedStorage;
 	const value = Reflect.get(globalThis, REQUEST_STORAGE_KEY);
 
-	return isAbsoluteRequestStorage(value) ? value : undefined;
+	if (isAbsoluteRequestStorage(value)) sharedStorage = value;
+
+	return sharedStorage;
 };
 
 const ensureRequestStorage = () => {
@@ -86,6 +92,7 @@ const ensureRequestStorage = () => {
 
 	const storage = new AsyncLocalStorage<AbsoluteRequestStore>();
 	Reflect.set(globalThis, REQUEST_STORAGE_KEY, storage);
+	sharedStorage = storage;
 
 	return storage;
 };

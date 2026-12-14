@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Skip unnecessary asset checks on API responses and reuse the shared request storage instance."
+				}
+			],
+			"date": "2026-12-14",
+			"version": "0.20.0-beta.502"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "React <Script> rendered in the browser (a client navigation or a re-created tree) now runs, once, unless its identity is already in the page; a tag sent with the page is still adopted unchanged, and React 19.3 no longer warns about it",
 					"symbols": [
