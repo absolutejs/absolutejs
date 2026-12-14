@@ -133,7 +133,10 @@ every command and the global flags; these are the ones reached for most:
 
 ### Compute tasks
 
-Install `@absolutejs/compute@^0.1.3` in the app. Keep each task in a
+Start with `bun create absolutejs my-app --skip --plugin @absolutejs/compute`
+or install `@absolutejs/compute@^0.2.0` in an existing app. The starter adds
+a typed `POST /compute/total` route to the API. Send `[10, 20, 12]` as JSON
+to get `{"total":42}`. Keep each task in a
 separate server module with a direct default export. The CLI discovers
 these imports from the server entry without a task list.
 
@@ -152,7 +155,11 @@ import { bindTask, createPool } from '@absolutejs/compute';
 import { Elysia, t } from 'elysia';
 import total from './total';
 
-const pool = createPool({ maxWorkers: 2, maxPending: 8 });
+const pool = createPool({
+	maxWorkers: 2,
+	maxPending: 8,
+	reserveForeground: 'auto'
+});
 const sum = bindTask(pool, total, { timeoutMs: 5000 });
 
 export const app = new Elysia()
@@ -165,6 +172,12 @@ export const app = new Elysia()
 ```
 
 Use this pattern for computations large enough to justify copying the input.
+In the same process, register `sum.handler(saveResult)` with Queue to reuse
+the pool. The handler marks its submissions as background work. For custom
+handlers use `sum.run(values, { background: true, signal })`. With automatic
+reservation, pools with at least two slots keep one available for foreground
+calls. Single-slot pools serve both kinds of work. The default is no reservation.
+
 With backend HMR enabled, a successful server edit refreshes Compute workers,
 including changes to imported helpers. Active tasks finish before their
 workers exit. Queued calls use the new code. If Queue shares the pool, drain
