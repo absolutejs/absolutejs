@@ -6,6 +6,19 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "React <Script> rendered in the browser (a client navigation or a re-created tree) now runs, once, unless its identity is already in the page; a tag sent with the page is still adopted unchanged, and React 19.3 no longer warns about it",
+					"symbols": [
+						"Script"
+					]
+				}
+			],
+			"date": "2026-12-14",
+			"version": "0.20.0-beta.501"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "TypeScript helpers that import or re-export Vue components now resolve compiled JavaScript and include component styles on the importing page"
 				}
 			],
