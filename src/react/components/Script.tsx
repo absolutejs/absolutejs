@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ScriptProps } from '../../../types/script';
-import { loadLazyScript } from '../../client/scriptLoader';
+import { SCRIPT_MARKER } from '../../client/scriptMarker';
+import { loadLazyScript, runScript } from '../../client/scriptLoader';
 import { readCspNonce } from '../../utils/cspNonceRef';
 import { scriptAttributes } from '../../utils/scriptAttributes';
 
@@ -22,6 +23,49 @@ const dataAttributes = (attributes: Record<string, string | undefined>) =>
 		)
 	);
 
+/* A `<script>` React creates in the browser never runs: browsers don't
+ * execute script elements made through innerHTML, which is how React makes
+ * them, and React 19.3 says so in the console ("Encountered a script tag
+ * while rendering React component"; Studio's tool library build,
+ * 2026-12-14). A tag sent with the page runs, and hydration adopts it.
+ *
+ * So in the browser the component renders an inert placeholder: a
+ * non-JavaScript type, no identity marker, and PENDING. Hydration adopts
+ * the server's real tag regardless (a full-document render matches a
+ * script by element, and suppressHydrationWarning keeps the server's
+ * attributes), so a page load is unchanged and the real tag keeps its
+ * marker. Only a tag React created itself carries PENDING, and the effect
+ * then adds a tag that runs, once.
+ *
+ * `async` with a `src` is left alone: React hoists that into the head as a
+ * resource and loads it itself. So is a script whose type already makes
+ * it data (JSON-LD), which never runs anywhere. */
+const PENDING = 'data-absolute-script-pending';
+const INERT_TYPE = 'text/plain';
+/* The types a browser runs: React's list, which decides when it warns. */
+const EXECUTABLE_TYPES = new Set([
+	'',
+	'module',
+	'application/ecmascript',
+	'application/javascript',
+	'application/x-ecmascript',
+	'application/x-javascript',
+	'text/ecmascript',
+	'text/javascript',
+	'text/javascript1.0',
+	'text/javascript1.1',
+	'text/javascript1.2',
+	'text/javascript1.3',
+	'text/javascript1.4',
+	'text/javascript1.5',
+	'text/jscript',
+	'text/livescript',
+	'text/x-ecmascript',
+	'text/x-javascript'
+]);
+const executable = (type: string | undefined) =>
+	type === undefined || EXECUTABLE_TYPES.has(type.trim().toLowerCase());
+
 /**
  * A third-party script, with a loading strategy and an identity.
  *
@@ -42,18 +86,32 @@ const dataAttributes = (attributes: Record<string, string | undefined>) =>
 export const Script = (props: ScriptProps) => {
 	const { code, crossOrigin, integrity, referrerPolicy, src, type } = props;
 	const lazy = props.strategy === 'lazyOnload';
+	const element = useRef<HTMLScriptElement>(null);
 	useEffect(() => {
 		if (lazy) loadLazyScript(props);
 		/* `props` rather than its fields: it is a new object every render,
 		 * and `loadLazyScript` is a no-op once the tag is in the document,
 		 * so an extra call costs a `querySelector`. */
+		const placeholder = element.current;
+		if (!placeholder?.hasAttribute(PENDING)) return;
+		// Once per placeholder: an inline script with no identity would run on every render.
+		placeholder.removeAttribute(PENDING);
+		runScript(props, readCspNonce());
 	}, [lazy, props]);
 	const attributes = scriptAttributes(props);
 	if (attributes === undefined) return null;
+	const placeholder =
+		typeof document !== 'undefined' &&
+		executable(type) &&
+		!(attributes.async !== undefined && src !== undefined);
+	const rendered = dataAttributes(attributes);
+	if (placeholder) delete rendered[SCRIPT_MARKER];
 
 	return (
 		<script
-			{...dataAttributes(attributes)}
+			{...rendered}
+			{...(placeholder ? { [PENDING]: '' } : {})}
+			ref={element}
 			async={attributes.async !== undefined}
 			crossOrigin={crossOrigin}
 			defer={attributes.defer !== undefined}
@@ -65,7 +123,7 @@ export const Script = (props: ScriptProps) => {
 			referrerPolicy={referrerPolicy}
 			src={src}
 			suppressHydrationWarning
-			type={type}
+			type={placeholder ? INERT_TYPE : type}
 		/>
 	);
 };

@@ -41,20 +41,22 @@ const whenIdle = (run: () => void) => {
 	window.setTimeout(run, 0);
 };
 
-const insert = (props: ScriptProps) => {
+const insert = (props: ScriptProps, nonce?: string) => {
 	if (alreadyInDocument(scriptIdentity(props))) return;
 	const element = document.createElement('script');
 	const attributes = insertedScriptAttributes(props);
 	for (const [name, value] of Object.entries(attributes ?? {}))
 		element.setAttribute(name, value);
+	if (nonce !== undefined) element.nonce = nonce;
 	if (props.code !== undefined) element.text = props.code;
 	document.head.append(element);
 };
 
-/** Adds the tag after the window `load` event, on an idle frame. Safe to
- *  call more than once for the same script: the second call finds the tag
- *  already in the document and does nothing, which is what makes this
- *  survive a soft navigation and a re-render alike. */
+/** Runs the script now, unless a tag with its identity is already in the
+ *  document. For a `<Script>` first rendered in the browser (a client
+ *  navigation, or a tree React re-created): a `<script>` React creates
+ *  never runs, so the component renders an inert placeholder and this adds
+ *  the tag that does. */
 export const loadLazyScript = (props: ScriptProps) => {
 	if (typeof document === 'undefined') return;
 	if (alreadyInDocument(scriptIdentity(props))) return;
@@ -66,4 +68,8 @@ export const loadLazyScript = (props: ScriptProps) => {
 	window.addEventListener('load', () => whenIdle(() => insert(props)), {
 		once: true
 	});
+};
+export const runScript = (props: ScriptProps, nonce?: string) => {
+	if (typeof document === 'undefined') return;
+	insert(props, nonce);
 };
