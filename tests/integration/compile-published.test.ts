@@ -353,7 +353,11 @@ const assertCompute = async (baseUrl: string) => {
 type ComputeManifest = { compute: Record<string, string> };
 const assertPreparedCompute = async (cwd: string) => {
 	const port = await getAvailablePort();
-	const env = { ...process.env, PORT: String(port), TELEMETRY_OFF: '1' };
+	const env: NodeJS.ProcessEnv = {
+		...process.env,
+		PORT: String(port),
+		TELEMETRY_OFF: '1'
+	};
 	await runProcess(['bun', 'run', 'absolute', 'prepare', 'server.ts'], {
 		cwd,
 		env
