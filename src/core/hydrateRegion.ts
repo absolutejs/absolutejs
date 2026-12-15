@@ -25,7 +25,7 @@ const REGION_OPEN = /<div\b[^>]*\sdata-absolute-region(?:=|\s|>|\/)[^>]*>/gi;
 const DIV_TAG = /<div\b[^>]*>|<\/div\s*>/gi;
 
 /* The index just past the `</div>` that closes the `<div>` whose start
- * tag ends at `from`, or -1 when the markup ends first. */
+ * tag ends at `from`, or undefined when the markup ends first. */
 const closingDivEnd = (html: string, from: number) => {
 	DIV_TAG.lastIndex = from;
 	let depth = 1;
@@ -61,3 +61,19 @@ export const extractRegionHtml = (html: string) => {
 /** Whether a route-data request came from a page with regions on screen. */
 export const wantsRegions = (request: Request | undefined) =>
 	request?.headers.get(REGIONS_HEADER) === '1';
+
+/** `request` as an ordinary document request: what a handler renders
+ *  its page for when the page's regions are wanted. */
+export const documentRequestFor = (request: Request) => {
+	const headers = new Headers(request.headers);
+	headers.set('accept', 'text/html');
+	headers.delete(REGIONS_HEADER);
+
+	return new Request(request.url, { headers, method: 'GET' });
+};
+
+/** The regions of the page `render` answers with. For a renderer that
+ *  writes its markup in order (Vue, Svelte): the finished document holds
+ *  every region complete. */
+export const regionsOfDocument = async (render: () => Promise<Response>) =>
+	extractRegionHtml(await (await render()).text());

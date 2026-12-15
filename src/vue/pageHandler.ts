@@ -81,6 +81,7 @@ import {
 import { reportServerError } from '../core/errorReporter';
 import { ABS_RENDER_ATTRS, withRenderSpan } from '../core/renderTracing';
 import type { RenderSpan } from '../../types/tracing';
+import { documentRequestFor, regionsOfDocument } from '../core/hydrateRegion';
 
 type VuePageRenderOptions = StreamingSlotEnhancerOptions &
 	PageSsrOption & {
@@ -220,7 +221,7 @@ export const handleVuePageRequest = async <Component extends VueComponent>(
 const renderVuePageRequest = async <Component extends VueComponent>(
 	input: VuePageRequestInput<Component>,
 	span: RenderSpan
-) => {
+): Promise<Response> => {
 	const passedPageComponent = input.Page;
 	const request = input.request ?? getCurrentAbsoluteRequest();
 	const clientMode: 'auto' | 'none' = input.client ?? 'auto';
@@ -263,6 +264,18 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 			runtimes: [String(ABSOLUTE_MOBILE_PAGE_PROTOCOL_VERSION)]
 		},
 		props: input.props ?? Object.create(null),
+		// `<Hydrate never>` regions, for a page given new data in place:
+		// the page is rendered as a document and only the regions kept.
+		regions: () =>
+			regionsOfDocument(async () =>
+				renderVuePageRequest(
+					{
+						...input,
+						request: request ? documentRequestFor(request) : request
+					},
+					span
+				)
+			),
 		request,
 		// Web route data: the assets a hovered `<Link>` warms before the
 		// click. Read back out of the head this handler is about to
@@ -387,8 +400,9 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 
 			const resolvedPage = await resolvePageComponent();
 			const { createSSRApp } = await import('vue');
-			const { renderToString, renderToWebStream } =
-				await import('vue/server-renderer');
+			const { renderToString, renderToWebStream } = await import(
+				'vue/server-renderer'
+			);
 
 			// Match the generated client entry exactly: both sides must use the
 			// page component itself as the app root. Wrapping it in an extra server-
