@@ -9,7 +9,7 @@ const SPECIFIER_RE = /(\bfrom\s*|\bimport\s*|\bimport\(\s*|\brequire\(\s*|\bvi\.
 export type PathAlias = { dir: string; prefix: string };
 
 /** The single-star aliases in a tsconfig/jsconfig (comments and trailing commas allowed). */
-export const pathAliasesOf = (configText: string | undefined): PathAlias[] => {
+export const pathAliasesOf = (configText: string | undefined) => {
 	if (!configText) return [];
 	const json = configText.replace(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (match, string: string | undefined) => string ?? '').replace(/,(\s*[}\]])/g, '$1');
 	let parsed: { compilerOptions?: { baseUrl?: string; paths?: Record<string, string[]> } };
@@ -56,11 +56,11 @@ const relative = (fromFile: string, toPath: string) => {
 	const to = toPath.split('/').filter(Boolean);
 	let common = 0;
 	while (common < from.length && common < to.length && from[common] === to[common]) common += 1;
-	const up = from.length - common;
+	const levelsUp = from.length - common;
 	const rest = to.slice(common).join('/');
-	if (up === 0) return rest ? `./${rest}` : '.';
+	if (levelsUp === 0) return rest ? `./${rest}` : '.';
 
-	return `${'../'.repeat(up)}${rest}`.replace(/\/$/, '');
+	return `${'../'.repeat(levelsUp)}${rest}`.replace(/\/$/, '');
 };
 
 export type RebaseEntry = {

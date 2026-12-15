@@ -42,11 +42,11 @@ export const declaredNames = (statement: TypeScript.Statement) => {
 		names.push(statement.name.text);
 	}
 	if (ts.isVariableStatement(statement)) {
-		for (const declaration of statement.declarationList.declarations) {
+		statement.declarationList.declarations.forEach((declaration) =>
 			visit(declaration.name, (child) => {
 				if (ts.isIdentifier(child)) names.push(child.text);
-			});
-		}
+			})
+		);
 	}
 
 	return names;

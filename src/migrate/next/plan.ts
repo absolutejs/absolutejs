@@ -2,7 +2,7 @@
  * `app/` directory, the Pages Router otherwise. */
 
 import { planAppRouterConversion } from './appRouter';
-import { type NextPlan, planPagesRouterConversion } from './pagesRouter';
+import { planPagesRouterConversion } from './pagesRouter';
 
 export type NextConversionInput = {
 	elysiaVersion: string;
@@ -15,7 +15,7 @@ const hasDir = (files: ReadonlyMap<string, string>, dir: string) =>
 
 export const nextRouterOf = (files: ReadonlyMap<string, string>) => (hasDir(files, 'app') ? 'app' : 'pages');
 
-export const planNextConversion = (input: NextConversionInput): NextPlan => {
+export const planNextConversion = (input: NextConversionInput) => {
 	if (nextRouterOf(input.files) === 'pages') return planPagesRouterConversion(input);
 	const plan = planAppRouterConversion(input);
 	if (hasDir(input.files, 'pages')) {

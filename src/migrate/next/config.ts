@@ -35,6 +35,18 @@ export type ConfigConversion = {
 	complete: boolean;
 };
 
+const literalObject = (node: TypeScript.ObjectLiteralExpression) => {
+	const result: Record<string, unknown> = {};
+	for (const property of node.properties) {
+		if (!ts.isPropertyAssignment(property)) return NOT_LITERAL;
+		const value = literalValue(property.initializer);
+		if (value === NOT_LITERAL) return NOT_LITERAL;
+		result[property.name.getText().replace(/^['"]|['"]$/g, '')] = value;
+	}
+
+	return result;
+};
+
 const literalValue = (node: TypeScript.Expression | undefined): unknown => {
 	if (!node) return undefined;
 	if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
@@ -46,32 +58,28 @@ const literalValue = (node: TypeScript.Expression | undefined): unknown => {
 
 		return values.includes(NOT_LITERAL) ? NOT_LITERAL : values;
 	}
-	if (ts.isObjectLiteralExpression(node)) {
-		const result: Record<string, unknown> = {};
-		for (const property of node.properties) {
-			if (!ts.isPropertyAssignment(property)) return NOT_LITERAL;
-			const value = literalValue(property.initializer);
-			if (value === NOT_LITERAL) return NOT_LITERAL;
-			result[property.name.getText().replace(/^['"]|['"]$/g, '')] = value;
-		}
-
-		return result;
-	}
+	if (ts.isObjectLiteralExpression(node)) return literalObject(node);
 
 	return NOT_LITERAL;
 };
 const NOT_LITERAL = Symbol('not literal');
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+/* The body of a `redirects() { … }` method or a `redirects: () => …` property. */
+const functionBodyOf = (node: TypeScript.Node) => {
+	if (ts.isMethodDeclaration(node)) return node.body;
+	if (!ts.isPropertyAssignment(node)) return undefined;
+	const { initializer } = node;
+
+	return ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer) ? initializer.body : undefined;
+};
+
 /* The array a `redirects() { return [...] }` (or arrow) gives. */
-const returnedArray = (node: TypeScript.Node): unknown => {
-	let body: TypeScript.Node | undefined;
-	if (ts.isMethodDeclaration(node)) body = node.body;
-	else if (ts.isPropertyAssignment(node)) {
-		const value = node.initializer;
-		if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) body = value.body;
-	}
+const returnedArray = (node: TypeScript.Node) => {
+	const body = functionBodyOf(node);
 	if (!body) return NOT_LITERAL;
-	if (!ts.isBlock(body)) return literalValue(body as TypeScript.Expression);
+	if (!ts.isBlock(body)) return literalValue(body);
 	const returns = body.statements.filter(ts.isReturnStatement);
 
 	return returns.length === 1 ? literalValue(returns[0]?.expression) : NOT_LITERAL;
@@ -94,9 +102,9 @@ const configObject = (source: TypeScript.SourceFile) => {
 	};
 	for (const statement of source.statements) {
 		if (!ts.isVariableStatement(statement)) continue;
-		for (const declaration of statement.declarationList.declarations) {
-			if (/config/i.test(declaration.name.getText(source))) consider(declaration.initializer);
-		}
+		statement.declarationList.declarations
+			.filter((declaration) => /config/i.test(declaration.name.getText(source)))
+			.forEach((declaration) => consider(declaration.initializer));
 	}
 	for (const statement of source.statements) {
 		if (ts.isExportAssignment(statement)) consider(statement.expression);
@@ -107,7 +115,100 @@ const configObject = (source: TypeScript.SourceFile) => {
 };
 
 /* A literal as config source: JSON with bare keys. */
-const js = (value: unknown) => JSON.stringify(value).replace(/"([A-Za-z_]\w*)":/g, '$1: ');
+const asSource = (value: unknown) => JSON.stringify(value).replace(/"([A-Za-z_]\w*)":/g, '$1: ');
+
+type Unconverted = (key: string, why: string) => void;
+type RuleKey = 'headers' | 'redirects' | 'rewrites';
+
+const isRuleKey = (key: string): key is RuleKey => key === 'redirects' || key === 'rewrites' || key === 'headers';
+
+const headersOf = (headers: unknown) =>
+	Object.fromEntries((Array.isArray(headers) ? headers : []).filter(isRecord).map((header) => [header.key, header.value]));
+
+const redirectStatusOf = (rule: Record<string, unknown>) => {
+	if (typeof rule.statusCode === 'number') return rule.statusCode;
+
+	return rule.permanent === false ? 307 : 308;
+};
+
+/* One `redirects`/`rewrites`/`headers` rule as router config source, or
+ * undefined (and a finding) when it has no counterpart. */
+const convertRule = (key: RuleKey, rule: unknown, unconverted: Unconverted) => {
+	if (!isPlainRule(rule) || typeof rule.source !== 'string') {
+		unconverted(key, `a rule with \`has\`/\`missing\`/\`locale\` conditions: ${asSource(rule)}. Write it as an Elysia route.`);
+
+		return undefined;
+	}
+	const from = toPattern(rule.source);
+	if (key === 'headers') return `{ path: ${asSource(from)}, headers: ${asSource(headersOf(rule.headers))} }`;
+	const destination = typeof rule.destination === 'string' ? toPattern(rule.destination) : '/';
+	if (key === 'rewrites' && /^https?:/.test(destination)) {
+		unconverted(key, `an external rewrite (${rule.source} → ${destination}) is a proxy here; write it as an Elysia route that fetches it.`);
+
+		return undefined;
+	}
+	if (key === 'rewrites') return `{ from: ${asSource(from)}, to: ${asSource(destination)} }`;
+	const status = redirectStatusOf(rule);
+
+	return `{ from: ${asSource(from)}, to: ${asSource(destination)}${status === 308 ? '' : `, status: ${status}`} }`;
+};
+
+const convertRules = (key: RuleKey, property: TypeScript.ObjectLiteralElementLike, unconverted: Unconverted) => {
+	const rules = returnedArray(property);
+	if (!Array.isArray(rules)) {
+		unconverted(key, `not a literal array (or a beforeFiles/afterFiles object); write it as \`${  key  }\` in absolute.config.ts.`);
+
+		return undefined;
+	}
+	const converted = rules.flatMap((rule: unknown) => convertRule(key, rule, unconverted) ?? []);
+
+	return converted.length > 0 ? `${key}: [\n\t\t${converted.join(',\n\t\t')}\n\t]` : undefined;
+};
+
+const KNOWN_IMAGE_KEYS = new Set(['deviceSizes', 'formats', 'imageSizes', 'minimumCacheTTL', 'remotePatterns']);
+
+const convertImages = (property: TypeScript.PropertyAssignment, unconverted: Unconverted) => {
+	const images = literalValue(property.initializer);
+	if (!isRecord(images)) {
+		unconverted('images', 'not a literal object; set `images` in absolute.config.ts.');
+
+		return undefined;
+	}
+	const { domains, formats, remotePatterns, unoptimized, loader, ...rest } = images;
+	const config: Record<string, unknown> = { ...rest };
+	const patterns = [
+		...(Array.isArray(domains) ? domains : []).map((hostname: unknown) => ({ hostname })),
+		...(Array.isArray(remotePatterns) ? remotePatterns : [])
+	];
+	if (patterns.length > 0) config.remotePatterns = patterns;
+	if (Array.isArray(formats)) config.formats = formats.map((format) => String(format).replace('image/', ''));
+	if (unoptimized || loader) unconverted('images', `\`${unoptimized ? 'unoptimized' : 'loader'}\` has no counterpart: images are optimized by the server.`);
+	for (const name of Object.keys(config)) {
+		if (KNOWN_IMAGE_KEYS.has(name)) continue;
+		unconverted('images', `\`${name}\` has no counterpart.`);
+		Reflect.deleteProperty(config, name);
+	}
+
+	return Object.keys(config).length > 0 ? `images: ${asSource(config)}` : undefined;
+};
+
+const UNSUPPORTED: Record<string, string> = {
+	env: 'inline values: set them in .env (NEXT_PUBLIC_* reach the browser through `publicEnv`).',
+	experimental: 'experimental Next flags have no counterpart.',
+	i18n: 'locale routing has no automatic counterpart; see the i18n docs.',
+	output: '`output: "export"` is `absolute export`; `standalone` is `absolute compile`.',
+	trailingSlash: 'URLs are served with and without a trailing slash.',
+	transpilePackages: 'Bun compiles dependencies as they are; drop it.',
+	webpack: 'a webpack customization; Bun builds the app, so redo it as a Bun plugin if it is still needed.'
+};
+
+const convertProperty = (key: string, property: TypeScript.ObjectLiteralElementLike, unconverted: Unconverted) => {
+	if (isRuleKey(key)) return convertRules(key, property, unconverted);
+	if (key === 'images' && ts.isPropertyAssignment(property)) return convertImages(property, unconverted);
+	unconverted(key, UNSUPPORTED[key] ?? 'no counterpart; review it.');
+
+	return undefined;
+};
 
 export const convertNextConfig = (path: string, text: string): ConfigConversion => {
 	const source = parseSource(path, text);
@@ -126,76 +227,9 @@ export const convertNextConfig = (path: string, text: string): ConfigConversion 
 	for (const property of object.properties) {
 		const key = property.name?.getText(source).replace(/^['"]|['"]$/g, '') ?? '(spread)';
 		if (DROPPED.has(key)) continue;
-		if (key === 'basePath' && ts.isPropertyAssignment(property) && typeof literalValue(property.initializer) === 'string') {
-			entries.push(`basePath: ${js(literalValue(property.initializer))}`);
-			continue;
-		}
-		if (key === 'redirects' || key === 'rewrites' || key === 'headers') {
-			const rules = returnedArray(property);
-			if (!Array.isArray(rules)) {
-				unconverted(key, `not a literal array (or a beforeFiles/afterFiles object); write it as \`${  key  }\` in absolute.config.ts.`);
-				continue;
-			}
-			const converted: string[] = [];
-			for (const rule of rules) {
-				if (!isPlainRule(rule) || typeof rule.source !== 'string') {
-					unconverted(key, `a rule with \`has\`/\`missing\`/\`locale\` conditions: ${js(rule)}. Write it as an Elysia route.`);
-					continue;
-				}
-				const from = toPattern(rule.source);
-				if (key === 'headers') {
-					const headers = Object.fromEntries(((rule.headers as { key: string; value: string }[] | undefined) ?? []).map((header) => [header.key, header.value]));
-					converted.push(`{ path: ${js(from)}, headers: ${js(headers)} }`);
-					continue;
-				}
-				const destination = typeof rule.destination === 'string' ? toPattern(rule.destination) : '/';
-				if (key === 'rewrites') {
-					if (/^https?:/.test(destination)) {
-						unconverted(key, `an external rewrite (${rule.source} → ${destination}) is a proxy here; write it as an Elysia route that fetches it.`);
-						continue;
-					}
-					converted.push(`{ from: ${js(from)}, to: ${js(destination)} }`);
-					continue;
-				}
-				const status = typeof rule.statusCode === 'number' ? rule.statusCode : rule.permanent === false ? 307 : 308;
-				converted.push(`{ from: ${js(from)}, to: ${js(destination)}${status === 308 ? '' : `, status: ${status}`} }`);
-			}
-			if (converted.length > 0) entries.push(`${key}: [\n\t\t${converted.join(',\n\t\t')}\n\t]`);
-			continue;
-		}
-		if (key === 'images' && ts.isPropertyAssignment(property)) {
-			const images = literalValue(property.initializer);
-			if (images === NOT_LITERAL || typeof images !== 'object' || images === null) {
-				unconverted(key, 'not a literal object; set `images` in absolute.config.ts.');
-				continue;
-			}
-			const { domains, formats, remotePatterns, unoptimized, loader, ...rest } = images as Record<string, unknown>;
-			const config: Record<string, unknown> = { ...rest };
-			const patterns = [
-				...((domains as string[] | undefined) ?? []).map((hostname) => ({ hostname })),
-				...((remotePatterns as Record<string, unknown>[] | undefined) ?? [])
-			];
-			if (patterns.length > 0) config.remotePatterns = patterns;
-			if (Array.isArray(formats)) config.formats = formats.map((format) => String(format).replace('image/', ''));
-			if (unoptimized || loader) unconverted('images', `\`${unoptimized ? 'unoptimized' : 'loader'}\` has no counterpart: images are optimized by the server.`);
-			const known = new Set(['deviceSizes', 'formats', 'imageSizes', 'minimumCacheTTL', 'remotePatterns']);
-			for (const name of Object.keys(config)) if (!known.has(name)) {
-				unconverted('images', `\`${name}\` has no counterpart.`);
-				Reflect.deleteProperty(config, name);
-			}
-			if (Object.keys(config).length > 0) entries.push(`images: ${js(config)}`);
-			continue;
-		}
-		const why: Record<string, string> = {
-			env: 'inline values: set them in .env (NEXT_PUBLIC_* reach the browser through `publicEnv`).',
-			experimental: 'experimental Next flags have no counterpart.',
-			i18n: 'locale routing has no automatic counterpart; see the i18n docs.',
-			output: '`output: "export"` is `absolute export`; `standalone` is `absolute compile`.',
-			trailingSlash: 'URLs are served with and without a trailing slash.',
-			transpilePackages: 'Bun compiles dependencies as they are; drop it.',
-			webpack: 'a webpack customization; Bun builds the app, so redo it as a Bun plugin if it is still needed.'
-		};
-		unconverted(key, why[key] ?? 'no counterpart; review it.');
+		const basePath = key === 'basePath' && ts.isPropertyAssignment(property) ? literalValue(property.initializer) : undefined;
+		const entry = typeof basePath === 'string' ? `basePath: ${asSource(basePath)}` : convertProperty(key, property, unconverted);
+		if (entry) entries.push(entry);
 	}
 
 	return { complete, entries, findings };
