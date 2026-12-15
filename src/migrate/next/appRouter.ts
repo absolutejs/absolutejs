@@ -106,7 +106,9 @@ const classify = (base: string, path: string, findings: NextFinding[]): AppFile 
 
 type Hoist = { page: string; hoisted: boolean };
 
-const isFunctionLike = (node: TypeScript.Node) =>
+type FunctionLike = TypeScript.ArrowFunction | TypeScript.FunctionDeclaration | TypeScript.FunctionExpression | TypeScript.MethodDeclaration;
+
+const isFunctionLike = (node: TypeScript.Node): node is FunctionLike =>
 	ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node) || ts.isMethodDeclaration(node);
 
 const containsJsx = (node: TypeScript.Node) => {
@@ -118,17 +120,20 @@ const containsJsx = (node: TypeScript.Node) => {
 	return found;
 };
 
+/* A function whose body starts with 'use server': an inline server action. */
+const isServerAction = ({ body }: FunctionLike) =>
+	body !== undefined && ts.isBlock(body) && body.statements[0] !== undefined && ts.isExpressionStatement(body.statements[0]) && ts.isStringLiteral(body.statements[0].expression) && body.statements[0].expression.text === 'use server';
+
+type ScanResult = { hooks: boolean; returns: number; serverActions: boolean };
+
 /* Returns, `use*` hook calls and inline 'use server' functions, outside nested functions. */
 const scan = (node: TypeScript.Node) => {
-	const result = { hooks: false, returns: 0, serverActions: false };
+	const result: ScanResult = { hooks: false, returns: 0, serverActions: false };
 	const walk = (child: TypeScript.Node, nested: boolean) => {
 		if (ts.isReturnStatement(child) && !nested) result.returns += 1;
 		if (ts.isCallExpression(child) && ts.isIdentifier(child.expression) && /^use[A-Z]/.test(child.expression.text) && !nested) result.hooks = true;
 		if (isFunctionLike(child)) {
-			const {body} = (child as TypeScript.FunctionLikeDeclaration);
-			if (body && ts.isBlock(body) && body.statements[0] && ts.isExpressionStatement(body.statements[0]) && ts.isStringLiteral(body.statements[0].expression) && body.statements[0].expression.text === 'use server') {
-				result.serverActions = true;
-			}
+			if (isServerAction(child)) result.serverActions = true;
 			child.forEachChild((grandchild) => walk(grandchild, true));
 
 			return;
@@ -140,23 +145,32 @@ const scan = (node: TypeScript.Node) => {
 	return result;
 };
 
+/* `const name = () => …` or `= function () {…}` in a variable statement. */
+const functionDeclaredAs = (statement: TypeScript.VariableStatement, name: string) => {
+	for (const declaration of statement.declarationList.declarations) {
+		const init = declaration.initializer;
+		if (ts.isIdentifier(declaration.name) && declaration.name.text === name && init && (ts.isArrowFunction(init) || ts.isFunctionExpression(init))) return init;
+	}
+
+	return undefined;
+};
+
+const functionNamed = (source: TypeScript.SourceFile, name: string) => {
+	for (const statement of source.statements) {
+		if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement;
+		const declared = ts.isVariableStatement(statement) ? functionDeclaredAs(statement, name) : undefined;
+		if (declared) return declared;
+	}
+
+	return undefined;
+};
+
 const findDefaultFunction = (source: TypeScript.SourceFile) => {
 	for (const statement of source.statements) {
 		if (ts.isFunctionDeclaration(statement) && (ts.getModifiers(statement) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword)) return statement;
 	}
 	const assignment = source.statements.find((statement): statement is TypeScript.ExportAssignment => ts.isExportAssignment(statement) && !statement.isExportEquals);
-	if (assignment && ts.isIdentifier(assignment.expression)) {
-		const name = assignment.expression.text;
-		for (const statement of source.statements) {
-			if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement;
-			if (ts.isVariableStatement(statement)) {
-				for (const declaration of statement.declarationList.declarations) {
-					const init = declaration.initializer;
-					if (ts.isIdentifier(declaration.name) && declaration.name.text === name && init && (ts.isArrowFunction(init) || ts.isFunctionExpression(init))) return init;
-				}
-			}
-		}
-	}
+	if (assignment && ts.isIdentifier(assignment.expression)) return functionNamed(source, assignment.expression.text);
 	if (assignment && (ts.isArrowFunction(assignment.expression) || ts.isFunctionExpression(assignment.expression))) return assignment.expression;
 
 	return undefined;
@@ -184,7 +198,7 @@ const hoistAsyncPage = (path: string, text: string, findings: NextFinding[]): Ho
 	if (scanned.serverActions) return fail('it defines inline server actions');
 	if (statements.some(containsJsx)) return fail('it builds JSX before its return');
 
-	const param = page.parameters[0];
+	const [param] = page.parameters;
 	// Kept whole, its type included: `params` is a promise and a value, as each Next version reads it.
 	const paramText = param ? param.getText(source) : '';
 	const paramNames = param ? [...identifiersIn(param.name)] : [];
@@ -223,11 +237,8 @@ const renameMetadata = (path: string, text: string) => {
 	for (const statement of source.statements) {
 		if (!ts.isVariableStatement(statement)) continue;
 		if (!(ts.getModifiers(statement) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) continue;
-		for (const declaration of statement.declarationList.declarations) {
-			if (ts.isIdentifier(declaration.name) && declaration.name.text === 'metadata') {
-				return applyEdits(text, [{ end: declaration.name.getEnd(), start: declaration.name.getStart(source), text: 'nextMetadata' }]);
-			}
-		}
+		const metadata = statement.declarationList.declarations.find((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === 'metadata');
+		if (metadata) return applyEdits(text, [{ end: metadata.name.getEnd(), start: metadata.name.getStart(source), text: 'nextMetadata' }]);
 	}
 
 	return text;
@@ -266,9 +277,8 @@ const exportedMethods = (path: string, text: string) => {
 	for (const statement of source.statements) {
 		const exported = (ts.canHaveModifiers(statement) ? ts.getModifiers(statement) ?? [] : []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
 		if (exported) methods.push(...declaredNames(statement).filter((name) => HTTP_METHODS.includes(name)));
-		if (ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+		if (ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause))
 			methods.push(...statement.exportClause.elements.map((element) => element.name.text).filter((name) => HTTP_METHODS.includes(name)));
-		}
 	}
 
 	return methods;
@@ -293,80 +303,91 @@ export const planAppRouterConversion = ({ elysiaVersion, files, frameworkVersion
 	let dataFunctions = 0;
 	const routes: { methods: string[]; pattern: string; target: string }[] = [];
 
-	for (const file of appFiles) {
-		if (file.kind === 'asset') {
-			// favicon.ico is served from the public directory.
-			const target = /\/favicon\.ico$/.test(file.source) ? 'public/favicon.ico' : file.target;
-			copies[file.source] = target;
-			moved.set(file.source, target);
-			continue;
+	const reportLayout = (file: AppFile, text: string) => {
+		const component = findDefaultFunction(parseSource(file.source, text));
+		if (component && isAsync(component))
+			findings.push({ file: file.source, message: 'An async layout: layouts render without data here. Move what it awaits into the pages\' `load`, or keep the route as a React Server Components route.', severity: 'manual' });
+		if (component?.parameters[0] && identifiersIn(component.parameters[0]).has('params'))
+			findings.push({ file: file.source, message: 'The layout reads `params`; layouts get only `children` here.', severity: 'manual' });
+	};
+
+	/* An optional catch-all page (`[[...slug]]`) also answers its parent folder. */
+	const addOptionalCatchAllIndex = (file: AppFile, hasServerModule: boolean) => {
+		if (!/\[\[\.\.\./.test(file.source)) return;
+		const dir = file.target.slice(0, file.target.lastIndexOf('/'));
+		const parent = dir.slice(0, dir.lastIndexOf('/'));
+		const folder = dir.slice(dir.lastIndexOf('/') + 1);
+		const index = `${parent}/index${file.target.endsWith('.tsx') ? '.tsx' : '.jsx'}`;
+		if (appFiles.some((other) => other.target === index)) return;
+		writes[index] = `export { default } from './${folder}';\n`;
+		if (hasServerModule) writes[index.replace(/\.[jt]sx$/, serverExtension(file.source, ''))] = `export * from './${folder}/index.server';\n`;
+	};
+
+	/* A page or layout: its data functions move to the route's server module. */
+	const convertRouteComponent = (file: AppFile, rewrittenText: string) => {
+		let text = rewrittenText;
+		if (file.kind === 'layout') reportLayout(file, text);
+		if (file.kind === 'page') text = hoistAsyncPage(file.source, text, findings).page;
+		text = renameMetadata(file.source, text);
+		const split = splitDataFunctions(file.source, text, findings, PAGE_EXPORTS);
+		dataFunctions += split.dataFunctions.filter((name) => name !== '__nextLoad').length;
+		if (split.dataFunctions.includes('revalidate'))
+			findings.push({ file: file.source, message: '`revalidate` is not applied: the page renders on each request.', severity: 'converted' });
+		text = split.page;
+		const serverPath = file.target.replace(/\.[jt]sx$/, serverExtension(file.source, split.server ?? ''));
+		const serverText = serverModule(file.pattern, split.dataFunctions, split.server, file.kind === 'layout');
+		if (serverText) {
+			writes[serverPath] = serverText;
+			serverOf.set(serverPath, file.source);
 		}
+		if (file.kind !== 'page') return text;
+		if (split.dataFunctions.includes('__nextLoad') && /\.tsx?$/.test(file.source))
+			text = insertAfterImports(file.source, text, `import type { NextLoadedProps } from '${NEXT}';\nimport type { load } from './index.server';`);
+		text = wrapDefaultExport(file.source, text, file.pattern, findings);
+		addOptionalCatchAllIndex(file, serverText !== undefined);
+
+		return text;
+	};
+
+	const addRouteHandler = (file: AppFile, text: string) => {
+		const methods = exportedMethods(file.source, text);
+		if (methods.length === 0) findings.push({ file: file.source, message: 'A route handler with no HTTP method exports was left unmounted.', severity: 'manual' });
+		routes.push({ methods, pattern: file.pattern, target: file.target });
+	};
+
+	const reportAsyncComponents = (file: AppFile, text: string) => {
+		if (!/\.[jt]sx$/.test(file.source)) return;
+		let asyncComponent = false;
+		visit(parseSource(file.source, text), (node) => {
+			if ((ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node)) && isAsync(node) && containsJsx(node)) asyncComponent = true;
+		});
+		if (asyncComponent && !/^\s*(['"])use client\1/.test(text))
+			findings.push({ file: file.source, message: 'An async server component below a page: it can\'t render as a plain component. Load its data in the page\'s `load` and pass it down, or keep the route as a React Server Components route.', severity: 'manual' });
+	};
+
+	const copyAsset = (file: AppFile) => {
+		// favicon.ico is served from the public directory.
+		const target = /\/favicon\.ico$/.test(file.source) ? 'public/favicon.ico' : file.target;
+		copies[file.source] = target;
+		moved.set(file.source, target);
+	};
+
+	const convertAppFile = (file: AppFile) => {
 		const rewritten = rewriteNextSource(file.source, files.get(file.source) ?? '');
 		findings.push(...rewritten.findings);
 		Object.assign(fontFiles, rewritten.fontFiles);
 		let {text} = rewritten;
-		if (/^\s*(['"])use server\1/m.test(text) && /^(['"])use server\1/.test(text.trimStart())) {
+		if (/^\s*(['"])use server\1/m.test(text) && /^(['"])use server\1/.test(text.trimStart()))
 			findings.push({ file: file.source, message: 'A `\'use server\'` module (server actions): call it from a route or an Eden endpoint instead, or keep this page as a React Server Components route.', severity: 'manual' });
-		}
-		if (file.kind === 'page' || file.kind === 'layout') {
-			const source = parseSource(file.source, text);
-			const component = findDefaultFunction(source);
-			if (file.kind === 'layout' && component && isAsync(component)) {
-				findings.push({ file: file.source, message: 'An async layout: layouts render without data here. Move what it awaits into the pages\' `load`, or keep the route as a React Server Components route.', severity: 'manual' });
-			}
-			if (file.kind === 'layout' && component?.parameters[0] && identifiersIn(component.parameters[0]).has('params')) {
-				findings.push({ file: file.source, message: 'The layout reads `params`; layouts get only `children` here.', severity: 'manual' });
-			}
-			if (file.kind === 'page') {
-				const hoisted = hoistAsyncPage(file.source, text, findings);
-				text = hoisted.page;
-			}
-			text = renameMetadata(file.source, text);
-			const split = splitDataFunctions(file.source, text, findings, PAGE_EXPORTS);
-			dataFunctions += split.dataFunctions.filter((name) => name !== '__nextLoad').length;
-			if (split.dataFunctions.includes('revalidate')) {
-				findings.push({ file: file.source, message: '`revalidate` is not applied: the page renders on each request.', severity: 'converted' });
-			}
-			text = split.page;
-			const serverPath = file.kind === 'layout' ? file.target.replace(/\.[jt]sx$/, serverExtension(file.source, split.server ?? '')) : file.target.replace(/\.[jt]sx$/, serverExtension(file.source, split.server ?? ''));
-			const module = serverModule(file.pattern, split.dataFunctions, split.server, file.kind === 'layout');
-			if (module) {
-				writes[serverPath] = module;
-				serverOf.set(serverPath, file.source);
-			}
-			if (file.kind === 'page') {
-				if (split.dataFunctions.includes('__nextLoad') && /\.tsx?$/.test(file.source)) {
-					text = insertAfterImports(file.source, text, `import type { NextLoadedProps } from '${NEXT}';\nimport type { load } from './index.server';`);
-				}
-				text = wrapDefaultExport(file.source, text, file.pattern, findings);
-				if (/\[\[\.\.\./.test(file.source)) {
-					const dir = file.target.slice(0, file.target.lastIndexOf('/'));
-					const parent = dir.slice(0, dir.lastIndexOf('/'));
-					const folder = dir.slice(dir.lastIndexOf('/') + 1);
-					const index = `${parent}/index${file.target.endsWith('.tsx') ? '.tsx' : '.jsx'}`;
-					if (!appFiles.some((other) => other.target === index)) {
-						writes[index] = `export { default } from './${folder}';\n`;
-						if (module) writes[index.replace(/\.[jt]sx$/, serverExtension(file.source, ''))] = `export * from './${folder}/index.server';\n`;
-					}
-				}
-			}
-		}
-		if (file.kind === 'route') {
-			const methods = exportedMethods(file.source, text);
-			if (methods.length === 0) findings.push({ file: file.source, message: 'A route handler with no HTTP method exports was left unmounted.', severity: 'manual' });
-			routes.push({ methods, pattern: file.pattern, target: file.target });
-		}
-		if (file.kind === 'other' && /\.[jt]sx$/.test(file.source)) {
-			const source = parseSource(file.source, text);
-			let asyncComponent = false;
-			visit(source, (node) => {
-				if ((ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node)) && isAsync(node) && containsJsx(node)) asyncComponent = true;
-			});
-			if (asyncComponent && !/^\s*(['"])use client\1/.test(text)) {
-				findings.push({ file: file.source, message: 'An async server component below a page: it can\'t render as a plain component. Load its data in the page\'s `load` and pass it down, or keep the route as a React Server Components route.', severity: 'manual' });
-			}
-		}
+		if (file.kind === 'page' || file.kind === 'layout') text = convertRouteComponent(file, text);
+		if (file.kind === 'route') addRouteHandler(file, text);
+		if (file.kind === 'other') reportAsyncComponents(file, text);
 		writes[file.target] = text;
+	};
+
+	for (const file of appFiles) {
+		if (file.kind === 'asset') copyAsset(file);
+		else convertAppFile(file);
 	}
 
 	// The server entry: route handlers, then the file routes.
@@ -414,7 +435,7 @@ export const planAppRouterConversion = ({ elysiaVersion, files, frameworkVersion
 	}
 	for (const [path, text] of rebaseImports(entries, new Set(files.keys()), moved, pathAliasesOf(files.get('tsconfig.json') ?? files.get('jsconfig.json')))) writes[path] = text;
 	for (const source of moved.keys()) deletes.push(source);
-	for (const [from, to] of Object.entries(fontFiles)) copies[from] = `public${to}`;
+	for (const [fontPath, publicPath] of Object.entries(fontFiles)) copies[fontPath] = `public${publicPath}`;
 
 	const project = projectFiles({ base, elysiaVersion, files, findings, frameworkVersion, hasPublic: Object.keys(fontFiles).length > 0 || Object.values(copies).some((path) => path.startsWith('public/')) });
 	Object.assign(writes, project.writes);
