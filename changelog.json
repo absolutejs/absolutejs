@@ -5,11 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "A refresh gives islands their new props and they keep their state, on React, Vue, Svelte, Angular, client: 'none', HTML and HTMX pages (a React page used to blank its islands, the others kept the old props)"
+				},
+				{
 					"kind": "fixed",
 					"summary": "A Vue <Island> accepts every hydrate strategy: `interaction` and `{ media: '…' }` threw \"Unknown island hydrate mode\"",
 					"symbols": [
 						"Island"
 					]
+				},
+				{
+					"kind": "added",
+					"summary": "An island with a persist key keeps its live instance across an HTMX swap that brings markup for the same key, and takes the new props; HTML and HTMX <absolute-island> elements accept persist"
 				},
 				{
 					"kind": "added",
