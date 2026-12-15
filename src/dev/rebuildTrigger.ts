@@ -85,7 +85,6 @@ import {
 } from './moduleVersionTracker';
 import { sendTelemetryEvent } from '../cli/telemetryEvent';
 import { cleanStaleAssets, populateAssetStore } from './assetStore';
-import { rebuildReactServerComponents } from './reactServerComponentsRebuild';
 import { writeSpaSideManifests } from '../build/spaSideManifests';
 import { clearSpaRouteCssCaches } from '../utils/spaRouteCss';
 import { clearSiblingCssCache } from '../utils/inlinePageCss';
@@ -902,12 +901,6 @@ export const queueFileChange = async (
 	};
 	if (publicDir && (await handleStaticMirror(publicDir, ''))) return;
 	if (assetsDir && (await handleStaticMirror(assetsDir, 'assets'))) return;
-	// React Server Components: rebuild only that pass (its own module).
-	if (
-		await rebuildReactServerComponents(state, config, filePath, currentHash)
-	)
-		return;
-
 	// Shared files (workers, utils, etc.) that don't belong to any
 	// framework just need their transform cache invalidated — no
 	// per-framework rebuild for the file itself. BUT we still need

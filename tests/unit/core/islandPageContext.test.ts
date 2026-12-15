@@ -159,8 +159,7 @@ describe('injected manifest', () => {
 		setCurrentIslandManifest(
 			{
 				AbsoluteIslandBootstrap: '/islands/bootstrap.abc123de.js',
-				DashboardRSC:
-					'/srv/app/build/react/server/rsc/Dashboard.abc.js',
+				Dashboard: '/srv/app/build/react/server/pages/Dashboard.abc.js',
 				HomeIndex: '/react/indexes/Home.abc123de.js',
 				IslandReactA: '/islands/react/A.abc123de.js',
 				SvelteExample:

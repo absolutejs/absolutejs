@@ -5,10 +5,6 @@ import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import type { BuildConfig } from '../../types/build';
 import { ISLAND_BOOTSTRAP_MANIFEST_KEY } from '../core/islandManifest';
 import {
-	REACT_SERVER_CLIENT_MANIFEST_KEY,
-	REACT_SERVER_RENDERER_MANIFEST_KEY
-} from '../react/serverComponents/constants';
-import {
 	FONT_PRELOAD_MANIFEST_PREFIX,
 	FONTS_REMOTE_CSS_MANIFEST_PREFIX
 } from '../utils/fontAssets';
@@ -119,26 +115,6 @@ export const deriveManifestKeys = async (
 	if (reactDir)
 		for (const name of Object.keys(config.clientModules ?? {}))
 			definite.add(clientModuleManifestKey(name));
-
-	// React Server Components: `<Page>RSC` per page, plus the runtime.
-	const rscDir = absoluteDir(config.reactServerComponentsDirectory);
-	if (rscDir && existsSync(join(rscDir, 'pages'))) {
-		const { reactServerPageManifestKeys } =
-			await import('./buildReactServerComponents');
-		const names = (
-			await scanEntryPoints(join(rscDir, 'pages'), '*.{tsx,jsx,ts,js}')
-		).map((page) => toPascal(stemOf(page)));
-		const runtimeKeys =
-			names.length > 0
-				? [
-						REACT_SERVER_CLIENT_MANIFEST_KEY,
-						REACT_SERVER_RENDERER_MANIFEST_KEY
-					]
-				: [];
-		for (const key of runtimeKeys) definite.add(key);
-		for (const keys of reactServerPageManifestKeys(names).keys.values())
-			for (const key of keys) definite.add(key);
-	}
 
 	// Svelte: the SSR module, its hydration index and its client module.
 	if (svelteDir) {

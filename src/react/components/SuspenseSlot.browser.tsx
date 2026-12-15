@@ -302,7 +302,7 @@ export const SuspenseSlot = <T,>(props: SuspenseSlotProps<T>) => {
 	}
 
 	/* A slot the server streams through the slot collector (partial
-	 * prerendering, React Server Components) is taken over from that
+	 * prerendering) is taken over from that
 	 * stream; any other slot rendering children(value) is a native one. */
 	if (typeof props.children === 'function' && !streamIsComing(props.id))
 		return <NativeSuspenseSlot {...props} />;

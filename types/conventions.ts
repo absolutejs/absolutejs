@@ -51,9 +51,6 @@ export type ConventionsMap = {
 	angular?: FrameworkConventionEntry;
 	ember?: FrameworkConventionEntry;
 	html?: FrameworkConventionEntry;
-	/** A React Server Components route folder's `error` and `not-found`,
-	 *  each a react-server bundle built inside its folder's layouts. */
-	'react-server'?: FrameworkConventionEntry;
 	/** Conventions from the HTMX pages directory only. HTMX pages try these
 	 *  first, then `html` (which also includes them). */
 	htmx?: FrameworkConventionEntry;

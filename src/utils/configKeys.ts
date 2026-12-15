@@ -66,7 +66,6 @@ export const CONFIG_KEYS = [
 	'pwa',
 	'rateLimit',
 	'reactDirectory',
-	'reactServerComponentsDirectory',
 	'ready',
 	'redirects',
 	'rendering',

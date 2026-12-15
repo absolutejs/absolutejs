@@ -171,16 +171,10 @@ export const createPageProbe = (config: BuildConfig) => {
 	 * already rescanned, so its page name is known. HTML and HTMX routes
 	 * are skipped — there is nothing to compile on demand, the build copies
 	 * them, so a lazy page entry for one would name a compiler that never
-	 * runs for it. React Server Components routes are skipped too: the
-	 * RSC pass builds every one of them, so none is ever missing. */
+	 * runs for it. */
 	const probeFileRoute = (name: string) => {
 		const route = fileRouteNamed(name);
-		if (
-			!route ||
-			route.framework === 'html' ||
-			route.framework === 'htmx' ||
-			route.framework === 'react-server'
-		)
+		if (!route || route.framework === 'html' || route.framework === 'htmx')
 			return undefined;
 
 		return toDevPageEntry(route.framework, route.source);
