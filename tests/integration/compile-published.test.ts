@@ -661,7 +661,7 @@ describe('published beta compile acceptance', () => {
 					timeoutMs: 120_000
 				}
 			);
-			if (nativeFixture)
+			if (nativeFixture) {
 				await runProcess(
 					[
 						'bun',
@@ -673,6 +673,26 @@ describe('published beta compile acceptance', () => {
 					],
 					{ cwd: appRoot }
 				);
+				const rust = join(appRoot, 'total.rust', 'src', 'lib.rs');
+				const task = join(appRoot, 'total.ts');
+				const original = await readFile(task, 'utf8');
+				const code = await readFile(rust, 'utf8');
+				await writeFile(rust, code.replace('fn sum(', 'fn renamed('));
+				await expect(
+					runProcess(
+						['bun', 'run', 'absolute', 'prepare', 'server.ts'],
+						{ cwd: appRoot }
+					)
+				).rejects.toThrow('Stale Rust binding');
+				expect(await readFile(task, 'utf8')).toBe(original);
+				await runProcess(
+					['bun', 'run', 'absolute-compute', 'bind', 'total'],
+					{ cwd: appRoot }
+				);
+				expect(await readFile(task, 'utf8')).toContain(
+					'to_f64_renamed'
+				);
+			}
 			await assertPreparedCompute(appRoot);
 			if (nativeFixture) {
 				expect(existsSync(join(appRoot, 'total.native'))).toBe(false);

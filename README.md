@@ -197,7 +197,7 @@ still need separate packaging.
 
 #### Native Compute tasks
 
-Use `@absolutejs/compute@^0.6.0` and a dedicated
+Use `@absolutejs/compute@^0.7.0` and a dedicated
 `createPool({ isolation: 'process', maxWorkers: 1 })` to contain native
 crashes. To generate a Rust example, run `bun run absolute-compute init src/nativeSum`
 and import the task in your server. Starting with beta.506, `absolute prepare`
@@ -211,6 +211,15 @@ Active calls finish on the previous library. A failed rebuild leaves it in use.
 Outside dev, run `bun run absolute-compute build src/nativeSum`. For prebuilt
 libraries only, omit the matching Rust source from the build input.
 The generated loader checks the operating system and CPU before loading.
+
+New tasks generate TypeScript and Bun FFI declarations from the Rust
+`compute_task!` block. Edit that block and run
+`bun run absolute-compute bind src/nativeSum` before typechecking. Commit
+the generated TypeScript unchanged. Development refreshes it after
+successful builds on first use and on edits. Run the same command with
+`--check` for a read-only comparison. Starting in beta.509, prepare and
+compile reject stale generated bindings. Existing manual bindings keep
+working. See [supported Rust types](https://github.com/absolutejs/compute#generate-the-binding-from-rust).
 
 For dependencies and multiple modules, run
 `bun run absolute-compute init src/distinctSum --cargo` and
