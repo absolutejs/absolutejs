@@ -116,7 +116,7 @@ describe('bunBuild config overrides', () => {
 		// Every merged build gets the React shim alias first (rehackt and
 		// friends resolve to the app's own React), then Absolute's, then the
 		// user's.
-		expect(merged.plugins?.map((plugin) => plugin.name)).toEqual([
+		expect(merged.plugins?.map((entry) => entry.name)).toEqual([
 			'absolute-react-shim-alias',
 			internalPlugin.name,
 			userPlugin.name
