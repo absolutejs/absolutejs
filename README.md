@@ -934,7 +934,7 @@ An HTMX swap replaces markup instead, so an island in swapped markup is a new in
 
 A server route renders the same island for a swap with `renderIslandMarkup(islandRegistry, { component: 'Cart', framework: 'react', persist: 'cart', props })` from `@absolutejs/absolute/islands`.
 
-An Angular island receives props through `@Input()`, which needs `experimentalDecorators` in tsconfig.json (projects created with Angular have it). Inputs are bound when the island mounts, so a prop that first appears in a later refresh is not one of them.
+An Angular island receives props through the inputs it declares: `input()`, `input.required()`, `model()` or `@Input()`. Angular islands are compiled the way Angular pages are, so nothing in your tsconfig has to be set for them, and every declared input takes its prop, including one that first appears in a later refresh.
 
 ### Parts of a page that never hydrate
 
