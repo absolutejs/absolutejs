@@ -276,7 +276,7 @@ export const server = new Elysia()
 		})
 	)
 	.get('/api/recover', () => computeSquare.run(-1).catch(error => ({code:error.code})))
-	${nativeFixture ? ".get('/api/total',()=>sum.run(new Int32Array([40,2])))" : ''}
+	${nativeFixture ? ".get('/api/total',()=>sum.run(new Int32Array([40,2]))).get('/api/empty',()=>sum.run(new Int32Array()))" : ''}
 	.get('/api/square', () => computeSquare.run(7))
 	.get('/api/env', () => ({
 		secret: process.env.COMPILE_ACCEPTANCE_SECRET ?? null
@@ -407,8 +407,13 @@ export function MultiPage() {
 const assertCompute = async (baseUrl: string) => {
 	if (nativeFixture)
 		expect(await (await fetch(`${baseUrl}/api/total`)).json()).toEqual({
-			name: 'sum',
-			total: 42
+			ok: true,
+			value: { name: 'sum', total: 42 }
+		});
+	if (nativeFixture)
+		expect(await (await fetch(`${baseUrl}/api/empty`)).json()).toEqual({
+			ok: false,
+			error: { kind: 'Empty' }
 		});
 	const exit = await fetch(`${baseUrl}/api/recover`);
 	expect(await exit.json()).toEqual({ code: 'EXIT' });
@@ -681,11 +686,21 @@ describe('published beta compile acceptance', () => {
 				const original = await readFile(task, 'utf8');
 				const code = await readFile(rust, 'utf8');
 				await writeFile(
-					rust,
-					`${code.slice(0, code.lastIndexOf('compute_task! {'))}compute_task! {
+					join(appRoot, 'report.types.rs'),
+					`compute_types! {
+    Reports;
     struct Summary { name: String, total: i32 }
-    fn summarize(values: &[i32]) -> Summary {
-        Summary { name: "sum".to_owned(), total: values.iter().sum() }
+    enum Issue { Empty, Invalid(String) }
+}`
+				);
+				await writeFile(
+					rust,
+					`${code.slice(0, code.lastIndexOf('compute_task! {'))}include!("../../report.types.rs");
+compute_task! {
+    use Reports;
+    fn summarize(values: &[i32]) -> Result<Summary, Issue> {
+        if values.is_empty() {return Err(Issue::Empty);}
+        Ok(Summary { name: "sum".to_owned(), total: values.iter().sum() })
     }
 }`
 				);
@@ -701,7 +716,7 @@ describe('published beta compile acceptance', () => {
 					{ cwd: appRoot }
 				);
 				expect(await readFile(task, 'utf8')).toContain(
-					'Output = { name: string; total: number }'
+					'ok: true; value: { name: string; total: number }'
 				);
 			}
 			await assertPreparedCompute(appRoot);

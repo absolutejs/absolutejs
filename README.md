@@ -197,7 +197,7 @@ still need separate packaging.
 
 #### Native Compute tasks
 
-Use `@absolutejs/compute@^0.8.0` and a dedicated
+Use `@absolutejs/compute@^0.10.0` and a dedicated
 `createPool({ isolation: 'process', maxWorkers: 1 })` to contain native
 crashes. To generate a Rust example, run `bun run absolute-compute init src/nativeSum`
 and import the task in your server. Starting with beta.506, `absolute prepare`
@@ -221,8 +221,11 @@ successful builds on first use and on edits. Run the same command with
 compile reject stale generated bindings. Existing manual bindings keep
 working. With beta.510 and a new Compute 0.8 scaffold, tasks can also
 accept and return strings, typed arrays, lists, nullable values and named
-structs declared in the macro. Binary transfers have a 16 MiB limit per
-direction. See [supported Rust types](https://github.com/absolutejs/compute#generate-the-binding-from-rust).
+structs declared in the macro. With beta.511 and a Compute 0.10 scaffold,
+share structs and enums across tasks with `compute_types!`. Rust tuples
+and `Result<T, E>` generate typed tuples and discriminated unions.
+Structured frames allow 16 MiB per direction. Dedicated byte calls support
+up to 64 MiB with `binaryMiB`, optional Linux shared memory and streaming. See [supported Rust types](https://github.com/absolutejs/compute#generate-the-binding-from-rust).
 
 For dependencies and multiple modules, run
 `bun run absolute-compute init src/distinctSum --cargo` and
