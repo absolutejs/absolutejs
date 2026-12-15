@@ -27,7 +27,13 @@ export const toNextParams = (
 	const next: NextParams = {};
 	// Elysia gives a route without params none at all.
 	for (const [name, value] of Object.entries(params ?? {})) {
-		if (value === undefined || name === '*') continue;
+		if (value === undefined) continue;
+		// Elysia names a catch-all `*`; the route knows its Next name.
+		if (name === '*') {
+			const catchAll = route.catchAll?.[0];
+			if (catchAll) next[catchAll] = value.split('/').filter(Boolean).map(decodeURIComponent);
+			continue;
+		}
 		next[name] = route.catchAll?.includes(name)
 			? value.split('/').filter(Boolean).map(decodeURIComponent)
 			: value;

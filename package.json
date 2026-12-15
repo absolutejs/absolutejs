@@ -192,6 +192,14 @@
 			"import": "./dist/next/index.js",
 			"types": "./dist/src/next/index.d.ts"
 		},
+		"./next/app": {
+			"import": "./dist/next/app.js",
+			"types": "./dist/src/next/app.d.ts"
+		},
+		"./next/document": {
+			"import": "./dist/next/document.js",
+			"types": "./dist/src/next/document.d.ts"
+		},
 		"./next/dynamic": {
 			"import": "./dist/next/dynamic.js",
 			"types": "./dist/src/next/dynamic.d.ts"

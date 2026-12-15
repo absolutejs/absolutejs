@@ -183,6 +183,8 @@ const SERVER_ENTRY_POINTS = [
 	'src/next/navigation.ts',
 	'src/next/dynamic.tsx',
 	'src/next/error.tsx',
+	'src/next/app.tsx',
+	'src/next/document.tsx',
 	'src/react/index.ts',
 	'src/react/browser.ts',
 	'src/react/server.ts',
