@@ -18,34 +18,69 @@ type FontOptions = {
 	weight?: string | string[];
 };
 type LocalSource = string | { path: string; style?: string; weight?: string };
-type LocalOptions = Omit<FontOptions, 'subsets'> & { src: LocalSource | LocalSource[] };
+type LocalOptions = Omit<FontOptions, 'subsets'> & {
+	src: LocalSource | LocalSource[];
+};
 
-export type NextFont = { className: string; style: { fontFamily: string; fontStyle?: string; fontWeight?: number }; variable: string };
+export type NextFont = {
+	className: string;
+	style: { fontFamily: string; fontStyle?: string; fontWeight?: number };
+	variable: string;
+};
 
 const registry = new Map<string, { css: string; href?: string }>();
 
-const slug = (family: string) => family.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+const slug = (family: string) =>
+	family.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
-const register = (id: string, family: string, fallback: string[], variable: string | undefined, css: string, href?: string): NextFont => {
+const register = (
+	id: string,
+	family: string,
+	fallback: string[],
+	variable: string | undefined,
+	css: string,
+	href?: string
+): NextFont => {
 	const stack = [`'${family}'`, ...fallback].join(', ');
 	const className = `__nf-${id}`;
 	const variableClass = `__nfv-${id}`;
-	const rules = [css, `.${className}{font-family:${stack}}`, variable ? `.${variableClass}{${variable}:${stack}}` : ''].filter(Boolean).join('\n');
+	const rules = [
+		css,
+		`.${className}{font-family:${stack}}`,
+		variable ? `.${variableClass}{${variable}:${stack}}` : ''
+	]
+		.filter(Boolean)
+		.join('\n');
 	registry.set(id, { css: rules, href });
 
-	return { className, style: { fontFamily: stack }, variable: variable ? variableClass : className };
+	return {
+		className,
+		style: { fontFamily: stack },
+		variable: variable ? variableClass : className
+	};
 };
 
 /** One Google font family, called the way `next/font/google` exports are. */
 export const googleFontFamily =
 	(family: string) =>
 	(options: FontOptions = {}) => {
-		const weights = options.weight ? [options.weight].flat() : ['300', '400', '500', '600', '700'];
+		const weights = options.weight
+			? [options.weight].flat()
+			: ['300', '400', '500', '600', '700'];
 		const italic = [options.style ?? []].flat().includes('italic');
-		const variants = italic ? weights.flatMap((weight) => [weight, `${weight}italic`]) : weights;
+		const variants = italic
+			? weights.flatMap((weight) => [weight, `${weight}italic`])
+			: weights;
 		const href = `https://fonts.googleapis.com/css?family=${encodeURIComponent(family).replace(/%20/g, '+')}:${variants.join(',')}&display=${options.display ?? 'swap'}`;
 
-		return register(slug(family), family, options.fallback ?? ['system-ui', 'sans-serif'], options.variable, '', href);
+		return register(
+			slug(family),
+			family,
+			options.fallback ?? ['system-ui', 'sans-serif'],
+			options.variable,
+			'',
+			href
+		);
 	};
 
 const fontFormat = (path: string) => {
@@ -58,7 +93,11 @@ const fontFormat = (path: string) => {
 
 /** `next/font/local`: `src` already points at the public copies. */
 export const localFont = (options: LocalOptions) => {
-	const sources = [options.src].flat().map((source) => (typeof source === 'string' ? { path: source } : source));
+	const sources = [options.src]
+		.flat()
+		.map((source) =>
+			typeof source === 'string' ? { path: source } : source
+		);
 	const family = `local-${slug(sources[0]?.path.replace(/^.*\//, '').replace(/\.[^.]+$/, '') ?? 'font')}`;
 	const faces = sources
 		.map((source) => {
@@ -69,7 +108,13 @@ export const localFont = (options: LocalOptions) => {
 		})
 		.join('\n');
 
-	return register(family, family, options.fallback ?? ['system-ui', 'sans-serif'], options.variable, faces);
+	return register(
+		family,
+		family,
+		options.fallback ?? ['system-ui', 'sans-serif'],
+		options.variable,
+		faces
+	);
 };
 
 /** The stylesheets of every font the app has called. */
@@ -78,7 +123,24 @@ export const NextFonts = () =>
 		Fragment,
 		null,
 		...[...registry].flatMap(([id, { css, href }]) => [
-			...(href ? [createElement('link', { href, key: `${id}-link`, precedence: 'default', rel: 'stylesheet' })] : []),
-			createElement('style', { href: `next-font-${id}`, key: `${id}-style`, precedence: 'default' }, css)
+			...(href
+				? [
+						createElement('link', {
+							href,
+							key: `${id}-link`,
+							precedence: 'default',
+							rel: 'stylesheet'
+						})
+					]
+				: []),
+			createElement(
+				'style',
+				{
+					href: `next-font-${id}`,
+					key: `${id}-style`,
+					precedence: 'default'
+				},
+				css
+			)
 		])
 	);

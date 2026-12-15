@@ -8,7 +8,12 @@
  * see the same router. Navigation loads the next document; a converted app
  * gets soft navigation when the framework's router takes over the links. */
 
-import { type ComponentType, createContext, createElement, useContext } from 'react';
+import {
+	type ComponentType,
+	createContext,
+	createElement,
+	useContext
+} from 'react';
 import { type Renderable, renderComponent } from './component';
 import { NextFonts } from './font';
 import { NEXT_ROUTE_PROP, type NextParams, type NextRouteProp } from './route';
@@ -18,18 +23,27 @@ type RouteState = { params: NextParams; pattern: string; url: string };
 const NextRouteContext = createContext<RouteState | null>(null);
 
 const currentUrl = () =>
-	typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`;
+	typeof window === 'undefined'
+		? '/'
+		: `${window.location.pathname}${window.location.search}`;
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null;
 
 const isNextParams = (value: unknown): value is NextParams =>
-	isRecord(value) && Object.values(value).every((param) => typeof param === 'string' || Array.isArray(param));
+	isRecord(value) &&
+	Object.values(value).every(
+		(param) => typeof param === 'string' || Array.isArray(param)
+	);
 
 const readRouteProp = (props: Record<string, unknown>) => {
 	const value = props[NEXT_ROUTE_PROP];
 	if (!isRecord(value)) return null;
 	const { params, pattern } = value;
-	const routeProp: NextRouteProp | null = typeof pattern === 'string' && isNextParams(params) ? { params, pattern } : null;
+	const routeProp: NextRouteProp | null =
+		typeof pattern === 'string' && isNextParams(params)
+			? { params, pattern }
+			: null;
 
 	return routeProp;
 };
@@ -39,7 +53,13 @@ const readRouteProp = (props: Record<string, unknown>) => {
 export const useNextRoute = () => {
 	const route = useContext(NextRouteContext);
 
-	return route ?? { params: {}, pattern: currentUrl().split('?')[0] ?? '/', url: currentUrl() };
+	return (
+		route ?? {
+			params: {},
+			pattern: currentUrl().split('?')[0] ?? '/',
+			url: currentUrl()
+		}
+	);
 };
 export const withNextPage = <Props extends Record<string, unknown>>(
 	Page: ComponentType<Props>,
@@ -49,37 +69,62 @@ export const withNextPage = <Props extends Record<string, unknown>>(
 	const NextPage = (props: Props) => {
 		const route = readRouteProp(props);
 		const url = typeof props.url === 'string' ? props.url : currentUrl();
-		const value: RouteState = { params: route?.params ?? {}, pattern: route?.pattern ?? pattern, url };
-		const page = App ? renderComponent(App, { Component: Page, pageProps: props }) : createElement(Page, props);
+		const value: RouteState = {
+			params: route?.params ?? {},
+			pattern: route?.pattern ?? pattern,
+			url
+		};
+		const page = App
+			? renderComponent(App, { Component: Page, pageProps: props })
+			: createElement(Page, props);
 
-		return createElement(NextRouteContext.Provider, { value }, createElement(NextFonts), page);
+		return createElement(
+			NextRouteContext.Provider,
+			{ value },
+			createElement(NextFonts),
+			page
+		);
 	};
 	NextPage.displayName = Page.displayName || Page.name || 'NextPage';
 
 	return NextPage;
 };
 
-type UrlObject = { hash?: string; pathname?: string; query?: Record<string, unknown> };
+type UrlObject = {
+	hash?: string;
+	pathname?: string;
+	query?: Record<string, unknown>;
+};
 export type Url = string | UrlObject;
 
 /* `{ pathname: '/blog/[slug]', query: { slug: 'a', page: 2 } }` → `/blog/a?page=2`. */
 export const formatNextUrl = (url: Url) => {
 	if (typeof url === 'string') return url;
 	const query: Record<string, unknown> = { ...(url.query ?? {}) };
-	const pathname = (url.pathname ?? currentUrl().split('?')[0] ?? '/').replace(
+	const pathname = (
+		url.pathname ??
+		currentUrl().split('?')[0] ??
+		'/'
+	).replace(
 		/\[(\.\.\.)?([^\]]+)\]/g,
 		(_match, spread: string | undefined, name: string) => {
 			const value = query[name];
 			Reflect.deleteProperty(query, name);
-			if (Array.isArray(value)) return value.map((part) => encodeURIComponent(String(part))).join('/');
+			if (Array.isArray(value))
+				return value
+					.map((part) => encodeURIComponent(String(part)))
+					.join('/');
 
-			return spread ? String(value ?? '') : encodeURIComponent(String(value ?? ''));
+			return spread
+				? String(value ?? '')
+				: encodeURIComponent(String(value ?? ''));
 		}
 	);
 	const search = new URLSearchParams();
 	for (const [name, value] of Object.entries(query)) {
 		if (value === undefined) continue;
-		for (const item of Array.isArray(value) ? value : [value]) search.append(name, String(item));
+		for (const item of Array.isArray(value) ? value : [value])
+			search.append(name, String(item));
 	}
 	const searchText = search.toString();
 
@@ -139,11 +184,13 @@ const actions: RouterActions = {
 		if (typeof window !== 'undefined') window.history.forward();
 	},
 	prefetch: (_url: Url) => Promise.resolve(),
-	push: (url: Url, asUrl?: Url, _options?: unknown) => navigateTo(url, asUrl, false),
+	push: (url: Url, asUrl?: Url, _options?: unknown) =>
+		navigateTo(url, asUrl, false),
 	reload: () => {
 		if (typeof window !== 'undefined') window.location.reload();
 	},
-	replace: (url: Url, asUrl?: Url, _options?: unknown) => navigateTo(url, asUrl, true)
+	replace: (url: Url, asUrl?: Url, _options?: unknown) =>
+		navigateTo(url, asUrl, true)
 };
 
 const queryOf = (url: string, params: NextParams) => {
@@ -152,7 +199,10 @@ const queryOf = (url: string, params: NextParams) => {
 	for (const [name, value] of new URLSearchParams(search)) {
 		const existing = query[name];
 		if (existing === undefined) query[name] = value;
-		else query[name] = Array.isArray(existing) ? [...existing, value] : [existing, value];
+		else
+			query[name] = Array.isArray(existing)
+				? [...existing, value]
+				: [existing, value];
 	}
 
 	return { ...query, ...params };
@@ -206,13 +256,22 @@ export const Router: RouterSingleton = {
 };
 export const useRouter = () => routerFor(useNextRoute());
 /* The wrapped component's props are what it was given plus `router`. */
-const hasRouterProp = <Props extends { router?: NextRouter }>(props: object): props is Props => 'router' in props;
+const hasRouterProp = <Props extends { router?: NextRouter }>(
+	props: object
+): props is Props => 'router' in props;
 
-export const withRouter = <Props extends { router?: NextRouter }>(Component: ComponentType<Props>) => {
+export const withRouter = <Props extends { router?: NextRouter }>(
+	Component: ComponentType<Props>
+) => {
 	const WithRouter = (props: Omit<Props, 'router'>) => {
-		const routed: Omit<Props, 'router'> & { router: NextRouter } = { ...props, router: useRouter() };
+		const routed: Omit<Props, 'router'> & { router: NextRouter } = {
+			...props,
+			router: useRouter()
+		};
 
-		return hasRouterProp<Props>(routed) ? createElement(Component, routed) : null;
+		return hasRouterProp<Props>(routed)
+			? createElement(Component, routed)
+			: null;
 	};
 	WithRouter.displayName = `withRouter(${Component.displayName || Component.name || 'Component'})`;
 

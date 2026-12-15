@@ -6,25 +6,44 @@
  * apps use it for (a component that touches `window`); `loading` is shown
  * meanwhile. */
 
-import { type ComponentType, createElement, lazy, Suspense, useEffect, useState } from 'react';
+import {
+	type ComponentType,
+	createElement,
+	lazy,
+	Suspense,
+	useEffect,
+	useState
+} from 'react';
 
 type Loaded<Props> = ComponentType<Props> | { default: ComponentType<Props> };
 type Loader<Props> = () => Promise<Loaded<Props>>;
 type DynamicOptions = {
-	loading?: ComponentType<{ error?: Error | null; isLoading?: boolean; pastDelay?: boolean }>;
+	loading?: ComponentType<{
+		error?: Error | null;
+		isLoading?: boolean;
+		pastDelay?: boolean;
+	}>;
 	ssr?: boolean;
 };
 
 const asModule = async <Props,>(loader: Loader<Props>) => {
 	const loaded = await loader();
 
-	return typeof loaded === 'object' && 'default' in loaded ? loaded : { default: loaded };
+	return typeof loaded === 'object' && 'default' in loaded
+		? loaded
+		: { default: loaded };
 };
 
-export default function dynamic<Props extends object>(loader: Loader<Props>, options: DynamicOptions = {}) {
+export default function dynamic<Props extends object>(
+	loader: Loader<Props>,
+	options: DynamicOptions = {}
+) {
 	const Lazy = lazy(() => asModule(loader));
-	const fallback = options.loading ? createElement(options.loading, { isLoading: true, pastDelay: true }) : null;
-	const Rendered = (props: Props) => createElement(Suspense, { fallback }, createElement(Lazy, props));
+	const fallback = options.loading
+		? createElement(options.loading, { isLoading: true, pastDelay: true })
+		: null;
+	const Rendered = (props: Props) =>
+		createElement(Suspense, { fallback }, createElement(Lazy, props));
 	if (options.ssr !== false) return Rendered;
 
 	// Browser only: nothing on the server, the component once mounted.

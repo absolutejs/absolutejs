@@ -49,7 +49,8 @@ const literalObject = (node: TypeScript.ObjectLiteralExpression) => {
 
 const literalValue = (node: TypeScript.Expression | undefined): unknown => {
 	if (!node) return undefined;
-	if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+	if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
+		return node.text;
 	if (ts.isNumericLiteral(node)) return Number(node.text);
 	if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
 	if (node.kind === ts.SyntaxKind.FalseKeyword) return false;
@@ -64,7 +65,8 @@ const literalValue = (node: TypeScript.Expression | undefined): unknown => {
 };
 const NOT_LITERAL = Symbol('not literal');
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null;
 
 /* The body of a `redirects() { … }` method or a `redirects: () => …` property. */
 const functionBodyOf = (node: TypeScript.Node) => {
@@ -72,7 +74,10 @@ const functionBodyOf = (node: TypeScript.Node) => {
 	if (!ts.isPropertyAssignment(node)) return undefined;
 	const { initializer } = node;
 
-	return ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer) ? initializer.body : undefined;
+	return ts.isArrowFunction(initializer) ||
+		ts.isFunctionExpression(initializer)
+		? initializer.body
+		: undefined;
 };
 
 /* The array a `redirects() { return [...] }` (or arrow) gives. */
@@ -82,14 +87,24 @@ const returnedArray = (node: TypeScript.Node) => {
 	if (!ts.isBlock(body)) return literalValue(body);
 	const returns = body.statements.filter(ts.isReturnStatement);
 
-	return returns.length === 1 ? literalValue(returns[0]?.expression) : NOT_LITERAL;
+	return returns.length === 1
+		? literalValue(returns[0]?.expression)
+		: NOT_LITERAL;
 };
 
 /* Next's path patterns in the router's language. */
-const toPattern = (path: string) => path.replace(/:([A-Za-z_]\w*)[*+]$/, '*').replace(/:([A-Za-z_]\w*)\*(?=\/|$)/g, '*').replace(/\/\(\.\*\)$/, '/*');
+const toPattern = (path: string) =>
+	path
+		.replace(/:([A-Za-z_]\w*)[*+]$/, '*')
+		.replace(/:([A-Za-z_]\w*)\*(?=\/|$)/g, '*')
+		.replace(/\/\(\.\*\)$/, '/*');
 
 const isPlainRule = (rule: unknown): rule is Record<string, unknown> =>
-	typeof rule === 'object' && rule !== null && !('has' in rule) && !('missing' in rule) && !('locale' in rule);
+	typeof rule === 'object' &&
+	rule !== null &&
+	!('has' in rule) &&
+	!('missing' in rule) &&
+	!('locale' in rule);
 
 const configObject = (source: TypeScript.SourceFile) => {
 	let found: TypeScript.ObjectLiteralExpression | undefined;
@@ -97,33 +112,52 @@ const configObject = (source: TypeScript.SourceFile) => {
 		if (found || !node) return;
 		if (ts.isObjectLiteralExpression(node)) found = node;
 		else if (ts.isCallExpression(node)) node.arguments.forEach(consider);
-		else if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) consider(node.expression);
-		else if (ts.isArrowFunction(node) && !ts.isBlock(node.body)) consider(node.body);
+		else if (
+			ts.isParenthesizedExpression(node) ||
+			ts.isAsExpression(node) ||
+			ts.isSatisfiesExpression(node)
+		)
+			consider(node.expression);
+		else if (ts.isArrowFunction(node) && !ts.isBlock(node.body))
+			consider(node.body);
 	};
 	for (const statement of source.statements) {
 		if (!ts.isVariableStatement(statement)) continue;
 		statement.declarationList.declarations
-			.filter((declaration) => /config/i.test(declaration.name.getText(source)))
+			.filter((declaration) =>
+				/config/i.test(declaration.name.getText(source))
+			)
 			.forEach((declaration) => consider(declaration.initializer));
 	}
 	for (const statement of source.statements) {
 		if (ts.isExportAssignment(statement)) consider(statement.expression);
-		if (ts.isExpressionStatement(statement) && ts.isBinaryExpression(statement.expression) && statement.expression.left.getText(source) === 'module.exports') consider(statement.expression.right);
+		if (
+			ts.isExpressionStatement(statement) &&
+			ts.isBinaryExpression(statement.expression) &&
+			statement.expression.left.getText(source) === 'module.exports'
+		)
+			consider(statement.expression.right);
 	}
 
 	return found;
 };
 
 /* A literal as config source: JSON with bare keys. */
-const asSource = (value: unknown) => JSON.stringify(value).replace(/"([A-Za-z_]\w*)":/g, '$1: ');
+const asSource = (value: unknown) =>
+	JSON.stringify(value).replace(/"([A-Za-z_]\w*)":/g, '$1: ');
 
 type Unconverted = (key: string, why: string) => void;
 type RuleKey = 'headers' | 'redirects' | 'rewrites';
 
-const isRuleKey = (key: string): key is RuleKey => key === 'redirects' || key === 'rewrites' || key === 'headers';
+const isRuleKey = (key: string): key is RuleKey =>
+	key === 'redirects' || key === 'rewrites' || key === 'headers';
 
 const headersOf = (headers: unknown) =>
-	Object.fromEntries((Array.isArray(headers) ? headers : []).filter(isRecord).map((header) => [header.key, header.value]));
+	Object.fromEntries(
+		(Array.isArray(headers) ? headers : [])
+			.filter(isRecord)
+			.map((header) => [header.key, header.value])
+	);
 
 const redirectStatusOf = (rule: Record<string, unknown>) => {
 	if (typeof rule.statusCode === 'number') return rule.statusCode;
@@ -135,61 +169,107 @@ const redirectStatusOf = (rule: Record<string, unknown>) => {
  * undefined (and a finding) when it has no counterpart. */
 const convertRule = (key: RuleKey, rule: unknown, unconverted: Unconverted) => {
 	if (!isPlainRule(rule) || typeof rule.source !== 'string') {
-		unconverted(key, `a rule with \`has\`/\`missing\`/\`locale\` conditions: ${asSource(rule)}. Write it as an Elysia route.`);
+		unconverted(
+			key,
+			`a rule with \`has\`/\`missing\`/\`locale\` conditions: ${asSource(rule)}. Write it as an Elysia route.`
+		);
 
 		return undefined;
 	}
 	const from = toPattern(rule.source);
-	if (key === 'headers') return `{ path: ${asSource(from)}, headers: ${asSource(headersOf(rule.headers))} }`;
-	const destination = typeof rule.destination === 'string' ? toPattern(rule.destination) : '/';
+	if (key === 'headers')
+		return `{ path: ${asSource(from)}, headers: ${asSource(headersOf(rule.headers))} }`;
+	const destination =
+		typeof rule.destination === 'string'
+			? toPattern(rule.destination)
+			: '/';
 	if (key === 'rewrites' && /^https?:/.test(destination)) {
-		unconverted(key, `an external rewrite (${rule.source} → ${destination}) is a proxy here; write it as an Elysia route that fetches it.`);
+		unconverted(
+			key,
+			`an external rewrite (${rule.source} → ${destination}) is a proxy here; write it as an Elysia route that fetches it.`
+		);
 
 		return undefined;
 	}
-	if (key === 'rewrites') return `{ from: ${asSource(from)}, to: ${asSource(destination)} }`;
+	if (key === 'rewrites')
+		return `{ from: ${asSource(from)}, to: ${asSource(destination)} }`;
 	const status = redirectStatusOf(rule);
 
 	return `{ from: ${asSource(from)}, to: ${asSource(destination)}${status === 308 ? '' : `, status: ${status}`} }`;
 };
 
-const convertRules = (key: RuleKey, property: TypeScript.ObjectLiteralElementLike, unconverted: Unconverted) => {
+const convertRules = (
+	key: RuleKey,
+	property: TypeScript.ObjectLiteralElementLike,
+	unconverted: Unconverted
+) => {
 	const rules = returnedArray(property);
 	if (!Array.isArray(rules)) {
-		unconverted(key, `not a literal array (or a beforeFiles/afterFiles object); write it as \`${  key  }\` in absolute.config.ts.`);
+		unconverted(
+			key,
+			`not a literal array (or a beforeFiles/afterFiles object); write it as \`${key}\` in absolute.config.ts.`
+		);
 
 		return undefined;
 	}
-	const converted = rules.flatMap((rule: unknown) => convertRule(key, rule, unconverted) ?? []);
+	const converted = rules.flatMap(
+		(rule: unknown) => convertRule(key, rule, unconverted) ?? []
+	);
 
-	return converted.length > 0 ? `${key}: [\n\t\t${converted.join(',\n\t\t')}\n\t]` : undefined;
+	return converted.length > 0
+		? `${key}: [\n\t\t${converted.join(',\n\t\t')}\n\t]`
+		: undefined;
 };
 
-const KNOWN_IMAGE_KEYS = new Set(['deviceSizes', 'formats', 'imageSizes', 'minimumCacheTTL', 'remotePatterns']);
+const KNOWN_IMAGE_KEYS = new Set([
+	'deviceSizes',
+	'formats',
+	'imageSizes',
+	'minimumCacheTTL',
+	'remotePatterns'
+]);
 
-const convertImages = (property: TypeScript.PropertyAssignment, unconverted: Unconverted) => {
+const convertImages = (
+	property: TypeScript.PropertyAssignment,
+	unconverted: Unconverted
+) => {
 	const images = literalValue(property.initializer);
 	if (!isRecord(images)) {
-		unconverted('images', 'not a literal object; set `images` in absolute.config.ts.');
+		unconverted(
+			'images',
+			'not a literal object; set `images` in absolute.config.ts.'
+		);
 
 		return undefined;
 	}
-	const { domains, formats, remotePatterns, unoptimized, loader, ...rest } = images;
+	const { domains, formats, remotePatterns, unoptimized, loader, ...rest } =
+		images;
 	const config: Record<string, unknown> = { ...rest };
 	const patterns = [
-		...(Array.isArray(domains) ? domains : []).map((hostname: unknown) => ({ hostname })),
+		...(Array.isArray(domains) ? domains : []).map((hostname: unknown) => ({
+			hostname
+		})),
 		...(Array.isArray(remotePatterns) ? remotePatterns : [])
 	];
 	if (patterns.length > 0) config.remotePatterns = patterns;
-	if (Array.isArray(formats)) config.formats = formats.map((format) => String(format).replace('image/', ''));
-	if (unoptimized || loader) unconverted('images', `\`${unoptimized ? 'unoptimized' : 'loader'}\` has no counterpart: images are optimized by the server.`);
+	if (Array.isArray(formats))
+		config.formats = formats.map((format) =>
+			String(format).replace('image/', '')
+		);
+	if (unoptimized || loader)
+		unconverted(
+			'images',
+			`\`${unoptimized ? 'unoptimized' : 'loader'}\` has no counterpart: images are optimized by the server.`
+		);
 	for (const name of Object.keys(config)) {
 		if (KNOWN_IMAGE_KEYS.has(name)) continue;
 		unconverted('images', `\`${name}\` has no counterpart.`);
 		Reflect.deleteProperty(config, name);
 	}
 
-	return Object.keys(config).length > 0 ? `images: ${asSource(config)}` : undefined;
+	return Object.keys(config).length > 0
+		? `images: ${asSource(config)}`
+		: undefined;
 };
 
 const UNSUPPORTED: Record<string, string> = {
@@ -199,36 +279,68 @@ const UNSUPPORTED: Record<string, string> = {
 	output: '`output: "export"` is `absolute export`; `standalone` is `absolute compile`.',
 	trailingSlash: 'URLs are served with and without a trailing slash.',
 	transpilePackages: 'Bun compiles dependencies as they are; drop it.',
-	webpack: 'a webpack customization; Bun builds the app, so redo it as a Bun plugin if it is still needed.'
+	webpack:
+		'a webpack customization; Bun builds the app, so redo it as a Bun plugin if it is still needed.'
 };
 
-const convertProperty = (key: string, property: TypeScript.ObjectLiteralElementLike, unconverted: Unconverted) => {
+const convertProperty = (
+	key: string,
+	property: TypeScript.ObjectLiteralElementLike,
+	unconverted: Unconverted
+) => {
 	if (isRuleKey(key)) return convertRules(key, property, unconverted);
-	if (key === 'images' && ts.isPropertyAssignment(property)) return convertImages(property, unconverted);
+	if (key === 'images' && ts.isPropertyAssignment(property))
+		return convertImages(property, unconverted);
 	unconverted(key, UNSUPPORTED[key] ?? 'no counterpart; review it.');
 
 	return undefined;
 };
 
-export const convertNextConfig = (path: string, text: string): ConfigConversion => {
+export const convertNextConfig = (
+	path: string,
+	text: string
+): ConfigConversion => {
 	const source = parseSource(path, text);
 	const object = configObject(source);
 	const findings: NextFinding[] = [];
 	const entries: string[] = [];
 	if (!object) {
-		return { complete: false, entries, findings: [{ file: path, message: 'next.config does not export an object literal; review it by hand.', severity: 'manual' }] };
+		return {
+			complete: false,
+			entries,
+			findings: [
+				{
+					file: path,
+					message:
+						'next.config does not export an object literal; review it by hand.',
+					severity: 'manual'
+				}
+			]
+		};
 	}
 	let complete = true;
 	const unconverted = (key: string, why: string) => {
 		complete = false;
-		findings.push({ file: path, message: `\`${key}\`: ${why}`, severity: 'manual' });
+		findings.push({
+			file: path,
+			message: `\`${key}\`: ${why}`,
+			severity: 'manual'
+		});
 	};
 
 	for (const property of object.properties) {
-		const key = property.name?.getText(source).replace(/^['"]|['"]$/g, '') ?? '(spread)';
+		const key =
+			property.name?.getText(source).replace(/^['"]|['"]$/g, '') ??
+			'(spread)';
 		if (DROPPED.has(key)) continue;
-		const basePath = key === 'basePath' && ts.isPropertyAssignment(property) ? literalValue(property.initializer) : undefined;
-		const entry = typeof basePath === 'string' ? `basePath: ${asSource(basePath)}` : convertProperty(key, property, unconverted);
+		const basePath =
+			key === 'basePath' && ts.isPropertyAssignment(property)
+				? literalValue(property.initializer)
+				: undefined;
+		const entry =
+			typeof basePath === 'string'
+				? `basePath: ${asSource(basePath)}`
+				: convertProperty(key, property, unconverted);
 		if (entry) entries.push(entry);
 	}
 

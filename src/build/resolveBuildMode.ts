@@ -25,11 +25,17 @@ export const resolvePublicEnvDefine = (
 	env: Record<string, string | undefined> = process.env,
 	always: Record<string, string> = {}
 ): Record<string, string> => {
-	const list = (typeof prefixes === 'string' ? [prefixes] : (prefixes ?? [])).filter(Boolean);
+	const list = (
+		typeof prefixes === 'string' ? [prefixes] : (prefixes ?? [])
+	).filter(Boolean);
 	if (list.length === 0) return {};
 	const visible = Object.fromEntries(
 		Object.entries(env)
-			.filter(([name, value]) => value !== undefined && list.some((prefix) => name.startsWith(prefix)))
+			.filter(
+				([name, value]) =>
+					value !== undefined &&
+					list.some((prefix) => name.startsWith(prefix))
+			)
 			.sort(([left], [right]) => left.localeCompare(right))
 	);
 

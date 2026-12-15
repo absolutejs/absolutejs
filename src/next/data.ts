@@ -19,8 +19,13 @@
 import { NotFound } from 'elysia';
 import type { FileRouteContext } from '../../types/fileRoutes';
 import { createNextRequest, createNextResponse } from './nodeShims';
-import { NEXT_ROUTE_PROP, type NextParams, type NextRouteInfo, type NextRouteProp, toNextParams } from './route';
-
+import {
+	NEXT_ROUTE_PROP,
+	type NextParams,
+	type NextRouteInfo,
+	type NextRouteProp,
+	toNextParams
+} from './route';
 
 type NextRedirect = {
 	basePath?: false;
@@ -41,7 +46,10 @@ const toNextQuery = (context: FileRouteContext, params: NextParams) => {
 	for (const [name, value] of new URL(context.request.url).searchParams) {
 		const existing = query[name];
 		if (existing === undefined) query[name] = value;
-		else query[name] = Array.isArray(existing) ? [...existing, value] : [existing, value];
+		else
+			query[name] = Array.isArray(existing)
+				? [...existing, value]
+				: [existing, value];
 	}
 
 	return { ...query, ...params };
@@ -49,7 +57,14 @@ const toNextQuery = (context: FileRouteContext, params: NextParams) => {
 
 const redirectStatus = (redirect: NextRedirect) => {
 	const code = redirect.statusCode;
-	if (code === 301 || code === 302 || code === 303 || code === 307 || code === 308) return code;
+	if (
+		code === 301 ||
+		code === 302 ||
+		code === 303 ||
+		code === 307 ||
+		code === 308
+	)
+		return code;
 
 	return redirect.permanent ? 308 : 307;
 };
@@ -62,12 +77,16 @@ const readResult = async (
 	source: string
 ) => {
 	if (!isRecord(result))
-		throw new Error(`${source} returned ${String(result)}; Next expects { props }, { redirect } or { notFound }.`);
+		throw new Error(
+			`${source} returned ${String(result)}; Next expects { props }, { redirect } or { notFound }.`
+		);
 	if ('notFound' in result && result.notFound === true) throw new NotFound();
 	if ('redirect' in result && isRecord(result.redirect)) {
 		const { redirect } = result;
 		if (!isNextRedirect(redirect))
-			throw new Error(`${source} returned a redirect without a destination; Next expects { redirect: { destination } }.`);
+			throw new Error(
+				`${source} returned a redirect without a destination; Next expects { redirect: { destination } }.`
+			);
 
 		return context.redirect(redirect.destination, redirectStatus(redirect));
 	}
@@ -105,7 +124,12 @@ export const fromGetServerSideProps =
 			resolvedUrl: requestUrl(context)
 		});
 
-		return readResult(result, context, { params, pattern: route.pattern }, 'getServerSideProps');
+		return readResult(
+			result,
+			context,
+			{ params, pattern: route.pattern },
+			'getServerSideProps'
+		);
 	};
 
 type GetStaticProps = (context: {
@@ -122,7 +146,12 @@ export const fromGetStaticProps =
 		const params = toNextParams(context.params, route);
 		const result = await getStaticProps({ params, preview: false });
 
-		return readResult(result, context, { params, pattern: route.pattern }, 'getStaticProps');
+		return readResult(
+			result,
+			context,
+			{ params, pattern: route.pattern },
+			'getStaticProps'
+		);
 	};
 
 /** A route with no data function still tells the page its params, for
@@ -135,7 +164,10 @@ export const nextRouteLoad =
 		} satisfies NextRouteProp
 	});
 
-type GetStaticPaths = (context: { defaultLocale?: string; locales?: string[] }) => unknown;
+type GetStaticPaths = (context: {
+	defaultLocale?: string;
+	locales?: string[];
+}) => unknown;
 
 /* `/blog/[slug]` filled from a path string: Next accepts either. */
 const paramsFromPath = (path: string, pattern: string) => {
@@ -161,11 +193,15 @@ export const fromGetStaticPaths =
 		if (!isRecord(result) || !Array.isArray(result.paths)) return [];
 
 		return result.paths.map((entry: unknown) => {
-			if (typeof entry === 'string') return paramsFromPath(entry, route.pattern);
-			const params = isRecord(entry) && isRecord(entry.params) ? entry.params : {};
+			if (typeof entry === 'string')
+				return paramsFromPath(entry, route.pattern);
+			const params =
+				isRecord(entry) && isRecord(entry.params) ? entry.params : {};
 			const flat: Record<string, string> = {};
 			for (const [name, value] of Object.entries(params))
-				flat[name] = Array.isArray(value) ? value.map(String).join('/') : String(value);
+				flat[name] = Array.isArray(value)
+					? value.map(String).join('/')
+					: String(value);
 
 			return flat;
 		});

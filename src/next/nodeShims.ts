@@ -48,14 +48,23 @@ export type NextApiResponseShim = {
 	getHeader: (name: string) => string | undefined;
 	readonly headersSent: boolean;
 	json: (value: unknown) => NextApiResponseShim;
-	redirect: (statusOrUrl: number | string, maybeUrl?: string) => NextApiResponseShim;
+	redirect: (
+		statusOrUrl: number | string,
+		maybeUrl?: string
+	) => NextApiResponseShim;
 	removeHeader: (name: string) => void;
 	send: (body: unknown) => NextApiResponseShim;
-	setHeader: (name: string, value: string | number | readonly string[]) => NextApiResponseShim;
+	setHeader: (
+		name: string,
+		value: string | number | readonly string[]
+	) => NextApiResponseShim;
 	status: (code: number) => NextApiResponseShim;
 	statusCode: number;
 	write: (chunk: string) => boolean;
-	writeHead: (code: number, values?: Record<string, string>) => NextApiResponseShim;
+	writeHead: (
+		code: number,
+		values?: Record<string, string>
+	) => NextApiResponseShim;
 };
 
 /** Next's `req`: method, url (path and query), headers (lower-cased), cookies, query, body. */
@@ -74,12 +83,21 @@ export const createNextApiResponse = () => {
 		sent = true;
 		if (typeof body === 'string' || body === undefined || body === null) {
 			const text = written.join('') + (body ?? '');
-			finish(new Response(text === '' ? null : text, { headers, status }));
+			finish(
+				new Response(text === '' ? null : text, { headers, status })
+			);
 
 			return;
 		}
 		// A copy on its own ArrayBuffer, which is what Response takes.
-		finish(new Response(Uint8Array.from(body instanceof ArrayBuffer ? new Uint8Array(body) : body), { headers, status }));
+		finish(
+			new Response(
+				Uint8Array.from(
+					body instanceof ArrayBuffer ? new Uint8Array(body) : body
+				),
+				{ headers, status }
+			)
+		);
 	};
 	const res: NextApiResponseShim = {
 		end(body?: string | Uint8Array) {
@@ -92,13 +110,17 @@ export const createNextApiResponse = () => {
 			return sent;
 		},
 		json(value: unknown) {
-			if (!headers.has('content-type')) headers.set('content-type', 'application/json; charset=utf-8');
+			if (!headers.has('content-type'))
+				headers.set('content-type', 'application/json; charset=utf-8');
 			end(JSON.stringify(value));
 
 			return res;
 		},
 		redirect(statusOrUrl: number | string, maybeUrl?: string) {
-			const url = typeof statusOrUrl === 'string' ? statusOrUrl : (maybeUrl ?? '/');
+			const url =
+				typeof statusOrUrl === 'string'
+					? statusOrUrl
+					: (maybeUrl ?? '/');
 			status = typeof statusOrUrl === 'number' ? statusOrUrl : 307;
 			headers.set('location', url);
 			end(null);
@@ -111,9 +133,14 @@ export const createNextApiResponse = () => {
 		send(body: unknown) {
 			if (body === undefined || body === null) end(null);
 			else if (typeof body === 'string') {
-				if (!headers.has('content-type')) headers.set('content-type', 'text/html; charset=utf-8');
+				if (!headers.has('content-type'))
+					headers.set('content-type', 'text/html; charset=utf-8');
 				end(body);
-			} else if (body instanceof Uint8Array || body instanceof ArrayBuffer) end(body);
+			} else if (
+				body instanceof Uint8Array ||
+				body instanceof ArrayBuffer
+			)
+				end(body);
 			else res.json(body);
 
 			return res;
@@ -144,7 +171,8 @@ export const createNextApiResponse = () => {
 		},
 		writeHead(code: number, values?: Record<string, string>) {
 			status = code;
-			for (const [name, value] of Object.entries(values ?? {})) headers.set(name, value);
+			for (const [name, value] of Object.entries(values ?? {}))
+				headers.set(name, value);
 
 			return res;
 		}
@@ -152,7 +180,11 @@ export const createNextApiResponse = () => {
 
 	return { done, res, isSent: () => sent };
 };
-export const createNextRequest = (request: Request, query: NextQuery, body?: unknown) => {
+export const createNextRequest = (
+	request: Request,
+	query: NextQuery,
+	body?: unknown
+) => {
 	const url = new URL(request.url);
 
 	return {
@@ -173,7 +205,9 @@ export const createNextResponse = (set: Context['set']) => {
 			Reflect.deleteProperty(headers, name.toLowerCase());
 		},
 		setHeader(name: string, value: string | number | readonly string[]) {
-			headers[name.toLowerCase()] = Array.isArray(value) ? value.join(', ') : String(value);
+			headers[name.toLowerCase()] = Array.isArray(value)
+				? value.join(', ')
+				: String(value);
 
 			return this;
 		},

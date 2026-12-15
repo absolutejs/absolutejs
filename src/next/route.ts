@@ -19,7 +19,8 @@ export type NextRouteProp = {
 	pattern: string;
 };
 
-const splitCatchAll = (value: string) => value.split('/').filter(Boolean).map(decodeURIComponent);
+const splitCatchAll = (value: string) =>
+	value.split('/').filter(Boolean).map(decodeURIComponent);
 
 /** A file route's params in Next's shape: catch-alls split into arrays. */
 export const toNextParams = (
@@ -33,9 +34,11 @@ export const toNextParams = (
 		// Elysia names a catch-all `*`; the route knows its Next name.
 		const catchAll = name === '*' ? route.catchAll?.[0] : undefined;
 		if (catchAll) next[catchAll] = splitCatchAll(value);
-		else if (name !== '*') next[name] = route.catchAll?.includes(name) ? splitCatchAll(value) : value;
+		else if (name !== '*')
+			next[name] = route.catchAll?.includes(name)
+				? splitCatchAll(value)
+				: value;
 	}
 
 	return next;
 };
-

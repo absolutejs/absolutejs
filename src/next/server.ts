@@ -29,26 +29,38 @@ const parseCookies = (header: string | null) =>
 
 export class NextRequest extends Request {
 	readonly nextUrl: URL;
-	readonly cookies: { get: (name: string) => Cookie | undefined; getAll: () => Cookie[]; has: (name: string) => boolean };
+	readonly cookies: {
+		get: (name: string) => Cookie | undefined;
+		getAll: () => Cookie[];
+		has: (name: string) => boolean;
+	};
 	constructor(input: Request | string | URL, init?: RequestInit) {
 		super(input, init);
 		this.nextUrl = new URL(this.url);
 		const cookies = parseCookies(this.headers.get('cookie'));
-		this.cookies = { get: (name) => cookies.get(name), getAll: () => [...cookies.values()], has: (name) => cookies.has(name) };
+		this.cookies = {
+			get: (name) => cookies.get(name),
+			getAll: () => [...cookies.values()],
+			has: (name) => cookies.has(name)
+		};
 	}
 }
 
 export class NextResponse extends Response {
 	static override json(body: unknown, init?: ResponseInit) {
 		const headers = new Headers(init?.headers);
-		if (!headers.has('content-type')) headers.set('content-type', 'application/json');
+		if (!headers.has('content-type'))
+			headers.set('content-type', 'application/json');
 
 		return new NextResponse(JSON.stringify(body), { ...init, headers });
 	}
 	static override redirect(url: string | URL, init?: number | ResponseInit) {
 		const status = typeof init === 'number' ? init : (init?.status ?? 307);
 
-		return new NextResponse(null, { headers: { location: String(url) }, status });
+		return new NextResponse(null, {
+			headers: { location: String(url) },
+			status
+		});
 	}
 	/** Middleware's "carry on": nothing to do outside middleware. */
 	static next(init?: ResponseInit) {

@@ -8,12 +8,19 @@ import { formatNextUrl, useNextRoute } from './router';
 
 /* Next's `useParams<Params>()` names the params the caller expects; the
  * route's params are always strings or string arrays. */
-const isParamsOf = <Params extends NextParams>(params: NextParams): params is Params =>
-	Object.values(params).every((value) => typeof value === 'string' || Array.isArray(value));
+const isParamsOf = <Params extends NextParams>(
+	params: NextParams
+): params is Params =>
+	Object.values(params).every(
+		(value) => typeof value === 'string' || Array.isArray(value)
+	);
 
 export const useParams = <Params extends NextParams = NextParams>() => {
 	const { params } = useNextRoute();
-	if (!isParamsOf<Params>(params)) throw new Error('useParams: the route params are not strings or string arrays.');
+	if (!isParamsOf<Params>(params))
+		throw new Error(
+			'useParams: the route params are not strings or string arrays.'
+		);
 
 	return params;
 };
@@ -21,7 +28,13 @@ export const usePathname = () => useNextRoute().url.split('?')[0] ?? '/';
 export const useSearchParams = () => {
 	const { url } = useNextRoute();
 
-	return useMemo(() => new URLSearchParams(url.includes('?') ? url.slice(url.indexOf('?') + 1) : ''), [url]);
+	return useMemo(
+		() =>
+			new URLSearchParams(
+				url.includes('?') ? url.slice(url.indexOf('?') + 1) : ''
+			),
+		[url]
+	);
 };
 
 const navigate = (href: string, replace: boolean) => {
@@ -47,11 +60,13 @@ const appRouter: AppRouter = {
 		if (typeof window !== 'undefined') window.history.forward();
 	},
 	prefetch: (_href: string) => undefined,
-	push: (href: string, _options?: { scroll?: boolean }) => navigate(formatNextUrl(href), false),
+	push: (href: string, _options?: { scroll?: boolean }) =>
+		navigate(formatNextUrl(href), false),
 	refresh: () => {
 		if (typeof window !== 'undefined') window.location.reload();
 	},
-	replace: (href: string, _options?: { scroll?: boolean }) => navigate(formatNextUrl(href), true)
+	replace: (href: string, _options?: { scroll?: boolean }) =>
+		navigate(formatNextUrl(href), true)
 };
 
 /** The App Router's `useRouter` (not the Pages Router's, which is in `next/router`). */
@@ -61,9 +76,11 @@ export class NextNavigationSignal extends Error {
 		readonly location?: string,
 		readonly status?: number
 	) {
-		super(kind === 'redirect' ? `NEXT_REDIRECT ${location}` : 'NEXT_NOT_FOUND');
+		super(
+			kind === 'redirect' ? `NEXT_REDIRECT ${location}` : 'NEXT_NOT_FOUND'
+		);
 	}
-};
+}
 /* Typed as `() => never` so the caller's code after the call narrows. */
 export const notFound: () => never = () => {
 	throw new NextNavigationSignal('not-found');
@@ -77,6 +94,8 @@ export const redirect: (url: string) => never = (url) => {
 	throw new NextNavigationSignal('redirect', url, 307);
 };
 export const useRouter = () => appRouter;
-export const useSelectedLayoutSegment = () => usePathname().split('/').filter(Boolean)[0] ?? null;
-export const useSelectedLayoutSegments = () => usePathname().split('/').filter(Boolean);
+export const useSelectedLayoutSegment = () =>
+	usePathname().split('/').filter(Boolean)[0] ?? null;
+export const useSelectedLayoutSegments = () =>
+	usePathname().split('/').filter(Boolean);
 export const useServerInsertedHTML = (_callback: () => unknown) => undefined;

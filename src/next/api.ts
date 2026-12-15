@@ -9,19 +9,29 @@
 
 import type { Context } from 'elysia';
 import { type NextRouteInfo, toNextParams } from './route';
-import { createNextApiResponse, createNextRequest, type NextQuery } from './nodeShims';
+import {
+	createNextApiResponse,
+	createNextRequest,
+	type NextQuery
+} from './nodeShims';
 
 type NextApiHandler = (
 	req: ReturnType<typeof createNextRequest>,
 	res: ReturnType<typeof createNextApiResponse>['res']
 ) => unknown;
 
-const queryOf = (request: Request, params: Record<string, string | string[]>) => {
+const queryOf = (
+	request: Request,
+	params: Record<string, string | string[]>
+) => {
 	const query: NextQuery = {};
 	for (const [name, value] of new URL(request.url).searchParams) {
 		const existing = query[name];
 		if (existing === undefined) query[name] = value;
-		else query[name] = Array.isArray(existing) ? [...existing, value] : [existing, value];
+		else
+			query[name] = Array.isArray(existing)
+				? [...existing, value]
+				: [existing, value];
 	}
 
 	return { ...query, ...params };
@@ -31,15 +41,26 @@ const queryOf = (request: Request, params: Record<string, string | string[]>) =>
 export const nextApiRoute =
 	(handler: NextApiHandler, route: NextRouteInfo) =>
 	// Elysia gives a route without params none at all.
-	async ({ body, params, request }: Pick<Context, 'body' | 'request'> & { params?: Context['params'] }) => {
+	async ({
+		body,
+		params,
+		request
+	}: Pick<Context, 'body' | 'request'> & { params?: Context['params'] }) => {
 		const nextParams = toNextParams(params, route);
 		const { done, isSent, res } = createNextApiResponse();
-		const req = createNextRequest(request, queryOf(request, nextParams), body);
+		const req = createNextRequest(
+			request,
+			queryOf(request, nextParams),
+			body
+		);
 		try {
 			await handler(req, res);
 		} catch (error) {
 			if (isSent()) return done;
-			console.error(`[absolutejs] API route ${route.pattern} threw:`, error);
+			console.error(
+				`[absolutejs] API route ${route.pattern} threw:`,
+				error
+			);
 
 			return new Response('Internal Server Error', { status: 500 });
 		}

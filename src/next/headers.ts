@@ -6,7 +6,10 @@ import { getCurrentAbsoluteRequest } from '../core/requestContext';
 
 const current = () => {
 	const request = getCurrentAbsoluteRequest();
-	if (!request) throw new Error('next/headers: headers() and cookies() only work while a request is being served.');
+	if (!request)
+		throw new Error(
+			'next/headers: headers() and cookies() only work while a request is being served.'
+		);
 
 	return request;
 };
@@ -16,5 +19,9 @@ export const cookies = async () => {
 
 	return new NextRequest(current()).cookies;
 };
-export const draftMode = async () => ({ isEnabled: false, disable: () => undefined, enable: () => undefined });
+export const draftMode = async () => ({
+	isEnabled: false,
+	disable: () => undefined,
+	enable: () => undefined
+});
 export const headers = async () => current().headers;

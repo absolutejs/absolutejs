@@ -11,17 +11,22 @@ export type NextConversionInput = {
 };
 
 const hasDir = (files: ReadonlyMap<string, string>, dir: string) =>
-	[...files.keys()].some((path) => path.startsWith(`${dir}/`) || path.startsWith(`src/${dir}/`));
+	[...files.keys()].some(
+		(path) => path.startsWith(`${dir}/`) || path.startsWith(`src/${dir}/`)
+	);
 
-export const nextRouterOf = (files: ReadonlyMap<string, string>) => (hasDir(files, 'app') ? 'app' : 'pages');
+export const nextRouterOf = (files: ReadonlyMap<string, string>) =>
+	hasDir(files, 'app') ? 'app' : 'pages';
 
 export const planNextConversion = (input: NextConversionInput) => {
-	if (nextRouterOf(input.files) === 'pages') return planPagesRouterConversion(input);
+	if (nextRouterOf(input.files) === 'pages')
+		return planPagesRouterConversion(input);
 	const plan = planAppRouterConversion(input);
 	if (hasDir(input.files, 'pages')) {
 		plan.findings.push({
 			file: 'pages',
-			message: 'This app uses both routers; `app/` was converted. Convert `pages/` after it (run the migration again once `app/` is gone), or move those pages into `app/` first.',
+			message:
+				'This app uses both routers; `app/` was converted. Convert `pages/` after it (run the migration again once `app/` is gone), or move those pages into `app/` first.',
 			severity: 'manual'
 		});
 	}

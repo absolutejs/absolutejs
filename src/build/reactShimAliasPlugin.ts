@@ -21,7 +21,8 @@ export const createReactShimAliasPlugin = (): BunPlugin => ({
 	name: 'absolute-react-shim-alias',
 	setup(build) {
 		const { conditions } = build.config;
-		const list = typeof conditions === 'string' ? [conditions] : (conditions ?? []);
+		const list =
+			typeof conditions === 'string' ? [conditions] : (conditions ?? []);
 		if (list.includes('react-server')) return;
 		build.onResolve({ filter: /^rehackt$/ }, (args) => {
 			// The importer's React, else the project's.

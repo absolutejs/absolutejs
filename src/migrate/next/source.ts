@@ -17,13 +17,16 @@ export type NextFinding = {
 };
 
 export const applyEdits = (text: string, edits: readonly TextEdit[]) => {
-	const sorted = [...edits].sort((left, right) => right.start - left.start || right.end - left.end);
+	const sorted = [...edits].sort(
+		(left, right) => right.start - left.start || right.end - left.end
+	);
 	let result = text;
 	let floor = Number.POSITIVE_INFINITY;
 	for (const edit of sorted) {
 		// Overlapping edits: the later-starting one won; skip the rest.
 		if (edit.end > floor) continue;
-		result = result.slice(0, edit.start) + edit.text + result.slice(edit.end);
+		result =
+			result.slice(0, edit.start) + edit.text + result.slice(edit.end);
 		floor = edit.start;
 	}
 
@@ -51,13 +54,20 @@ export const declaredNames = (statement: TypeScript.Statement) => {
 
 	return names;
 };
-export const fullRange = (statement: TypeScript.Node) => ({ end: statement.getEnd(), start: statement.getFullStart() });
+export const fullRange = (statement: TypeScript.Node) => ({
+	end: statement.getEnd(),
+	start: statement.getFullStart()
+});
 export const hasDefaultModifier = (statement: TypeScript.Statement) =>
 	ts.canHaveModifiers(statement) &&
-	(ts.getModifiers(statement) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword);
+	(ts.getModifiers(statement) ?? []).some(
+		(modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword
+	);
 export const hasExportModifier = (statement: TypeScript.Statement) =>
 	ts.canHaveModifiers(statement) &&
-	(ts.getModifiers(statement) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
+	(ts.getModifiers(statement) ?? []).some(
+		(modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword
+	);
 export const identifiersIn = (node: TypeScript.Node) => {
 	const names = new Set<string>();
 	visit(node, (child) => {
@@ -67,15 +77,25 @@ export const identifiersIn = (node: TypeScript.Node) => {
 	return names;
 };
 export const parseSource = (path: string, text: string) =>
-	ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKindOf(path));
+	ts.createSourceFile(
+		path,
+		text,
+		ts.ScriptTarget.Latest,
+		true,
+		scriptKindOf(path)
+	);
 export const scriptKindOf = (path: string) => {
 	if (path.endsWith('.tsx')) return ts.ScriptKind.TSX;
-	if (path.endsWith('.ts') || path.endsWith('.mts') || path.endsWith('.cts')) return ts.ScriptKind.TS;
+	if (path.endsWith('.ts') || path.endsWith('.mts') || path.endsWith('.cts'))
+		return ts.ScriptKind.TS;
 
 	// Next lets `.js` files hold JSX.
 	return ts.ScriptKind.JSX;
 };
-export const visit = (node: TypeScript.Node, callback: (node: TypeScript.Node) => void) => {
+export const visit = (
+	node: TypeScript.Node,
+	callback: (node: TypeScript.Node) => void
+) => {
 	callback(node);
 	node.forEachChild((child) => visit(child, callback));
 };
