@@ -10,13 +10,20 @@ import { NotFound } from 'elysia';
 import type { FileRouteContext } from '../../types/fileRoutes';
 import type { RouteMetadata, RouteMetadataContext } from '../../types/routeMetadata';
 import { NextNavigationSignal } from './navigation';
+import { NextRequest } from './server';
 import { NEXT_ROUTE_PROP, type NextParams, type NextRouteInfo, toNextParams } from './route';
 import type { Metadata } from './types';
 
 type SearchParams = Record<string, string | string[]>;
 
 /** What the page's async body was given in Next: `params` and `searchParams`. */
-export type NextAppPageProps = { params: NextParams; searchParams: SearchParams };
+export type NextAppPageProps = {
+	params: Promise<NextParams> & NextParams;
+	searchParams: Promise<SearchParams> & SearchParams;
+};
+
+/* Next 15+ awaits them, Next 13–14 reads them directly: both work. */
+const promiseAndValue = <Value extends object>(value: Value) => Object.assign(Promise.resolve(value), value);
 
 const searchParamsOf = (request: Request): SearchParams => {
 	const result: SearchParams = {};
@@ -32,8 +39,8 @@ const searchParamsOf = (request: Request): SearchParams => {
 /** A route's `load` from the part of an async page that ran before its JSX.
  *  `notFound()` and `redirect()` from `next/navigation` work as in Next. */
 export const nextAppLoad =
-	<Loaded extends Record<string, unknown>>(
-		body: ((props: NextAppPageProps) => Promise<Loaded> | Loaded) | undefined,
+	<Props, Loaded extends Record<string, unknown>>(
+		body: ((props: Props) => Promise<Loaded> | Loaded) | undefined,
 		route: NextRouteInfo
 	) =>
 	async (context: FileRouteContext) => {
@@ -41,7 +48,9 @@ export const nextAppLoad =
 		const searchParams = searchParamsOf(context.request);
 		const routeProp = { [NEXT_ROUTE_PROP]: { params, pattern: route.pattern } };
 		try {
-			const loaded = body ? await body({ params, searchParams }) : ({} as Loaded);
+			const pageProps: NextAppPageProps = { params: promiseAndValue(params), searchParams: promiseAndValue(searchParams) };
+			// The page declared its own view of these (its route's param names).
+			const loaded = body ? await body(pageProps as never) : ({} as Loaded);
 
 			return { params, searchParams, ...loaded, ...routeProp };
 		} catch (error) {
@@ -128,8 +137,8 @@ export const toRouteMetadata = (metadata: Metadata | null | undefined): RouteMet
 };
 
 /** `export const metadata` or `generateMetadata` as the route's `metadata`. */
-export const fromNextMetadata = (
-	metadata: Metadata | ((props: NextAppPageProps, parent: Promise<Metadata>) => Promise<Metadata> | Metadata),
+export const fromNextMetadata = <Props>(
+	metadata: Metadata | ((props: Props, parent: Promise<Metadata>) => Promise<Metadata> | Metadata),
 	route: NextRouteInfo
 ) => {
 	if (typeof metadata !== 'function') return toRouteMetadata(metadata);
@@ -137,7 +146,8 @@ export const fromNextMetadata = (
 	return async (context: RouteMetadataContext) =>
 		toRouteMetadata(
 			await metadata(
-				{ params: toNextParams(context.params, route), searchParams: searchParamsOf(context.request) },
+				// The app declared its own view of these (its route's param names).
+				{ params: promiseAndValue(toNextParams(context.params, route)), searchParams: promiseAndValue(searchParamsOf(context.request)) } satisfies NextAppPageProps as never,
 				Promise.resolve({})
 			)
 		);
@@ -146,11 +156,12 @@ export const fromNextMetadata = (
 /** A `route.ts` handler (`export async function GET(request, { params })`)
  *  as an Elysia handler. */
 export const nextRouteHandler =
-	(handler: (request: Request, context: { params: Promise<NextParams> & NextParams }) => unknown, route: NextRouteInfo) =>
+	<Context>(handler: (request: NextRequest, context: Context) => unknown, route: NextRouteInfo) =>
 	async ({ params, request }: { params?: Record<string, string | undefined>; request: Request }) => {
 		const nextParams = toNextParams(params, route);
-		const { NextRequest } = await import('./server');
-		const response = await handler(new NextRequest(request), { params: Object.assign(Promise.resolve(nextParams), nextParams) });
+		// The handler declared its own view of `params` (its route's param names).
+		const context = { params: promiseAndValue(nextParams) } as never;
+		const response = await handler(new NextRequest(request), context);
 
 		return response instanceof Response ? response : new Response(null, { status: 204 });
 	};

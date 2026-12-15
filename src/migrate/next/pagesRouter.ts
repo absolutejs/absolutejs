@@ -284,7 +284,9 @@ export const wrapDefaultExport = (path: string, text: string, pattern: string, f
 			const last = modifiers[modifiers.length - 1];
 			if (!first || !last) continue;
 			const name = statement.name?.text ?? 'NextPage';
-			edits.push({ end: last.getEnd(), start: first.getStart(source), text: '' });
+			// The modifiers and the space after them.
+			const end = /\s/.test(text[last.getEnd()] ?? '') ? last.getEnd() + 1 : last.getEnd();
+			edits.push({ end, start: first.getStart(source), text: '' });
 			if (!statement.name) {
 				const keyword = statement.getChildren(source).find(
 					(child) => child.kind === ts.SyntaxKind.FunctionKeyword || child.kind === ts.SyntaxKind.ClassKeyword

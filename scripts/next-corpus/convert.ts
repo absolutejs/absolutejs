@@ -6,12 +6,12 @@
 
 import { cpSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { planPagesRouterConversion } from '../../src/migrate/next/pagesRouter';
+import { planNextConversion } from '../../src/migrate/next/plan';
 import { applyNextPlan, readNextProject } from '../../src/migrate/next/project';
 
 export const convertExample = (from: string, to: string) => {
 	const frameworkVersion = JSON.parse(readFileSync(join(import.meta.dir, '../../package.json'), 'utf8')).version as string;
-	const plan = planPagesRouterConversion({ elysiaVersion: '2.0.0-rc.1', files: readNextProject(from), frameworkVersion });
+	const plan = planNextConversion({ elysiaVersion: '2.0.0-rc.1', files: readNextProject(from), frameworkVersion });
 	rmSync(to, { force: true, recursive: true });
 	cpSync(from, to, { filter: (path) => !/\/(node_modules|\.next)(\/|$)/.test(path), recursive: true });
 	applyNextPlan(to, plan, from);

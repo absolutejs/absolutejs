@@ -3,7 +3,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { planPagesRouterConversion } from '../../migrate/next/pagesRouter';
+import { planNextConversion } from '../../migrate/next/plan';
 import { applyNextPlan, readNextProject } from '../../migrate/next/project';
 
 const ownPackage = () => {
@@ -31,7 +31,7 @@ export const migrateNext = (root: string, args: string[]) => {
 		return;
 	}
 	const pkg = ownPackage();
-	const plan = planPagesRouterConversion({ elysiaVersion: pkg.overrides?.elysia ?? '2.0.0-rc.1', files, frameworkVersion: pkg.version });
+	const plan = planNextConversion({ elysiaVersion: pkg.overrides?.elysia ?? '2.0.0-rc.1', files, frameworkVersion: pkg.version });
 	if (args.includes('--apply')) applyNextPlan(root, plan);
 	if (args.includes('--json')) {
 		console.log(JSON.stringify({ applied: args.includes('--apply'), ...plan, writes: Object.keys(plan.writes) }, null, 2));
