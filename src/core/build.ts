@@ -3909,7 +3909,8 @@ const buildUnlocked = async ({
 			incrementalFiles: normalizedIncrementalFiles,
 			isDev,
 			projectRoot,
-			routeRoot: reactServerRouteRoot
+			routeRoot: reactServerRouteRoot,
+			styleTransformConfig
 		})
 	);
 	if (reactServerResult && !reactServerResult.success) {

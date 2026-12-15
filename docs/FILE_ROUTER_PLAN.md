@@ -1035,6 +1035,12 @@ src/rsc/routes/(marketing)/pricing.tsx  /pricing
   so the main bundle does not carry the RSC runtime. `loading` is reported
   rather than built: in Next it is a Suspense fallback, and a `<Suspense>`
   in the page or layout does that here.
+- **Stylesheets.** A route links in `<head>` the CSS its layouts, page
+  and client components import (`import './globals.css'` in the root
+  layout, CSS modules in server and client components), layouts' first,
+  each stylesheet one hashed asset shared by every route that imports it.
+  They go through the app's style pipeline (PostCSS, Tailwind, prefixing).
+  See "CSS" in docs/REACT_SERVER_COMPONENTS_PLAN.md.
 - **Dev.** An edit, an added route or an added convention under the
   directory re-runs the RSC pass (which rescans the route folder itself,
   not the registry, since the watcher may not have rescanned yet) and
@@ -1045,7 +1051,8 @@ src/rsc/routes/(marketing)/pricing.tsx  /pricing
   `tests/unit/build/reactServerRouteConventions.test.ts`,
   `tests/unit/react/reactServerFileRoute.test.ts`, and
   `tests/integration/server/react-server-file-routes.test.ts` (production
-  and dev, a Playwright click on a hydrated client counter).
+  and dev, a Playwright click on a hydrated client counter), and
+  `tests/integration/server/react-server-css.test.ts` (stylesheets).
 
 ## 3. Phases and exit criteria
 

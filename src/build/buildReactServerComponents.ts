@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import {
 	build as bunBuild,
@@ -17,9 +23,18 @@ import {
 	REACT_SERVER_PAGE_MANIFEST_SUFFIX,
 	REACT_SERVER_PAYLOAD_GLOBAL,
 	REACT_SERVER_RENDERER_MANIFEST_KEY,
-	REACT_SERVER_RUNTIME_FILE
+	REACT_SERVER_RUNTIME_FILE,
+	REACT_SERVER_STYLE_MANIFEST_PREFIX,
+	type ReactServerRuntimeFile
 } from '../react/serverComponents/constants';
+import type { StylePreprocessorConfig } from '../../types/build';
 import { logWarn } from '../utils/logger';
+import { createStylePreprocessorPlugin } from './stylePreprocessor';
+import {
+	buildReactServerStyles,
+	collectEntryStyles,
+	importGraphOf
+} from './reactServerStyles';
 import {
 	fileRoutePageName,
 	layoutsFor,
@@ -73,6 +88,8 @@ export type ReactServerBuildResult = {
 	logs: BuildLog[];
 	manifest: Record<string, string>;
 	outputPaths: string[];
+	/** Every stylesheet a page, route or client component imports. */
+	styleSources: string[];
 	success: boolean;
 };
 
@@ -84,6 +101,9 @@ type ReactServerBuildOptions = {
 	/** The RSC route folder (`<directory>/routes`) when file routes are
 	 *  on: each route there becomes a page entry of its own. */
 	routeRoot?: string;
+	/** The app's style pipeline (preprocessors, PostCSS, prefixing), the
+	 *  same one classic pages' stylesheets go through. */
+	styleTransformConfig?: StylePreprocessorConfig;
 };
 
 const PAGE_PATTERN = '*.{tsx,jsx,ts,js}';
@@ -271,12 +291,15 @@ const defaultExportOf = (path: string, what: string) => {
  * `not-found`) is the same shape, inside its own folder's layouts, and
  * may be rendered with no params at all. */
 const routeEntrySource = (pagePath: string, layouts: readonly string[]) => {
+	// Layouts first, outermost first, then the page: the order their
+	// stylesheets are linked in, so a root layout's globals come before a
+	// page's own rules, as in Next.
 	const imports = [
-		`import RoutePage from ${JSON.stringify(defaultExportOf(pagePath, 'Route page'))};`,
 		...layouts.map(
 			(layout, index) =>
 				`import Layout${index} from ${JSON.stringify(defaultExportOf(layout, 'Layout'))};`
-		)
+		),
+		`import RoutePage from ${JSON.stringify(defaultExportOf(pagePath, 'Route page'))};`
 	];
 	const tree = layouts.reduceRight(
 		(inner, _layout, index) =>
@@ -607,8 +630,27 @@ const emptyResult = (): ReactServerBuildResult => ({
 	logs: [],
 	manifest: {},
 	outputPaths: [],
+	styleSources: [],
 	success: true
 });
+
+/* The stylesheets the last successful build linked. One may live outside
+ * the RSC directory (a shared `styles/globals.css`), and an edit to it
+ * has to rebuild the pass too. */
+let lastStyleSources = new Set<string>();
+
+/** Whether the last React Server Components build linked this file. */
+export const isReactServerStyleSource = (path: string) =>
+	lastStyleSources.has(normalizePath(resolve(path)));
+
+/** The manifest key of a linked stylesheet asset. Never passed to
+ *  `asset()`: the key is there so the dev server serves the file and its
+ *  stale-asset cleanup keeps it. */
+export const reactServerStyleManifestKey = (
+	projectRoot: string,
+	source: string
+) =>
+	`${REACT_SERVER_STYLE_MANIFEST_PREFIX}${relative(projectRoot, source).replace(/\\/g, '/')}`;
 
 const writeGeneratedFile = (path: string, contents: string) => {
 	mkdirSync(dirname(path), { recursive: true });
@@ -647,7 +689,8 @@ export const buildReactServerComponents = async ({
 	directory,
 	isDev,
 	projectRoot,
-	routeRoot
+	routeRoot,
+	styleTransformConfig
 }: ReactServerBuildOptions) => {
 	const pagesDir = join(directory, 'pages');
 	const pages = existsSync(pagesDir)
@@ -708,6 +751,10 @@ export const buildReactServerComponents = async ({
 	// "//# sourceMappingURL=" at a line start inside a template literal,
 	// which Bun otherwise tries (and fails) to decode.
 	const serverSourcemap = isDev ? 'inline' : 'linked';
+	// Stylesheets load through the app's style pipeline in every pass, so
+	// a CSS module (or a preprocessed one) has the same class names in the
+	// server render, the HTML and the browser.
+	const stylePlugin = createStylePreprocessorPlugin(styleTransformConfig);
 
 	const clientModules = new Map<string, ClientModule>();
 	const actionsEntry =
@@ -732,6 +779,7 @@ export const buildReactServerComponents = async ({
 			...(actionsEntry ? [actionsEntry] : [])
 		],
 		format: 'esm',
+		metafile: true,
 		naming: '[name].[hash].[ext]',
 		outdir: join(buildPath, 'react', 'server', 'rsc'),
 		// The action plugin first: the client-reference plugin answers for
@@ -744,7 +792,8 @@ export const buildReactServerComponents = async ({
 					projectRoot
 				)
 			}),
-			createClientReferencePlugin(projectRoot, clientModules)
+			createClientReferencePlugin(projectRoot, clientModules),
+			stylePlugin
 		],
 		root: generatedDir,
 		sourcemap: serverSourcemap,
@@ -784,6 +833,7 @@ export const buildReactServerComponents = async ({
 			define: sharedDefine,
 			entrypoints: [ssrEntry],
 			format: 'esm',
+			metafile: true,
 			naming: '[name].[hash].[ext]',
 			outdir: join(buildPath, 'react', 'server', 'ssr'),
 			plugins: [
@@ -794,7 +844,8 @@ export const buildReactServerComponents = async ({
 						'react-server-dom-webpack/client.edge',
 						projectRoot
 					)
-				})
+				}),
+				stylePlugin
 			],
 			root: generatedDir,
 			sourcemap: serverSourcemap,
@@ -819,7 +870,8 @@ export const buildReactServerComponents = async ({
 						'react-server-dom-webpack/client.browser',
 						projectRoot
 					)
-				})
+				}),
+				stylePlugin
 			],
 			root: generatedDir,
 			splitting: true,
@@ -843,19 +895,71 @@ export const buildReactServerComponents = async ({
 	}
 	const clientUrl = toWebPath(buildPath, clientOutput.path);
 	const rscOutputDir = join(buildPath, 'react', 'server', 'rsc');
-	const runtimeFile = writeGeneratedFile(
-		join(rscOutputDir, REACT_SERVER_RUNTIME_FILE),
-		JSON.stringify({
-			client: clientUrl,
-			ssr: relative(rscOutputDir, ssrOutput.path).replace(/\\/g, '/')
-		})
+
+	// The stylesheets each page and route imports, through its server
+	// components and its client components (reactServerStyles.ts).
+	const serverGraph = importGraphOf(serverResult.metafile?.inputs);
+	const clientGraph = importGraphOf(ssrResult.metafile?.inputs);
+	const clientModulePaths = new Set(
+		modules.map((module) => resolve(module.path))
 	);
+	const entryStyles = new Map(
+		[...pageEntries, ...routeEntryFiles].map((entry) => [
+			entry.name,
+			collectEntryStyles(
+				resolve(entry.entry),
+				serverGraph,
+				clientGraph,
+				clientModulePaths
+			)
+		])
+	);
+	const styleSources = [...new Set([...entryStyles.values()].flat())];
+	const styleResult = await buildReactServerStyles({
+		buildPath,
+		generatedDir,
+		isDev,
+		plugin: stylePlugin,
+		projectRoot,
+		sources: styleSources
+	});
+	if (!styleResult.success) {
+		return {
+			...emptyResult(),
+			logs: [...logs, ...styleResult.logs],
+			success: false
+		};
+	}
+	// The passes' own CSS bundles (one per entry, shared stylesheets
+	// repeated) are never served: the assets above are.
+	const passOutputs = [
+		...serverResult.outputs,
+		...ssrResult.outputs,
+		...clientResult.outputs
+	].filter((artifact) => {
+		if (extname(artifact.path) !== '.css') return true;
+		rmSync(artifact.path, { force: true });
+
+		return false;
+	});
 
 	// The renderer is listed too (by disk path) so the dev asset cleanup,
 	// which keeps only hashed files the manifest names, leaves it alone.
+	// Each stylesheet asset is listed for the same reason, and so the dev
+	// server serves it.
 	const manifest: Record<string, string> = {
 		[REACT_SERVER_CLIENT_MANIFEST_KEY]: clientUrl,
 		[REACT_SERVER_RENDERER_MANIFEST_KEY]: resolve(ssrOutput.path)
+	};
+	for (const [source, asset] of styleResult.assets)
+		manifest[reactServerStyleManifestKey(projectRoot, source)] = asset.url;
+	// By page bundle file name: the stylesheet URLs it links, in order.
+	const pageStyles: Record<string, string[]> = {};
+	const recordStyles = (name: string, output: BuildArtifact) => {
+		const urls = (entryStyles.get(name) ?? [])
+			.map((source) => styleResult.assets.get(source)?.url)
+			.filter((url): url is string => url !== undefined);
+		if (urls.length > 0) pageStyles[basename(output.path)] = urls;
 	};
 	const pageKeys = reactServerPageManifestKeys(
 		pageEntries.map((page) => page.name)
@@ -864,6 +968,7 @@ export const buildReactServerComponents = async ({
 	for (const page of pageEntries) {
 		const output = findOutput(serverResult.outputs, page.name);
 		if (!output) continue;
+		recordStyles(page.name, output);
 		for (const key of pageKeys.keys.get(page.name) ?? [])
 			manifest[key] = resolve(output.path);
 	}
@@ -876,6 +981,7 @@ export const buildReactServerComponents = async ({
 	for (const route of routeEntryFiles) {
 		const output = findOutput(serverResult.outputs, route.name);
 		if (!output) continue;
+		recordStyles(route.name, output);
 		manifest[`${route.name}${REACT_SERVER_PAGE_MANIFEST_SUFFIX}`] = resolve(
 			output.path
 		);
@@ -891,17 +997,27 @@ export const buildReactServerComponents = async ({
 		manifest[REACT_SERVER_ACTIONS_MANIFEST_KEY] = resolve(
 			actionsOutput.path
 		);
+	const runtime: ReactServerRuntimeFile = {
+		client: clientUrl,
+		ssr: relative(rscOutputDir, ssrOutput.path).replace(/\\/g, '/'),
+		styles: pageStyles
+	};
+	const runtimeFile = writeGeneratedFile(
+		join(rscOutputDir, REACT_SERVER_RUNTIME_FILE),
+		JSON.stringify(runtime)
+	);
+	lastStyleSources = new Set(styleSources.map(normalizePath));
 
 	const result: ReactServerBuildResult = {
 		conventionOutputs,
-		logs,
+		logs: [...logs, ...styleResult.logs],
 		manifest,
 		outputPaths: [
-			...serverResult.outputs.map((artifact) => artifact.path),
-			...ssrResult.outputs.map((artifact) => artifact.path),
-			...clientResult.outputs.map((artifact) => artifact.path),
+			...passOutputs.map((artifact) => artifact.path),
+			...styleResult.outputPaths,
 			runtimeFile
 		],
+		styleSources,
 		success: true
 	};
 
@@ -914,7 +1030,8 @@ type ReactServerPassOptions = Omit<ReactServerBuildOptions, 'directory'> & {
 };
 
 /* build()'s entry point: nothing when the directory is not configured, and
- * an incremental (HMR) build only re-runs the pass for a file inside it. */
+ * an incremental (HMR) build only re-runs the pass for a file inside it or
+ * a stylesheet it links. */
 export const buildReactServerComponentsPass = async ({
 	directory,
 	incrementalFiles,
@@ -926,8 +1043,10 @@ export const buildReactServerComponentsPass = async ({
 	const touchesDirectory =
 		!incrementalFiles ||
 		incrementalFiles.length === 0 ||
-		incrementalFiles.some((file) =>
-			normalizePath(resolve(file)).startsWith(directoryPrefix)
+		incrementalFiles.some(
+			(file) =>
+				normalizePath(resolve(file)).startsWith(directoryPrefix) ||
+				isReactServerStyleSource(file)
 		);
 	if (!touchesDirectory) return undefined;
 
