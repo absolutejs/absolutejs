@@ -1,0 +1,47 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "One-time local key. No CI trust is granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAZQprRkovHspFl+3VQbrzyVwatCErqSh1HIcLd62/Kyk=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "package": "@absolutejs/absolute",
+    "version": "0.20.0-beta.507",
+    "commit": "4590d11b8bef38fe204d6db09b0b0dc7ae1ca566",
+    "tree": "b9a40b10d3cd274175d81aae76f49e4aa6616d3e",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.5+absolute.2",
+    "scope": "Local npm package. The npm publisher builds separately.",
+    "environment": {
+      "ABSOLUTE_BUILD_WORKERS": 2,
+      "TELEMETRY_OFF": 1,
+      "BUN_RUNTIME_TRANSPILER_CACHE_PATH": 0,
+      "ABSOLUTE_TEST_PUBLISHED_BROWSER": 1,
+      "LINT_CONCURRENCY": 1,
+      "NODE_OPTIONS": "--max-old-space-size=2830"
+    },
+    "checkReceipt": {
+      "bun": "1.4.5+absolute.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail; unset PORT; umask 022; git archive HEAD | tar -xC \"$BUILD_TEMP\"; cd \"$BUILD_TEMP\"; bun install --frozen-lockfile; bash .github/scripts/link-self.sh; for step in format:check lint build verify:client-bundle check:package typecheck test:packed-compile test:unit; do echo \"RUN $step\"; bun run \"$step\"; done; bun pm pack --ignore-scripts --filename \"$BUILD_TEMP.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-15T08:33:43.835Z",
+      "sourceTree": "b9a40b10d3cd274175d81aae76f49e4aa6616d3e",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "7f24dfe082070975414c2429da4370c939592beadf6256f6977d232c58594231",
+        "signature": "hVwcEz3d0aSNMEG/5Pvbgo2MA4TkKpT/n8QFatLoCAiK8YAF2fU7g6qZCFiILXc3G14caFAp7ZdinCn73Q72DQ=="
+      }
+    },
+    "logsSha256": "a2d758b8ce8a6ba7a78e081d6dd2af5a26a0080e22b7fb135434e2a4116c69d3",
+    "artifact": {
+      "name": "absolutejs-absolute-0.20.0-beta.507.tgz",
+      "sha256": "56fd33651ab5ae3798225aadd9718a513eadec201f24b5d373728cbcb9891574",
+      "bytes": 13217444,
+      "signature": "CognNbYcqVphoUwg9x/yiZkO3YGli/nKRFyfb8a6/3Pr5bglqgsB0U+MmOaFjmcWhHfbI/tXtXJh5y+OK1qZDg=="
+    }
+  },
+  "signatureOfCompactJson": "S0vhauQJdwNWCxWA2gDC16H3MWG3HMTCfi64/tb0TaqgsoHQo2XOnbr2MESEfIlDYa3aJuPVdWwabWOFM1mmAg=="
+}
