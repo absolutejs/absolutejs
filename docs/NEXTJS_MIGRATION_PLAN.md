@@ -47,9 +47,8 @@ percentage is the share of examples using the feature at least once. The script 
 
 What it says: the apps stuck on old releases are Pages Router apps, and so are most of 16.5's
 own examples. The Pages Router maps almost one to one onto AbsoluteJS's classic React pages:
-server render plus hydration, with props from a function that runs first. The App Router
-needs React Server Components in file routes, which the framework has separately (RSC Phase
-1–2 and the file router) but not together yet.
+server render plus hydration, with props from a function that runs first. Most App Router
+apps map onto the same model once an async page's awaits move into `load` (see below).
 
 ## Shape of the engine
 
