@@ -107,12 +107,13 @@ and adapters that run a Next data function or API handler unchanged:
 
 ## The App Router conversion
 
-Decided 2026-12-15: an App Router app becomes an ordinary AbsoluteJS app (file routes + `load`),
-not a React Server Components app. In the 16.5 corpus, 82 of 88 App Router examples have no
-async component below the page, so the page's awaits can move into `load` and every component
-renders as a plain one. Only what truly needs server components is reported; those routes can
-later be kept as RSC file routes (`reactServerComponentsDirectory`), which have their own gaps
-(CSS linking, client navigation, HMR — RSC Phases 3 and 5).
+Decided 2026-12-15: an App Router app becomes an ordinary AbsoluteJS app (file routes + `load`).
+In the 16.5 corpus, 82 of 88 App Router examples have no async component below the page, so the
+page's awaits can move into `load` and every component renders as a plain one. Where that isn't
+enough (async components below the page, server-only code in components), the target is islands:
+server components become a page that doesn't hydrate, `'use client'` components become islands,
+client components wrapping server content become islands with slots, server actions become form
+actions. Never React Server Components — see `docs/WHY_NO_RSC.md`.
 
 | Next | AbsoluteJS |
 | --- | --- |
@@ -156,7 +157,7 @@ render, share matching Next's text.
 1. Plan, corpus script, `discover` (both routers).
 2. Pages Router: routes, `_app`/`_document`, data functions, api, JSX edits, config, manifest.
    Measured on 16.5 then the older releases.
-3. Framework: RSC in file routes (done, #437) — the fallback for routes that need it.
+3. Framework: file routes that don't hydrate, with islands — the fallback for routes that need it.
 4. App Router conversion to file routes + `load`.
 5. Older releases (9.5–15.5) through the corpus. ← now
 6. Studio: run it on import and show the plan.
