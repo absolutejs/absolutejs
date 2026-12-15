@@ -6,18 +6,25 @@ import { join } from 'node:path';
 import { planNextConversion } from '../../migrate/next/plan';
 import { applyNextPlan, readNextProject } from '../../migrate/next/project';
 
+type OwnPackage = { overrides?: Record<string, string>; version: string };
+
+const readOwnPackageAt = (candidate: string) => {
+	if (!existsSync(candidate)) return undefined;
+	const pkg: OwnPackage & { name?: string } = JSON.parse(readFileSync(candidate, 'utf8'));
+
+	return pkg.name === '@absolutejs/absolute' ? pkg : undefined;
+};
+
 const ownPackage = () => {
 	let {dir} = import.meta;
 	for (let depth = 0; depth < 6; depth += 1) {
-		const candidate = join(dir, 'package.json');
-		if (existsSync(candidate)) {
-			const pkg = JSON.parse(readFileSync(candidate, 'utf8'));
-			if (pkg.name === '@absolutejs/absolute') return pkg as { overrides?: Record<string, string>; version: string };
-		}
+		const pkg = readOwnPackageAt(join(dir, 'package.json'));
+		if (pkg) return pkg;
 		dir = join(dir, '..');
 	}
+	const fallback: OwnPackage = { version: 'latest' };
 
-	return { version: 'latest' };
+	return fallback;
 };
 
 export const migrateNext = (root: string, args: string[]) => {

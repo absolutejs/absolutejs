@@ -1,21 +1,22 @@
 /* Counts the Next.js features each example app uses, for docs/NEXTJS_MIGRATION_PLAN.md.
  * bun scripts/next-corpus/measure.ts <tag> <dir>, where <dir>/<tag>/examples is
  * `git archive <tag> examples` of vercel/next.js. */
-import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, basename } from 'node:path';
 
 const walk = (dir: string, out: string[] = []) => {
   for (const name of readdirSync(dir)) {
     if (name === 'node_modules' || name === '.next' || name.startsWith('.git')) continue;
     const path = join(dir, name);
-    const st = statSync(path);
-    if (st.isDirectory()) walk(path, out); else out.push(path);
+    const stats = statSync(path);
+    if (stats.isDirectory()) walk(path, out); else out.push(path);
   }
 
   return out;
 };
-const version = process.argv[2]!;
-const root = join(process.argv[3]!, version, 'examples');
+const [, , version, corpusDir] = process.argv;
+if (!version || !corpusDir) throw new Error('usage: measure.ts <tag> <dir>');
+const root = join(corpusDir, version, 'examples');
 const features: Record<string, number> = {};
 const nextImports: Record<string, number> = {};
 const configKeys: Record<string, number> = {};
@@ -77,8 +78,8 @@ for (const example of readdirSync(root)) {
       if (/\.getInitialProps\s*=|static\s+(async\s+)?getInitialProps/.test(src)) hit(seen, 'pages:getInitialProps');
       if (/<style\s+jsx/.test(src)) hit(seen, 'styled-jsx');
       if (/legacyBehavior|<Link[^>]*>\s*<a[\s>]/.test(src)) hit(seen, 'Link with <a> child (pre-13)');
-      for (const m of src.matchAll(/from\s+['"](next\/[a-z/-]+|next)['"]/g)) imports.add(m[1]!);
-      for (const m of src.matchAll(/require\(['"](next\/[a-z/-]+)['"]\)/g)) imports.add(m[1]!);
+      for (const [, specifier] of src.matchAll(/from\s+['"](next\/[a-z/-]+|next)['"]/g)) if (specifier) imports.add(specifier);
+      for (const [, specifier] of src.matchAll(/require\(['"](next\/[a-z/-]+)['"]\)/g)) if (specifier) imports.add(specifier);
       if (/\.module\.(s?css)['"]/.test(src)) hit(seen, 'css modules');
       if (/from\s+['"]styled-components['"]|@emotion\//.test(src)) hit(seen, 'css-in-js lib');
     }
@@ -89,9 +90,9 @@ for (const example of readdirSync(root)) {
   for (const key of seen) features[key] = (features[key] ?? 0) + 1;
   for (const key of imports) nextImports[key] = (nextImports[key] ?? 0) + 1;
 }
-const pct = (n: number) => `${Math.round((100 * n) / total)}%`;
+const pct = (count: number) => `${Math.round((100 * count) / total)}%`;
 const show = (title: string, rec: Record<string, number>) => {
-  console.log(`  ${title}: ${  Object.entries(rec).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${pct(v)}`).join(', ')}`);
+  console.log(`  ${title}: ${  Object.entries(rec).sort((left, right) => right[1] - left[1]).map(([key, count]) => `${key} ${pct(count)}`).join(', ')}`);
 };
 console.log(`${version}: ${total} examples`);
 show('features', features);

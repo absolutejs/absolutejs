@@ -7,6 +7,16 @@ import type { BunPlugin } from 'bun';
  * 'rehackt'` compiled `React.createContext` to `undefined` and every
  * `<ApolloProvider>` threw on render. Resolve it to `react` instead. A
  * `react-server` pass keeps rehackt's own RSC entry. */
+const resolveReactFrom = (from: string | undefined) => {
+	if (!from) return undefined;
+	try {
+		return Bun.resolveSync('react', from);
+	} catch {
+		// Not resolvable from here; try the next.
+		return undefined;
+	}
+};
+
 export const createReactShimAliasPlugin = (): BunPlugin => ({
 	name: 'absolute-react-shim-alias',
 	setup(build) {
@@ -16,12 +26,8 @@ export const createReactShimAliasPlugin = (): BunPlugin => ({
 		build.onResolve({ filter: /^rehackt$/ }, (args) => {
 			// The importer's React, else the project's.
 			for (const from of [args.importer, process.cwd()]) {
-				if (!from) continue;
-				try {
-					return { path: Bun.resolveSync('react', from) };
-				} catch {
-					// Not resolvable from here; try the next.
-				}
+				const path = resolveReactFrom(from);
+				if (path) return { path };
 			}
 
 			return undefined;

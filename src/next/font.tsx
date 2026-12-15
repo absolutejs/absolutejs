@@ -48,13 +48,21 @@ export const googleFontFamily =
 		return register(slug(family), family, options.fallback ?? ['system-ui', 'sans-serif'], options.variable, '', href);
 	};
 
+const fontFormat = (path: string) => {
+	if (/\.woff2$/.test(path)) return 'woff2';
+	if (/\.woff$/.test(path)) return 'woff';
+	if (/\.otf$/.test(path)) return 'opentype';
+
+	return 'truetype';
+};
+
 /** `next/font/local`: `src` already points at the public copies. */
 export const localFont = (options: LocalOptions) => {
 	const sources = [options.src].flat().map((source) => (typeof source === 'string' ? { path: source } : source));
 	const family = `local-${slug(sources[0]?.path.replace(/^.*\//, '').replace(/\.[^.]+$/, '') ?? 'font')}`;
 	const faces = sources
 		.map((source) => {
-			const format = /\.woff2$/.test(source.path) ? 'woff2' : /\.woff$/.test(source.path) ? 'woff' : /\.otf$/.test(source.path) ? 'opentype' : 'truetype';
+			const format = fontFormat(source.path);
 			const weight = source.weight ?? [options.weight].flat()[0];
 
 			return `@font-face{font-family:'${family}';src:url('${source.path}') format('${format}');font-display:${options.display ?? 'swap'}${weight ? `;font-weight:${weight}` : ''}${source.style ? `;font-style:${source.style}` : ''}}`;

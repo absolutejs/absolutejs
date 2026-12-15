@@ -24,7 +24,7 @@ const asModule = async <Props,>(loader: Loader<Props>) => {
 export default function dynamic<Props extends object>(loader: Loader<Props>, options: DynamicOptions = {}) {
 	const Lazy = lazy(() => asModule(loader));
 	const fallback = options.loading ? createElement(options.loading, { isLoading: true, pastDelay: true }) : null;
-	const Rendered = (props: Props) => createElement(Suspense, { fallback }, createElement(Lazy as ComponentType<Props>, props));
+	const Rendered = (props: Props) => createElement(Suspense, { fallback }, createElement(Lazy, props));
 	if (options.ssr !== false) return Rendered;
 
 	// Browser only: nothing on the server, the component once mounted.

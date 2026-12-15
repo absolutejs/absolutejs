@@ -17,7 +17,7 @@
  * string. `ROUTE.catchAll` names them, so the function sees Next's shape. */
 
 import { NotFound } from 'elysia';
-import type { FileRouteContext, FileRouteRedirectStatus } from '../../types/fileRoutes';
+import type { FileRouteContext } from '../../types/fileRoutes';
 import { createNextRequest, createNextResponse } from './nodeShims';
 import { NEXT_ROUTE_PROP, type NextParams, type NextRouteInfo, type NextRouteProp, toNextParams } from './route';
 
@@ -28,13 +28,12 @@ type NextRedirect = {
 	permanent?: boolean;
 	statusCode?: number;
 };
-type NextDataResult =
-	| { notFound: true; revalidate?: number | boolean }
-	| { props: unknown; revalidate?: number | boolean }
-	| { redirect: NextRedirect; revalidate?: number | boolean };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null;
+
+const isNextRedirect = (value: unknown): value is NextRedirect =>
+	isRecord(value) && typeof value.destination === 'string';
 
 /** Next's `query`: the query string, with the route's params over it. */
 const toNextQuery = (context: FileRouteContext, params: NextParams) => {
@@ -48,7 +47,7 @@ const toNextQuery = (context: FileRouteContext, params: NextParams) => {
 	return { ...query, ...params };
 };
 
-const redirectStatus = (redirect: NextRedirect): FileRouteRedirectStatus => {
+const redirectStatus = (redirect: NextRedirect) => {
 	const code = redirect.statusCode;
 	if (code === 301 || code === 302 || code === 303 || code === 307 || code === 308) return code;
 
@@ -66,7 +65,9 @@ const readResult = async (
 		throw new Error(`${source} returned ${String(result)}; Next expects { props }, { redirect } or { notFound }.`);
 	if ('notFound' in result && result.notFound === true) throw new NotFound();
 	if ('redirect' in result && isRecord(result.redirect)) {
-		const redirect = result.redirect as NextRedirect;
+		const { redirect } = result;
+		if (!isNextRedirect(redirect))
+			throw new Error(`${source} returned a redirect without a destination; Next expects { redirect: { destination } }.`);
 
 		return context.redirect(redirect.destination, redirectStatus(redirect));
 	}
@@ -138,14 +139,15 @@ type GetStaticPaths = (context: { defaultLocale?: string; locales?: string[] }) 
 
 /* `/blog/[slug]` filled from a path string: Next accepts either. */
 const paramsFromPath = (path: string, pattern: string) => {
-	const parts = path.split('?')[0]!.split('/').filter(Boolean);
+	const [pathname = ''] = path.split('?');
+	const parts = pathname.split('/').filter(Boolean);
 	const names = pattern.split('/').filter(Boolean);
 	const params: Record<string, string> = {};
 	names.forEach((segment, index) => {
-		const catchAll = /^\[\.\.\.(.+)\]$/.exec(segment);
-		const single = /^\[(.+)\]$/.exec(segment);
-		if (catchAll) params[catchAll[1]!] = parts.slice(index).join('/');
-		else if (single) params[single[1]!] = parts[index] ?? '';
+		const [, catchAllName] = /^\[\.\.\.(.+)\]$/.exec(segment) ?? [];
+		const [, singleName] = /^\[(.+)\]$/.exec(segment) ?? [];
+		if (catchAllName) params[catchAllName] = parts.slice(index).join('/');
+		else if (singleName) params[singleName] = parts[index] ?? '';
 	});
 
 	return params;

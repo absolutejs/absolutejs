@@ -30,12 +30,15 @@ export const NextScript = () => null;
 export default class Document<Props = Record<string, unknown>> {
 	static getInitialProps = async (_context: DocumentContext): Promise<DocumentInitialProps> => ({});
 	declare props: Props;
-	render(): ReactNode {
-		return createElement(
+	render() {
+		// A subclass's `render()` may return any node, as in Next.
+		const tree: ReactNode = createElement(
 			Html,
 			null,
 			createElement(Head),
 			createElement('body', null, createElement(Main), createElement(NextScript))
 		);
+
+		return tree;
 	}
 }

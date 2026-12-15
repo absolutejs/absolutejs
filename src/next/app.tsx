@@ -11,25 +11,26 @@
 
 import { type ComponentType, createElement, type ReactNode } from 'react';
 import { type Renderable, renderComponent } from './component';
-import { DocumentMain } from './document';
-import DefaultDocument from './document';
+import DefaultDocument, { DocumentMain } from './document';
 
-export type AppProps<PageProps = any> = {
+export type AppProps<PageProps = Record<string, unknown>> = {
 	Component: ComponentType<PageProps> & { getLayout?: (page: ReactNode) => ReactNode };
 	pageProps: PageProps;
 	router?: unknown;
 };
 export type AppContext = { Component: ComponentType; ctx: Record<string, unknown>; router: unknown };
-export type AppInitialProps = { pageProps: any };
+export type AppInitialProps = { pageProps: Record<string, unknown> };
 
 /** Next's default `App`: renders the page. `App.getInitialProps` gives empty page props. */
 export default class App<Props = Record<string, unknown>> {
 	static getInitialProps = async (_context: AppContext): Promise<AppInitialProps> => ({ pageProps: {} });
-	declare props: Props;
-	render(): ReactNode {
-		const { Component, pageProps } = this.props as unknown as AppProps;
+	declare props: Props & AppProps;
+	render() {
+		const { Component, pageProps } = this.props;
+		// A subclass's `render()` may return any node, as in Next.
+		const page: ReactNode = createElement(Component, pageProps);
 
-		return createElement(Component, pageProps);
+		return page;
 	}
 }
 
