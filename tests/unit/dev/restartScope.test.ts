@@ -168,6 +168,35 @@ import {nativeLibrary} from '@absolutejs/compute/native';
 export default defineTask(import.meta.url, () => nativeLibrary(import.meta.dir, 'sum'));`
 		);
 		expect(restart()).toBe(false);
+		for (const file of [
+			'src/lib.rs',
+			'helper/src/mod.rs',
+			'Cargo.lock',
+			'Cargo.toml',
+			'build.rs'
+		]) {
+			expect(
+				changeNeedsRestart(
+					join(root, 'sum.rust', file),
+					isLoaded,
+					() => false
+				)
+			).toBe(false);
+			expect(
+				changeNeedsRestart(
+					join(root, 'other.rust', file),
+					isLoaded,
+					() => false
+				)
+			).toBe(true);
+		}
+		expect(
+			changeNeedsRestart(
+				join(root, 'sum.rust', '.env'),
+				isLoaded,
+				() => false
+			)
+		).toBe(true);
 		writeFileSync(rust, 'broken save');
 		expect(restart()).toBe(false);
 	} finally {

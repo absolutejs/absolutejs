@@ -171,13 +171,23 @@ export default defineTask(import.meta.url,()=>nativeLibrary(import.meta.dir,'sco
 		mkdirSync(folder);
 		writeFileSync(join(folder, filename(hostTarget())), 'stale');
 		symlinkSync(entry, join(root, 'score.rs'));
-		const tasks = computeTasks(join(root, 'build'));
-		await Bun.build({
-			entrypoints: [entry],
-			plugins: [tasks.plugin],
-			target: 'bun'
-		});
-		await expect(tasks.emit()).rejects.toThrow('regular Rust task source');
+		const emit = async () => {
+			const tasks = computeTasks(join(root, 'build'));
+			await Bun.build({
+				entrypoints: [entry],
+				plugins: [tasks.plugin],
+				target: 'bun'
+			});
+
+			return tasks.emit();
+		};
+		await expect(emit()).rejects.toThrow('regular Rust task source');
+		rmSync(join(root, 'score.rs'));
+		const project = join(root, 'score.rust');
+		mkdirSync(project);
+		await expect(emit()).rejects.toThrow('regular Cargo manifest');
+		writeFileSync(join(project, 'Cargo.toml'), '[package]');
+		await expect(emit()).rejects.toThrow('Cargo.lock');
 	} finally {
 		rmSync(root, { force: true, recursive: true });
 	}

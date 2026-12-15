@@ -197,7 +197,7 @@ still need separate packaging.
 
 #### Native Compute tasks
 
-Use `@absolutejs/compute@^0.5.0` and a dedicated
+Use `@absolutejs/compute@^0.6.0` and a dedicated
 `createPool({ isolation: 'process', maxWorkers: 1 })` to contain native
 crashes. To generate a Rust example, run `bun run absolute-compute init src/nativeSum`
 and import the task in your server. Starting with beta.506, `absolute prepare`
@@ -211,6 +211,15 @@ Active calls finish on the previous library. A failed rebuild leaves it in use.
 Outside dev, run `bun run absolute-compute build src/nativeSum`. For prebuilt
 libraries only, omit the matching Rust source from the build input.
 The generated loader checks the operating system and CPU before loading.
+
+For dependencies and multiple modules, run
+`bun run absolute-compute init src/distinctSum --cargo` and
+`cargo add --manifest-path src/distinctSum.rust/Cargo.toml itertools`.
+Commit `distinctSum.ts` and the `distinctSum.rust/` project including
+`Cargo.lock`. Starting with beta.508, dev reloads Rust, manifest and lockfile
+edits within the project. Prepare and compile use the same locked Cargo
+builder and package the shared library privately. Choose one source layout
+per task. Only build trusted dependencies, since Cargo can run build scripts.
 
 For a task named `edges.ts`, place its trusted, prebuilt addon and linked
 libraries together in `edges.native/` next to that file. Load the addon inside

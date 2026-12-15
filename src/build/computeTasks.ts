@@ -12,7 +12,7 @@ import {
 	writeFileSync
 } from 'node:fs';
 import { basename, dirname, extname, join, relative } from 'node:path';
-import { buildRustTask } from '@absolutejs/compute/build';
+import { buildRustTask, rustTaskSource } from '@absolutejs/compute/build';
 import { filename, hostTarget } from '@absolutejs/compute/native';
 import type { BunPlugin } from 'bun';
 
@@ -33,16 +33,12 @@ const discoverTask = (
 	const folder = `${basename(path, extname(path))}.native`;
 	const input = join(dirname(path), folder);
 	const stat = lstatSync(input, { throwIfNoEntry: false });
-	const rust = `${path.slice(0, -extname(path).length)}.rs`;
-	const buildRust =
-		usesNative &&
-		path.endsWith('.ts') &&
-		lstatSync(rust, { throwIfNoEntry: false });
-	if (!stat && !buildRust) return `${id}.mjs`;
+	const rust = usesNative ? rustTaskSource(path) : undefined;
+	if (!stat && !rust) return `${id}.mjs`;
 	if ((stat && !stat.isDirectory()) || !nativeDirectory.test(folder))
 		throw new Error(`Invalid Compute native directory: ${input}`);
 	const children = stat ? readdirSync(input).sort() : [];
-	if (!children.length && !buildRust)
+	if (!children.length && !rust)
 		throw new Error(`Empty Compute native directory: ${input}`);
 	for (const file of children) {
 		const source = join(input, file);
@@ -53,7 +49,7 @@ const discoverTask = (
 
 	// Defer compilation until emit so Bun's plugin callbacks never spawn
 	// compilers in parallel. A stale local build must never win over source.
-	if (buildRust) {
+	if (rust) {
 		const target = hostTarget();
 		libraries.set(
 			`${id}/${folder}/${filename(target)}`,

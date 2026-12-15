@@ -83,9 +83,14 @@ const isDeclaredCatalog = (path: string) => {
 // watcher see these edits. Compute owns the sibling source, including
 // deletion and atomic replacement, once the task runs in a dev pool.
 const isComputeRustSource = (path: string) => {
-	if (!path.endsWith('.rs') || process.env.ABSOLUTE_BACKEND_HMR === '0')
-		return false;
-	const task = path.replace(/\.rs$/, '.ts');
+	if (process.env.ABSOLUTE_BACKEND_HMR === '0') return false;
+	// Compute tracks nested path crates as well as the root Cargo package.
+	// Match by filename even after an editor deleted or replaced the file.
+	const cargo = path.match(
+		/^(.+)\.rust[\\/](?:.*[\\/])?(?:[^\\/]+\.(?:rs|toml)|Cargo\.lock)$/
+	);
+	if (!cargo && !path.endsWith('.rs')) return false;
+	const task = cargo ? `${cargo[1]}.ts` : path.replace(/\.rs$/, '.ts');
 	try {
 		if (!lstatSync(task).isFile()) return false;
 		const scan = new Bun.Transpiler({ loader: 'ts' }).scan(

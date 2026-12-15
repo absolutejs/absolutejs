@@ -663,12 +663,23 @@ describe('published beta compile acceptance', () => {
 			);
 			if (nativeFixture)
 				await runProcess(
-					['bun', 'run', 'absolute-compute', 'init', 'total'],
+					[
+						'bun',
+						'run',
+						'absolute-compute',
+						'init',
+						'total',
+						'--cargo'
+					],
 					{ cwd: appRoot }
 				);
 			await assertPreparedCompute(appRoot);
-			if (nativeFixture)
+			if (nativeFixture) {
 				expect(existsSync(join(appRoot, 'total.native'))).toBe(false);
+				expect(existsSync(join(appRoot, 'total.rust', 'target'))).toBe(
+					false
+				);
+			}
 			const compilePort = await getAvailablePort();
 			await runProcess(['bun', 'run', 'compile'], {
 				cwd: appRoot,
