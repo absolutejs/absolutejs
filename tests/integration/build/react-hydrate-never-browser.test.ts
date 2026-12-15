@@ -158,10 +158,15 @@ describe('<Hydrate never> on a React page', () => {
 
 		const errors: string[] = [];
 		const messages: string[] = [];
+		const scripts: string[] = [];
 		const session = await openPage(`${app.baseUrl}/page`, {
 			consoleLog: (message) => messages.push(message),
 			onPage: (page) => {
 				page.on('pageerror', (error) => errors.push(error.message));
+				page.on('response', async (response) => {
+					if (response.request().resourceType() !== 'script') return;
+					scripts.push(await response.text().catch(() => ''));
+				});
 			}
 		});
 		try {
@@ -205,6 +210,13 @@ describe('<Hydrate never> on a React page', () => {
 				await page.evaluate(() => Reflect.get(window, '__sameDocument'))
 			).toBe(true);
 			expect(errors).toEqual([]);
+			// The region's component is not in the browser's code at all.
+			expect(scripts.length).toBeGreaterThan(0);
+			expect(
+				scripts.filter((script) =>
+					script.includes('rendered on the server')
+				)
+			).toEqual([]);
 			expect(
 				messages.filter((message) =>
 					/hydrat|recoverable|Minified React error/i.test(message)

@@ -314,7 +314,12 @@ const updateConventionCompiledPaths = (
 };
 
 type RouteConventionFramework =
-	'angular' | 'html' | 'htmx' | 'react' | 'svelte' | 'vue';
+	| 'angular'
+	| 'html'
+	| 'htmx'
+	| 'react'
+	| 'svelte'
+	| 'vue';
 
 /* Route folders' `error` and `not-found` files, added to a framework's
  * conventions as the build found them (build/routeFolderConventions.ts).
@@ -799,8 +804,9 @@ export const scanWorkerReferences = async (dirs: string[], memoise = false) => {
  * falls through to Tier 0). */
 const primeAngularHmrFingerprints = async (angularDir: string) => {
 	try {
-		const { primeComponentFingerprint } =
-			await import('../dev/angular/fastHmrCompiler');
+		const { primeComponentFingerprint } = await import(
+			'../dev/angular/fastHmrCompiler'
+		);
 		const { readdir } = await import('node:fs/promises');
 		const walk = async (dir: string) => {
 			const entries = await readdir(dir, { withFileTypes: true });
@@ -1748,8 +1754,9 @@ const buildUnlocked = async ({
 	 * `placeholder="blur"` silently did nothing. Measured at 3.2ms and 255
 	 * bytes per image. */
 	if (!isIncremental) {
-		const { generateBlurPlaceholders } =
-			await import('../build/blurPlaceholders');
+		const { generateBlurPlaceholders } = await import(
+			'../build/blurPlaceholders'
+		);
 		const blurRoots = [
 			join(buildPath, 'assets'),
 			...(publicDirectory ? [join(buildPath)] : [])
@@ -2204,8 +2211,9 @@ const buildUnlocked = async ({
 		shouldCompileVue ||
 		shouldCompileAngular
 			? await tracePhase('scan/server-only-pages', async () => {
-					const { scanServerOnlyPages } =
-						await import('../build/scanServerOnlyPages');
+					const { scanServerOnlyPages } = await import(
+						'../build/scanServerOnlyPages'
+					);
 
 					return scanServerOnlyPages(projectRoot, hmr);
 				})
@@ -2309,10 +2317,12 @@ const buildUnlocked = async ({
 	let angularAppProvidersSource: string | undefined = undefined;
 	if (shouldCompileAngular && angularDir) {
 		await tracePhase('scan/angular-handlers', async () => {
-			const { runAngularHandlerScan } =
-				await import('../build/runAngularHandlerScan');
-			const { parseAngularProvidersImport } =
-				await import('../build/parseAngularConfigImports');
+			const { runAngularHandlerScan } = await import(
+				'../build/runAngularHandlerScan'
+			);
+			const { parseAngularProvidersImport } = await import(
+				'../build/parseAngularConfigImports'
+			);
 			const scanResult = runAngularHandlerScan(projectRoot, angularDir);
 			const providersImport = parseAngularProvidersImport(projectRoot);
 			// Build the per-page injection map whether or not a global
@@ -2941,8 +2951,9 @@ const buildUnlocked = async ({
 		);
 	let vendorPaths = getDevVendorPaths();
 	if (!vendorPaths && hmr && usesReactClient) {
-		const { computeVendorPaths } =
-			await import('../build/buildReactVendor');
+		const { computeVendorPaths } = await import(
+			'../build/buildReactVendor'
+		);
 		vendorPaths = computeVendorPaths();
 		setDevVendorPaths(vendorPaths);
 	}
@@ -2952,8 +2963,9 @@ const buildUnlocked = async ({
 	// React island bundle — two+ React copies → "Invalid hook call" / null
 	// dispatcher when islands hydrate. Mirrors the Angular prod block below.
 	if (!hmr && usesReactClient) {
-		const { buildReactVendor, computeVendorPaths } =
-			await import('../build/buildReactVendor');
+		const { buildReactVendor, computeVendorPaths } = await import(
+			'../build/buildReactVendor'
+		);
 		await tracePhase('vendor/react', () =>
 			buildReactVendor(buildPath, { production: !isDev })
 		);
@@ -2962,8 +2974,9 @@ const buildUnlocked = async ({
 	}
 	let angularVendorPaths = getAngularVendorPaths();
 	if (!angularVendorPaths && hmr && angularDir) {
-		const { computeAngularVendorPaths } =
-			await import('../build/buildAngularVendor');
+		const { computeAngularVendorPaths } = await import(
+			'../build/buildAngularVendor'
+		);
 		angularVendorPaths = computeAngularVendorPaths(
 			globalThis.__angularVendorSpecifiers
 		);
@@ -3042,24 +3055,27 @@ const buildUnlocked = async ({
 	}
 	let vueVendorPaths = getVueVendorPaths();
 	if (!vueVendorPaths && hmr && vueDir) {
-		const { computeVueVendorPaths } =
-			await import('../build/buildVueVendor');
+		const { computeVueVendorPaths } = await import(
+			'../build/buildVueVendor'
+		);
 		vueVendorPaths = computeVueVendorPaths();
 		setVueVendorPaths(vueVendorPaths);
 	}
 	// Production: build the Vue vendor so Vue is externalized + shared (one
 	// instance across host page and Vue island bundles), not inlined per bundle.
 	if (!hmr && vueDir) {
-		const { buildVueVendor, computeVueVendorPaths } =
-			await import('../build/buildVueVendor');
+		const { buildVueVendor, computeVueVendorPaths } = await import(
+			'../build/buildVueVendor'
+		);
 		await tracePhase('vendor/vue', () => buildVueVendor(buildPath));
 		vueVendorPaths = computeVueVendorPaths();
 		setVueVendorPaths(vueVendorPaths);
 	}
 	let svelteVendorPaths = getSvelteVendorPaths();
 	if (!svelteVendorPaths && hmr && svelteDir) {
-		const { computeSvelteVendorPaths } =
-			await import('../build/buildSvelteVendor');
+		const { computeSvelteVendorPaths } = await import(
+			'../build/buildSvelteVendor'
+		);
 		svelteVendorPaths = computeSvelteVendorPaths();
 		setSvelteVendorPaths(svelteVendorPaths);
 	}
@@ -3068,8 +3084,9 @@ const buildUnlocked = async ({
 	// bundles), not inlined — duplicated runtimes break Svelte 5 hydration
 	// (`Cannot read properties of null (reading 'nodes')`).
 	if (!hmr && svelteDir) {
-		const { buildSvelteVendor, computeSvelteVendorPaths } =
-			await import('../build/buildSvelteVendor');
+		const { buildSvelteVendor, computeSvelteVendorPaths } = await import(
+			'../build/buildSvelteVendor'
+		);
 		await tracePhase('vendor/svelte', () => buildSvelteVendor(buildPath));
 		svelteVendorPaths = computeSvelteVendorPaths();
 		setSvelteVendorPaths(svelteVendorPaths);
@@ -3201,11 +3218,12 @@ const buildUnlocked = async ({
 							stylePreprocessorPlugin,
 							...islandRegistryPlugins,
 							// Last: the plugins above only read or resolve.
-							createRoutePagesPlugin(
-								hmr && sourceLocationsEnabled()
+							createRoutePagesPlugin({
+								...(hmr && sourceLocationsEnabled()
 									? { sourceLocationsRoot: projectRoot }
-									: {}
-							)
+									: {}),
+								stripRegions: true
+							})
 						],
 						root: clientRoot,
 						sourcemap: resolveClientSourcemap(sourcemaps, isDev),
@@ -3555,8 +3573,9 @@ const buildUnlocked = async ({
 	// not chain through it. Post-process here so SSR error stacks
 	// resolve to the user's source files, in production too.
 	if (serverResult?.success) {
-		const { chainBundleInlineSourcemaps } =
-			await import('../build/chainInlineSourcemaps');
+		const { chainBundleInlineSourcemaps } = await import(
+			'../build/chainInlineSourcemaps'
+		);
 		const serverBundlePaths = serverOutputs
 			.map((out) => out.path)
 			.filter((path) => path.endsWith('.js'));
@@ -3574,8 +3593,9 @@ const buildUnlocked = async ({
 	// exposed, and a server-side symbolicator (e.g. @absolutejs/errors) reads the
 	// private maps keyed by the JS file's basename.
 	if (!isDev && resolveClientSourcemap(sourcemaps, isDev) === 'external') {
-		const { chainExternalSourcemap } =
-			await import('../build/chainInlineSourcemaps');
+		const { chainExternalSourcemap } = await import(
+			'../build/chainInlineSourcemaps'
+		);
 		const sourcemapDir = join(projectRoot, 'sourcemaps');
 		mkdirSync(sourcemapDir, { recursive: true });
 		const mapFiles = readdirSync(buildPath, {
@@ -3795,8 +3815,9 @@ const buildUnlocked = async ({
 		angularServerVendorPaths &&
 		Object.keys(angularServerVendorPaths).length > 0
 	) {
-		const { rewriteBuildOutputsWith } =
-			await import('../build/rewriteImportsPlugin');
+		const { rewriteBuildOutputsWith } = await import(
+			'../build/rewriteImportsPlugin'
+		);
 		// Each server output sits at a different depth in the build tree
 		// (e.g. `angular/generated/pages/X.js` vs `vue/generated/server/.../X.js`).
 		// Compute the relative path from each artifact to the vendor file so

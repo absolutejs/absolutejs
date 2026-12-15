@@ -2,6 +2,7 @@ import type { BunPlugin } from 'bun';
 import { relative } from 'node:path';
 import { annotateJsxSources } from '../dev/jsxSourceLocations';
 import { splitRoutePages } from './splitRoutePages';
+import { stripHydrateRegions } from './stripHydrateRegions';
 
 /* The app's own React files (not a package's). */
 const PROJECT_REACT_FILE = /^(?!.*[\\/]node_modules[\\/]).*\.[jt]sx$/;
@@ -15,12 +16,19 @@ export const createRoutePagesPlugin = (
 		/** Browser builds in a dev server that records where each element
 		 *  was written (dev/jsxSourceLocations.ts), relative to this root. */
 		sourceLocationsRoot?: string;
+		/** Browser builds: drop the children of `<Hydrate never>`, which
+		 *  the browser never renders (stripHydrateRegions.ts). */
+		stripRegions?: boolean;
 	} = {}
 ): BunPlugin => ({
 	name: 'absolute-route-pages',
 	setup(build) {
 		build.onLoad({ filter: PROJECT_REACT_FILE }, async (args) => {
-			const written = await Bun.file(args.path).text();
+			const read = await Bun.file(args.path).text();
+			const written =
+				(options.stripRegions &&
+					stripHydrateRegions(read, args.path)) ||
+				read;
 			const located =
 				options.sourceLocationsRoot === undefined
 					? written
@@ -32,7 +40,7 @@ export const createRoutePagesPlugin = (
 							).replace(/\\/g, '/')
 						);
 			const split = splitRoutePages(located, args.path);
-			if (split === null && located === written) return undefined;
+			if (split === null && located === read) return undefined;
 
 			return {
 				contents: split ?? located,
