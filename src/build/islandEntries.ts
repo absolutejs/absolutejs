@@ -523,7 +523,9 @@ export const collectIslandFrameworkSources = (
 		const { buildReference } = definition;
 		if (!buildReference) continue;
 
-		const resolvedSourcePath = resolveIslandSourcePath(
+		// The file itself: a registry imports an Angular island as
+		// `./Counter`, and without its extension it was never compiled.
+		const resolvedSourcePath = resolveIslandSourceFile(
 			buildInfo.resolvedRegistryPath,
 			buildReference.source
 		);
@@ -582,7 +584,7 @@ export const generateIslandEntryPoints = async ({
 		);
 		const { buildReference } = definition;
 		const source = buildReference
-			? resolveIslandSourcePath(
+			? resolveIslandSourceFile(
 					buildInfo.resolvedRegistryPath,
 					buildReference.source
 				)
@@ -598,7 +600,12 @@ export const generateIslandEntryPoints = async ({
 				? createDirectEntrySource(
 						entryPath,
 						compiledSourcePath ?? source,
-						compiledSourcePath ? undefined : buildReference?.export
+						// A compiled Svelte or Vue module exports its component
+						// as the default; a compiled Angular module keeps the
+						// source's own exports.
+						compiledSourcePath && definition.framework !== 'angular'
+							? undefined
+							: buildReference?.export
 					)
 				: createRegistryEntrySource(
 						entryPath,

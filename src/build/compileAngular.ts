@@ -28,6 +28,7 @@ import {
 } from './angularJitSourcemap';
 import { withNavigationAutoEnable } from './navigationAutoEnable';
 import { aotCacheKey, readAotCache, writeAotCache } from './angularAotCache';
+import { addAngularSignalMetadata } from './angularSignalJit';
 import type {
 	AngularRouterConfig,
 	StylePreprocessorConfig
@@ -2072,7 +2073,9 @@ export const compileAngularFileJIT = async (
 					!existsSync(targetPath);
 		if (shouldWriteFile) {
 			const transpiled = transpileAndRewrite(
-				sourceCode,
+				// Signal inputs, models, outputs and queries, made
+				// visible to JIT (build/angularSignalJit.ts).
+				await addAngularSignalMetadata(actualPath, sourceCode),
 				relativeDir,
 				actualPath,
 				importRewrites
@@ -3099,6 +3102,39 @@ Reflect.set(globalThis, __abs_routerHandoffKey, __abs_routerHandoff);
 		serverPaths
 	};
 };
+/** Angular island components, compiled as components (not as pages): the
+ *  module each island's client entry imports. Ahead of time for a
+ *  production build, as pages are; JIT for dev, as pages are, with the
+ *  signal APIs made visible to it (build/angularSignalJit.ts). Either way
+ *  the island no longer depends on how the project's tsconfig sets up
+ *  decorators. Maps each source to its compiled module. */
+export const compileAngularIslandModules = async (
+	sources: readonly string[],
+	outDir: string,
+	hmr: boolean,
+	stylePreprocessors?: StylePreprocessorConfig
+) => {
+	const resolved = sources.map((source) => resolve(source));
+	const cwd = process.cwd();
+	if (hmr)
+		await Promise.all(
+			resolved.map((source) =>
+				compileAngularFileJIT(source, outDir, cwd, stylePreprocessors)
+			)
+		);
+	else await compileAngularFiles(resolved, outDir, stylePreprocessors);
+
+	return new Map(
+		resolved.map((source) => [
+			source,
+			join(
+				outDir,
+				relative(cwd, source).replace(/\.[cm]?[tj]sx?$/, '.js')
+			)
+		])
+	);
+};
+
 export const detectAngularPageComponentClass = (source: string) => {
 	const defaultMatch = source.match(
 		/export\s+default\s+([A-Za-z_$][\w$]*)\s*;/

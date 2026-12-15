@@ -121,15 +121,17 @@ export class AngularHost {
 	</body>
 </html>
 `,
-	'islands/CountAngular.ts': `import { Component, Input, signal } from '@angular/core';
+	/* A signal input, and no tsconfig in the project: Angular islands are
+	   compiled by the framework, whatever the project's setup. */
+	'islands/CountAngular.ts': `import { Component, input, signal } from '@angular/core';
 
 @Component({
 	selector: 'count-angular',
 	standalone: true,
-	template: '<button data-count="angular" type="button" (click)="clicks.set(clicks() + 1)">angular {{ label }} {{ clicks() }}</button>'
+	template: '<button data-count="angular" type="button" (click)="clicks.set(clicks() + 1)">angular {{ label() }} {{ clicks() }}</button>'
 })
 export class CountAngular {
-	@Input() label = '';
+	label = input('');
 	clicks = signal(0);
 }
 `,
@@ -316,19 +318,6 @@ export const server = new Elysia()
 	<button id="refresh" type="button" onclick={refresh}>refresh</button>
 	${islandTags.svelte("{ label: 'v' + version }")}
 </main>
-`,
-	/* As create-absolutejs writes it for a project with Angular: an
-	   Angular island's \`@Input()\` is a TypeScript decorator. */
-	'tsconfig.json': `{
-	"compilerOptions": {
-		"experimentalDecorators": true,
-		"jsx": "react-jsx",
-		"module": "ESNext",
-		"moduleResolution": "bundler",
-		"strict": true,
-		"target": "ESNext"
-	}
-}
 `,
 	'vue/pages/VueHost.vue': `<script setup lang="ts">
 import { Island } from '@absolutejs/absolute/vue';

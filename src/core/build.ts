@@ -2371,7 +2371,8 @@ const buildUnlocked = async ({
 			vueClientPaths: islandVueClientPaths,
 			vueCssPathsBySource: islandVueCssPathsBySource
 		},
-		{ clientPaths: islandAngularClientPaths }
+		// Each island source's compiled component module, keyed by source.
+		islandAngularClientPathMap
 	] = await Promise.all([
 		shouldCompileSvelte
 			? tracePhase('compile/svelte', () =>
@@ -2518,17 +2519,20 @@ const buildUnlocked = async ({
 		shouldCompileIslandAngular
 			? tracePhase('compile/island-angular', () =>
 					import('../build/compileAngular').then((mod) =>
-						mod.compileAngular(
+						mod.compileAngularIslandModules(
 							islandAngularSources,
-							angularDir,
+							join(
+								process.cwd(),
+								'.absolutejs',
+								'generated',
+								'angular-islands'
+							),
 							hmr,
 							styleTransformConfig
 						)
 					)
 				)
-			: {
-					clientPaths: [...emptyStringArray]
-				}
+			: new Map<string, string>()
 	]);
 
 	const islandSvelteClientPathMap = new Map<string, string>();
@@ -2545,14 +2549,6 @@ const buildUnlocked = async ({
 		const clientPath = islandVueClientPaths[idx];
 		if (!sourcePath || !clientPath) continue;
 		islandVueClientPathMap.set(resolve(sourcePath), clientPath);
-	}
-
-	const islandAngularClientPathMap = new Map<string, string>();
-	for (let idx = 0; idx < islandAngularSources.length; idx++) {
-		const sourcePath = islandAngularSources[idx];
-		const clientPath = islandAngularClientPaths[idx];
-		if (!sourcePath || !clientPath) continue;
-		islandAngularClientPathMap.set(resolve(sourcePath), clientPath);
 	}
 
 	// Compile convention files (error/loading/not-found) into build/conventions/

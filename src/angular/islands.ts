@@ -215,7 +215,7 @@ export const mountAngularIsland = async <Props extends Record<string, unknown>>(
 	islandId: string
 ) => {
 	await import('@angular/compiler');
-	const { createComponent, inputBinding, signal } =
+	const { createComponent, reflectComponentType } =
 		await import('@angular/core');
 	const selector = getAngularIslandSelector(islandId);
 	const { app, environmentInjector } = await getAngularIslandApp();
@@ -246,20 +246,27 @@ export const mountAngularIsland = async <Props extends Record<string, unknown>>(
 		const hostElement = rootElement.querySelector(componentSelector);
 		if (!(hostElement instanceof HTMLElement)) return app;
 
-		/* Each input reads the island's CURRENT props, so new props are a
-		 * new value for this signal and a change detection pass
-		 * (client/islandPropsUpdates.ts). The inputs bound are the ones the
-		 * island was mounted with: Angular binds inputs when it creates a
-		 * component, so a prop that first appears later is not one. */
-		const current = signal<Record<string, unknown>>(props);
-		const bindings = Object.keys(props).map((key) =>
-			inputBinding(key, () => current()[key])
+		/* Props go to the inputs the component declares, by the names a
+		 * template binds them with — signal inputs, models and `@Input()`
+		 * alike. Every declared input can be given a value at any time, so
+		 * a prop that first appears on a later refresh reaches the island
+		 * too (client/islandPropsUpdates.ts); an input no prop has been
+		 * given keeps the component's own default. */
+		const declared = new Set(
+			(reflectComponentType(component)?.inputs ?? []).map(
+				({ templateName }) => templateName
+			)
 		);
 		const componentRef = createComponent(component, {
-			bindings,
 			environmentInjector,
 			hostElement
 		});
+		const giveProps = (next: Record<string, unknown>) => {
+			Object.entries(next).forEach(([name, value]) => {
+				if (declared.has(name)) componentRef.setInput(name, value);
+			});
+		};
+		giveProps(props);
 		app.attachView(componentRef.hostView);
 		componentRef.changeDetectorRef.detectChanges();
 		window.__ABS_ANGULAR_ISLAND_APPS__ ??= [];
@@ -274,7 +281,7 @@ export const mountAngularIsland = async <Props extends Record<string, unknown>>(
 			componentRef.destroy();
 		});
 		registerIslandPropsUpdater(element, (next) => {
-			current.set(next);
+			giveProps(next);
 			componentRef.changeDetectorRef.detectChanges();
 		});
 

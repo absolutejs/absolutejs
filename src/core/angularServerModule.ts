@@ -2,6 +2,8 @@ import { mkdir } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { resolveAngularRuntimePath } from '../angular/resolveAngularPackage';
 import { rewriteImportsInContent } from '../build/rewriteImportsPlugin';
+import { createAngularJitTranspiler } from '../build/angularJitSourcemap';
+import { addAngularSignalMetadata } from '../build/angularSignalJit';
 import { isProductionRuntime } from '../utils/runtimeMode';
 
 // On-the-fly server-module compiler for cross-framework Angular islands —
@@ -73,11 +75,46 @@ const collectVendorPaths = (code: string) => {
 	return vendorPaths;
 };
 
+/* The island's own files compile the way an Angular page's do under JIT
+ * (build/compileAngular.ts): TypeScript decorators whatever the project's
+ * tsconfig says — Angular's JIT does not support the standard ones, so an
+ * `@Input()` crashed the render — and the signal APIs (`input()`,
+ * `model()`, …) made visible to it, without which a signal input was
+ * silently not an input. Packages stay external, as below. */
+const angularJitSourcePlugin = (): import('bun').BunPlugin => {
+	const transpile = createAngularJitTranspiler(
+		JSON.stringify({
+			compilerOptions: {
+				emitDecoratorMetadata: true,
+				experimentalDecorators: true
+			}
+		})
+	);
+
+	return {
+		name: 'absolute-angular-island-jit',
+		setup(build) {
+			build.onLoad({ filter: /\.[cm]?tsx?$/ }, async ({ path }) => {
+				if (path.includes('/node_modules/')) return undefined;
+				const source = await Bun.file(path).text();
+
+				return {
+					contents: transpile(
+						await addAngularSignalMetadata(path, source)
+					).code,
+					loader: 'js'
+				};
+			});
+		}
+	};
+};
+
 const buildAngularServerModule = async (sourcePath: string) => {
 	const result = await Bun.build({
 		entrypoints: [sourcePath],
 		format: 'esm',
 		packages: 'external',
+		plugins: [angularJitSourcePlugin()],
 		target: 'bun',
 		throw: false
 	});
