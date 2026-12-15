@@ -30,7 +30,8 @@ const queryOf = (request: Request, params: Record<string, string | string[]>) =>
 /** An Elysia handler that runs a Next API route. */
 export const nextApiRoute =
 	(handler: NextApiHandler, route: NextRouteInfo) =>
-	async ({ body, params, request }: Pick<Context, 'body' | 'params' | 'request'>) => {
+	// Elysia gives a route without params none at all.
+	async ({ body, params, request }: Pick<Context, 'body' | 'request'> & { params?: Context['params'] }) => {
 		const nextParams = toNextParams(params, route);
 		const { done, isSent, res } = createNextApiResponse();
 		const req = createNextRequest(request, queryOf(request, nextParams), body);

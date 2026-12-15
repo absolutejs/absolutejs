@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { NotFound } from 'elysia';
+import { type Context, NotFound } from 'elysia';
 import { renderToString } from 'react-dom/server';
 import { fromGetServerSideProps, fromGetStaticPaths, fromGetStaticProps, nextApiRoute, nextRouteLoad } from '../../../src/next';
 import { formatNextUrl, useRouter, withNextPage } from '../../../src/next/router';
@@ -7,8 +7,8 @@ import { useParams, usePathname, useSearchParams } from '../../../src/next/navig
 import type { FileRouteContext } from '../../../types/fileRoutes';
 
 const contextFor = (url: string, params: Record<string, string>, headers: Record<string, string> = {}) => {
-	const set = { headers: {} as Record<string, string>, status: 200 as number | undefined };
-	const context = {
+	const set: Context['set'] = { headers: {}, status: 200 };
+	const context: FileRouteContext = {
 		headers,
 		params,
 		path: new URL(url).pathname,
@@ -16,7 +16,7 @@ const contextFor = (url: string, params: Record<string, string>, headers: Record
 		request: new Request(url, { headers }),
 		set,
 		redirect: (location: string, status = 302) => new Response(null, { headers: { location }, status })
-	} as unknown as FileRouteContext;
+	};
 
 	return { context, set };
 };
@@ -39,8 +39,9 @@ describe('data functions', () => {
 		const { context } = contextFor('http://x/old', {});
 		const redirect = await fromGetServerSideProps(() => ({ redirect: { destination: '/new', permanent: true } }), { pattern: '/old' })(context);
 		expect(redirect).toBeInstanceOf(Response);
-		expect((redirect as Response).status).toBe(308);
-		expect((redirect as Response).headers.get('location')).toBe('/new');
+		if (!(redirect instanceof Response)) throw new Error('expected a redirect Response');
+		expect(redirect.status).toBe(308);
+		expect(redirect.headers.get('location')).toBe('/new');
 		await expect(fromGetStaticProps(() => ({ notFound: true }), { pattern: '/old' })(context)).rejects.toBeInstanceOf(NotFound);
 		// Next 12 allows a promise of props.
 		expect(await fromGetStaticProps(() => ({ props: Promise.resolve({ a: 1 }), revalidate: 60 }), { pattern: '/old' })(context)).toMatchObject({ a: 1 });
@@ -80,7 +81,7 @@ describe('API routes', () => {
 	});
 
 	test('a route without params (Elysia passes none) still runs', async () => {
-		const response = await nextApiRoute((req, res) => res.json(req.query), { pattern: '/api/x' })({ body: undefined, params: undefined as unknown as Record<string, string>, request: new Request('http://x/api/x?a=1') });
+		const response = await nextApiRoute((req, res) => res.json(req.query), { pattern: '/api/x' })({ body: undefined, params: undefined, request: new Request('http://x/api/x?a=1') });
 		expect(await response.json()).toEqual({ a: '1' });
 	});
 
@@ -103,7 +104,7 @@ describe('router hooks', () => {
 	});
 
 	test('_app wraps the page with its props as pageProps, Component being the page', () => {
-		const Page = ({ title }: { title?: string }) => <h1>{title}</h1>;
+		const Page = ({ title }: { title?: string; url?: string }) => <h1>{title}</h1>;
 		const App = ({ Component, pageProps }: { Component: typeof Page; pageProps: { title?: string } }) => <main data-title={pageProps.title}><Component {...pageProps} /></main>;
 		const Wrapped = withNextPage(Page, '/', App);
 		expect(renderToString(<Wrapped title="Hi" url="/" />)).toBe('<main data-title="Hi"><h1>Hi</h1></main>');

@@ -113,7 +113,7 @@ describe('relative imports across moves', () => {
 });
 
 describe('the Pages Router conversion', () => {
-	const project = {
+	const project: Record<string, string> = {
 		'next.config.js': 'module.exports = { reactStrictMode: true };',
 		'package.json': JSON.stringify({ dependencies: { next: 'latest', react: '^18', 'react-dom': '^18' }, scripts: { build: 'next build', dev: 'next dev', start: 'next start' } }, null, 2),
 		'pages/_app.tsx': "import '../styles.css';\nexport default function App({ Component, pageProps }) { return <Component {...pageProps} />; }",
