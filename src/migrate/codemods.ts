@@ -90,12 +90,6 @@ export const MANUAL_CODEMODS: readonly ManualCodemod[] = [
 		reason: 'Two different mechanisms depending on whether `ssr: false` was passed.'
 	},
 	{
-		from: 'next/script',
-		instruction:
-			"No first-party equivalent yet. Render a `<script>` yourself, or pass it through the page's head metadata.",
-		reason: 'Not implemented — a third-party script component is still an open roadmap item.'
-	},
-	{
 		from: 'next/font',
 		instruction:
 			'Fonts are a build concern here, not an import: declare them under `fonts` in `absolute.config.ts` and they are self-hosted, preloaded and injected into the head for you.',
@@ -144,6 +138,19 @@ export const MECHANICAL_CODEMODS: readonly MechanicalCodemod[] = [
 		notes: [
 			'Remote sources need `images.remotePatterns` in `absolute.config.ts`, the same allow-list Next requires.',
 			'`style` takes a plain record of CSS values rather than React `CSSProperties`.'
+		],
+		to: REACT_COMPONENTS
+	},
+	{
+		because:
+			"`<Script>` takes Next's `src`, `id` and `strategy` names, inline source as children, and configuration as plain `data-*` attributes.",
+		exported: 'Script',
+		from: 'next/script',
+		kind: 'default',
+		notes: [
+			'`onLoad`, `onReady` and `onError` do not exist; TypeScript names each one. Run that code from the script itself, or from an effect that waits for what the script defines.',
+			'`strategy="worker"` does not exist; TypeScript names it. `lazyOnload` is the nearest: it waits until the window has loaded and the main thread is idle.',
+			'Inline source in `dangerouslySetInnerHTML={{ __html }}` moves to children or `code`.'
 		],
 		to: REACT_COMPONENTS
 	}
