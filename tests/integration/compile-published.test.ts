@@ -682,8 +682,7 @@ describe('published beta compile acceptance', () => {
 				const code = await readFile(rust, 'utf8');
 				await writeFile(
 					rust,
-					code.slice(0, code.lastIndexOf('compute_task! {')) +
-						`compute_task! {
+					`${code.slice(0, code.lastIndexOf('compute_task! {'))}compute_task! {
     struct Summary { name: String, total: i32 }
     fn summarize(values: &[i32]) -> Summary {
         Summary { name: "sum".to_owned(), total: values.iter().sum() }
