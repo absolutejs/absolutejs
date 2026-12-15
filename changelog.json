@@ -5,6 +5,23 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "absolute migrate rewrites next/script imports to Script instead of refusing them, and names onLoad, onReady, onError and strategy=\"worker\", which have no counterpart."
+				},
+				{
+					"kind": "added",
+					"summary": "React <Script> takes inline source as children and configuration as plain data-* attributes, the spellings a next/script page already uses.",
+					"symbols": [
+						"Script"
+					]
+				}
+			],
+			"date": "2026-12-15",
+			"version": "0.20.0-beta.504"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Discover Compute task modules in production servers and standalone executables, check worker file digests and refresh workers on backend edits."
 				}

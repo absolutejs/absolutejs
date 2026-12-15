@@ -66,6 +66,63 @@ const EXECUTABLE_TYPES = new Set([
 const executable = (type: string | undefined) =>
 	type === undefined || EXECUTABLE_TYPES.has(type.trim().toLowerCase());
 
+/* The two spellings React developers already write, and the ones a page
+ * moved from `next/script` arrives with: inline source as children, and
+ * configuration as plain `data-*` attributes (`data-domain="x"`). Without
+ * these, `absolute migrate` could not rewrite that import, because a
+ * hyphenated prop TypeScript does not check would vanish in silence and
+ * take the tag's configuration with it. */
+type DataAttributeProps = { [name: `data-${string}`]: string | undefined };
+export type ReactScriptProps = ScriptProps &
+	DataAttributeProps & {
+		/** Inline source, the same as `code`. */
+		children?: string;
+	};
+
+const DATA_PREFIX = 'data-';
+const normalize = ({
+	children,
+	code,
+	data,
+	...rest
+}: ReactScriptProps): ScriptProps => {
+	const {
+		async,
+		crossOrigin,
+		id,
+		integrity,
+		referrerPolicy,
+		src,
+		strategy,
+		type
+	} = rest;
+	const merged: Record<string, string> = {
+		...Object.fromEntries(
+			Object.entries(rest).flatMap(([name, value]) =>
+				name.startsWith(DATA_PREFIX) && typeof value === 'string'
+					? [[name.slice(DATA_PREFIX.length), value]]
+					: []
+			)
+		),
+		...data
+	};
+	const inline =
+		code ?? (typeof children === 'string' ? children : undefined);
+
+	return {
+		async,
+		code: inline,
+		crossOrigin,
+		data: Object.keys(merged).length === 0 ? undefined : merged,
+		id,
+		integrity,
+		referrerPolicy,
+		src,
+		strategy,
+		type
+	};
+};
+
 /**
  * A third-party script, with a loading strategy and an identity.
  *
@@ -83,21 +140,23 @@ const executable = (type: string | undefined) =>
  * on each: measured in a browser, an analytics counter read 1, then 2,
  * then 3 across two navigations.
  */
-export const Script = (props: ScriptProps) => {
+export const Script = (given: ReactScriptProps) => {
+	const props = normalize(given);
 	const { code, crossOrigin, integrity, referrerPolicy, src, type } = props;
 	const lazy = props.strategy === 'lazyOnload';
 	const element = useRef<HTMLScriptElement>(null);
 	useEffect(() => {
-		if (lazy) loadLazyScript(props);
-		/* `props` rather than its fields: it is a new object every render,
+		const current = normalize(given);
+		if (lazy) loadLazyScript(current);
+		/* `given` rather than its fields: it is a new object every render,
 		 * and `loadLazyScript` is a no-op once the tag is in the document,
 		 * so an extra call costs a `querySelector`. */
 		const placeholder = element.current;
 		if (!placeholder?.hasAttribute(PENDING)) return;
 		// Once per placeholder: an inline script with no identity would run on every render.
 		placeholder.removeAttribute(PENDING);
-		runScript(props, readCspNonce());
-	}, [lazy, props]);
+		runScript(current, readCspNonce());
+	}, [given, lazy]);
 	const attributes = scriptAttributes(props);
 	if (attributes === undefined) return null;
 	const placeholder =
