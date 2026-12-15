@@ -85,7 +85,8 @@ for (const name of names) {
 		const server = Bun.spawn([join(to, 'node_modules/.bin/absolute'), 'start'], { cwd: to, env: { ...process.env, PORT: String(port) }, stderr: Bun.file(serverLog), stdout: Bun.file(serverLog) });
 		const origin = `http://127.0.0.1:${port}`;
 		let up = false;
-		for (let attempt = 0; attempt < 120 && !up; attempt += 1) {
+		// Stop waiting once the server has exited (a missing setting, a crash).
+		for (let attempt = 0; attempt < 120 && !up && server.exitCode === null; attempt += 1) {
 			up = await fetch(origin, { signal: AbortSignal.timeout(5_000) }).then(() => true, () => false);
 			if (!up) await Bun.sleep(500);
 		}
