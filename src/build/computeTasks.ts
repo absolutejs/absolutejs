@@ -1,17 +1,55 @@
-import { COMPUTE_DIRECTORY, digest } from '../core/computeFiles';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import {
+	COMPUTE_DIRECTORY,
+	digest,
+	nativeDirectory,
+	nativeLibrary
+} from '../core/computeFiles';
+import {
+	lstatSync,
+	mkdirSync,
+	readFileSync,
+	readdirSync,
+	writeFileSync
+} from 'node:fs';
+import { basename, dirname, extname, join, relative } from 'node:path';
 import type { BunPlugin } from 'bun';
 
 const runtime = /[\\/]@absolutejs[\\/]compute[\\/]dist[\\/]index\.js$/;
 const ID_LENGTH = 24;
 const prefix = 'absolute-compute:';
 
+// A sibling directory opts one task into a private loader search path.
+// Keep the directory name stable for import.meta.dir and $ORIGIN lookups.
+const discoverTask = (
+	path: string,
+	id: string,
+	libraries: Map<string, string>
+) => {
+	const folder = `${basename(path, extname(path))}.native`;
+	const input = join(dirname(path), folder);
+	const stat = lstatSync(input, { throwIfNoEntry: false });
+	if (!stat) return `${id}.mjs`;
+	if (!stat.isDirectory() || !nativeDirectory.test(folder))
+		throw new Error(`Invalid Compute native directory: ${input}`);
+	const children = readdirSync(input).sort();
+	if (!children.length)
+		throw new Error(`Empty Compute native directory: ${input}`);
+	for (const file of children) {
+		const source = join(input, file);
+		if (!nativeLibrary.test(file) || !lstatSync(source).isFile())
+			throw new Error(`Invalid Compute native library: ${source}`);
+		libraries.set(`${id}/${folder}/${file}`, source);
+	}
+
+	return `${id}/task.mjs`;
+};
+
 /** A task and the pool both use import.meta.url to locate worker code.
  * Keep those modules separate from the server and bundle each with its
  * dependencies. Run the second build after Bun exits the plugin callbacks. */
 export const computeTasks = (outdir: string) => {
 	const entries = new Map<string, string>();
+	const libraries = new Map<string, string>();
 	const scanners = new Map<string, Bun.Transpiler>();
 	const plugin: BunPlugin = {
 		name: 'absolute-compute',
@@ -47,7 +85,9 @@ export const computeTasks = (outdir: string) => {
 					0,
 					ID_LENGTH
 				);
-				const name = pool ? `${id}/index.mjs` : `${id}.mjs`;
+				const name = pool
+					? `${id}/index.mjs`
+					: discoverTask(path, id, libraries);
 				entries.set(name, path);
 				if (pool)
 					entries.set(
@@ -88,6 +128,16 @@ export const computeTasks = (outdir: string) => {
 			writeFileSync(path, bytes);
 			files[name] = digest(bytes);
 		}, Promise.resolve());
+
+		for (const [name, source] of [...libraries].sort(([left], [right]) =>
+			left.localeCompare(right)
+		)) {
+			const path = join(outdir, COMPUTE_DIRECTORY, name);
+			mkdirSync(dirname(path), { recursive: true });
+			const bytes = readFileSync(source);
+			writeFileSync(path, bytes);
+			files[name] = digest(bytes);
+		}
 
 		return files;
 	};

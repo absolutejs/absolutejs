@@ -46,6 +46,8 @@ test('the relocated server can run two tasks without source or node_modules', as
  export default defineTask(import.meta.url,(input:number)=>{if(isMainThread)throw Error('inline'); return input ${op} amount;});`
 			);
 		}
+		mkdirSync(join(src, 'sum.native'));
+		writeFileSync(join(src, 'sum.native', 'math.node'), 'fixture');
 		const server = join(src, 'server.ts');
 		writeFileSync(
 			server,
@@ -63,7 +65,7 @@ test('the relocated server can run two tasks without source or node_modules', as
 			target: 'bun'
 		});
 		const files = await tasks.emit();
-		expect(Object.keys(files)).toHaveLength(4);
+		expect(Object.keys(files)).toHaveLength(5);
 		writeProductionRuntime({}, out, files);
 		renameSync(out, moved);
 		rmSync(src, { force: true, recursive: true });
@@ -84,6 +86,27 @@ test('the relocated server can run two tasks without source or node_modules', as
 		});
 		expect(await child.exited).toBe(0);
 		expect((await new Response(child.stdout).text()).trim()).toBe('7 10');
+		const native = Object.keys(files).find((name) =>
+			name.endsWith('/sum.native/math.node')
+		);
+		if (!native) throw new Error('missing addon');
+		const addon = join(moved, COMPUTE_DIRECTORY, native);
+		const extra = join(addon, '..', 'extra.so');
+		writeFileSync(extra, 'unexpected');
+		expect(() => readProductionRuntime(moved)).toThrow(
+			'Compute artifact mismatch'
+		);
+		rmSync(extra);
+		writeFileSync(addon, 'changed');
+		expect(() => readProductionRuntime(moved)).toThrow(
+			'Compute artifact mismatch'
+		);
+		rmSync(addon);
+		expect(() => readProductionRuntime(moved)).toThrow(
+			'Compute artifact mismatch'
+		);
+		writeFileSync(addon, 'fixture');
+		expect(readProductionRuntime(moved)?.buildDirectory).toBe(moved);
 		const worker = Object.keys(files).find((name) =>
 			name.endsWith('thread.js')
 		);
@@ -96,3 +119,33 @@ test('the relocated server can run two tasks without source or node_modules', as
 		rmSync(root, { force: true, recursive: true });
 	}
 }, 15000);
+
+test('Compute refuses links and unrelated files in native inputs', async () => {
+	const root = mkdtempSync(join(tmpdir(), 'absolute-native-'));
+	const entry = join(root, 'score.ts');
+	const folder = join(root, 'score.native');
+	try {
+		writeFileSync(
+			entry,
+			"import {defineTask} from '@absolutejs/compute'; export default defineTask(import.meta.url,()=>1);"
+		);
+		const build = () =>
+			Bun.build({
+				entrypoints: [entry],
+				plugins: [computeTasks(join(root, 'build')).plugin],
+				target: 'bun'
+			});
+		mkdirSync(folder);
+		await expect(build()).rejects.toThrow();
+		writeFileSync(join(folder, 'notes.txt'), 'not a library');
+		await expect(build()).rejects.toThrow();
+		rmSync(join(folder, 'notes.txt'));
+		symlinkSync(entry, join(folder, 'library.so'));
+		await expect(build()).rejects.toThrow();
+		rmSync(folder, { recursive: true });
+		symlinkSync(root, folder, 'dir');
+		await expect(build()).rejects.toThrow();
+	} finally {
+		rmSync(root, { force: true, recursive: true });
+	}
+});

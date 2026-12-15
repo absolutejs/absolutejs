@@ -1,4 +1,4 @@
-import { COMPUTE_DIRECTORY, digest } from '../../core/computeFiles';
+import { COMPUTE_DIRECTORY, verifyComputeFiles } from '../../core/computeFiles';
 import { computeTasks } from '../../build/computeTasks';
 import {
 	planEmbeddedFiles,
@@ -823,8 +823,10 @@ const generateEntrypoint = async (
 	prerenderMap: Map<string, string>, // route -> prerendered file path
 	version: string,
 	buildConfig: BuildConfig,
+	computeFiles: Record<string, string>,
 	payloadDirectory: string
 ) => {
+	verifyComputeFiles(distDir, computeFiles);
 	const allFiles = collectFiles(distDir);
 	const serverBundleName = `${basename(serverEntry).replace(/\.[^.]+$/, '')}.js`;
 	const embeddedSkip = new Set(['_compile_entrypoint.ts']);
@@ -837,6 +839,11 @@ const generateEntrypoint = async (
 	const embeddedFiles = allFiles.filter((file) => {
 		const rel = relative(distDir, file);
 		if (embeddedSkip.has(rel)) return false;
+		if (rel.startsWith(`${COMPUTE_DIRECTORY}/`))
+			return Object.hasOwn(
+				computeFiles,
+				rel.slice(COMPUTE_DIRECTORY.length + 1)
+			);
 
 		return true;
 	});
@@ -849,7 +856,7 @@ const generateEntrypoint = async (
 	const nativeImports: string[] = [];
 	const nativeMappings: string[] = [];
 	const embeddedMappings: string[] = [];
-	const computeFiles: Record<string, string> = {};
+
 	const mappings: string[] = [];
 	/* The paths the build hashed, read from the manifest and inlined: the
 	 * compiled server decides its cache policy from this rather than from
@@ -901,8 +908,6 @@ const generateEntrypoint = async (
 	const importedPayloads = new Set<number>();
 	for (const entry of embeddedPlan.entries) {
 		const rel = entry.relativePath;
-		if (rel.startsWith(`${COMPUTE_DIRECTORY}/`))
-			computeFiles[rel] = digest(readFileSync(join(distDir, rel)));
 		const payload = prepared.payloads.get(entry.index);
 		if (!payload) throw new Error('Missing embedded payload');
 		const varName = `__a${entry.index}`;
@@ -1111,19 +1116,14 @@ const getRuntimeDir = () => {
 };
 
 const COMPUTE_FILES: Record<string,string> = ${JSON.stringify(computeFiles)};
-const verifyComputeFiles = (runtimeDir: string) => {
-	for(const [name, expected] of Object.entries(COMPUTE_FILES)){
-		if(createHash("sha256").update(readFileSync(join(runtimeDir,name))).digest("hex") !== expected)
-			throw new Error("Compute artifact mismatch: " + name);
-	}
-};
+import { verifyComputeFiles } from ${JSON.stringify([resolve(import.meta.dir, '../../core/computeFiles.ts'), resolve(import.meta.dir, '../core/computeFiles.js')].find((path) => existsSync(path)))};
 const materializeRuntimeFiles = async () => {
 	const runtimeDir = getRuntimeDir();
 	const marker = join(runtimeDir, ".ready");
 	const configPath = join(runtimeDir, "absolute.config.mjs");
 
 	if (existsSync(marker) && existsSync(configPath)) {
-		verifyComputeFiles(runtimeDir);
+		verifyComputeFiles(runtimeDir, COMPUTE_FILES);
 		return { configPath, runtimeDir };
 	}
 
@@ -1154,7 +1154,7 @@ const materializeRuntimeFiles = async () => {
 	);
 	rewriteRuntimeJsonPaths(runtimeDir, "manifest.json");
 	rewriteRuntimeJsonPaths(runtimeDir, "conventions.json");
-	verifyComputeFiles(runtimeDir);
+	verifyComputeFiles(runtimeDir, COMPUTE_FILES);
 	writeFileSync(marker, String(Date.now()));
 
 	return { configPath, runtimeDir };
@@ -1257,6 +1257,14 @@ const loadTlsOrExit = () => {
 };
 const productionTls = loadTlsOrExit();
 if (productionTls?.warning) console.warn("[absolutejs] " + productionTls.warning);
+
+// Reject altered native deployments before opening the listener. Keep the
+// verification immediately before dynamic import too, even after static traffic.
+if (Object.keys(COMPUTE_FILES).some(name => name.endsWith("/task.mjs")))
+    await materializeRuntimeFiles().catch(error => {
+        console.error("[absolutejs] Native Compute startup failed:", error);
+        process.exit(1);
+    });
 
 const server = Bun.serve({
 	port,
@@ -1876,7 +1884,7 @@ export default server;
 		` \x1b[2m(${getDurationString(performance.now() - bundleStart)})\x1b[0m`
 	);
 
-	await compute.emit();
+	const computeFiles = await compute.emit();
 	copyServerRuntimeAssetReferences(resolvedOutdir);
 
 	releaseCompileMemory(journal, 'before-prerender');
@@ -1956,6 +1964,7 @@ export default server;
 				prerenderMap,
 				absoluteVersion,
 				buildConfig,
+				computeFiles,
 				payloadDirectory
 			);
 

@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Package task-local native libraries with Compute workers and verify their contents in prepared servers and standalone executables."
+				}
+			],
+			"date": "2026-12-15",
+			"version": "0.20.0-beta.504"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Discover Compute task modules in production servers and standalone executables, check worker file digests and refresh workers on backend edits."
 				}
 			],

@@ -20,6 +20,9 @@ const shouldRunPublishedBrowser =
 const publishedPackageSpec = process.env.ABSOLUTE_TEST_PACKAGE_SPEC ?? 'beta';
 const publishedBetaTest = shouldRunPublishedBeta ? test : test.skip;
 
+const nativeFixture =
+	process.platform === 'linux' &&
+	Boolean(process.env.ABSOLUTE_TEST_PACKAGE_SPEC);
 const tempRoots = new Set<string>();
 const serverProcesses = new Set<ReturnType<typeof Bun.spawn>>();
 
@@ -118,6 +121,39 @@ const startCompiledServer = async (
 	return proc;
 };
 
+// Link a second library beside the entrypoint so a successful call also
+// proves that the loader can resolve dependencies after relocation.
+const buildNativeFixture = async (root: string) => {
+	const cwd = join(root, 'square.native');
+	await mkdir(cwd);
+	await writeFile(
+		join(root, 'multiply.c'),
+		'int multiply(int a,int b){return a*b;}'
+	);
+	await writeFile(
+		join(root, 'square.c'),
+		'extern int multiply(int,int); int square(int n){return multiply(n,n);}'
+	);
+	await runProcess(
+		['cc', '-shared', '-fPIC', '../multiply.c', '-o', 'libmultiply.so.1'],
+		{ cwd }
+	);
+	await runProcess(
+		[
+			'cc',
+			'-shared',
+			'-fPIC',
+			'../square.c',
+			'-L.',
+			'-l:libmultiply.so.1',
+			'-Wl,-rpath,$ORIGIN',
+			'-o',
+			'square.so'
+		],
+		{ cwd }
+	);
+};
+
 const writeAcceptanceApp = async (root: string) => {
 	await mkdir(join(root, 'public'), { recursive: true });
 	await mkdir(join(root, 'react/client'), { recursive: true });
@@ -171,11 +207,25 @@ export default defineConfig({
 `
 	);
 
+	if (nativeFixture) await buildNativeFixture(root);
+	const square = nativeFixture
+		? `import {dlopen} from 'bun:ffi';
+function square(n:number) {
+  const lib = dlopen(import.meta.dir + '/square.native/square.so',{square:{args:['i32'],returns:'i32'}});
+  try {return lib.symbols.square(n);} finally {lib.close();}
+}`
+		: 'const square=(n:number)=>n*n;';
 	await writeFile(
 		join(root, 'square.ts'),
 		`import {defineTask} from '@absolutejs/compute';
 import {isMainThread} from 'node:worker_threads';
-export default defineTask(import.meta.url, (n:number)=>({square:n*n,worker:!isMainThread}));`
+${square}
+export default defineTask(import.meta.url, (n:number)=>{
+  if(isMainThread) throw Error('expected a worker');
+  const result=square(n);
+  if(n===-1) process.exit(1);
+  return {square:result,worker:true};
+});`
 	);
 	await writeFile(
 		join(root, 'server.ts'),
@@ -218,6 +268,7 @@ export const server = new Elysia()
 			index: asset(manifest, 'MultiIndex')
 		})
 	)
+	.get('/api/recover', () => computeSquare.run(-1).catch(error => ({code:error.code})))
 	.get('/api/square', () => computeSquare.run(7))
 	.get('/api/env', () => ({
 		secret: process.env.COMPILE_ACCEPTANCE_SECRET ?? null
@@ -346,6 +397,8 @@ export function MultiPage() {
 };
 
 const assertCompute = async (baseUrl: string) => {
+	const exit = await fetch(`${baseUrl}/api/recover`);
+	expect(await exit.json()).toEqual({ code: 'EXIT' });
 	const task = await fetch(`${baseUrl}/api/square`);
 	expect(await task.json()).toEqual({ square: 49, worker: true });
 };
@@ -366,7 +419,7 @@ const assertPreparedCompute = async (cwd: string) => {
 		await readFile(join(cwd, 'dist', 'absolute-runtime.json'), 'utf8')
 	);
 	const paths = Object.keys(runtime.compute);
-	expect(paths).toHaveLength(3);
+	expect(paths).toHaveLength(nativeFixture ? 5 : 3);
 	const proc = Bun.spawn(
 		['bun', 'run', 'absolute', 'start', 'server.ts', '--prebuilt'],
 		{ cwd, env, stderr: 'inherit', stdout: 'ignore' }
@@ -615,7 +668,8 @@ describe('published beta compile acceptance', () => {
 
 			const port = await getAvailablePort();
 			const proc = await startCompiledServer(runRoot, port, {
-				COMPILE_ACCEPTANCE_SECRET: 'beta-secret'
+				COMPILE_ACCEPTANCE_SECRET: 'beta-secret',
+				TMPDIR: runRoot
 			});
 			const baseUrl = `http://localhost:${port}`;
 
@@ -623,6 +677,29 @@ describe('published beta compile acceptance', () => {
 			await assertBrowserAcceptance(baseUrl);
 
 			await stopProcess(proc);
+			if (nativeFixture) {
+				const files = new Bun.Glob(
+					'absolutejs-compiled-runtime-*/.absolute-compute/server/*/square.native/square.so'
+				);
+				const extracted = [
+					...files.scanSync({
+						absolute: true,
+						cwd: runRoot,
+						dot: true
+					})
+				];
+				expect(extracted).toHaveLength(1);
+				const [library] = extracted;
+				if (!library) throw new Error('Missing native library');
+				await writeFile(library, 'tampered');
+				await expect(
+					runProcess([join(runRoot, 'compiled-server')], {
+						cwd: runRoot,
+						env: { PORT: String(port), TMPDIR: runRoot },
+						timeoutMs: 10000
+					})
+				).rejects.toThrow('Compute artifact mismatch');
+			}
 		},
 		240_000
 	);

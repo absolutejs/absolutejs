@@ -192,8 +192,49 @@ extracted runtime. `absolute build` alone produces frontend assets.
 
 Use static imports and the exact `export default defineTask(import.meta.url, …)`
 form above in local JS or TS files. Keep helpers bundleable into one JS file
-per task. External native libraries, runtime file lookups and dynamically
-constructed task paths need separate packaging.
+per task. Dynamically constructed task paths and arbitrary runtime files
+still need separate packaging.
+
+#### Native Compute tasks
+
+For a task named `edges.ts`, place its trusted, prebuilt addon and linked
+libraries together in `edges.native/` next to that file. Load the addon inside
+the worker with a path based on the task module. The application chooses
+the library. Only the data comes from the caller.
+
+```ts
+import { defineTask } from '@absolutejs/compute';
+
+type EdgeAddon = { edges(frame: Uint8Array): number };
+let addon: EdgeAddon | undefined;
+
+export default defineTask(import.meta.url, (frame: Uint8Array) => {
+	if (frame.byteLength !== 1920 * 1080)
+		throw new RangeError('Expected a grayscale frame');
+	addon ??= require(
+		import.meta.dir + '/edges.native/edges.node'
+	) as EdgeAddon;
+
+	return addon.edges(frame);
+});
+```
+
+Build the libraries for the deployment OS, CPU and ABI before running
+`prepare` or `compile`. The directory must contain only regular files named
+with a `.node`, `.so`, versioned `.so.1`, `.dylib` or `.dll` suffix. Use real
+files for versioned libraries and a relative loader path such as
+`$ORIGIN` on Linux. Both deployment modes preserve these neighbors in the
+private worker directory. Startup checks their digests and rejects extra
+files. Sign the whole release and keep the extracted runtime private and
+read-only to other users. A digest only authenticates bytes relative to
+a trusted manifest.
+
+A worker exit fails the active call and the pool can replace the worker.
+Native code shares the server process. A native crash can take down the
+server and a timeout cannot interrupt every native call. Use a separate
+process for fault isolation. See the [binding comparison and integration
+test](https://github.com/absolutejs/benchmarks/tree/main/compute) before
+choosing a native path.
 
 ### Health checks
 

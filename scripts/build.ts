@@ -151,6 +151,7 @@ const withBuildLock = async (action: () => Promise<void>) => {
 };
 
 const SERVER_ENTRY_POINTS = [
+	'src/core/computeFiles.ts',
 	'src/runtime/clientAssetArchive.ts',
 	'src/runtime/productionTls.ts',
 	'src/index.ts',
