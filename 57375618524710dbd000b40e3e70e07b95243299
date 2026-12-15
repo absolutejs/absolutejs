@@ -1,0 +1,47 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "One-time local key. No CI trust is granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA4bsEw9xN4xEQDTKKPXaKLHrDPaDdblERLzPliJtbwRo=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "package": "@absolutejs/absolute",
+    "version": "0.20.0-beta.511",
+    "commit": "57375618524710dbd000b40e3e70e07b95243299",
+    "tree": "c4b3ced5aedb11981bb64be07f8c4cb309ed8771",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.5+absolute.2",
+    "scope": "Local npm package. The npm publisher builds separately.",
+    "environment": {
+      "ABSOLUTE_BUILD_WORKERS": 2,
+      "TELEMETRY_OFF": 1,
+      "BUN_RUNTIME_TRANSPILER_CACHE_PATH": 0,
+      "ABSOLUTE_TEST_PUBLISHED_BROWSER": 1,
+      "LINT_CONCURRENCY": 1,
+      "NODE_OPTIONS": "--max-old-space-size=2830"
+    },
+    "checkReceipt": {
+      "bun": "1.4.5+absolute.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail; unset PORT; umask 022; git archive HEAD | tar -xC \"$BUILD_TEMP\"; cd \"$BUILD_TEMP\"; bun install --frozen-lockfile; bash .github/scripts/link-self.sh; for step in format:check lint build verify:client-bundle check:package typecheck test:packed-compile test:unit; do echo \"RUN $step\"; bun run \"$step\"; done; bun pm pack --ignore-scripts --filename \"$BUILD_TEMP.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-15T22:10:09.764Z",
+      "sourceTree": "c4b3ced5aedb11981bb64be07f8c4cb309ed8771",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "09c340e7555e8b6f64b5f9d66a909c9619ff90cd1f24d93ed577ce58f584474f",
+        "signature": "TKwjRTXBBT4lnk3dlmv7cIKxhwpAFfAd05351yJR5tiQQNCXUi+ksybT6eDN2i5w3W4/zlEobhgZDnL7M4/hAA=="
+      }
+    },
+    "logsSha256": "3ff13ec0262bf409203d532a5c207c3fef56f505a05e676fa99afa2ba1295d6f",
+    "artifact": {
+      "name": "absolutejs-absolute-0.20.0-beta.511.tgz",
+      "sha256": "c5e42c3051577fda3cec56999aade0659beb0ed92290b3f6aa6455d25b15aa2a",
+      "bytes": 13380442,
+      "signature": "4EqCHWal9VDvDfv+lo0e4mj1CpvLPg6V5p5uM2r6gVGjZV6AoHDIjSgYf1c3BHgr1o4UTWf2QFiYSbVkgatQBQ=="
+    }
+  },
+  "signatureOfCompactJson": "KRrjhEnciMcJebH6+5EqsUqU8oGfVflatZoh3FiooDC6nmwm5xnVtuBsexCsVTHWYLZViVJoGyfSzGLP21vPCQ=="
+}
