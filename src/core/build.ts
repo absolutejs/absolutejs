@@ -166,8 +166,10 @@ import {
 	fileRouteRootOf,
 	fileRoutesOf,
 	isInFileRouteRoot,
+	resolveFileRoutes,
 	syncFileRoutes
 } from '../build/fileRoutes';
+import { reactServerRouteConventions } from '../build/reactServerRouteConventions';
 import { createAngularLinkerPlugin } from '../build/angularLinkerPlugin';
 import { setAngularChangeDetection } from '../angular/zoneRuntime';
 import { createBunStringRawUnicodePlugin } from '../build/bunStringRawUnicodePlugin';
@@ -1002,7 +1004,7 @@ const warnOfPagesWithOwnTitle = () =>
 /* File routes: route files that do not map to a URL are skipped and
  * listed; a production build stops on them, a dev build carries on. */
 const reportFileRouteProblems = (
-	scan: ReturnType<typeof syncFileRoutes>,
+	scan: { problems: string[] } | undefined,
 	isDev: boolean
 ) => {
 	if (!scan || scan.problems.length === 0) return;
@@ -1470,6 +1472,7 @@ const buildUnlocked = async ({
 				htmlDirectory,
 				htmxDirectory,
 				reactDirectory,
+				reactServerComponentsDirectory,
 				svelteDirectory,
 				vueDirectory
 			}),
@@ -3894,13 +3897,19 @@ const buildUnlocked = async ({
 	outputLogs(allLogs);
 
 	// ── React Server Components (opt-in) — see build/buildReactServerComponents.ts
+	// File routes whose pages are server components: the RSC route folder.
+	const reactServerRouteRoot = resolveFileRoutes({
+		fileRoutes,
+		reactServerComponentsDirectory
+	})?.roots.find((root) => root.framework === 'react-server')?.dir;
 	const reactServerResult = await tracePhase('bun/react-server', () =>
 		buildReactServerComponentsPass({
 			buildPath,
 			directory: reactServerComponentsDirectory,
 			incrementalFiles: normalizedIncrementalFiles,
 			isDev,
-			projectRoot
+			projectRoot,
+			routeRoot: reactServerRouteRoot
 		})
 	);
 	if (reactServerResult && !reactServerResult.success) {
@@ -3909,6 +3918,17 @@ const buildUnlocked = async ({
 			'react-server',
 			'React Server Components'
 		);
+	}
+	// Its folders' `error` and `not-found`, pointed at what the pass built.
+	if (reactServerResult?.success) {
+		const routeConventions = await reactServerRouteConventions(
+			reactServerRouteRoot,
+			reactServerResult.conventionOutputs
+		);
+		reportFileRouteProblems({ problems: routeConventions.problems }, isDev);
+		if (routeConventions.entry)
+			conventionsMap['react-server'] = routeConventions.entry;
+		reportFolderNotFoundConflicts(conventionsMap, isDev);
 	}
 	// ── end React Server Components
 

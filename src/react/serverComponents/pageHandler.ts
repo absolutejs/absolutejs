@@ -20,6 +20,8 @@ import {
 import { getCurrentRouteRegistrationCallsite } from '../../core/devRouteRegistrationCallsite';
 import { ssrErrorPage } from '../../utils/ssrErrorPage';
 import { BROWSER_TRANSLATION_BASELINE_SCRIPT } from '../../core/browserTranslation';
+import { renderConventionError } from '../../utils/resolveConvention';
+import { registerReactServerConventionRenderer } from '../../utils/reactServerConventionRef';
 import {
 	REACT_SERVER_FORM_STATE_GLOBAL,
 	REACT_SERVER_FORM_STATE_KEY,
@@ -33,9 +35,7 @@ import {
 	runWithReactServerNodeRenderer
 } from './nodeRendererRef';
 
-export type ReactServerPageRequestInput<
-	Props extends Record<string, unknown> = Record<never, never>
-> = StreamingSlotEnhancerOptions & {
+type ReactServerPageBaseInput = StreamingSlotEnhancerOptions & {
 	/** Buffer the response so it can carry a content-hash `ETag`. */
 	bufferStreamForEtag?: boolean;
 	/** Collect streaming slots rendered by the page. On by default; set
@@ -44,9 +44,18 @@ export type ReactServerPageRequestInput<
 	/** `asset(manifest, '<Page>RSC')`: the page's react-server bundle. */
 	page: string;
 	request?: Request;
-} & (keyof Props extends never
+};
+
+export type ReactServerPageRequestInput<
+	Props extends Record<string, unknown> = Record<never, never>
+> = ReactServerPageBaseInput &
+	(keyof Props extends never
 		? { props?: NoInfer<Props> }
 		: { props: NoInfer<Props> });
+
+type RenderInput = ReactServerPageBaseInput & {
+	props?: Record<string, unknown>;
+};
 
 type FlightRenderOptions = {
 	debugChannel?: { writable: WritableStream<Uint8Array> };
@@ -203,10 +212,18 @@ const createDevelopmentDebugChannel = (pageModule: ReactServerPageModule) => {
 const createRendererStorage = () =>
 	new AsyncLocalStorage<ReactServerNodeRenderer>();
 
-export const handleReactServerPageRequest = async <
-	Props extends Record<string, unknown> = Record<never, never>
->(
-	input: ReactServerPageRequestInput<Props>
+type RenderOptions = {
+	/** Answer a failed render with the `error` convention of the file
+	 *  route being served, when it has one. Off for rendering a
+	 *  convention itself, which would otherwise answer its own failure
+	 *  with itself. */
+	conventionFallback: boolean;
+	status?: number;
+};
+
+const renderReactServerPage = async (
+	input: RenderInput,
+	options: RenderOptions
 ) => {
 	const request = input.request ?? getCurrentAbsoluteRequest();
 	if (input.page === '') {
@@ -284,7 +301,10 @@ export const handleReactServerPageRequest = async <
 			);
 
 			return new Response(injectFlightPayload(html, forPayload, nonce), {
-				headers: streamingPageHeaders()
+				headers: streamingPageHeaders(),
+				...(options.status === undefined
+					? {}
+					: { status: options.status })
 			});
 		};
 
@@ -301,6 +321,15 @@ export const handleReactServerPageRequest = async <
 		});
 	} catch (error) {
 		logRenderError(error);
+		/* Only an error in the shell gets here — a page or layout that
+		 * throws before anything is written, which is what an async page
+		 * that fails to load its data does. The nearest `error` in its
+		 * route folder answers it, or else the app's `error.html`. */
+		const conventionResponse = options.conventionFallback
+			? await renderConventionError('react-server', '', error)
+			: null;
+		if (conventionResponse)
+			return withPageCacheHeaders(conventionResponse, request);
 
 		return withPageCacheHeaders(
 			new Response(ssrErrorPage('react', error), {
@@ -311,3 +340,25 @@ export const handleReactServerPageRequest = async <
 		);
 	}
 };
+
+export const handleReactServerPageRequest = async <
+	Props extends Record<string, unknown> = Record<never, never>
+>(
+	input: ReactServerPageRequestInput<Props>
+) => {
+	const { props, ...rest } = input;
+
+	return renderReactServerPage(
+		{ ...rest, props },
+		{ conventionFallback: true }
+	);
+};
+
+/* A route folder's `error` or `not-found`: a react-server bundle like a
+ * page, answered with its own status. */
+registerReactServerConventionRenderer(({ page, props, status }) =>
+	renderReactServerPage(
+		{ page, props },
+		{ conventionFallback: false, status }
+	)
+);

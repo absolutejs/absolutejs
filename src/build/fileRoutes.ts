@@ -81,6 +81,7 @@ const PAGE_GLOBS: Record<FileRouteFramework, string> = {
 	html: '**/*.html',
 	htmx: '**/*.html',
 	react: '**/*.{tsx,jsx}',
+	'react-server': '**/*.{tsx,jsx}',
 	svelte: '**/*.svelte',
 	vue: '**/*.vue'
 };
@@ -89,6 +90,7 @@ const PAGE_EXTENSIONS: Record<FileRouteFramework, readonly string[]> = {
 	html: ['.html'],
 	htmx: ['.html'],
 	react: ['.tsx', '.jsx'],
+	'react-server': ['.tsx', '.jsx'],
 	svelte: ['.svelte'],
 	vue: ['.vue']
 };
@@ -103,11 +105,13 @@ const OPTIONAL_RE = /^\[\[([A-Za-z_$][\w$]*)\]\]$/;
 const OPTIONAL_CATCH_ALL_RE = /^\[\[\.\.\.([A-Za-z_$][\w$]*)\]\]$/;
 const GROUP_RE = /^\(([A-Za-z0-9._~-]+)\)$/;
 const STATIC_SEGMENT_RE = /^[A-Za-z0-9._~-]+$/;
-/* Frameworks that compose a route's layouts: React at run time, Svelte,
- * Vue and Angular in the page's source. */
+/* Frameworks that compose a route's layouts: React at run time, React
+ * Server Components in the route's react-server entry, Svelte, Vue and
+ * Angular in the page's source. */
 const LAYOUT_FRAMEWORKS = new Set<FileRouteFramework>([
 	'angular',
 	'react',
+	'react-server',
 	'svelte',
 	'vue'
 ]);
@@ -165,6 +169,19 @@ export const resolveFileRoutes = (
 		roots.push({
 			dir: resolve(root, config.reactDirectory, directory),
 			framework: 'react'
+		});
+	/* React Server Components pages get a route folder of their own,
+	 * inside the directory the RSC pass already owns: everything there
+	 * is built with the react-server condition, so a route page is a
+	 * server component and its layouts are too. */
+	if (config.reactServerComponentsDirectory)
+		roots.push({
+			dir: resolve(
+				root,
+				config.reactServerComponentsDirectory,
+				directory
+			),
+			framework: 'react-server'
 		});
 	if (config.svelteDirectory)
 		roots.push({
@@ -231,7 +248,7 @@ const isRouteCandidate = (relativePath: string) => {
  * A `(group)` folder participates like any other, which is most of why
  * groups are useful: `(marketing)/layout.tsx` wraps every page in the
  * group without adding a path segment. */
-const layoutsFor = (root: FileRouteRoot, relativePath: string) => {
+export const layoutsFor = (root: FileRouteRoot, relativePath: string) => {
 	const segments = relativePath.split('/').slice(0, -1);
 	const extensions = PAGE_EXTENSIONS[root.framework];
 	const chain: string[] = [];
@@ -524,7 +541,7 @@ const routesFromFile = (
 	 * reported. */
 	if (layouts.length > 0 && !LAYOUT_FRAMEWORKS.has(root.framework)) {
 		problems.push(
-			`${toPosix(relative(process.cwd(), layouts[0] ?? ''))}: layouts are applied to React, Svelte, Vue and Angular routes so far, so this file would be ignored. Remove it, or move the route to one of those route folders.`
+			`${toPosix(relative(process.cwd(), layouts[0] ?? ''))}: layouts are applied to React, React Server Components, Svelte, Vue and Angular routes so far, so this file would be ignored. Remove it, or move the route to one of those route folders.`
 		);
 	}
 	const server = findServerModule(root.framework, source);
@@ -560,6 +577,17 @@ const scanRoot = (root: FileRouteRoot, problems: string[]) => {
 		.sort();
 
 	return files.flatMap((file) => routesFromFile(root, file, problems));
+};
+
+/** One route folder's routes, scanned now rather than read from the
+ *  last full scan: the React Server Components pass builds an entry per
+ *  route and runs on its own in dev, where a route file added a moment
+ *  ago may not have reached the registry yet. Conflicts between folders
+ *  are the full scan's to report. */
+export const scanFileRouteRoot = (root: FileRouteRoot) => {
+	const problems: string[] = [];
+
+	return { problems, routes: scanRoot(root, problems) };
 };
 
 const conflictMessage = (route: ScannedFileRoute, existing: ScannedFileRoute) =>
@@ -601,18 +629,31 @@ const guardProblems = (routes: readonly ScannedFileRoute[]) =>
  * as if it had been switched over. */
 const SSR_EXPORT_RE = /^\s*export\s+(?:const|let|var)\s+ssr\b/m;
 
+/* A React Server Components route has no client render to fall back
+ * to: its page only ever runs on the server. */
+const SSR_IGNORED_REASONS: Partial<Record<FileRouteFramework, string>> = {
+	html: 'an HTML or HTMX route, which is served as the file it is',
+	htmx: 'an HTML or HTMX route, which is served as the file it is',
+	'react-server':
+		'a React Server Components route, whose page only runs on the server'
+};
+
 const staticSsrProblems = (routes: readonly ScannedFileRoute[]) =>
 	[
-		...new Set(
-			routes
-				.filter((route) => STATIC_ONLY_FRAMEWORKS.has(route.framework))
-				.flatMap((route) => (route.server ? [route.server] : []))
+		...new Map(
+			routes.flatMap((route) => {
+				const reason = SSR_IGNORED_REASONS[route.framework];
+				const ignored: [string, string][] =
+					route.server && reason ? [[route.server, reason]] : [];
+
+				return ignored;
+			})
 		)
 	]
-		.filter((server) => SSR_EXPORT_RE.test(readFileSync(server, 'utf8')))
+		.filter(([server]) => SSR_EXPORT_RE.test(readFileSync(server, 'utf8')))
 		.map(
-			(server) =>
-				`${toPosix(relative(process.cwd(), server))}: \`ssr\` does nothing for an HTML or HTMX route, which is served as the file it is.`
+			([server, reason]) =>
+				`${toPosix(relative(process.cwd(), server))}: \`ssr\` does nothing for ${reason}.`
 		);
 
 /* `export const action = defineAction(…)` — a route's own form action
@@ -733,6 +774,10 @@ const ADAPTERS: Record<
 		name: 'reactFileRoute',
 		specifier: '@absolutejs/absolute/react/server'
 	},
+	'react-server': {
+		name: 'reactServerFileRoute',
+		specifier: '@absolutejs/absolute/react/server'
+	},
 	svelte: {
 		name: 'svelteFileRoute',
 		specifier: '@absolutejs/absolute/svelte/server'
@@ -812,7 +857,11 @@ const renderRoute = (route: ScannedFileRoute, outputDir: string) => {
 			: []),
 		/* Outermost first, so the adapter and the hydration index can
 		 * compose them in the same order the server rendered them. */
-		...(route.layouts && route.layouts.length > 0
+		/* A React Server Components route's layouts are composed in its
+		 * react-server entry, so they are not imported here. */
+		...(route.layouts &&
+		route.layouts.length > 0 &&
+		route.framework !== 'react-server'
 			? [
 					`\t\tlayouts: [`,
 					...route.layouts.map(

@@ -331,6 +331,16 @@ export default defineConfig([
 		}
 	},
 	{
+		// React Server Components route files follow the Next App Router
+		// conventions the router exists to serve: a page, layout, error or
+		// not-found is the module's default export, which the RSC pass
+		// imports by that name.
+		files: ['tests/fixtures/**/rsc/routes/**/*.{ts,tsx}'],
+		rules: {
+			'no-restricted-exports': 'off'
+		}
+	},
+	{
 		// Compile fixtures preserve framework-native React page declarations,
 		// including default convention pages and `never`-returning throw pages.
 		files: ['tests/fixtures/**/react/pages/*.{ts,tsx}'],

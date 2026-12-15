@@ -15,8 +15,11 @@ import type {
  * that can answer the request itself). The build writes a route module
  * (`fileRoutes.output`) the server passes to `fileRoutes()`. */
 
+/* `react-server` is a route folder of React Server Components pages:
+ * `<reactServerComponentsDirectory>/routes/`, served through
+ * `handleReactServerPageRequest`. */
 export type FileRouteFramework =
-	'angular' | 'html' | 'htmx' | 'react' | 'svelte' | 'vue';
+	'angular' | 'html' | 'htmx' | 'react' | 'react-server' | 'svelte' | 'vue';
 
 export type FileRoutesConfig = {
 	/** Folder inside each framework directory that holds route files.
@@ -224,6 +227,10 @@ export type FileRouteServerModuleFor<Path extends string, Props> = [
  *  adapters (`reactFileRoute`, `svelteFileRoute`) in the generated module. */
 export type FileRouteRenderInput = {
 	manifest: Record<string, string>;
+	/** The request's route params, the catch-all filled in under its
+	 *  declared name. A React Server Components route hands them to its
+	 *  page and layouts as `params`. */
+	params?: Record<string, string | undefined>;
 	props: Record<string, unknown>;
 	request: Request;
 	/** `false` when the route's server module exports `ssr = false`. */
