@@ -232,13 +232,13 @@
 			"import": "./dist/next/router.js",
 			"types": "./dist/src/next/router.d.ts"
 		},
-		"./next/third-parties/google": {
-			"import": "./dist/next/thirdParties.js",
-			"types": "./dist/src/next/thirdParties.d.ts"
-		},
 		"./next/server": {
 			"import": "./dist/next/server.js",
 			"types": "./dist/src/next/server.d.ts"
+		},
+		"./next/third-parties/google": {
+			"import": "./dist/next/thirdParties.js",
+			"types": "./dist/src/next/thirdParties.d.ts"
 		},
 		"./react": {
 			"browser": "./dist/react/browser.js",

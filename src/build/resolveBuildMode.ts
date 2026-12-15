@@ -5,6 +5,19 @@ export const resolveBuildDevelopmentMode = (
 	nodeEnv: string | undefined
 ) =>
 	mode === 'development' || (mode === undefined && nodeEnv === 'development');
+export const resolveClientDefine = (
+	development: boolean,
+	define: Record<string, string> = {}
+) =>
+	development
+		? define
+		: { ...define, 'process.env.NODE_ENV': '"production"' };
+export const resolveProductionServerDefine = (
+	buildConfig: Pick<BuildConfig, 'vueDirectory'>
+) => ({
+	'process.env.NODE_ENV': '"production"',
+	...(buildConfig.vueDirectory ? resolveVueFeatureFlags(false) : {})
+});
 /** `process.env` as browser code sees it under `publicEnv`: the variables
  *  with a public prefix, by value. Unset when there is no prefix. */
 export const resolvePublicEnvDefine = (
@@ -22,19 +35,6 @@ export const resolvePublicEnvDefine = (
 
 	return { 'process.env': JSON.stringify({ ...visible, ...always }) };
 };
-export const resolveClientDefine = (
-	development: boolean,
-	define: Record<string, string> = {}
-) =>
-	development
-		? define
-		: { ...define, 'process.env.NODE_ENV': '"production"' };
-export const resolveProductionServerDefine = (
-	buildConfig: Pick<BuildConfig, 'vueDirectory'>
-) => ({
-	'process.env.NODE_ENV': '"production"',
-	...(buildConfig.vueDirectory ? resolveVueFeatureFlags(false) : {})
-});
 export const resolveVueFeatureFlags = (development: boolean) => ({
 	__VUE_OPTIONS_API__: 'true',
 	__VUE_PROD_DEVTOOLS__: development ? 'true' : 'false',
