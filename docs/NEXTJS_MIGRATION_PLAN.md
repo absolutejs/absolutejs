@@ -99,40 +99,42 @@ and adapters that run a Next data function or API handler unchanged:
 | `next/router` | `@absolutejs/absolute/next` | rename |
 | `next/image`, `next/script` | framework components (already) | rename |
 | `next/dynamic` | `ssr: false` → island; otherwise `lazy` | partial |
-| `next/font/google` | `fonts` in absolute.config.ts; `font.className` → the family name | partial |
+| `next/font/google`, `next/font/local` | `@absolutejs/absolute/next/font` (same `className`/`variable`) | mechanical |
 | CSS modules, global CSS | unchanged (bundled per page, checked 2026-12-15) | none |
-| styled-jsx | `<style jsx global>` → `<style>`; scoped `<style jsx>` reported | partial |
+| styled-jsx | `<style jsx>` → `<style>`; losing the scope is noted | partial |
 | `next.config` | see config.ts; `webpack` reported | partial |
 | `middleware.ts` | reported, with the matcher and the Elysia hook to write | report |
 
 ## The App Router conversion
 
-Framework first: React Server Components in file routes.
-- A route folder of RSC pages is served with `handleReactServerPageRequest`.
-- Its server and client components keep their `'use client'` / `'use server'` split.
-- Layouts are composed on the server.
-
-Then the converter:
+Decided 2026-12-15: an App Router app becomes an ordinary AbsoluteJS app (file routes + `load`),
+not a React Server Components app. In the 16.5 corpus, 82 of 88 App Router examples have no
+async component below the page, so the page's awaits can move into `load` and every component
+renders as a plain one. Only what truly needs server components is reported; those routes can
+later be kept as RSC file routes (`reactServerComponentsDirectory`), which have their own gaps
+(CSS linking, client navigation, HMR — RSC Phases 3 and 5).
 
 | Next | AbsoluteJS |
 | --- | --- |
-| `app/blog/[slug]/page.tsx` | `<rsc>/routes/blog/[slug].tsx` (same component, async allowed) |
-| `layout.tsx`, `error.tsx`, `not-found.tsx`, `loading.tsx` | same names in the same folders |
-| `(group)`, `[...rest]` | same |
-| `params` / `searchParams` props (Promises in 15+) | passed in the same shape |
-| `export const metadata`, `generateMetadata` | the route's head (route head support) |
-| `generateStaticParams` | `entries()` |
-| `route.ts` (`GET(request)` …) | Elysia routes calling the same functions |
-| `next/navigation` | `@absolutejs/absolute/next` |
-| `'use server'` actions | framework server actions (RSC Phase 2) |
-| parallel `@slot`, intercepting `(.)`, `template.tsx` | reported |
+| `app/blog/[slug]/page.tsx` | `routes/blog/[slug]/index.tsx` (same depth, so imports read the same) |
+| `layout.tsx`, `error.tsx`, `not-found.tsx` | same names in the same folders |
+| other components in `app/` | same folder, `_`-prefixed (private to the file router) |
+| `(group)`, `[...rest]` | same; `[[...x]]` → `[...x]` + an index re-export |
+| async page body | the statements before its `return` become `__nextLoad` in `index.server.ts`, `load = nextAppLoad(__nextLoad, ROUTE)`; the page takes what they declared that its JSX uses (`NextLoadedProps<typeof load>`) |
+| `params` / `searchParams` | a promise and a value at once: Next 15+ `await params` and Next 13–14 `params.slug` both work |
+| `notFound()`, `redirect()` in the body | 404 / 307-308 from `load` |
+| `export const metadata`, `generateMetadata` | the route's `metadata` through `fromNextMetadata` (a layout's in `layout.server.ts`) |
+| `generateStaticParams` | `entries = fromGenerateStaticParams(…)` |
+| `route.ts` (`GET(request, { params })` …) | Elysia routes per method through `nextRouteHandler` |
+| `next/server`, `next/headers` | `NextRequest`/`NextResponse`; `headers()`/`cookies()` read the request being served |
+| `next/font/google`, `next/font/local` | `googleFontFamily(…)`, `localFont(…)` (files copied to `public/next-fonts/`); same `className`/`variable` |
+| `loading.tsx` | dropped and noted (a route renders once `load` is done) |
+| `revalidate`, `dynamic`, `runtime`, … | dropped; `revalidate` noted |
+| async page that returns early, calls hooks, or defines `'use server'` actions | reported |
+| async component below a page, async layout, layout reading `params` | reported |
+| `'use server'` modules | reported (a route or Eden endpoint instead) |
+| parallel `@slot`, intercepting `(.)`, `template.tsx`, `global-error` | reported |
 | `revalidatePath`/`revalidateTag`, `'use cache'` | reported (no counterpart yet) |
-
-Known gaps it inherits from RSC Phase 1:
-- CSS imported from server or client components isn't linked.
-- There's no client navigation, so `Link` loads the whole document.
-
-These stay listed in the report until RSC Phases 3 and 5 close them.
 
 ## How we know it works
 
@@ -151,9 +153,10 @@ render, share matching Next's text.
 
 ## Order
 
-1. Plan, corpus script, `discover` (both routers). ← now
+1. Plan, corpus script, `discover` (both routers).
 2. Pages Router: routes, `_app`/`_document`, data functions, api, JSX edits, config, manifest.
    Measured on 16.5 then the older releases.
-3. Framework: RSC in file routes (parallel with 2).
-4. App Router conversion on top of 3.
-5. Studio: run it on import and show the plan.
+3. Framework: RSC in file routes (done, #437) — the fallback for routes that need it.
+4. App Router conversion to file routes + `load`.
+5. Older releases (9.5–15.5) through the corpus. ← now
+6. Studio: run it on import and show the plan.
