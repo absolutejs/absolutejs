@@ -105,6 +105,18 @@ export type Split = { page: string; server?: string; dataFunctions: string[] };
 const statementDeclaresData = (statement: TypeScript.Statement, names: readonly string[]) =>
 	hasExportModifier(statement) && declaredNames(statement).some((name) => names.includes(name));
 
+/* The names the kept statements use, each statement's own declarations aside. */
+const namesUsedByOthers = (statements: readonly TypeScript.Statement[], removed: ReadonlySet<TypeScript.Statement>) => {
+	const used = new Set<string>();
+	for (const statement of statements) {
+		if (removed.has(statement) || ts.isImportDeclaration(statement)) continue;
+		const own = new Set(declaredNames(statement));
+		for (const name of identifiersIn(statement)) if (!own.has(name)) used.add(name);
+	}
+
+	return used;
+};
+
 /** Moves the named exports (the data functions), and what only they use,
  *  out of a page into its server module's text. */
 export const splitDataFunctions = (path: string, text: string, findings: NextFinding[], names: readonly string[] = DATA_FUNCTIONS): Split => {
@@ -117,13 +129,14 @@ export const splitDataFunctions = (path: string, text: string, findings: NextFin
 	}
 	const dataStatements = new Set(statements.filter((statement) => statementDeclaresData(statement, names)));
 	// `export { getStaticProps } from '../lib/posts'` re-exports.
-	const reExports: { names: string[]; statement: TypeScript.ExportDeclaration }[] = [];
+	const reExports: { clause: TypeScript.NamedExports; names: string[]; statement: TypeScript.ExportDeclaration }[] = [];
 	for (const statement of statements) {
 		if (!ts.isExportDeclaration(statement) || !statement.exportClause || !ts.isNamedExports(statement.exportClause)) continue;
-		const exported = statement.exportClause.elements
+		const clause = statement.exportClause;
+		const exported = clause.elements
 			.map((element) => element.name.text)
 			.filter((name) => names.includes(name));
-		if (exported.length > 0) reExports.push({ names: exported, statement });
+		if (exported.length > 0) reExports.push({ clause, names: exported, statement });
 	}
 	if (dataStatements.size === 0 && reExports.length === 0) return { dataFunctions: [], page: text };
 
@@ -133,62 +146,48 @@ export const splitDataFunctions = (path: string, text: string, findings: NextFin
 	while (pending.length > 0) {
 		const statement = pending.pop();
 		if (!statement) break;
-		for (const name of identifiersIn(statement)) {
+		identifiersIn(statement).forEach((name) => {
 			const declaration = declaring.get(name);
-			if (!declaration || closure.has(declaration) || hasDefaultModifier(declaration)) continue;
+			if (!declaration || closure.has(declaration) || hasDefaultModifier(declaration)) return;
 			closure.add(declaration);
 			pending.push(declaration);
-		}
+		});
 	}
 	const serverNames = new Set<string>();
 	for (const statement of closure) for (const name of identifiersIn(statement)) serverNames.add(name);
 
 	const dataFunctions = [
 		...[...dataStatements].flatMap(declaredNames).filter((name) => names.includes(name)),
-		...reExports.flatMap(({ names }) => names)
+		...reExports.flatMap(({ names: exported }) => exported)
 	];
 
 	// The server module: the imports it uses, then its statements in order.
 	const serverParts: string[] = [];
 	for (const statement of statements) {
-		if (ts.isImportDeclaration(statement)) {
-			const imported = importForNames(statement, source, serverNames);
-			if (imported) serverParts.push(imported);
-		}
+		const imported = ts.isImportDeclaration(statement) ? importForNames(statement, source, serverNames) : undefined;
+		if (imported) serverParts.push(imported);
 	}
 	for (const { names: exported, statement } of reExports) {
 		const from = statement.moduleSpecifier?.getText(source);
 		serverParts.push(`import { ${exported.join(', ')} } from ${from};\nexport { ${exported.join(', ')} };`);
 	}
-	for (const statement of statements) {
-		if (closure.has(statement)) serverParts.push(statement.getFullText(source).replace(/^\s*\n/, ''));
-	}
+	for (const statement of statements) if (closure.has(statement)) serverParts.push(statement.getFullText(source).replace(/^\s*\n/, ''));
 
 	// The page: the data functions go, then what only they used.
 	const removed = new Set<TypeScript.Statement>(dataStatements);
 	const edits: TextEdit[] = [];
-	for (const { names: exported, statement } of reExports) {
-		const {elements} = (statement.exportClause as TypeScript.NamedExports);
+	for (const { clause, names: exported, statement } of reExports) {
+		const { elements } = clause;
 		const rest = elements.filter((element) => !exported.includes(element.name.text));
 		if (rest.length === 0) removed.add(statement);
 		else edits.push({ end: statement.getEnd(), start: statement.getStart(source), text: `export { ${rest.map((element) => element.getText(source)).join(', ')} } from ${statement.moduleSpecifier?.getText(source)};` });
 	}
 	let changed = true;
 	while (changed) {
-		changed = false;
-		const used = new Set<string>();
-		for (const statement of statements) {
-			if (removed.has(statement) || ts.isImportDeclaration(statement)) continue;
-			const own = new Set(declaredNames(statement));
-			for (const name of identifiersIn(statement)) if (!own.has(name)) used.add(name);
-		}
-		for (const statement of closure) {
-			if (removed.has(statement) || hasExportModifier(statement)) continue;
-			if (declaredNames(statement).every((name) => !used.has(name))) {
-				removed.add(statement);
-				changed = true;
-			}
-		}
+		const used = namesUsedByOthers(statements, removed);
+		const unused = [...closure].filter((statement) => !removed.has(statement) && !hasExportModifier(statement) && declaredNames(statement).every((name) => !used.has(name)));
+		unused.forEach((statement) => removed.add(statement));
+		changed = unused.length > 0;
 	}
 	const pageUses = new Set<string>();
 	for (const statement of statements) {
@@ -265,6 +264,54 @@ export const insertAfterImports = (path: string, text: string, line: string) => 
 
 /* ---- The default export, wrapped so `useRouter` knows the route. ---- */
 
+/* Where an anonymous `export default function` gets its name: after
+ * `function` (or its `*`) or `class`. */
+const nameAnchor = (statement: TypeScript.ClassDeclaration | TypeScript.FunctionDeclaration, source: TypeScript.SourceFile) => {
+	const keyword = statement.getChildren(source).find(
+		(child) => child.kind === ts.SyntaxKind.FunctionKeyword || child.kind === ts.SyntaxKind.ClassKeyword
+	);
+	const asterisk = ts.isFunctionDeclaration(statement) ? statement.asteriskToken : undefined;
+
+	return asterisk ?? keyword;
+};
+
+/* `export default function Page` → `function Page` and `export default withNextPage(Page…)`. */
+const defaultDeclarationEdits = (
+	statement: TypeScript.ClassDeclaration | TypeScript.FunctionDeclaration,
+	source: TypeScript.SourceFile,
+	text: string,
+	call: (expression: string) => string
+) => {
+	const modifiers = (ts.getModifiers(statement) ?? []).filter(
+		(modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword || modifier.kind === ts.SyntaxKind.DefaultKeyword
+	);
+	const [first] = modifiers;
+	const last = modifiers[modifiers.length - 1];
+	if (!first || !last) return undefined;
+	const name = statement.name?.text ?? 'NextPage';
+	// The modifiers and the space after them.
+	const end = /\s/.test(text[last.getEnd()] ?? '') ? last.getEnd() + 1 : last.getEnd();
+	const edits: TextEdit[] = [{ end, start: first.getStart(source), text: '' }];
+	const after = statement.name ? undefined : nameAnchor(statement, source);
+	if (after) edits.push({ end: after.getEnd(), start: after.getEnd(), text: ` ${name}` });
+	edits.push({ end: statement.getEnd(), start: statement.getEnd(), text: `\n\nexport default ${call(name)};` });
+
+	return edits;
+};
+
+/* The edits that wrap a statement's default export, or undefined when it has none. */
+const defaultExportEdits = (statement: TypeScript.Statement, source: TypeScript.SourceFile, text: string, call: (expression: string) => string) => {
+	if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
+		const { expression } = statement;
+		const edits: TextEdit[] = [{ end: expression.getEnd(), start: expression.getStart(source), text: call(expression.getText(source)) }];
+
+		return edits;
+	}
+	if (!((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && hasDefaultModifier(statement))) return undefined;
+
+	return defaultDeclarationEdits(statement, source, text, call);
+};
+
 /** `app`: the import specifier of the moved `_app`, from this page. */
 export const wrapDefaultExport = (path: string, text: string, pattern: string, findings: NextFinding[], app?: string) => {
 	const source = parseSource(path, text);
@@ -272,32 +319,10 @@ export const wrapDefaultExport = (path: string, text: string, pattern: string, f
 	const edits: TextEdit[] = [];
 	let wrapped = false;
 	for (const statement of source.statements) {
-		if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
-			const {expression} = statement;
-			edits.push({ end: expression.getEnd(), start: expression.getStart(source), text: call(expression.getText(source)) });
-			wrapped = true;
-		} else if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && hasDefaultModifier(statement)) {
-			const modifiers = (ts.getModifiers(statement) ?? []).filter(
-				(modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword || modifier.kind === ts.SyntaxKind.DefaultKeyword
-			);
-			const first = modifiers[0];
-			const last = modifiers[modifiers.length - 1];
-			if (!first || !last) continue;
-			const name = statement.name?.text ?? 'NextPage';
-			// The modifiers and the space after them.
-			const end = /\s/.test(text[last.getEnd()] ?? '') ? last.getEnd() + 1 : last.getEnd();
-			edits.push({ end, start: first.getStart(source), text: '' });
-			if (!statement.name) {
-				const keyword = statement.getChildren(source).find(
-					(child) => child.kind === ts.SyntaxKind.FunctionKeyword || child.kind === ts.SyntaxKind.ClassKeyword
-				);
-				const asterisk = ts.isFunctionDeclaration(statement) ? statement.asteriskToken : undefined;
-				const after = asterisk ?? keyword;
-				if (after) edits.push({ end: after.getEnd(), start: after.getEnd(), text: ` ${name}` });
-			}
-			edits.push({ end: statement.getEnd(), start: statement.getEnd(), text: `\n\nexport default ${call(name)};` });
-			wrapped = true;
-		}
+		const statementEdits = defaultExportEdits(statement, source, text, call);
+		if (!statementEdits) continue;
+		edits.push(...statementEdits);
+		wrapped = true;
 	}
 	if (!wrapped) {
 		findings.push({ file: path, message: 'No default export found to serve as the page.', severity: 'manual' });
@@ -362,10 +387,10 @@ export const relativeSpecifier = (fromFile: string, toFile: string) => {
 	const to = stripExtension(toFile).split('/');
 	let common = 0;
 	while (common < from.length && common < to.length - 1 && from[common] === to[common]) common += 1;
-	const up = from.length - common;
+	const levelsUp = from.length - common;
 	const rest = to.slice(common).join('/');
 
-	return up === 0 ? `./${rest}` : `${'../'.repeat(up)}${rest}`;
+	return levelsUp === 0 ? `./${rest}` : `${'../'.repeat(levelsUp)}${rest}`;
 };
 
 const serverEntry = (entryPath: string, apis: RouteFile[]) => {
@@ -420,15 +445,15 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 	const copies: Record<string, string> = {};
 	const fontFiles: Record<string, string> = {};
 	const pagesDir = join(base, 'pages');
-	for (const path of files.keys()) {
-		if (!path.startsWith(`${pagesDir}/`) || SCRIPT_RE.test(path)) continue;
-		if (/\.mdx?$/.test(path)) {
-			findings.push({ file: path, message: 'An MDX page (Nextra or @next/mdx) was not converted; render it from a route with an MDX component.', severity: 'manual' });
-			continue;
-		}
+	const moveBesidePage = (path: string) => {
 		const target = join(base, 'routes', path.slice(pagesDir.length + 1));
 		moved.set(path, target);
 		copies[path] = target;
+	};
+	for (const path of files.keys()) {
+		if (!path.startsWith(`${pagesDir}/`) || SCRIPT_RE.test(path)) continue;
+		if (/\.mdx?$/.test(path)) findings.push({ file: path, message: 'An MDX page (Nextra or @next/mdx) was not converted; render it from a route with an MDX component.', severity: 'manual' });
+		else moveBesidePage(path);
 	}
 
 	// Generated server modules read their imports as the page did.
@@ -436,7 +461,39 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 	const app = routes.find((route) => route.kind === 'app');
 	const appFrom = (target: string) => (app ? relativeSpecifier(target, app.target) : undefined);
 	const errorCount = routes.filter((route) => route.kind === 'error').length;
-	for (const route of routes) {
+	/* An optional catch-all page (`[[...slug]]`) also answers its parent folder. */
+	const addOptionalCatchAllIndex = (route: RouteFile) => {
+		const dir = route.target.slice(0, route.target.lastIndexOf('/'));
+		const index = `${dir}/index${pageExtension(route.target)}`;
+		if (routes.some((other) => other.target === index)) {
+			findings.push({ file: route.source, message: `An optional catch-all and an index page both serve \`${route.pattern.replace(/\/\[\[.*$/, '') || '/'}\`; the index page wins.`, severity: 'manual' });
+
+			return;
+		}
+		const stem = route.target.slice(dir.length + 1).replace(/\.[jt]sx$/, '');
+		writes[index] = `export { default } from './${stem}';\n`;
+		writes[index.replace(/\.[jt]sx$/, serverExtension(route.source, ''))] = `export * from './${stem}.server';\n`;
+	};
+
+	/* A page: its data functions move to the route's server module. */
+	const convertPage = (route: RouteFile, rewrittenText: string) => {
+		const split = splitDataFunctions(route.source, rewrittenText, findings);
+		dataFunctions += split.dataFunctions.length;
+		const text = wrapDefaultExport(route.source, split.page, route.pattern, findings, appFrom(route.target));
+		const dynamic = route.pattern.includes('[');
+		if (split.dataFunctions.length > 0 || dynamic) {
+			const serverPath = route.target.replace(/\.[jt]sx$/, serverExtension(route.source, split.server ?? ''));
+			writes[serverPath] = serverModule(route, split);
+			serverOf.set(serverPath, route.source);
+		}
+		if (split.dataFunctions.includes('getStaticProps') && /\brevalidate\s*:/.test(split.server ?? ''))
+			findings.push({ file: route.source, message: '`revalidate` (ISR) is not applied: the page renders on each request.', severity: 'converted' });
+		if (route.optional) addOptionalCatchAllIndex(route);
+
+		return text;
+	};
+
+	const convertRoute = (route: RouteFile) => {
 		const original = files.get(route.source) ?? '';
 		const rewritten = rewriteNextSource(route.source, original);
 		findings.push(...rewritten.findings);
@@ -444,45 +501,20 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 		let {text} = rewritten;
 		if (route.kind === 'error' && errorCount > 1 && route.source.includes('_error')) {
 			findings.push({ file: route.source, message: '`_error` and `500` both exist; `500` became `routes/error`, `_error` was left out.', severity: 'manual' });
-			continue;
+
+			return;
 		}
-		if (route.kind === 'page') {
-			const split = splitDataFunctions(route.source, text, findings);
-			dataFunctions += split.dataFunctions.length;
-			text = wrapDefaultExport(route.source, split.page, route.pattern, findings, appFrom(route.target));
-			const dynamic = route.pattern.includes('[');
-			if (split.dataFunctions.length > 0 || dynamic) {
-				const serverPath = route.target.replace(/\.[jt]sx$/, serverExtension(route.source, split.server ?? ''));
-				writes[serverPath] = serverModule(route, split);
-				serverOf.set(serverPath, route.source);
-			}
-			if (split.dataFunctions.includes('getStaticProps') && /\brevalidate\s*:/.test(split.server ?? '')) {
-				findings.push({ file: route.source, message: '`revalidate` (ISR) is not applied: the page renders on each request.', severity: 'converted' });
-			}
-			if (route.optional) {
-				const dir = route.target.slice(0, route.target.lastIndexOf('/'));
-				const index = `${dir}/index${pageExtension(route.target)}`;
-				if (routes.some((other) => other.target === index)) {
-					findings.push({ file: route.source, message: `An optional catch-all and an index page both serve \`${route.pattern.replace(/\/\[\[.*$/, '') || '/'}\`; the index page wins.`, severity: 'manual' });
-				} else {
-					const stem = route.target.slice(dir.length + 1).replace(/\.[jt]sx$/, '');
-					writes[index] = `export { default } from './${stem}';\n`;
-					writes[index.replace(/\.[jt]sx$/, serverExtension(route.source, ''))] = `export * from './${stem}.server';\n`;
-				}
-			}
-		}
+		if (route.kind === 'page') text = convertPage(route, text);
 		if (route.kind === 'not-found') text = wrapDefaultExport(route.source, text, '/404', findings, appFrom(route.target));
-		if (route.kind === 'app' && /\bgetInitialProps\b/.test(text)) {
+		if (route.kind === 'app' && /\bgetInitialProps\b/.test(text))
 			findings.push({ file: route.source, message: '`App.getInitialProps` is not run: pages get their data from their own `load`.', severity: 'manual' });
-		}
-		if (route.kind === 'document' && /\bgetInitialProps\b/.test(text)) {
+		if (route.kind === 'document' && /\bgetInitialProps\b/.test(text))
 			findings.push({ file: route.source, message: '`Document.getInitialProps` is not run (styled-components/emotion server styles need their framework setup).', severity: 'manual' });
-		}
-		if (route.kind === 'api' && /export\s+const\s+config\b/.test(text)) {
+		if (route.kind === 'api' && /export\s+const\s+config\b/.test(text))
 			findings.push({ file: route.source, message: 'The API route\'s `config` (bodyParser, runtime) is not read: the body arrives parsed by content type.', severity: 'manual' });
-		}
 		writes[route.target] = text;
-	}
+	};
+	for (const route of routes) convertRoute(route);
 
 	// The root layout: the document (`_app` wraps each page instead).
 	const document = routes.find((route) => route.kind === 'document');
@@ -526,7 +558,7 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 		deletes.push(source);
 	}
 
-	for (const [from, to] of Object.entries(fontFiles)) copies[from] = `public${to}`;
+	for (const [fontPath, publicPath] of Object.entries(fontFiles)) copies[fontPath] = `public${publicPath}`;
 	const project = projectFiles({ base, elysiaVersion, files, findings, frameworkVersion, hasPublic: Object.keys(fontFiles).length > 0 });
 	Object.assign(writes, project.writes);
 	deletes.push(...project.deletes);
@@ -547,6 +579,39 @@ const NEXT_PACKAGES = /^(next|eslint-config-next|@next\/.*)$/;
 
 const indentOf = (text: string) => text.match(/^\{\s*\n([ \t]+)/)?.[1] ?? '  ';
 
+const PLUGIN_PACKAGES = /^(nextra|nextra-theme-.*|next-auth|next-intl|@auth0\/nextjs-auth0|@sentry\/nextjs|@clerk\/nextjs|next-i18next|next-seo|next-themes|next-mdx-remote|@next-auth\/.*|next-sitemap|next-pwa|next-translate|@vercel\/.*)$/;
+const SCRIPT_COMMANDS: Record<string, string> = { build: 'build', dev: 'dev', export: 'export', lint: 'eslint', start: 'start' };
+
+/* package.json with Next's packages out, the framework's in, and `next` scripts as `absolute`. */
+const convertPackageJson = (pkgText: string, elysiaVersion: string, frameworkVersion: string, findings: NextFinding[]) => {
+	const pkg: Record<string, Record<string, string> | undefined> = JSON.parse(pkgText);
+	const dependencies: Record<string, string> = { ...(pkg.dependencies ?? {}) };
+	const devDependencies: Record<string, string> = { ...(pkg.devDependencies ?? {}) };
+	for (const group of [dependencies, devDependencies]) for (const name of Object.keys(group)) if (NEXT_PACKAGES.test(name)) Reflect.deleteProperty(group, name);
+	dependencies['@absolutejs/absolute'] = frameworkVersion;
+	dependencies.elysia = elysiaVersion;
+	// React 19: `<title>`/`<meta>`/`<link>` hoisting replaces next/head.
+	for (const name of ['react', 'react-dom']) dependencies[name] = '^19.2.0';
+	for (const name of ['@types/react', '@types/react-dom']) {
+		if (dependencies[name]) dependencies[name] = '^19.2.0';
+		else if (devDependencies[name]) devDependencies[name] = '^19.2.0';
+	}
+	const scripts: Record<string, string> = { ...(pkg.scripts ?? {}) };
+	for (const [name, command] of Object.entries(scripts)) {
+		scripts[name] = command
+			.replace(/(^|&&\s*|;\s*|\|\|\s*)next(?:\s+(build|dev|export|lint|start))?(?=\s|$)([^&;|]*)/g, (_match, lead: string, sub: string | undefined) => `${lead}absolute ${SCRIPT_COMMANDS[sub ?? 'dev']}`)
+			.trim();
+	}
+	const plugins = Object.keys({ ...dependencies, ...devDependencies }).filter((name) => PLUGIN_PACKAGES.test(name));
+	if (plugins.length > 0) {
+		findings.push({ file: 'package.json', message: `Next-specific packages to replace or check: ${plugins.map((name) => `\`${name}\``).join(', ')}.`, severity: 'manual' });
+	}
+	const next: Record<string, Record<string, string> | undefined> = { ...pkg, dependencies, devDependencies, scripts };
+	if (Object.keys(devDependencies).length === 0) Reflect.deleteProperty(next, 'devDependencies');
+
+	return `${JSON.stringify(next, null, indentOf(pkgText))}\n`;
+};
+
 export const projectFiles = ({
 	base,
 	elysiaVersion,
@@ -565,40 +630,13 @@ export const projectFiles = ({
 	const writes: Record<string, string> = {};
 	const deletes: string[] = [];
 	const pkgText = files.get('package.json');
-	if (pkgText) {
-		const pkg = JSON.parse(pkgText) as Record<string, Record<string, string> | undefined>;
-		const dependencies = { ...(pkg.dependencies ?? {}) };
-		const devDependencies = { ...(pkg.devDependencies ?? {}) };
-		for (const group of [dependencies, devDependencies]) for (const name of Object.keys(group)) if (NEXT_PACKAGES.test(name)) Reflect.deleteProperty(group, name);
-		dependencies['@absolutejs/absolute'] = frameworkVersion;
-		dependencies.elysia = elysiaVersion;
-		// React 19: `<title>`/`<meta>`/`<link>` hoisting replaces next/head.
-		for (const name of ['react', 'react-dom']) dependencies[name] = '^19.2.0';
-		for (const name of ['@types/react', '@types/react-dom']) if (devDependencies[name] || dependencies[name]) {
-			if (dependencies[name]) dependencies[name] = '^19.2.0';
-			else devDependencies[name] = '^19.2.0';
-		}
-		const scripts = { ...(pkg.scripts ?? {}) };
-		const commands: Record<string, string> = { build: 'build', dev: 'dev', export: 'export', lint: 'eslint', start: 'start' };
-		for (const [name, command] of Object.entries(scripts)) {
-			scripts[name] = command
-				.replace(/(^|&&\s*|;\s*|\|\|\s*)next(?:\s+(build|dev|export|lint|start))?(?=\s|$)([^&;|]*)/g, (_match, lead: string, sub: string | undefined) => `${lead}absolute ${commands[sub ?? 'dev']}`)
-				.trim();
-		}
-		const plugins = Object.keys({ ...dependencies, ...devDependencies }).filter((name) => /^(nextra|nextra-theme-.*|next-auth|next-intl|@auth0\/nextjs-auth0|@sentry\/nextjs|@clerk\/nextjs|next-i18next|next-seo|next-themes|next-mdx-remote|@next-auth\/.*|next-sitemap|next-pwa|next-translate|@vercel\/.*)$/.test(name));
-		if (plugins.length > 0) {
-			findings.push({ file: 'package.json', message: `Next-specific packages to replace or check: ${plugins.map((name) => `\`${name}\``).join(', ')}.`, severity: 'manual' });
-		}
-		const next = { ...pkg, dependencies, devDependencies, scripts };
-		if (Object.keys(devDependencies).length === 0) Reflect.deleteProperty(next, 'devDependencies');
-		writes['package.json'] = `${JSON.stringify(next, null, indentOf(pkgText))}\n`;
-	}
+	if (pkgText) writes['package.json'] = convertPackageJson(pkgText, elysiaVersion, frameworkVersion, findings);
 
 	const tsconfigText = files.get('tsconfig.json');
 	if (tsconfigText) {
 		const parsed = ts.parseConfigFileTextToJson('tsconfig.json', tsconfigText);
-		const config = (parsed.config ?? {}) as { compilerOptions?: Record<string, unknown>; include?: string[] };
-		const options = { ...(config.compilerOptions ?? {}) };
+		const config: { compilerOptions?: Record<string, unknown>; include?: string[] } = parsed.config ?? {};
+		const options: Record<string, unknown> = { ...(config.compilerOptions ?? {}) };
 		options.jsx = 'react-jsx';
 		Reflect.deleteProperty(options, 'plugins');
 		if (options.incremental) Reflect.deleteProperty(options, 'incremental');
