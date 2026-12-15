@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { IslandHydrate } from '../../../types/island';
 import { normalizeRuntimeIslandRenderProps } from '../../../src/core/normalizeIslandProps';
 import {
 	isIslandHydrate,
@@ -15,14 +16,15 @@ const render = (hydrate: unknown) =>
 
 describe('island hydrate strategies', () => {
 	test('every strategy an author can write is accepted where props are validated', () => {
-		for (const hydrate of [
+		const strategies: IslandHydrate[] = [
 			'load',
 			'idle',
 			'visible',
 			'interaction',
 			'never',
 			{ media: '(min-width: 48rem)' }
-		]) {
+		];
+		for (const hydrate of strategies) {
 			expect(render(hydrate).hydrate).toEqual(hydrate);
 		}
 	});

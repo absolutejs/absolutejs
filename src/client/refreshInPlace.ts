@@ -24,6 +24,11 @@ import type {
 	DocumentNavigationEventDetail,
 	DocumentNavigationOutcome
 } from '../../types/navigation';
+import {
+	applyRegions,
+	coversRegions,
+	regionRequestHeaders
+} from './hydrateRegions';
 
 const ROUTE_DATA_MEDIA_TYPE = 'application/vnd.absolute.route+json';
 const UPDATE_GLOBAL = '__ABSOLUTE_PAGE_UPDATE__';
@@ -140,7 +145,9 @@ export const readPageData = async (response: Response, update: PageUpdate) => {
 	const envelope: unknown = await response.json().catch(() => undefined);
 	if (!isRecord(envelope) || envelope.kind !== 'route') return undefined;
 
-	return isRecord(envelope.props) && isForThisPage(envelope, update)
+	return isRecord(envelope.props) &&
+		isForThisPage(envelope, update) &&
+		coversRegions(envelope)
 		? envelope
 		: undefined;
 };
@@ -176,7 +183,7 @@ export const refreshInPlace = async (update: PageUpdate) => {
 	const response = await fetch(window.location.href, {
 		cache: 'reload',
 		credentials: 'same-origin',
-		headers: { Accept: ROUTE_DATA_MEDIA_TYPE }
+		headers: { Accept: ROUTE_DATA_MEDIA_TYPE, ...regionRequestHeaders() }
 	}).catch(() => undefined);
 	if (response?.redirected)
 		await response.body?.cancel().catch(() => undefined);
@@ -190,6 +197,7 @@ export const refreshInPlace = async (update: PageUpdate) => {
 	// was on its way.
 	if (readPageUpdate() !== update) return undefined;
 	if (update(envelope.props) === false) return undefined;
+	applyRegions(envelope);
 	applyPageTitle(envelope);
 	announce('absolute:after-navigate', detail, false);
 

@@ -36,6 +36,7 @@ import type {
 	EnableNavigationOptions,
 	NavigateDocumentOptions
 } from '../../types/navigation';
+import { applyRegions, regionRequestHeaders } from './hydrateRegions';
 import { disposeIslandsIn } from './islandDisposers';
 import {
 	consumePrefetch,
@@ -108,7 +109,9 @@ type ScrollPosition = { left: number; top: number };
 
 /* Which inline scripts / styles of a fetched page may run here. */
 type ElementTrust =
-	{ kind: 'all' } | { kind: 'none' } | { kind: 'nonce'; nonce: string };
+	| { kind: 'all' }
+	| { kind: 'none' }
+	| { kind: 'nonce'; nonce: string };
 
 type PendingScript = {
 	placeholder: Comment;
@@ -1242,7 +1245,8 @@ const askForDataOrDocument = (url: URL, entry: string, signal: AbortSignal) =>
 		credentials: 'same-origin',
 		headers: {
 			Accept: `${ROUTE_DATA_MEDIA_TYPE}, text/html;q=0.9`,
-			[PAGE_HEADER]: entry
+			[PAGE_HEADER]: entry,
+			...regionRequestHeaders()
 		},
 		signal
 	});
@@ -1325,6 +1329,7 @@ const navigateInPlace = async (
 		async () => {
 			taken.value = update(props) !== false;
 			if (!taken.value) return;
+			applyRegions(data);
 			applyPageTitle(data);
 			applyScroll(request, url);
 			// A framework renders after it is told to, not as it is told;
