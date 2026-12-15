@@ -270,8 +270,11 @@ const lowerIsland = (
 				 * An `{#if}` around the `{@html}` was tried instead and is
 				 * worse than either: the block's hydration anchors make Svelte
 				 * remove the nodes between them, so the island disappears from
-				 * a hydrating page altogether. */
-				`<div data-absolute-island-slot="${slotId}" style="display: contents" use:__absoluteIslandSlot={() => ${resolveExpression}}></div>`;
+				 * a hydrating page altogether.
+				 *
+				 * The island's props go in the action's parameter, so the
+				 * action hears when the page's props change them. */
+				`<div data-absolute-island-slot="${slotId}" style="display: contents" use:__absoluteIslandSlot={{ props: ${props.found ? props.expression : '{}'}, resolve: () => ${resolveExpression} }}></div>`;
 	if (slots.length === 0) return island;
 
 	if (state.mode === 'client')

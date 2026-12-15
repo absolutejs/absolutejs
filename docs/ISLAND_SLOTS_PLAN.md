@@ -285,8 +285,9 @@ Each piece is a PR with tests in dev and production, like the prototypes.
 - On a page that does hydrate, slots still work, but the content is part
   of the page's framework tree and ships with it; the JavaScript saving
   needs `client: 'none'`.
-- A refresh replaces a page's data, not its islands' props (unchanged
-  from today).
+- A refresh used to replace a page's data and not its islands' props.
+  Since the island props work (client/islandPropsUpdates.ts), every host
+  gives its islands their new props, and they keep their state.
 
 ## What happens to RSC
 

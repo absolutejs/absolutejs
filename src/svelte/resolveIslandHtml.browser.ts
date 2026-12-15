@@ -19,6 +19,13 @@ const getIslandSnapshot = (slotId: string) => {
 	return typeof value === 'string' ? value : null;
 };
 
+/* What the lowering hands the slot action (svelte/lowerIslandSyntax.ts):
+ * how to get the island's markup, and the island's props. */
+type IslandSlotParameter = {
+	props: unknown;
+	resolve: () => string;
+};
+
 const buildFallbackMarkup = (props: RuntimeIslandRenderProps) =>
 	`<div ${serializeIslandAttributes(getIslandMarkerAttributes(props))}></div>`;
 
@@ -46,11 +53,29 @@ const buildFallbackMarkup = (props: RuntimeIslandRenderProps) =>
  * is the question that actually matters, and it is asked of the DOM. */
 export const absoluteIslandSlot = (
 	node: HTMLElement,
-	resolve: () => string
+	parameter: IslandSlotParameter | (() => string)
 ) => {
+	// A page compiled before the props were passed hands the bare
+	// resolver: still filled, and simply never updated.
+	const resolve =
+		typeof parameter === 'function' ? parameter : parameter.resolve;
 	if (node.querySelector('[data-island]') === null) {
 		node.innerHTML = resolve();
 	}
+
+	return {
+		/* The page's props changed, and with them maybe the island's.
+		 * Only its `data-props` changes; the islands runtime hands them to
+		 * the island, which keeps its state (client/islandPropsUpdates.ts).
+		 * Svelte calls this whenever what the parameter reads changes,
+		 * which is why the props travel in it. */
+		update: ({ props }: IslandSlotParameter) => {
+			const current = JSON.stringify(props ?? {});
+			const marker = node.querySelector(':scope > [data-island="true"]');
+			if (marker && marker.getAttribute('data-props') !== current)
+				marker.setAttribute('data-props', current);
+		}
+	};
 };
 
 /* The browser's island has no slot content to key or move: the client

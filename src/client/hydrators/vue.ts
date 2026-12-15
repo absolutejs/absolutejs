@@ -1,5 +1,12 @@
-import { createApp, createSSRApp, h, type App as VueApp } from 'vue';
+import {
+	createApp,
+	createSSRApp,
+	h,
+	shallowRef,
+	type App as VueApp
+} from 'vue';
 import { registerIslandDisposer } from '../islandDisposers';
+import { registerIslandPropsUpdater } from '../islandPropsUpdates';
 
 const vueIslandApps = new WeakMap<HTMLElement, VueApp>();
 // The component each island app renders, for hot updates (below).
@@ -18,6 +25,18 @@ const registerAppDisposer = (element: HTMLElement, app: VueApp) => {
 	});
 };
 
+/* The app renders its component from this ref, so new props are a new
+ * value for it: Vue patches the same component instance with them, and
+ * its own state stays (client/islandPropsUpdates.ts). */
+const registerPropsUpdater = (
+	element: HTMLElement,
+	current: { value: Record<string, unknown> | undefined }
+) => {
+	registerIslandPropsUpdater(element, (props) => {
+		current.value = props;
+	});
+};
+
 export const hydrateVueIsland = (
 	component: import('vue').Component<Record<string, unknown>>,
 	element: HTMLElement,
@@ -27,12 +46,14 @@ export const hydrateVueIsland = (
 		return;
 	}
 
+	const current = shallowRef(isPropsRecord(props) ? props : undefined);
 	const app = createSSRApp({
-		render: () => h(component, isPropsRecord(props) ? props : undefined)
+		render: () => h(component, current.value)
 	});
 	app.mount(element);
 	vueIslandApps.set(element, app);
 	registerAppDisposer(element, app);
+	registerPropsUpdater(element, current);
 	if (isPropsRecord(component)) vueIslandComponents.set(element, component);
 };
 export const isVueComponent = (
@@ -49,12 +70,14 @@ export const remountVueIsland = (
 ) => {
 	vueIslandApps.get(element)?.unmount();
 	element.replaceChildren();
+	const current = shallowRef(isPropsRecord(props) ? props : undefined);
 	const app = createApp({
-		render: () => h(component, isPropsRecord(props) ? props : undefined)
+		render: () => h(component, current.value)
 	});
 	app.mount(element);
 	vueIslandApps.set(element, app);
 	registerAppDisposer(element, app);
+	registerPropsUpdater(element, current);
 	if (isPropsRecord(component)) vueIslandComponents.set(element, component);
 };
 

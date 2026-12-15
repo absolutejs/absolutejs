@@ -194,6 +194,18 @@ export class Island implements AfterViewInit, OnChanges {
 		return live;
 	}
 
+	/* New props for the island already in the container: its
+	 * `data-props` alone changes, and the islands runtime hands them to
+	 * the island, which keeps its state (client/islandPropsUpdates.ts). */
+	private giveProps(island: Element) {
+		const current = this.attributes['data-props'];
+		if (
+			current !== undefined &&
+			island.getAttribute('data-props') !== current
+		)
+			island.setAttribute('data-props', current);
+	}
+
 	/* Write once.
 	 *
 	 * This runs from both `ngOnChanges` and `ngAfterViewInit`, and the
@@ -213,7 +225,12 @@ export class Island implements AfterViewInit, OnChanges {
 	private applyMarkup() {
 		const container = this.container?.nativeElement;
 		if (!container || this.isSlotContent()) return;
-		if (container.querySelector('[data-island="true"]') !== null) return;
+		const present = container.querySelector('[data-island="true"]');
+		if (present !== null) {
+			this.giveProps(present);
+
+			return;
+		}
 		if (container.innerHTML === this.markup) return;
 		const live = this.findLiveIsland(container);
 		if (live) {

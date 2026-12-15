@@ -835,6 +835,12 @@ const movePersistedIslands = (
 	loaded: LoadedDocument
 ) => {
 	for (const { incoming, live } of pairs) {
+		/* With the props the incoming page gives it: its `data-props`
+		 * alone changes, and the islands runtime hands them to the
+		 * island, which keeps its state (client/islandPropsUpdates.ts). */
+		const props = incoming.getAttribute('data-props');
+		if (props !== null && live.getAttribute('data-props') !== props)
+			live.setAttribute('data-props', props);
 		incoming.replaceWith(loaded.document.adoptNode(live));
 	}
 };
