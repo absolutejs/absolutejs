@@ -215,14 +215,17 @@ export const mountAngularIsland = async <Props extends Record<string, unknown>>(
 	islandId: string
 ) => {
 	await import('@angular/compiler');
-	const { createComponent, inputBinding } = await import('@angular/core');
+	const { createComponent, inputBinding, signal } =
+		await import('@angular/core');
 	const selector = getAngularIslandSelector(islandId);
 	const { app, environmentInjector } = await getAngularIslandApp();
 	const [
 		{ registerIslandDisposer },
+		{ registerIslandPropsUpdater },
 		{ liftIslandSlots, restoreIslandSlots }
 	] = await Promise.all([
 		import('../client/islandDisposers'),
+		import('../client/islandPropsUpdates'),
 		import('../client/islandSlots')
 	]);
 
@@ -243,8 +246,14 @@ export const mountAngularIsland = async <Props extends Record<string, unknown>>(
 		const hostElement = rootElement.querySelector(componentSelector);
 		if (!(hostElement instanceof HTMLElement)) return app;
 
-		const bindings = Object.entries(props).map(([key, value]) =>
-			inputBinding(key, () => value)
+		/* Each input reads the island's CURRENT props, so new props are a
+		 * new value for this signal and a change detection pass
+		 * (client/islandPropsUpdates.ts). The inputs bound are the ones the
+		 * island was mounted with: Angular binds inputs when it creates a
+		 * component, so a prop that first appears later is not one. */
+		const current = signal<Record<string, unknown>>(props);
+		const bindings = Object.keys(props).map((key) =>
+			inputBinding(key, () => current()[key])
 		);
 		const componentRef = createComponent(component, {
 			bindings,
@@ -263,6 +272,10 @@ export const mountAngularIsland = async <Props extends Record<string, unknown>>(
 		registerIslandDisposer(element, () => {
 			app.detachView(componentRef.hostView);
 			componentRef.destroy();
+		});
+		registerIslandPropsUpdater(element, (next) => {
+			current.set(next);
+			componentRef.changeDetectorRef.detectChanges();
 		});
 
 		return app;

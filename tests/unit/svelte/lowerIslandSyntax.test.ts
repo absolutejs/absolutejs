@@ -19,7 +19,7 @@ describe('a self-closing island', () => {
 			'<div data-absolute-island-slot="absolute-svelte-island-0" style="display: contents">{@html await __absoluteResolveIslandHtml("absolute-svelte-island-0", { component: "Counter", framework: "react", hydrate: "load", props: { start: 1 } })}</div>'
 		);
 		expect(markupOf(source, 'client')).toBe(
-			'<div data-absolute-island-slot="absolute-svelte-island-0" style="display: contents" use:__absoluteIslandSlot={() => __absoluteResolveIslandHtml("absolute-svelte-island-0", { component: "Counter", framework: "react", hydrate: "load", props: { start: 1 } })}></div>'
+			'<div data-absolute-island-slot="absolute-svelte-island-0" style="display: contents" use:__absoluteIslandSlot={{ props: { start: 1 }, resolve: () => __absoluteResolveIslandHtml("absolute-svelte-island-0", { component: "Counter", framework: "react", hydrate: "load", props: { start: 1 } }) }}></div>'
 		);
 	});
 
@@ -63,7 +63,7 @@ describe('an island with slots', () => {
 
 	test('the browser keeps only the island, in the same one-item block', () => {
 		expect(markupOf(SOURCE, 'client')).toBe(
-			'{#each [0] as __absoluteSlotKey0}<div data-absolute-island-slot="absolute-svelte-island-0" style="display: contents" use:__absoluteIslandSlot={() => __absoluteResolveIslandHtml("absolute-svelte-island-0", { component: "Tabs", framework: "svelte", hydrate: "load", props: {} })}></div>{/each}\n<p>after</p>'
+			'{#each [0] as __absoluteSlotKey0}<div data-absolute-island-slot="absolute-svelte-island-0" style="display: contents" use:__absoluteIslandSlot={{ props: {}, resolve: () => __absoluteResolveIslandHtml("absolute-svelte-island-0", { component: "Tabs", framework: "svelte", hydrate: "load", props: {} }) }}></div>{/each}\n<p>after</p>'
 		);
 	});
 

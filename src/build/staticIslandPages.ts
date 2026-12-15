@@ -59,6 +59,10 @@ const parseIslandTag = (
 	const component = attributes.get('component');
 	const hydrate = attributes.get('hydrate') ?? 'load';
 	const propsSource = attributes.get('props') ?? '{}';
+	/* The island's key across a swap: a soft navigation, or an HTMX swap
+	 * whose new markup has an island with the same key, keeps the live
+	 * island and gives it the new props (client/islandPropsUpdates.ts). */
+	const persist = attributes.get('persist');
 
 	if (!framework || !component) {
 		return null;
@@ -89,6 +93,7 @@ const parseIslandTag = (
 		component,
 		framework,
 		hydrate,
+		...(persist ? { persist } : {}),
 		props: parsedProps
 	};
 };

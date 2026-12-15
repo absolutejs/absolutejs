@@ -10,6 +10,8 @@ import { islandHydrationState } from './islandHydrationState';
 import { initializeIslandMarkupSnapshot } from './preserveIslandMarkup';
 import { prepareBrowserTranslationHydration } from './browserTranslation';
 import { hydrateAroundIslandSlots } from './islandSlots';
+import { updateIslandProps } from './islandPropsUpdates';
+import { keepIslandsAcrossHtmxSwaps } from './islandSwaps';
 
 initializeIslandMarkupSnapshot();
 
@@ -309,6 +311,22 @@ const hydrateByFramework = async (
 	}
 };
 
+/* The island's props are its `data-props` (client/islandPropsUpdates.ts).
+ * One not hydrated yet needs nothing: it reads the attribute when it
+ * hydrates, and one hydrating now is given them when it is done. */
+const giveCurrentProps = async (element: IslandElement) => {
+	if (element.dataset.hydrated !== 'true') return;
+	const props = parseIslandProps(element.getAttribute('data-props'));
+	try {
+		await updateIslandProps(element, isPropsRecord(props) ? props : {});
+	} catch (error) {
+		console.error(
+			`[islands] Failed to give ${element.dataset.framework}:${element.dataset.component} new props`,
+			error
+		);
+	}
+};
+
 const hydrateIsland = async (
 	registry: RuntimeIslandRegistry,
 	element: IslandElement,
@@ -325,7 +343,8 @@ const hydrateIsland = async (
 	const componentName = element.dataset.component;
 	if (!framework || !componentName) return;
 
-	const props = parseIslandProps(element.getAttribute('data-props'));
+	const propsText = element.getAttribute('data-props');
+	const props = parseIslandProps(propsText);
 	hydratingIslands.add(element);
 	ensureIslandStylesheet(framework, componentName);
 
@@ -338,6 +357,9 @@ const hydrateIsland = async (
 			props,
 			resolveComponent
 		);
+		// New props that came while it was hydrating.
+		if (element.getAttribute('data-props') !== propsText)
+			await giveCurrentProps(element);
 	} catch (error) {
 		const message =
 			error instanceof Error ? error.message : 'Unknown island error';
@@ -726,16 +748,28 @@ const scheduleIslands = ({
 	if (observedRoots.has(targetRoot)) return;
 
 	const mutationObserver = new MutationObserver((records) => {
-		const addedIslands = records.flatMap((record) =>
-			Array.from(record.addedNodes).flatMap(collectIslandElements)
-		);
+		const addedIslands = records
+			.flatMap((record) =>
+				Array.from(record.addedNodes).flatMap(collectIslandElements)
+			)
+			// Gone again already: an HTMX swap's copy of an island that was
+			// kept alive in its place (islandSwaps.ts).
+			.filter((island) => island.isConnected);
 		for (const island of addedIslands) {
 			scheduleIsland(registry, island, observer, resolveComponent);
 		}
+		const givenProps = new Set(
+			records
+				.filter((record) => record.type === 'attributes')
+				.map((record) => record.target)
+				.filter(isIslandElement)
+		);
+		for (const island of givenProps) void giveCurrentProps(island);
 	});
 
 	observedRoots.add(targetRoot);
 	mutationObserver.observe(targetRoot, {
+		attributeFilter: ['data-props'],
 		childList: true,
 		subtree: true
 	});
@@ -745,6 +779,7 @@ export const startIslands = (options: StartIslandsOptions) => {
 	if (typeof window !== 'undefined') {
 		window.__ABS_ISLAND_HMR__ = applyIslandHotUpdates;
 	}
+	keepIslandsAcrossHtmxSwaps();
 	const pageRoot =
 		typeof window === 'undefined' ? undefined : waitForReactPageRoot();
 	if (pageRoot) {

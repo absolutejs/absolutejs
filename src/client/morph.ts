@@ -128,6 +128,20 @@ const arrive = (
 	parent.insertBefore(arriving, before ?? null);
 };
 
+const islandName = (island: Element) =>
+	`${island.getAttribute('data-framework')}:${island.getAttribute('data-component')}`;
+
+/* The island is kept, and is given the new document's props for it: its
+ * `data-props` alone changes, and the islands runtime hands them to the
+ * island, which keeps its state (client/islandPropsUpdates.ts). Only when
+ * the new document has the same island there. */
+const giveIslandProps = (live: Element, wanted: Element) => {
+	if (islandName(live) !== islandName(wanted)) return;
+	const props = wanted.getAttribute('data-props');
+	if (props !== null && live.getAttribute('data-props') !== props)
+		live.setAttribute('data-props', props);
+};
+
 /* Makes `parent`'s children match `wanted`'s, keeping every node that
  * has a counterpart. */
 const morphChildren = (
@@ -156,10 +170,12 @@ const morphChildren = (
 				isElement(match) &&
 				isElement(wantedChild) &&
 				match.matches(ISLAND)
-			)
+			) {
+				giveIslandProps(match, wantedChild);
 				morphIslandSlots(match, wantedChild, (slotParent, slotWanted) =>
 					morphChildren(slotParent, slotWanted, morphing)
 				);
+			}
 			if (!isEntered(match, wantedChild) || !isElement(wantedChild))
 				return;
 			syncAttributes(match, wantedChild);
@@ -194,9 +210,6 @@ const outermostIslands = (root: Document) =>
 	Array.from(root.querySelectorAll(ISLAND)).filter(
 		(island) => island.parentElement?.closest(ISLAND) === null
 	);
-
-const islandName = (island: Element) =>
-	`${island.getAttribute('data-framework')}:${island.getAttribute('data-component')}`;
 
 /** Brings the content in the page's islands' slots up to date with
  *  `next`, leaving everything else as it is: for a page that refreshed

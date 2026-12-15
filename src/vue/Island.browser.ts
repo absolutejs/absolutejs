@@ -1,5 +1,6 @@
 import { defineComponent, h } from 'vue';
 import { preserveIslandMarkup } from '../client/preserveIslandMarkup';
+import { getIslandMarkerAttributes } from '../core/islandMarkupAttributes';
 import { normalizeRuntimeIslandRenderProps } from '../core/normalizeIslandProps';
 import {
 	hydratedIslandStyleLink,
@@ -17,9 +18,10 @@ export const Island = defineComponent({
 			required: true,
 			type: String
 		},
+		/* A strategy name, or `{ media: '…' }`. */
 		hydrate: {
 			required: false,
-			type: String
+			type: [String, Object]
 		},
 		/* The `persist` key the navigation layer matches on. An undeclared
 		   prop never reaches `setup`, so without this Vue's own island
@@ -42,14 +44,24 @@ export const Island = defineComponent({
 		// island (Island.ts); what is left here is the marker, as an
 		// array, because the server's render was one.
 		const hasSlots = Object.keys(slots).length > 0;
+		/* The server's markup, claimed once. The island's framework owns
+		 * what is inside the marker from here on, and Vue patches
+		 * `innerHTML` only when the string changes, so it is never
+		 * written again; new props change `data-props` alone, and the
+		 * islands runtime hands them to the island, which keeps its state
+		 * (client/islandPropsUpdates.ts). */
+		const { attributes, innerHTML } = preserveIslandMarkup(props);
 
 		return () => {
-			const { attributes, innerHTML } = preserveIslandMarkup(props);
+			const { 'data-props': current } = getIslandMarkerAttributes(
+				normalizeRuntimeIslandRenderProps(rawProps)
+			);
 			const island = withIslandStyleLink(
 				styleLink,
 				h('div', {
 					...attributes,
 					'data-allow-mismatch': '',
+					'data-props': current,
 					innerHTML
 				})
 			);

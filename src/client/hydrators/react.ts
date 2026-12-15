@@ -7,6 +7,7 @@ import {
 import { flushSync } from 'react-dom';
 import { prepareBrowserTranslationHydration } from '../browserTranslation';
 import { registerIslandDisposer } from '../islandDisposers';
+import { registerIslandPropsUpdater } from '../islandPropsUpdates';
 import { hasIslandSlots } from '../islandSlots';
 
 const reactIslandRoots = new WeakMap<HTMLElement, ReactRoot>();
@@ -24,6 +25,15 @@ const registerRootDisposer = (element: HTMLElement, root: ReactRoot) => {
 		reactIslandRoots.delete(element);
 		reactIslandComponents.delete(element);
 		root.unmount();
+	});
+	/* New props render the same root again: the island's component is
+	 * the same, so React keeps its state (client/islandPropsUpdates.ts).
+	 * The component is read when the props come, so one a Fast Refresh
+	 * swapped in is the one rendered. */
+	registerIslandPropsUpdater(element, (props) => {
+		const component = reactIslandComponents.get(element);
+		if (!isReactComponent(component)) return;
+		root.render(createElement(component, props));
 	});
 };
 

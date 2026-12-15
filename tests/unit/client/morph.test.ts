@@ -279,3 +279,35 @@ describe('markup that arrives', () => {
 		expect(node('#s p').textContent).toBe('Body');
 	});
 });
+
+describe('an island the new copy has too', () => {
+	const island = (component: string, props: string, inside: string) =>
+		`<div data-island="true" data-framework="react" data-component="${component}" data-props='${props}'>${inside}</div>`;
+
+	test('is given its new props, and nothing inside it changes', () => {
+		/* The islands runtime hands the new data-props to the island's
+		 * framework, which renders it with them (islandPropsUpdates.ts). */
+		show(
+			island('Count', '{"label":"v1"}', '<button>v1 clicked 3</button>')
+		);
+		const live = node('[data-island]');
+		const button = node('[data-island] button');
+		morphTo(
+			island('Count', '{"label":"v2"}', '<button>v2 clicked 0</button>')
+		);
+
+		expect(node('[data-island]')).toBe(live);
+		expect(live.getAttribute('data-props')).toBe('{"label":"v2"}');
+		expect(node('[data-island] button')).toBe(button);
+		expect(button.textContent).toBe('v1 clicked 3');
+	});
+
+	test('a different island in its place is not given its props', () => {
+		show(island('Count', '{"label":"v1"}', 'live'));
+		morphTo(island('Other', '{"other":true}', 'new'));
+
+		expect(node('[data-island]').getAttribute('data-props')).toBe(
+			'{"label":"v1"}'
+		);
+	});
+});

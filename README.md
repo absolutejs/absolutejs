@@ -917,6 +917,25 @@ startIslands({
 If a page has islands but the build produced no bootstrap, the dev server logs
 a warning instead of serving islands that never hydrate.
 
+### Islands keep their state when the page refreshes
+
+When the page around an island gets new data — `invalidate()`, a form action, the page's own refresh — the island gets the new props it is rendered with and keeps its state. This works in every framework, on every host: React, Vue, Svelte and Angular pages, pages that don't hydrate (`client: 'none'`), and HTML and HTMX pages. The island's `data-props` changes, and its framework re-renders the same instance with the new value.
+
+An HTMX swap replaces markup instead, so an island in swapped markup is a new instance. To keep it, give the island a `persist` key, the same key soft navigation uses to carry an island across pages. When swapped-in markup has an island with the key of a live one, the live island takes its place and gets its props:
+
+```html
+<absolute-island
+	framework="react"
+	component="Cart"
+	persist="cart"
+	props='{"count":2}'
+></absolute-island>
+```
+
+A server route renders the same island for a swap with `renderIslandMarkup(islandRegistry, { component: 'Cart', framework: 'react', persist: 'cart', props })` from `@absolutejs/absolute/islands`.
+
+An Angular island receives props through `@Input()`, which needs `experimentalDecorators` in tsconfig.json (projects created with Angular have it). Inputs are bound when the island mounts, so a prop that first appears in a later refresh is not one of them.
+
 ### Parts of a page that never hydrate
 
 The opposite of an island: a hydrated page with a part that stays server-only. Wrap it in `<Hydrate never>`. That part can hold async components, server-only data, or anything heavy that is only shown:

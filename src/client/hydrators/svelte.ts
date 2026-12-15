@@ -1,5 +1,7 @@
 import { hydrate as hydrateSvelte, mount, unmount } from 'svelte';
+import { createSubscriber } from 'svelte/reactivity';
 import { registerIslandDisposer } from '../islandDisposers';
+import { registerIslandPropsUpdater } from '../islandPropsUpdates';
 
 const svelteIslandInstances = new WeakMap<
 	HTMLElement,
@@ -22,13 +24,71 @@ const registerInstanceDisposer = (
 	});
 };
 
+/* Props that can change after the island is mounted
+ * (client/islandPropsUpdates.ts), as the page bootstrap gives a Svelte
+ * page (build/compileSvelte.ts): an object that hands back the CURRENT
+ * props and tells Svelte it was read, so when new ones come everything
+ * that read a prop runs again and nothing else does. The instance is never
+ * unmounted, so its own state stays. */
+const liveProps = (element: HTMLElement, initial: unknown) => {
+	let current: Record<string, unknown> = isPropsRecord(initial)
+		? initial
+		: {};
+	let announce: (() => void) | undefined;
+	const reading = createSubscriber((update) => {
+		announce = update;
+
+		return () => {
+			announce = undefined;
+		};
+	});
+	registerIslandPropsUpdater(element, (props) => {
+		current = props;
+		announce?.();
+	});
+
+	return new Proxy<Record<string, unknown>>(
+		{},
+		{
+			get: (_target, key) => {
+				reading();
+
+				return Reflect.get(current, key);
+			},
+			getOwnPropertyDescriptor: (_target, key) => {
+				reading();
+				const found = Reflect.getOwnPropertyDescriptor(current, key);
+
+				return found
+					? {
+							configurable: true,
+							enumerable: found.enumerable,
+							value: found.value,
+							writable: true
+						}
+					: undefined;
+			},
+			has: (_target, key) => {
+				reading();
+
+				return key in current;
+			},
+			ownKeys: () => {
+				reading();
+
+				return Reflect.ownKeys(current);
+			}
+		}
+	);
+};
+
 export const hydrateSvelteIsland = (
 	component: import('svelte').Component<Record<string, unknown>>,
 	element: HTMLElement,
 	props: unknown
 ) => {
 	const instance = hydrateSvelte(component, {
-		props: isPropsRecord(props) ? props : undefined,
+		props: liveProps(element, props),
 		target: element
 	});
 	svelteIslandInstances.set(element, instance);
@@ -51,7 +111,7 @@ export const remountSvelteIsland = async (
 	if (instance) await unmount(instance);
 	element.replaceChildren();
 	const next = mount(component, {
-		props: isPropsRecord(props) ? props : undefined,
+		props: liveProps(element, props),
 		target: element
 	});
 	svelteIslandInstances.set(element, next);

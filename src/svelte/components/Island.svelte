@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import type { RuntimeIslandRenderProps } from '../../../types/island';
 	// Relative, and copied into dist/ by the build: this component ships
 	// as source and compiles in the user's project, so it cannot import
@@ -67,28 +68,45 @@
 		return `<div ${serialized}></div>`;
 	};
 
-	const html = $derived(
-		(() => {
-			const runtimeProps = {
-				component,
-				framework,
-				hydrate,
-				props
-			};
+	/* The island's markup, read once. The island's framework owns what is
+	 * inside the marker from here on: writing it again would replace the
+	 * live island with a copy of itself. New props change the marker's
+	 * `data-props` alone (below), and the islands runtime hands them to
+	 * the island, which keeps its state (client/islandPropsUpdates.ts). */
+	const html = untrack(() => {
+		const runtimeProps = {
+			component,
+			framework,
+			hydrate,
+			persist,
+			props
+		};
 
-			if (typeof document === 'undefined') {
-				return buildFallbackMarkup(runtimeProps);
-			}
+		if (typeof document === 'undefined') {
+			return buildFallbackMarkup(runtimeProps);
+		}
 
-			const slot = document.querySelector<HTMLElement>(
-				`[data-absolute-island-slot="${slotId}"]`
-			);
+		const slot = document.querySelector<HTMLElement>(
+			`[data-absolute-island-slot="${slotId}"]`
+		);
 
-			return slot?.innerHTML ?? buildFallbackMarkup(runtimeProps);
-		})()
-	);
+		return slot?.innerHTML ?? buildFallbackMarkup(runtimeProps);
+	});
+
+	let wrapper: HTMLElement | undefined = $state();
+
+	$effect(() => {
+		const current = JSON.stringify(props ?? {});
+		const marker = wrapper?.querySelector(':scope > [data-island="true"]');
+		if (marker && marker.getAttribute('data-props') !== current)
+			marker.setAttribute('data-props', current);
+	});
 </script>
 
-<div data-absolute-island-slot={slotId} style="display: contents">
+<div
+	bind:this={wrapper}
+	data-absolute-island-slot={slotId}
+	style="display: contents"
+>
 	{@html html}
 </div>

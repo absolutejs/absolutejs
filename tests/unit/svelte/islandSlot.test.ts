@@ -40,7 +40,7 @@ const ISLAND = '<div data-island="true" data-component="X">rendered</div>';
 describe('absoluteIslandSlot', () => {
 	test('fills an empty slot, which is every mounting render', () => {
 		const node = slot('');
-		absoluteIslandSlot(node, () => ISLAND);
+		absoluteIslandSlot(node, { props: {}, resolve: () => ISLAND });
 
 		expect(node.querySelectorAll('[data-island]').length).toBe(1);
 	});
@@ -54,10 +54,13 @@ describe('absoluteIslandSlot', () => {
 		const node = slot(ISLAND);
 		const before = node.firstElementChild;
 		let resolved = 0;
-		absoluteIslandSlot(node, () => {
-			resolved += 1;
+		absoluteIslandSlot(node, {
+			props: {},
+			resolve: () => {
+				resolved += 1;
 
-			return ISLAND;
+				return ISLAND;
+			}
 		});
 
 		// The same node object, not an identical-looking replacement.
@@ -71,8 +74,25 @@ describe('absoluteIslandSlot', () => {
 		/* Whitespace, a comment, a Svelte anchor: the question is whether
 		 * an ISLAND is there, not whether the node has children. */
 		const node = slot('<!-- anchor --> ');
-		absoluteIslandSlot(node, () => ISLAND);
+		absoluteIslandSlot(node, { props: {}, resolve: () => ISLAND });
 
 		expect(node.querySelectorAll('[data-island]').length).toBe(1);
+	});
+
+	test('new props change the data-props of the island and nothing else', () => {
+		/* A refresh gave the page new props. The island keeps its nodes
+		 * (and the live instance in them); the islands runtime reads the
+		 * new data-props and hands them over. */
+		const node = slot(ISLAND);
+		const before = node.firstElementChild;
+		const action = absoluteIslandSlot(node, {
+			props: { label: 'v1' },
+			resolve: () => ISLAND
+		});
+		action.update({ props: { label: 'v2' }, resolve: () => ISLAND });
+
+		expect(node.firstElementChild).toBe(before);
+		expect(before?.getAttribute('data-props')).toBe('{"label":"v2"}');
+		expect(before?.textContent).toBe('rendered');
 	});
 });
