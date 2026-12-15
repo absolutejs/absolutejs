@@ -3201,11 +3201,12 @@ const buildUnlocked = async ({
 							stylePreprocessorPlugin,
 							...islandRegistryPlugins,
 							// Last: the plugins above only read or resolve.
-							createRoutePagesPlugin(
-								hmr && sourceLocationsEnabled()
+							createRoutePagesPlugin({
+								...(hmr && sourceLocationsEnabled()
 									? { sourceLocationsRoot: projectRoot }
-									: {}
-							)
+									: {}),
+								stripRegions: true
+							})
 						],
 						root: clientRoot,
 						sourcemap: resolveClientSourcemap(sourcemaps, isDev),

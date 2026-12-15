@@ -1,3 +1,4 @@
+import { REGIONS_HEADER, wantsRegions } from '../core/hydrateRegion';
 import { isDevelopmentRuntime } from '../utils/runtimeMode';
 import {
 	getCurrentAbsoluteMobileProducerContext,
@@ -141,6 +142,9 @@ export type AbsoluteRouteDataEnvelope = {
 	status: number;
 	assets: AbsoluteRouteDataAssets;
 	head?: AbsoluteRouteDataHead;
+	/** The markup of each `<Hydrate never>` region, in page order, when
+	 *  the request said its page has regions on screen. */
+	regions?: string[];
 };
 
 export type AbsoluteRouteDataErrorEnvelope = {
@@ -165,6 +169,10 @@ type FinalizeAbsoluteMobilePageInput<Props> = {
 	 *  only invoked for a route-data request, so handlers can defer the
 	 *  `<head>` scan behind it. */
 	route?: AbsoluteRouteDataInput | (() => AbsoluteRouteDataInput);
+	/** Renders the page and returns its `<Hydrate never>` regions' markup.
+	 *  Only called for a route-data request from a page with regions on
+	 *  screen: they are the one part new props cannot update. */
+	regions?: () => Promise<string[]>;
 };
 
 const parseMediaType = (value: string) =>
@@ -502,7 +510,7 @@ const ROUTE_DATA_CACHE_CONTROL = 'private, max-age=0, must-revalidate';
  * module it is running, which carries an origin the manifest's does
  * not. */
 const ROUTE_DATA_PAGE_HEADER = 'x-absolute-page';
-const ROUTE_DATA_VARY = `Accept, ${ROUTE_DATA_PAGE_HEADER}`;
+const ROUTE_DATA_VARY = `Accept, ${ROUTE_DATA_PAGE_HEADER}, ${REGIONS_HEADER}`;
 
 const pathOfAsset = (href: string) => {
 	try {
@@ -613,14 +621,14 @@ export const finalizeAbsoluteRouteData = <Props>(
 	const [representation] = input.compatibility.representations;
 	if (!representation) return createRouteDataErrorResponse(pageId);
 
-	let body: string;
+	let envelope: AbsoluteRouteDataEnvelope;
 	const status = input.status ?? OK_STATUS;
 	try {
 		const route = resolveRouteDataInput(input);
 		// The browser has another page mounted: it gets the document.
 		if (asksForAnotherPage(request, route.assets?.index)) return undefined;
 		const head = buildRouteDataHead(route.head);
-		const envelope: AbsoluteRouteDataEnvelope = {
+		envelope = {
 			assets: buildRouteDataAssets(route.assets),
 			framework: input.compatibility.framework,
 			...(head ? { head } : {}),
@@ -630,7 +638,6 @@ export const finalizeAbsoluteRouteData = <Props>(
 			protocol: ABSOLUTE_ROUTE_DATA_PROTOCOL_VERSION,
 			status
 		};
-		body = JSON.stringify(envelope);
 	} catch (error) {
 		console.error(
 			`[Route] Failed to produce route data for ${pageId}:`,
@@ -640,6 +647,55 @@ export const finalizeAbsoluteRouteData = <Props>(
 		return createRouteDataErrorResponse(pageId);
 	}
 
+	const { regions } = input;
+	if (!regions || !wantsRegions(request))
+		return routeDataResponse(request, JSON.stringify(envelope), status);
+
+	return regionsResponse(envelope, regions, status);
+};
+
+/* The answer for a page with regions on screen. Rendering them is
+ * asynchronous and this function's callers are not, so the body follows
+ * when the render is done. It is never cached (no etag): the regions are
+ * rendered for this request. A render that fails answers with the error
+ * envelope, which the browser declines like any other, falling back to
+ * the document. */
+const regionsResponse = (
+	envelope: AbsoluteRouteDataEnvelope,
+	regions: () => Promise<string[]>,
+	status: number
+) => {
+	const body = regions().then(
+		(markup) => JSON.stringify({ ...envelope, regions: markup }),
+		(error: unknown) => {
+			console.error(
+				`[Route] Failed to render the regions of ${envelope.pageId}:`,
+				error
+			);
+
+			return JSON.stringify({
+				code: 'representation-failed',
+				kind: 'error',
+				pageId: envelope.pageId,
+				protocol: ABSOLUTE_ROUTE_DATA_PROTOCOL_VERSION,
+				status: SERVER_ERROR_STATUS
+			} satisfies AbsoluteRouteDataErrorEnvelope);
+		}
+	);
+	const encoder = new TextEncoder();
+
+	return new Response(
+		new ReadableStream<Uint8Array>({
+			start: async (controller) => {
+				controller.enqueue(encoder.encode(await body));
+				controller.close();
+			}
+		}),
+		{ headers: routeDataHeaders(), status }
+	);
+};
+
+const routeDataResponse = (request: Request, body: string, status: number) => {
 	const etag = routeDataEtag(body);
 	if (matchesIfNoneMatch(request, etag)) {
 		return new Response(null, {

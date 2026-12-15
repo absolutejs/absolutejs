@@ -2,6 +2,7 @@ import type { Dirent } from 'node:fs';
 import { mkdir, readdir } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { resolvePackageImport } from '../build/resolvePackageImport';
+import { lowerSvelteHydrateSyntax } from '../svelte/lowerHydrateSyntax';
 import { lowerSvelteIslandSyntax } from '../svelte/lowerIslandSyntax';
 import {
 	createAwaitScopeClassCapture,
@@ -226,7 +227,10 @@ export const compileSvelteServerModule = async (sourcePath: string) => {
 	const resolutionSourcePath = await resolveOriginalSourcePath(sourcePath);
 	const source = await Bun.file(sourcePath).text();
 	const { compile, preprocess } = await import('svelte/compiler');
-	const loweredAwaitSource = lowerSvelteAwaitSlotSyntax(source, sourcePath);
+	const loweredAwaitSource = lowerSvelteAwaitSlotSyntax(
+		lowerSvelteHydrateSyntax(source, 'server').code,
+		sourcePath
+	);
 	const loweredSource = lowerSvelteIslandSyntax(
 		loweredAwaitSource.code,
 		'server'

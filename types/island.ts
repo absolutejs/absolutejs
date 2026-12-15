@@ -12,7 +12,7 @@ export type IslandFramework = 'react' | 'svelte' | 'vue' | 'angular' | 'ember';
  *    and it hydrates later if the query starts matching. For a widget
  *    that exists on one layout and not another, where `visible` would
  *    still pay for it on the layout that hides it.
- *  - `none` — never; server markup only. */
+ *  - `never` — server markup only; the island's code is never loaded. */
 export type IslandHydrate =
 	Exclude<IslandHydrateMode, 'media'> | { media: string };
 
@@ -21,7 +21,7 @@ export type IslandHydrate =
  *  Separate from `IslandHydrate` because an attribute is always a string
  *  while an author writes `{ media: '…' }`. */
 export type IslandHydrateMode =
-	'idle' | 'interaction' | 'load' | 'media' | 'none' | 'visible';
+	'idle' | 'interaction' | 'load' | 'media' | 'never' | 'visible';
 
 export type AngularIslandComponent = abstract new (...args: never[]) => object;
 

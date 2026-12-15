@@ -5,7 +5,11 @@ import { ISLAND_SLOT_TAG } from '../core/islandSlots';
  * comment on the server: an `<absolute-slot>` would lose its content. One
  * check for every place a template is compiled (build, server islands,
  * dev). */
-const ABSOLUTE_CUSTOM_ELEMENTS = new Set(['absolute-island', ISLAND_SLOT_TAG]);
+const ABSOLUTE_CUSTOM_ELEMENTS = new Set([
+	'absolute-island',
+	'absolute-region',
+	ISLAND_SLOT_TAG
+]);
 
 export const isAbsoluteCustomElement = (tag: string) =>
 	ABSOLUTE_CUSTOM_ELEMENTS.has(tag);

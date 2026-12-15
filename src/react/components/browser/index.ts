@@ -1,5 +1,7 @@
 export { CsrfField } from '../CsrfField';
 export { Head } from '../Head';
+export { Hydrate } from '../Hydrate.browser';
+export type { HydrateProps } from '../Hydrate';
 export { Image } from '../Image';
 export { JsonLd } from '../JsonLd';
 export { Script } from '../Script';

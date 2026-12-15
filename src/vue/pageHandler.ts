@@ -81,6 +81,7 @@ import {
 import { reportServerError } from '../core/errorReporter';
 import { ABS_RENDER_ATTRS, withRenderSpan } from '../core/renderTracing';
 import type { RenderSpan } from '../../types/tracing';
+import { documentRequestFor, regionsOfDocument } from '../core/hydrateRegion';
 
 type VuePageRenderOptions = StreamingSlotEnhancerOptions &
 	PageSsrOption & {
@@ -220,7 +221,7 @@ export const handleVuePageRequest = async <Component extends VueComponent>(
 const renderVuePageRequest = async <Component extends VueComponent>(
 	input: VuePageRequestInput<Component>,
 	span: RenderSpan
-) => {
+): Promise<Response> => {
 	const passedPageComponent = input.Page;
 	const request = input.request ?? getCurrentAbsoluteRequest();
 	const clientMode: 'auto' | 'none' = input.client ?? 'auto';
@@ -264,6 +265,18 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 		},
 		props: input.props ?? Object.create(null),
 		request,
+		// `<Hydrate never>` regions, for a page given new data in place:
+		// the page is rendered as a document and only the regions kept.
+		regions: () =>
+			regionsOfDocument(async () =>
+				renderVuePageRequest(
+					{
+						...input,
+						request: request ? documentRequestFor(request) : request
+					},
+					span
+				)
+			),
 		// Web route data: the assets a hovered `<Link>` warms before the
 		// click. Read back out of the head this handler is about to
 		// render, so no manifest key is resolved twice.

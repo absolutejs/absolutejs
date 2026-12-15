@@ -27,6 +27,7 @@
  * entry point in this module (useful for analytics-sensitive pages).
  */
 import { applyPageNonce } from '../dev/client/cspNonce';
+import { regionRequestHeaders } from './hydrateRegions';
 import { registerPrefetchRuntime } from '../utils/prefetchRef';
 import type {
 	HoverPrefetchHandle,
@@ -445,7 +446,7 @@ const fetchDocument = (url: string, signal: AbortSignal) =>
 const fetchRouteData = async (url: string, signal: AbortSignal) => {
 	const response = await fetch(url, {
 		credentials: 'same-origin',
-		headers: { Accept: ROUTE_DATA_MEDIA_TYPE },
+		headers: { Accept: ROUTE_DATA_MEDIA_TYPE, ...regionRequestHeaders() },
 		signal
 	});
 	const contentType = response.headers.get('content-type') ?? '';

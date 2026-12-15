@@ -2731,7 +2731,7 @@ export const compileAngular = async (
 			? `${zoneImport}${hmrPreamble}
 import '@angular/compiler';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideClientHydration, withEventReplay } from '@angular/platform-browser';
+import { provideClientHydration, withEventReplay, withIncrementalHydration } from '@angular/platform-browser';
 import { withHttpTransferCacheOptions } from '@angular/platform-browser';
 import { ${changeDetectionImport}, CSP_NONCE, REQUEST_CONTEXT } from '@angular/core';
 import { APP_BASE_HREF as __abs_APP_BASE_HREF } from '@angular/common';
@@ -2834,7 +2834,7 @@ if (!document.querySelector(_sel)) {
 var providers = [${changeDetectionProvider}];
 var restoreTranslation = function() {};
 if (!isClientRender && !window.__HMR_SKIP_HYDRATION__ && !pageHasIslands) {
-    providers.push(provideClientHydration(withEventReplay(), withHttpTransferCacheOptions(absoluteHttpTransferCacheOptions)));
+    providers.push(provideClientHydration(withEventReplay(), withIncrementalHydration(), withHttpTransferCacheOptions(absoluteHttpTransferCacheOptions)));
     restoreTranslation = prepareBrowserTranslationHydration(document.querySelector(_sel));
 }
 delete window.__HMR_SKIP_HYDRATION__;
@@ -2889,7 +2889,7 @@ window.__ABSOLUTE_PAGE_UPDATE__.index = import.meta.url;
 			: `
 ${zoneImport}import '@angular/compiler';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideClientHydration, withEventReplay } from '@angular/platform-browser';
+import { provideClientHydration, withEventReplay, withIncrementalHydration } from '@angular/platform-browser';
 import { withHttpTransferCacheOptions } from '@angular/platform-browser';
 import { enableProdMode, ${changeDetectionImport}, CSP_NONCE, REQUEST_CONTEXT } from '@angular/core';
 import { APP_BASE_HREF as __abs_APP_BASE_HREF } from '@angular/common';
@@ -2971,7 +2971,7 @@ if (!document.querySelector(_sel)) {
 var providers = [${changeDetectionProvider}].concat(pageProviders).concat(contextProviders);
 var restoreTranslation = function() {};
 if (!isClientRender && !pageHasIslands) {
-    providers.unshift(provideClientHydration(withEventReplay(), withHttpTransferCacheOptions(absoluteHttpTransferCacheOptions)));
+    providers.unshift(provideClientHydration(withEventReplay(), withIncrementalHydration(), withHttpTransferCacheOptions(absoluteHttpTransferCacheOptions)));
     restoreTranslation = prepareBrowserTranslationHydration(document.querySelector(_sel));
 }
 window.__ABS_SLOT_HYDRATION_PENDING__ = pageHasRawStreamingSlots;

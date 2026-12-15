@@ -24,6 +24,7 @@ import { isStylePath } from './stylePreprocessor';
 import { hashContent } from './vueCompileCache';
 import { inlineSourceMapComment } from './inlineSourceMapComment';
 import { vueMirrorImport } from './vueModuleOutputPath';
+import { stripHydrateRegionMarkup } from './stripHydrateRegions';
 
 const transpiler = new Transpiler({ loader: 'ts', target: 'browser' });
 
@@ -151,7 +152,26 @@ const rewriteRelativeImports = (code: string, sourceDir: string) =>
 			)}${quoteEnd}`
 	);
 
-export const compileVueSfc = async ({
+/** Compiles one SFC to its browser and server modules.
+ *
+ *  A file with `<Hydrate never>` compiles its browser module from a copy
+ *  with the region's children removed: the browser never renders them,
+ *  and with them gone from the template, Vue does not expose the
+ *  components only they used, so their imports drop out of the browser
+ *  bundle (stripHydrateRegions.ts). */
+export const compileVueSfc = async (input: VueSfcCompileInput) => {
+	const browserSource = stripHydrateRegionMarkup(input.sourceContent);
+	const output = await compileVueSfcOnce(input);
+	if (browserSource === null) return output;
+	const browser = await compileVueSfcOnce({
+		...input,
+		sourceContent: browserSource
+	});
+
+	return { ...output, clientOutput: browser.clientOutput };
+};
+
+const compileVueSfcOnce = async ({
 	clientOutputPath,
 	componentId,
 	hmrId,

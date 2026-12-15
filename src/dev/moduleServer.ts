@@ -27,6 +27,7 @@ import {
 	createAwaitScopeClassCapture,
 	lowerSvelteAwaitSlotSyntax
 } from '../svelte/lowerAwaitSlotSyntax';
+import { lowerSvelteHydrateSyntax } from '../svelte/lowerHydrateSyntax';
 import { lowerSvelteIslandSyntax } from '../svelte/lowerIslandSyntax';
 import { lazyModuleRegistration } from '../svelte/router/lazyModule';
 import type { DevPageEntry, StylePreprocessorConfig } from '../../types/build';
@@ -1157,7 +1158,10 @@ const transformSvelteFile = async (
 		: (lowerSvelteRoutePages(raw, svelteCompiler.parse) ?? raw);
 	const loweredAwaitSource = isModule
 		? { code: raw, transformed: false }
-		: lowerSvelteAwaitSlotSyntax(routed, filePath);
+		: lowerSvelteAwaitSlotSyntax(
+				lowerSvelteHydrateSyntax(routed, 'client').code,
+				filePath
+			);
 	const loweredSource = isModule
 		? loweredAwaitSource
 		: lowerSvelteIslandSyntax(loweredAwaitSource.code, 'client');

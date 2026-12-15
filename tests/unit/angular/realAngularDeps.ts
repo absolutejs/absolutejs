@@ -33,5 +33,6 @@ export const realAngularDeps: AngularDeps = {
 	Sanitizer: core.Sanitizer,
 	SecurityContext: core.SecurityContext,
 	withEventReplay: platformBrowser.withEventReplay,
-	withHttpTransferCacheOptions: platformBrowser.withHttpTransferCacheOptions
+	withHttpTransferCacheOptions: platformBrowser.withHttpTransferCacheOptions,
+	withIncrementalHydration: platformBrowser.withIncrementalHydration
 };

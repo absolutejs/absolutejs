@@ -46,6 +46,7 @@ import { BROWSER_TRANSLATION_BASELINE_SCRIPT } from '../core/browserTranslation'
 import { reportServerError } from '../core/errorReporter';
 import { ABS_RENDER_ATTRS, withRenderSpan } from '../core/renderTracing';
 import type { RenderSpan } from '../../types/tracing';
+import { extractRegionHtml } from '../core/hydrateRegion';
 
 type ReactPageRenderOptions = StreamingSlotEnhancerOptions &
 	PageSsrOption & {
@@ -213,6 +214,20 @@ const renderReactPageRequest = async <
 		},
 		props: maybeProps ?? Object.create(null),
 		request,
+		// `<Hydrate never>` regions, for a page given new data in place:
+		// the page is rendered and only the regions' markup is kept.
+		regions: async () => {
+			const { createElement } = await import('react');
+			const { renderToReadableStream } = await import('react-dom/server');
+			const stream = await renderToReadableStream(
+				maybeProps !== undefined
+					? createElement(Page, maybeProps)
+					: createElement(Page)
+			);
+			await stream.allReady;
+
+			return extractRegionHtml(await new Response(stream).text());
+		},
 		// Web route data: the assets a hovered `<Link>` warms before the
 		// click. React pages own their `<head>` inside the component, so
 		// the handler can only name the client entry (plus any stylesheet

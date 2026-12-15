@@ -291,13 +291,13 @@ declare global {
 	 * Attributes:
 	 * - `framework`: one of `react`, `svelte`, `vue`, or `angular`
 	 * - `component`: the registry component name to render
-	 * - `hydrate`: one of `load`, `idle`, `visible`, or `none`
+	 * - `hydrate`: one of `load`, `idle`, `visible`, or `never`
 	 * - `props`: JSON-serialized props payload
 	 */
 	interface AbsoluteIslandElement extends HTMLElement {
 		component: string;
 		framework: 'react' | 'svelte' | 'vue' | 'angular';
-		hydrate?: 'load' | 'idle' | 'visible' | 'none';
+		hydrate?: 'load' | 'idle' | 'visible' | 'never';
 		props: string;
 	}
 
