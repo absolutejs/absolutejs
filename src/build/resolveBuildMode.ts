@@ -18,6 +18,29 @@ export const resolveProductionServerDefine = (
 	'process.env.NODE_ENV': '"production"',
 	...(buildConfig.vueDirectory ? resolveVueFeatureFlags(false) : {})
 });
+/** `process.env` as browser code sees it under `publicEnv`: the variables
+ *  with a public prefix, by value. Unset when there is no prefix. */
+export const resolvePublicEnvDefine = (
+	prefixes: string | readonly string[] | undefined,
+	env: Record<string, string | undefined> = process.env,
+	always: Record<string, string> = {}
+): Record<string, string> => {
+	const list = (
+		typeof prefixes === 'string' ? [prefixes] : (prefixes ?? [])
+	).filter(Boolean);
+	if (list.length === 0) return {};
+	const visible = Object.fromEntries(
+		Object.entries(env)
+			.filter(
+				([name, value]) =>
+					value !== undefined &&
+					list.some((prefix) => name.startsWith(prefix))
+			)
+			.sort(([left], [right]) => left.localeCompare(right))
+	);
+
+	return { 'process.env': JSON.stringify({ ...visible, ...always }) };
+};
 export const resolveVueFeatureFlags = (development: boolean) => ({
 	__VUE_OPTIONS_API__: 'true',
 	__VUE_PROD_DEVTOOLS__: development ? 'true' : 'false',

@@ -170,6 +170,7 @@ import {
 import { createAngularLinkerPlugin } from '../build/angularLinkerPlugin';
 import { setAngularChangeDetection } from '../angular/zoneRuntime';
 import { createBunStringRawUnicodePlugin } from '../build/bunStringRawUnicodePlugin';
+import { createReactShimAliasPlugin } from '../build/reactShimAliasPlugin';
 import { createExternalAssetPlugin } from '../build/externalAssetPlugin';
 import { createIslandRegistryDefinitionPlugin } from '../build/islandRegistryTransform';
 import { createRoutePagesPlugin } from '../build/routePagesPlugin';
@@ -187,6 +188,7 @@ import { devProfileEnabled } from '../utils/startupTimings';
 import {
 	resolveBuildDevelopmentMode,
 	resolveClientDefine,
+	resolvePublicEnvDefine,
 	resolveVueFeatureFlags
 } from '../build/resolveBuildMode';
 import { commonAncestor } from '../utils/commonAncestor';
@@ -1279,7 +1281,11 @@ export const mergeBunBuildConfig = (
 			...(base.external ?? []),
 			...(sanitized.external ?? [])
 		]),
-		plugins: [...(base.plugins ?? []), ...(sanitized.plugins ?? [])]
+		plugins: [
+			createReactShimAliasPlugin(),
+			...(base.plugins ?? []),
+			...(sanitized.plugins ?? [])
+		]
 	};
 
 	return result;
@@ -1323,7 +1329,8 @@ const buildUnlocked = async ({
 	sourcemaps,
 	dev,
 	fileRoutes,
-	links
+	links,
+	publicEnv
 }: BuildConfig) => {
 	const buildStart = performance.now();
 	// `absolute build` and `absolute compile` explicitly request production.
@@ -1335,11 +1342,16 @@ const buildUnlocked = async ({
 	 * than inheriting it (build/navigationAutoEnable.ts). */
 	setNavigationAutoEnable(navigation);
 	const vueFeatureFlags = resolveVueFeatureFlags(isDev);
-	const clientDefine = resolveClientDefine(isDev);
-	const clientDefineWithVue = resolveClientDefine(
-		isDev,
-		vueDirectory ? vueFeatureFlags : {}
-	);
+	// `publicEnv`: browser code's `process.env`, NODE_ENV included so the
+	// object never hides the mode from React and friends.
+	const publicEnvDefine = resolvePublicEnvDefine(publicEnv, env, {
+		NODE_ENV: isDev ? 'development' : 'production'
+	});
+	const clientDefine = resolveClientDefine(isDev, publicEnvDefine);
+	const clientDefineWithVue = resolveClientDefine(isDev, {
+		...publicEnvDefine,
+		...(vueDirectory ? vueFeatureFlags : {})
+	});
 	// Server (SSR) bundles inline packages like vue-router, whose ESM build
 	// reads Vue's compile-time feature flags as free globals. Without these
 	// a production page that exported `routes` threw

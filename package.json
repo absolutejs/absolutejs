@@ -36,7 +36,7 @@
 	"description": "A fullstack meta-framework for building web applications with TypeScript",
 	"devDependencies": {
 		"@absolutejs/blob": "0.7.3",
-		"@absolutejs/changelog": "^0.9.1",
+		"@absolutejs/changelog": "^0.10.1",
 		"@absolutejs/devices-expo": "0.0.13",
 		"@absolutejs/dispatch": "0.9.5",
 		"@absolutejs/manifest": "0.10.0",
@@ -187,6 +187,58 @@
 		"./mobile/ui": {
 			"import": "./dist/mobile/uiPrimitives.js",
 			"types": "./dist/src/mobile/uiPrimitives.d.ts"
+		},
+		"./next": {
+			"import": "./dist/next/index.js",
+			"types": "./dist/src/next/index.d.ts"
+		},
+		"./next/app": {
+			"import": "./dist/next/app.js",
+			"types": "./dist/src/next/app.d.ts"
+		},
+		"./next/cache": {
+			"import": "./dist/next/cache.js",
+			"types": "./dist/src/next/cache.d.ts"
+		},
+		"./next/document": {
+			"import": "./dist/next/document.js",
+			"types": "./dist/src/next/document.d.ts"
+		},
+		"./next/dynamic": {
+			"import": "./dist/next/dynamic.js",
+			"types": "./dist/src/next/dynamic.d.ts"
+		},
+		"./next/env": {
+			"import": "./dist/next/env.js",
+			"types": "./dist/src/next/env.d.ts"
+		},
+		"./next/error": {
+			"import": "./dist/next/error.js",
+			"types": "./dist/src/next/error.d.ts"
+		},
+		"./next/font": {
+			"import": "./dist/next/font.js",
+			"types": "./dist/src/next/font.d.ts"
+		},
+		"./next/headers": {
+			"import": "./dist/next/headers.js",
+			"types": "./dist/src/next/headers.d.ts"
+		},
+		"./next/navigation": {
+			"import": "./dist/next/navigation.js",
+			"types": "./dist/src/next/navigation.d.ts"
+		},
+		"./next/router": {
+			"import": "./dist/next/router.js",
+			"types": "./dist/src/next/router.d.ts"
+		},
+		"./next/server": {
+			"import": "./dist/next/server.js",
+			"types": "./dist/src/next/server.d.ts"
+		},
+		"./next/third-parties/google": {
+			"import": "./dist/next/thirdParties.js",
+			"types": "./dist/src/next/thirdParties.d.ts"
 		},
 		"./react": {
 			"browser": "./dist/react/browser.js",

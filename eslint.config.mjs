@@ -331,6 +331,24 @@ export default defineConfig([
 		}
 	},
 	{
+		// The Next.js runtime modules stand in for `next/app`, `next/document`,
+		// `next/dynamic`, `next/error` and `next/router`, whose public API is
+		// the module's default export (`import App from 'next/app'`,
+		// `import dynamic from 'next/dynamic'`, `import Router from
+		// 'next/router'`). Converted apps keep those default imports, so these
+		// modules must mirror Next's module shape with a default export.
+		files: [
+			'src/next/app.tsx',
+			'src/next/document.tsx',
+			'src/next/dynamic.tsx',
+			'src/next/error.tsx',
+			'src/next/router.tsx'
+		],
+		rules: {
+			'no-restricted-exports': 'off'
+		}
+	},
+	{
 		// Compile fixtures preserve framework-native React page declarations,
 		// including default convention pages and `never`-returning throw pages.
 		files: ['tests/fixtures/**/react/pages/*.{ts,tsx}'],

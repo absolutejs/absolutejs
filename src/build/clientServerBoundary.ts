@@ -209,6 +209,8 @@ export const findClientProcessEnv = ({
 	source
 }: ScanOptions) => {
 	const found: ClientProcessEnvReference[] = [];
+	// `publicEnv` substitutes the whole object: every read has a value.
+	if (define['process.env'] !== undefined) return found;
 	if (!source.includes('process.env')) return found;
 	const tree = ts.createSourceFile(
 		fileName,

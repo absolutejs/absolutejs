@@ -136,7 +136,7 @@ describe('per-command help', () => {
 
 		expect(
 			lines.filter((line) => line.startsWith('  absolute migrate'))
-		).toHaveLength(2);
+		).toHaveLength(3);
 	});
 
 	test('does not match a command whose name only starts the same way', () => {

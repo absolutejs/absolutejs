@@ -742,6 +742,14 @@ export type BaseBuildConfig = {
 	 *  has a navigation that changes only the query string replace the
 	 *  page instead of handing it new data. See `EnableNavigationOptions`. */
 	navigation?: boolean | Pick<EnableNavigationOptions, 'inPlace'>;
+	/** Environment variables inlined into browser bundles at build time,
+	 *  by name prefix: `'NEXT_PUBLIC_'` (what a converted Next.js app gets),
+	 *  `'VITE_'`, or a list. With it, browser code reads `process.env` the way
+	 *  Next.js builds it: a variable with the prefix is its build-time value,
+	 *  anything else is `undefined`, and the `clientBoundary.processEnv`
+	 *  check has nothing left to report. Only set it for prefixes whose
+	 *  values are meant to be public: they are written into the bundle. */
+	publicEnv?: string | readonly string[];
 	/** What the build enforces at the server/client boundary.
 	 *
 	 *  A module that must never reach a browser bundle says so with
