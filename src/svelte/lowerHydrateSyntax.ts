@@ -10,58 +10,35 @@
  * server markup out of the way while Svelte hydrates and puts it back
  * (build/compileSvelte.ts). See core/hydrateRegion.ts for the rest. */
 
+import {
+	findMarkupRegions,
+	pruneRegionImports
+} from '../build/stripHydrateRegions';
 import { REGION_ATTRIBUTE } from '../core/hydrateRegion';
 
-const OPEN = /<Hydrate(?=[\s/>])([^>]*?)(\/?)>/g;
-const TAG = /<Hydrate(?=[\s/>])[^>]*?(\/?)>|<\/Hydrate\s*>/g;
 const REGION_OPEN = `<div ${REGION_ATTRIBUTE}="never" style="display: contents">`;
-
-/* Where the `</Hydrate>` closing the tag whose start ends at `from` is:
- * its index and the index past it. Nested `<Hydrate>`s are counted. */
-const closingTag = (source: string, from: number) => {
-	TAG.lastIndex = from;
-	let depth = 1;
-	for (let tag = TAG.exec(source); tag; tag = TAG.exec(source)) {
-		if (tag[0].startsWith('</')) depth -= 1;
-		else if (tag[1] !== '/') depth += 1;
-		if (depth === 0) return { end: TAG.lastIndex, start: tag.index };
-	}
-
-	return undefined;
-};
 
 export const lowerSvelteHydrateSyntax = (
 	source: string,
 	mode: 'server' | 'client'
-) => {
-	if (!source.includes('<Hydrate'))
-		return { code: source, transformed: false };
-	let output = '';
-	let position = 0;
-	OPEN.lastIndex = 0;
-	for (let open = OPEN.exec(source); open; open = OPEN.exec(source)) {
-		const [, attributes = '', selfClosing] = open;
-		if (!/(^|\s)never(\s|=|$)/.test(attributes)) continue;
-		const contentStart = OPEN.lastIndex;
-		const closed =
-			selfClosing === '/'
-				? { end: contentStart, start: contentStart }
-				: closingTag(source, contentStart);
-		if (!closed) break;
+): { code: string; transformed: boolean } => {
+	const regions = findMarkupRegions(source);
+	if (regions.length === 0) return { code: source, transformed: false };
+	const code = regions.reduceRight((text, region) => {
 		// A region inside a region is part of the outer one's markup.
 		const children =
 			mode === 'server'
 				? lowerSvelteHydrateSyntax(
-						source.slice(contentStart, closed.start),
+						source.slice(region.contentStart, region.contentEnd),
 						mode
 					).code
 				: '';
-		output += `${source.slice(position, open.index)}${REGION_OPEN}${children}</div>`;
-		position = closed.end;
-		OPEN.lastIndex = closed.end;
-	}
 
-	if (position === 0) return { code: source, transformed: false };
+		return `${text.slice(0, region.open)}${REGION_OPEN}${children}</div>${text.slice(region.end)}`;
+	}, source);
 
-	return { code: output + source.slice(position), transformed: true };
+	return {
+		code: mode === 'client' ? pruneRegionImports(source, code) : code,
+		transformed: true
+	};
 };

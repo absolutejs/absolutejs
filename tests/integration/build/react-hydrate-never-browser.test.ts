@@ -35,7 +35,7 @@ type Props = { version: number };
 const Report = async ({ version }: Props) => {
 	await new Promise((done) => setTimeout(done, 5));
 
-	return <p id="report">report v{version} rendered on the server</p>;
+	return <p id="report">report v{version} from the region-only component</p>;
 };
 
 export function HydratePage({ version }: Props) {
@@ -184,7 +184,7 @@ describe('<Hydrate never> on a React page', () => {
 					'clicks 2'
 			);
 			expect(await page.textContent('#report')).toBe(
-				'report v1 rendered on the server'
+				'report v1 from the region-only component'
 			);
 
 			// The server's data changes; the page is refreshed in place.
@@ -202,7 +202,7 @@ describe('<Hydrate never> on a React page', () => {
 				await page.evaluate(() => Reflect.get(window, '__outcome'))
 			).toBe('updated');
 			expect(await page.textContent('#report')).toBe(
-				'report v2 rendered on the server'
+				'report v2 from the region-only component'
 			);
 			expect(await page.textContent('#outside')).toBe('outside v2');
 			expect(await page.textContent('#clicks')).toBe('clicks 2');
@@ -214,7 +214,7 @@ describe('<Hydrate never> on a React page', () => {
 			expect(scripts.length).toBeGreaterThan(0);
 			expect(
 				scripts.filter((script) =>
-					script.includes('rendered on the server')
+					script.includes('from the region-only component')
 				)
 			).toEqual([]);
 			expect(

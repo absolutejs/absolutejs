@@ -37,7 +37,7 @@ await new Promise((done) => setTimeout(done, 5));
 </script>
 
 <template>
-	<p id="report">report v{{ props.version }} rendered on the server</p>
+	<p id="report">report v{{ props.version }} from the region-only component</p>
 </template>
 `;
 
@@ -72,7 +72,7 @@ const SVELTE_REPORT = `<script lang="ts">
 	let { version }: { version: number } = $props();
 </script>
 
-<p id="report">report v{version} rendered on the server</p>
+<p id="report">report v{version} from the region-only component</p>
 `;
 
 const SVELTE_PAGE = `<script lang="ts">
@@ -190,15 +190,20 @@ describe.each([
 		if (!app) throw new Error('fixture app is not running');
 		app.state.version = 1;
 		const html = await (await fetch(`${app.baseUrl}${path}`)).text();
-		expect(html).toContain('report v1 rendered on the server');
+		expect(html).toContain('report v1 from the region-only component');
 		expect(html).toContain('data-absolute-region="never"');
 
 		const errors: string[] = [];
 		const messages: string[] = [];
+		const scripts: string[] = [];
 		const session = await openPage(`${app.baseUrl}${path}`, {
 			consoleLog: (message) => messages.push(message),
 			onPage: (page) => {
 				page.on('pageerror', (error) => errors.push(error.message));
+				page.on('response', async (response) => {
+					if (response.request().resourceType() !== 'script') return;
+					scripts.push(await response.text().catch(() => ''));
+				});
 			}
 		});
 		try {
@@ -216,7 +221,7 @@ describe.each([
 					'clicks 2'
 			);
 			expect((await page.textContent('#report'))?.trim()).toBe(
-				'report v1 rendered on the server'
+				'report v1 from the region-only component'
 			);
 			expect(await page.textContent('#second')).toBe('second root');
 
@@ -234,7 +239,7 @@ describe.each([
 				await page.evaluate(() => Reflect.get(window, '__outcome'))
 			).toBe('updated');
 			expect((await page.textContent('#report'))?.trim()).toBe(
-				'report v2 rendered on the server'
+				'report v2 from the region-only component'
 			);
 			expect(await page.textContent('#second')).toBe('second root');
 			expect((await page.textContent('#outside'))?.trim()).toBe(
@@ -247,6 +252,13 @@ describe.each([
 				await page.evaluate(() => Reflect.get(window, '__sameDocument'))
 			).toBe(true);
 			expect(errors).toEqual([]);
+			// The region's component is not in the browser's code at all.
+			expect(scripts.length).toBeGreaterThan(0);
+			expect(
+				scripts.filter((script) =>
+					script.includes('from the region-only component')
+				)
+			).toEqual([]);
 			expect(
 				messages.filter((message) =>
 					/hydrat|mismatch|\[Vue warn\]|svelte/i.test(message)
