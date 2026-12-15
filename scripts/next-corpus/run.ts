@@ -14,13 +14,16 @@ import { convertExample } from './convert';
 const [examplesDir, workDir, tarball, ...only] = process.argv.slice(2);
 if (!examplesDir || !workDir || !tarball) throw new Error('usage: run.ts <examples dir> <work dir> <framework .tgz> [name…]');
 
+/* Output goes to files, not pipes: a grandchild that keeps a pipe open
+   would leave a read waiting forever. */
 const run = async (command: string[], cwd: string, timeoutMs: number) => {
-	const child = Bun.spawn(command, { cwd, env: { ...process.env, NODE_ENV: 'production' }, stderr: 'pipe', stdout: 'pipe' });
-	const timer = setTimeout(() => child.kill(), timeoutMs);
-	const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+	const log = join(cwd, '.corpus-command.log');
+	const child = Bun.spawn(command, { cwd, env: { ...process.env, NODE_ENV: 'production' }, stderr: Bun.file(log), stdout: Bun.file(log) });
+	const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+	const code = await child.exited;
 	clearTimeout(timer);
 
-	return { code: await child.exited, output: `${stdout}\n${stderr}` };
+	return { code, output: await Bun.file(log).text().catch(() => '') };
 };
 
 const tail = (text: string, lines = 12) => text.replace(/\x1b\[[0-9;]*m/g, '').trim().split('\n').slice(-lines).join('\n');
@@ -31,10 +34,10 @@ const crawl = async (origin: string, start: string[]) => {
 	while (queue.length > 0 && seen.size < 30) {
 		const path = queue.shift() ?? '/';
 		if (seen.has(path)) continue;
-		const response = await fetch(`${origin}${path}`, { redirect: 'manual' }).catch(() => undefined);
+		const response = await fetch(`${origin}${path}`, { redirect: 'manual', signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
 		seen.set(path, response?.status ?? 0);
 		if (!response || !(response.headers.get('content-type') ?? '').includes('text/html')) continue;
-		const html = await response.text();
+		const html = await response.text().catch(() => '');
 		for (const match of html.matchAll(/href="(\/[^"#?]*)/g)) {
 			const href = match[1] ?? '';
 			if (!href.startsWith('/_') && !/\.[a-z0-9]+$/i.test(href) && !href.startsWith('/api/') && !seen.has(href)) queue.push(href);
@@ -78,19 +81,21 @@ for (const name of names) {
 			continue;
 		}
 		port += 1;
-		const server = Bun.spawn([join(to, 'node_modules/.bin/absolute'), 'start'], { cwd: to, env: { ...process.env, PORT: String(port) }, stderr: 'pipe', stdout: 'pipe' });
+		const serverLog = join(to, '.corpus-server.log');
+		const server = Bun.spawn([join(to, 'node_modules/.bin/absolute'), 'start'], { cwd: to, env: { ...process.env, PORT: String(port) }, stderr: Bun.file(serverLog), stdout: Bun.file(serverLog) });
 		const origin = `http://127.0.0.1:${port}`;
 		let up = false;
 		for (let attempt = 0; attempt < 120 && !up; attempt += 1) {
-			up = await fetch(origin).then(() => true, () => false);
+			up = await fetch(origin, { signal: AbortSignal.timeout(5_000) }).then(() => true, () => false);
 			if (!up) await Bun.sleep(500);
 		}
 		const staticRoutes = Object.keys(plan.writes)
 			.filter((path) => /\/routes\/.*\.[jt]sx$/.test(`/${path}`) && !/\/(layout|error|not-found)\.[jt]sx$/.test(path) && !path.includes('['))
 			.map((path) => `/${path.replace(/^(src\/)?routes\//, '').replace(/\.[jt]sx$/, '').replace(/(^|\/)index$/, '')}`.replace(/\/$/, '') || '/');
 		result.pages = up ? await crawl(origin, ['/', ...staticRoutes]) : {};
-		server.kill();
-		const log = await new Response(server.stderr).text() + await new Response(server.stdout).text();
+		server.kill('SIGKILL');
+		await Promise.race([server.exited, Bun.sleep(5_000)]);
+		const log = await Bun.file(serverLog).text().catch(() => '');
 		const errors = [...log.replace(/\x1b\[[0-9;]*m/g, '').matchAll(/\[SSR\][^\n]*\n[^\n]*\n?[^\n]*/g)].map((match) => match[0]).slice(0, 3);
 		if (!up) result.error = tail(log);
 		if (errors.length > 0) result.ssrErrors = errors;

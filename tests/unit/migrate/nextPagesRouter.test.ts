@@ -44,6 +44,37 @@ export const A = () => <><Head><title>Hi</title></Head><p /></>;`);
 	});
 });
 
+describe('next.config', () => {
+	test('redirects, rewrites, headers, basePath and images carry over; the rest is reported', async () => {
+		const { convertNextConfig } = await import('../../../src/migrate/next/config');
+		const result = convertNextConfig('next.config.js', `/** @type {import('next').NextConfig} */
+const nextConfig = {
+	reactStrictMode: true,
+	basePath: '/docs',
+	images: { domains: ['cdn.example.com'], formats: ['image/avif', 'image/webp'] },
+	async redirects() {
+		return [
+			{ source: '/old/:path*', destination: '/new/:path*', permanent: true },
+			{ source: '/temp', destination: '/', permanent: false },
+			{ source: '/x', has: [{ type: 'query', key: 'a' }], destination: '/y', permanent: false }
+		];
+	},
+	rewrites: async () => [{ source: '/p/:id', destination: '/products/:id' }],
+	headers: async () => [{ source: '/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=60' }] }],
+	webpack: (config) => config,
+};
+module.exports = nextConfig;`);
+		expect(result.entries).toContain("basePath: \"/docs\"");
+		expect(result.entries).toContain('images: {"remotePatterns":[{hostname: "cdn.example.com"}],"formats":["avif","webp"]}'.replace(/"(remotePatterns|formats)":/g, '$1: '));
+		expect(result.entries.find((entry) => entry.startsWith('redirects'))).toContain('{ from: "/old/*", to: "/new/*" }');
+		expect(result.entries.find((entry) => entry.startsWith('redirects'))).toContain('{ from: "/temp", to: "/", status: 307 }');
+		expect(result.entries.find((entry) => entry.startsWith('rewrites'))).toContain('{ from: "/p/:id", to: "/products/:id" }');
+		expect(result.entries.find((entry) => entry.startsWith('headers'))).toContain('{ path: "/*", headers: {"Cache-Control":"public, max-age=60"} }');
+		expect(result.complete).toBe(false);
+		expect(result.findings.map((finding) => finding.message).join('\n')).toMatch(/has.*missing[\s\S]*webpack/);
+	});
+});
+
 describe('relative imports across moves', () => {
 	test('a moved file and a file importing it both point at the new place', () => {
 		const result = rebaseImports(
@@ -97,7 +128,8 @@ export const getStaticProps = async ({ params }) => ({ props: { post: toPost(par
 		expect(page).not.toContain('lib/posts');
 		expect(page).toContain("import { Card } from '../../components/Card';");
 		expect(page).toContain("import type { getStaticProps } from './[slug].server';");
-		expect(page).toContain('export default withNextPage(Post, "/blog/[slug]");');
+		expect(page).toContain('export default withNextPage(Post, "/blog/[slug]", NextApp);');
+		expect(page).toContain("import NextApp from '../../shell/_app';");
 		expect(server).toContain("import { posts } from '../../lib/posts';");
 		expect(server).toContain('const toPost =');
 		expect(server).toContain('export const load = fromGetStaticProps(getStaticProps, ROUTE);');
@@ -107,16 +139,15 @@ export const getStaticProps = async ({ params }) => ({ props: { post: toPost(par
 
 	test('a .js page becomes .jsx; an anonymous default export is wrapped; an optional catch-all also serves its own path', () => {
 		expect(result.writes['routes/index.jsx']).toContain('<Link href="/blog/a">A</Link>');
-		expect(result.writes['routes/index.jsx']).toContain('export default withNextPage(Home, "/");');
-		expect(result.writes['routes/docs/[...path].jsx']).toContain('export default withNextPage(() => <p>docs</p>, "/docs/[[...path]]");');
+		expect(result.writes['routes/index.jsx']).toContain('export default withNextPage(Home, "/", NextApp);');
+		expect(result.writes['routes/docs/[...path].jsx']).toContain('export default withNextPage(() => <p>docs</p>, "/docs/[[...path]]", NextApp);');
 		expect(result.writes['routes/docs/index.jsx']).toBe("export { default } from './[...path]';\n");
 		expect(result.writes['routes/docs/[...path].server.ts']).toContain('catchAll: ["path"]');
 	});
 
 	test('_app runs under the root layout, API routes are mounted, the project files follow', () => {
 		expect(result.writes['shell/_app.tsx']).toContain("import '../styles.css';");
-		expect(result.writes['routes/layout.tsx']).toContain("import App from '../shell/_app';");
-		expect(result.writes['routes/layout.tsx']).toContain('nextRootLayout({ App })');
+		expect(result.writes['routes/layout.tsx']).toContain('export default nextRootLayout();');
 		expect(result.writes['server/api/posts/[id].ts']).toBeDefined();
 		expect(result.writes['src/backend/server.ts']).toContain(`.all("/api/posts/:id", nextApiRoute(api0, { pattern: "/api/posts/[id]" }))`);
 		const pkg = JSON.parse(result.writes['package.json'] ?? '{}');

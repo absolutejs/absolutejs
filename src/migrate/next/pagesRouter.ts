@@ -14,6 +14,7 @@
 
 import type TypeScript from 'typescript';
 import { ts } from '../../utils/lazyTypescript';
+import { convertNextConfig } from './config';
 import { type RebaseEntry, rebaseImports } from './imports';
 import { rewriteNextSource } from './jsx';
 import {
@@ -225,7 +226,7 @@ const importForNames = (statement: TypeScript.ImportDeclaration, source: TypeScr
 	if (bindings && ts.isNamespaceImport(bindings)) {
 		if (!names.has(bindings.name.text)) return defaultName ? `import ${typeOnly}${defaultName} from ${from};` : undefined;
 		parts.push(`* as ${bindings.name.text}`);
-	} else if (bindings) {
+	} else if (bindings && ts.isNamedImports(bindings)) {
 		const kept = bindings.elements.filter((element) => names.has(element.name.text)).map((element) => element.getText(source));
 		if (kept.length > 0) parts.push(`{ ${kept.join(', ')} }`);
 	}
@@ -262,9 +263,10 @@ const insertAfterImports = (path: string, text: string, line: string) => {
 
 /* ---- The default export, wrapped so `useRouter` knows the route. ---- */
 
-const wrapDefaultExport = (path: string, text: string, pattern: string, findings: NextFinding[]) => {
+/** `app`: the import specifier of the moved `_app`, from this page. */
+const wrapDefaultExport = (path: string, text: string, pattern: string, findings: NextFinding[], app?: string) => {
 	const source = parseSource(path, text);
-	const call = (expression: string) => `withNextPage(${expression}, ${JSON.stringify(pattern)})`;
+	const call = (expression: string) => `withNextPage(${expression}, ${JSON.stringify(pattern)}${app ? ', NextApp' : ''})`;
 	const edits: TextEdit[] = [];
 	let wrapped = false;
 	for (const statement of source.statements) {
@@ -298,11 +300,9 @@ const wrapDefaultExport = (path: string, text: string, pattern: string, findings
 
 		return text;
 	}
-	if (/\.getLayout\b/.test(text)) {
-		findings.push({ file: path, message: '`Page.getLayout` is not applied (the page reaches `_app` through the layout); wrap the page in its layout directly.', severity: 'manual' });
-	}
+	const imports = [`import { withNextPage } from '${NEXT}/router';`, ...(app ? [`import NextApp from '${app}';`] : [])];
 
-	return insertAfterImports(path, applyEdits(text, edits), `import { withNextPage } from '${NEXT}/router';`);
+	return insertAfterImports(path, applyEdits(text, edits), imports.join('\n'));
 };
 
 /* ---- The whole project. ---- */
@@ -419,6 +419,8 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 
 	// Generated server modules read their imports as the page did.
 	const serverOf = new Map<string, string>();
+	const app = routes.find((route) => route.kind === 'app');
+	const appFrom = (target: string) => (app ? relativeSpecifier(target, app.target) : undefined);
 	const errorCount = routes.filter((route) => route.kind === 'error').length;
 	for (const route of routes) {
 		const original = files.get(route.source) ?? '';
@@ -432,7 +434,7 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 		if (route.kind === 'page') {
 			const split = splitDataFunctions(route.source, text, findings);
 			dataFunctions += split.dataFunctions.length;
-			text = wrapDefaultExport(route.source, split.page, route.pattern, findings);
+			text = wrapDefaultExport(route.source, split.page, route.pattern, findings, appFrom(route.target));
 			const dynamic = route.pattern.includes('[');
 			if (split.dataFunctions.length > 0 || dynamic) {
 				const serverPath = route.target.replace(/\.[jt]sx$/, '.server.ts');
@@ -454,6 +456,7 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 				}
 			}
 		}
+		if (route.kind === 'not-found') text = wrapDefaultExport(route.source, text, '/404', findings, appFrom(route.target));
 		if (route.kind === 'app' && /\bgetInitialProps\b/.test(text)) {
 			findings.push({ file: route.source, message: '`App.getInitialProps` is not run: pages get their data from their own `load`.', severity: 'manual' });
 		}
@@ -466,16 +469,14 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 		writes[route.target] = text;
 	}
 
-	// The root layout: `_app` inside `_document`.
-	const app = routes.find((route) => route.kind === 'app');
+	// The root layout: the document (`_app` wraps each page instead).
 	const document = routes.find((route) => route.kind === 'document');
 	const layoutPath = join(base, 'routes', 'layout.tsx');
-	const shellImports = [app && `import App from '${relativeSpecifier(layoutPath, app.target)}';`, document && `import Document from '${relativeSpecifier(layoutPath, document.target)}';`].filter(Boolean);
 	writes[layoutPath] = [
 		`import { nextRootLayout } from '${NEXT}/app';`,
-		...shellImports,
+		...(document ? [`import Document from '${relativeSpecifier(layoutPath, document.target)}';`] : []),
 		'',
-		`export default nextRootLayout(${app || document ? `{ ${[app && 'App', document && 'Document'].filter(Boolean).join(', ')} }` : ''});`,
+		`export default nextRootLayout(${document ? '{ Document }' : ''});`,
 		''
 	].join('\n');
 
@@ -526,7 +527,6 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 /* ---- package.json, tsconfig, absolute.config.ts, next.config. ---- */
 
 const NEXT_PACKAGES = /^(next|eslint-config-next|@next\/.*)$/;
-const IGNORABLE_CONFIG = new Set(['eslint', 'poweredByHeader', 'reactStrictMode', 'swcMinify', 'typescript']);
 
 const indentOf = (text: string) => text.match(/^\{\s*\n([ \t]+)/)?.[1] ?? '  ';
 
@@ -587,60 +587,31 @@ const projectFiles = ({
 		writes['tsconfig.json'] = `${JSON.stringify({ ...config, compilerOptions: options, include }, null, indentOf(tsconfigText))}\n`;
 	}
 
+	const configPath = [...files.keys()].find((path) => /^next\.config\.(?:[cm]?js|ts)$/.test(path));
+	const configText = configPath ? files.get(configPath) : undefined;
+	const config = configPath && configText !== undefined ? convertNextConfig(configPath, configText) : { complete: true, entries: [], findings: [] };
+	findings.push(...config.findings);
+	if (configPath && config.complete) deletes.push(configPath);
+
 	const hasPublic = [...files.keys()].some((path) => path.startsWith('public/'));
+	const entries = [
+		"buildDirectory: 'build'",
+		'fileRoutes: true',
+		...config.entries,
+		...(hasPublic ? ["publicDirectory: 'public'"] : []),
+		// Next inlines NEXT_PUBLIC_* into browser code; other variables read as undefined there.
+		"publicEnv: 'NEXT_PUBLIC_'",
+		`reactDirectory: '${base}'`
+	];
 	writes['absolute.config.ts'] = [
 		"import { defineConfig } from '@absolutejs/absolute';",
 		'',
 		'export default defineConfig({',
-		"\tbuildDirectory: 'build',",
-		'\tfileRoutes: true,',
-		...(hasPublic ? ["\tpublicDirectory: 'public',"] : []),
-		`\treactDirectory: '${base === '.' ? '.' : base}'`,
+		entries.map((entry) => `\t${entry}`).join(',\n'),
 		'});',
 		''
 	].join('\n');
 
-	const configPath = [...files.keys()].find((path) => /^next\.config\.(?:[cm]?js|ts)$/.test(path));
-	const configText = configPath ? files.get(configPath) : undefined;
-	if (configPath && configText !== undefined) {
-		const kept = configKeys(configPath, configText).filter((key) => !IGNORABLE_CONFIG.has(key));
-		if (kept.length === 0) deletes.push(configPath);
-		else {
-			findings.push({
-				file: configPath,
-				message: `Kept for review: ${kept.map((key) => `\`${key}\``).join(', ')} ${kept.length === 1 ? 'has' : 'have'} no automatic counterpart yet (images → \`images\` in absolute.config.ts; redirects/rewrites/headers → Elysia routes).`,
-				severity: 'manual'
-			});
-		}
-	}
-
 	return { deletes, writes };
 };
 
-/* The top-level keys of the object next.config exports (directly, through
-   a variable, or through a `withX({...})` wrapper). */
-const configKeys = (path: string, text: string) => {
-	const source = parseSource(path, text);
-	let found: TypeScript.ObjectLiteralExpression | undefined;
-	const consider = (node: TypeScript.Node | undefined) => {
-		if (found || !node) return;
-		if (ts.isObjectLiteralExpression(node)) found = node;
-		else if (ts.isCallExpression(node)) node.arguments.forEach(consider);
-		else if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) consider(node.expression);
-		else if (ts.isArrowFunction(node) && !ts.isBlock(node.body)) consider(node.body);
-	};
-	for (const statement of source.statements) {
-		if (ts.isVariableStatement(statement)) {
-			for (const declaration of statement.declarationList.declarations) {
-				if (/config/i.test(declaration.name.getText(source))) consider(declaration.initializer);
-			}
-		}
-	}
-	for (const statement of source.statements) {
-		if (ts.isExportAssignment(statement)) consider(statement.expression);
-		if (ts.isExpressionStatement(statement) && ts.isBinaryExpression(statement.expression) && statement.expression.left.getText(source) === 'module.exports') consider(statement.expression.right);
-	}
-	if (!found) return ['(not an object literal)'];
-
-	return found.properties.flatMap((property) => (property.name ? [property.name.getText(source)] : []));
-};

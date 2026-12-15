@@ -63,6 +63,7 @@ export const CONFIG_KEYS = [
 	'port',
 	'postcss',
 	'publicDirectory',
+	'publicEnv',
 	'pwa',
 	'rateLimit',
 	'reactDirectory',

@@ -102,9 +102,27 @@ describe('router hooks', () => {
 		expect(html).toContain('/blog/[slug]|/blog/hello?tab=2|{&quot;tab&quot;:&quot;2&quot;,&quot;slug&quot;:&quot;hello&quot;}|/blog/hello|2|{&quot;slug&quot;:&quot;hello&quot;}');
 	});
 
+	test('_app wraps the page with its props as pageProps, Component being the page', () => {
+		const Page = ({ title }: { title?: string }) => <h1>{title}</h1>;
+		const App = ({ Component, pageProps }: { Component: typeof Page; pageProps: { title?: string } }) => <main data-title={pageProps.title}><Component {...pageProps} /></main>;
+		const Wrapped = withNextPage(Page, '/', App);
+		expect(renderToString(<Wrapped title="Hi" url="/" />)).toBe('<main data-title="Hi"><h1>Hi</h1></main>');
+	});
+
 	test('formatNextUrl fills a pattern from a query object', () => {
 		expect(formatNextUrl({ pathname: '/blog/[slug]', query: { page: 2, slug: 'a b' } })).toBe('/blog/a%20b?page=2');
 		expect(formatNextUrl({ pathname: '/docs/[...rest]', query: { rest: ['x', 'y'] } })).toBe('/docs/x/y');
 		expect(formatNextUrl('/plain')).toBe('/plain');
+	});
+});
+
+describe('publicEnv', () => {
+	test('browser process.env holds only the public prefix, plus NODE_ENV', async () => {
+		const { resolvePublicEnvDefine } = await import('../../../src/build/resolveBuildMode');
+		const define = resolvePublicEnvDefine('NEXT_PUBLIC_', { NEXT_PUBLIC_A: 'a', SECRET: 's' }, { NODE_ENV: 'production' });
+		expect(JSON.parse(define['process.env'] ?? '{}')).toEqual({ NEXT_PUBLIC_A: 'a', NODE_ENV: 'production' });
+		expect(resolvePublicEnvDefine(undefined, { NEXT_PUBLIC_A: 'a' })).toEqual({});
+		const { findClientProcessEnv } = await import('../../../src/build/clientServerBoundary');
+		expect(findClientProcessEnv({ define, fileName: 'a.ts', source: 'export const s = process.env.SECRET;' })).toEqual([]);
 	});
 });

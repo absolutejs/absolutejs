@@ -9,6 +9,7 @@
  * gets soft navigation when the framework's router takes over the links. */
 
 import { type ComponentType, createContext, createElement, useContext } from 'react';
+import { type Renderable, renderComponent } from './component';
 import { NEXT_ROUTE_PROP, type NextParams, type NextRouteProp } from './route';
 
 type RouteState = { params: NextParams; pattern: string; url: string };
@@ -28,17 +29,20 @@ const readRouteProp = (props: Record<string, unknown>): NextRouteProp | null => 
 		: null;
 };
 
-/** Wraps a converted page so `useRouter` knows its route. */
+/** Wraps a converted page so `useRouter` knows its route, inside the
+ *  app's `_app` when it has one (`<App Component={Page} pageProps={props} />`). */
 export const withNextPage = <Props extends Record<string, unknown>>(
 	Page: ComponentType<Props>,
-	pattern: string
+	pattern: string,
+	App?: Renderable
 ) => {
 	const NextPage = (props: Props) => {
 		const route = readRouteProp(props);
 		const url = typeof props.url === 'string' ? props.url : currentUrl();
 		const value: RouteState = { params: route?.params ?? {}, pattern: route?.pattern ?? pattern, url };
+		const page = App ? renderComponent(App, { Component: Page, pageProps: props }) : createElement(Page, props);
 
-		return createElement(NextRouteContext.Provider, { value }, createElement(Page, props));
+		return createElement(NextRouteContext.Provider, { value }, page);
 	};
 	NextPage.displayName = Page.displayName || Page.name || 'NextPage';
 
