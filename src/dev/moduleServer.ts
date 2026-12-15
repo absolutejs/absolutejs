@@ -27,6 +27,7 @@ import {
 	createAwaitScopeClassCapture,
 	lowerSvelteAwaitSlotSyntax
 } from '../svelte/lowerAwaitSlotSyntax';
+import { lowerSvelteHydrateSyntax } from '../svelte/lowerHydrateSyntax';
 import { lowerSvelteIslandSyntax } from '../svelte/lowerIslandSyntax';
 import { lazyModuleRegistration } from '../svelte/router/lazyModule';
 import type { DevPageEntry, StylePreprocessorConfig } from '../../types/build';
@@ -1157,7 +1158,10 @@ const transformSvelteFile = async (
 		: (lowerSvelteRoutePages(raw, svelteCompiler.parse) ?? raw);
 	const loweredAwaitSource = isModule
 		? { code: raw, transformed: false }
-		: lowerSvelteAwaitSlotSyntax(routed, filePath);
+		: lowerSvelteAwaitSlotSyntax(
+				lowerSvelteHydrateSyntax(routed, 'client').code,
+				filePath
+			);
 	const loweredSource = isModule
 		? loweredAwaitSource
 		: lowerSvelteIslandSyntax(loweredAwaitSource.code, 'client');
@@ -1739,8 +1743,9 @@ const transformAndCache = async (
 			};
 			let sourcePath = filePath;
 			if (!(await fileExists(sourcePath))) {
-				const { getFrameworkGeneratedDir } =
-					await import('../utils/generatedDir');
+				const { getFrameworkGeneratedDir } = await import(
+					'../utils/generatedDir'
+				);
 				const generatedAngularRoot = getFrameworkGeneratedDir(
 					'angular'
 				).replace(/\\/g, '/');
@@ -1769,8 +1774,9 @@ const transformAndCache = async (
 						resolve(projectRoot, tail)
 					];
 					try {
-						const { loadConfig } =
-							await import('../utils/loadConfig');
+						const { loadConfig } = await import(
+							'../utils/loadConfig'
+						);
 						const cfg = await loadConfig();
 						const angularDir =
 							cfg.angularDirectory &&
@@ -1858,10 +1864,12 @@ const transformAndCache = async (
 	if (isAngularGeneratedJs) {
 		const userAngularRoot = await getAngularUserRoot(projectRoot);
 		if (userAngularRoot) {
-			const { applyAngularHmrInjection } =
-				await import('./angular/hmrInjectionPlugin');
-			const { getFrameworkGeneratedDir } =
-				await import('../utils/generatedDir');
+			const { applyAngularHmrInjection } = await import(
+				'./angular/hmrInjectionPlugin'
+			);
+			const { getFrameworkGeneratedDir } = await import(
+				'../utils/generatedDir'
+			);
 			const generatedAngularRoot = getFrameworkGeneratedDir('angular');
 			const transformed = applyAngularHmrInjection(content, filePath, {
 				generatedAngularRoot,

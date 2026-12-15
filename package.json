@@ -299,6 +299,14 @@
 			"import": "./dist/svelte/components/Head.svelte",
 			"types": "./dist/svelte/components/Head.svelte.d.ts"
 		},
+		"./svelte/components/Hydrate.js": {
+			"import": "./dist/svelte/components/Hydrate.svelte",
+			"types": "./dist/svelte/components/Hydrate.svelte.d.ts"
+		},
+		"./svelte/components/Hydrate.svelte": {
+			"import": "./dist/svelte/components/Hydrate.svelte",
+			"types": "./dist/svelte/components/Hydrate.svelte.d.ts"
+		},
 		"./svelte/components/Image.js": {
 			"import": "./dist/svelte/components/Image.svelte",
 			"types": "./dist/svelte/components/Image.svelte.d.ts"

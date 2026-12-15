@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import type { Component as SvelteComponent } from 'svelte';
 import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { extname, join, relative, resolve } from 'node:path';
 import { build } from '../../../src/core/build';
 import { setCurrentIslandManifest } from '../../../src/core/islandPageContext';
+import { handleSveltePageRequest } from '../../../src/svelte/pageHandler';
 import { handleVuePageRequest } from '../../../src/vue/pageHandler';
 import { openPage } from '../../helpers/browser';
 import { ensureDistBuild } from '../../helpers/ensureDistBuild';
@@ -66,6 +68,38 @@ const refresh = async () => {
 </template>
 `;
 
+const SVELTE_REPORT = `<script lang="ts">
+	let { version }: { version: number } = $props();
+</script>
+
+<p id="report">report v{version} rendered on the server</p>
+`;
+
+const SVELTE_PAGE = `<script lang="ts">
+	import { onMount } from 'svelte';
+	import Hydrate from '@absolutejs/absolute/svelte/components/Hydrate.svelte';
+	import { invalidate } from '${INVALIDATE}';
+	import Report from '../components/Report.svelte';
+
+	let { version }: { version: number } = $props();
+	let clicks = $state(0);
+	onMount(() => Reflect.set(window, '__pageHydrated', true));
+	const refresh = async () => {
+		Reflect.set(window, '__outcome', await invalidate());
+	};
+</script>
+
+<main id="page">
+	<button id="clicks" type="button" onclick={() => (clicks += 1)}>clicks {clicks}</button>
+	<p id="outside">outside v{version}</p>
+	<button id="refresh" type="button" onclick={refresh}>refresh</button>
+	<Hydrate never>
+		<Report {version} />
+		<p id="second">second root</p>
+	</Hydrate>
+</main>
+`;
+
 type ServedApp = {
 	baseUrl: string;
 	state: { version: number };
@@ -89,6 +123,8 @@ beforeAll(async () => {
 	};
 	await write('vue/components/Report.vue', VUE_REPORT);
 	await write('vue/pages/RegionVue.vue', VUE_PAGE);
+	await write('svelte/components/Report.svelte', SVELTE_REPORT);
+	await write('svelte/pages/RegionSvelte.svelte', SVELTE_PAGE);
 
 	const rel = (path: string) =>
 		relative(process.cwd(), join(fixtureRoot, path));
@@ -96,6 +132,7 @@ beforeAll(async () => {
 		buildDirectory: rel('build'),
 		mode: 'production',
 		options: { throwOnError: true },
+		svelteDirectory: rel('svelte'),
 		vueDirectory: rel('vue')
 	});
 	const manifest = result?.manifest ?? {};
@@ -110,6 +147,15 @@ beforeAll(async () => {
 					headTag: '<head><title>Vue region</title></head>',
 					indexPath: manifest.RegionVueIndex ?? '',
 					pagePath: manifest.RegionVue ?? '',
+					props: { version: state.version },
+					request
+				});
+			if (pathname === '/svelte')
+				return handleSveltePageRequest<
+					SvelteComponent<{ version: number }>
+				>({
+					indexPath: manifest.RegionSvelteIndex ?? '',
+					pagePath: manifest.RegionSvelte ?? '',
 					props: { version: state.version },
 					request
 				});
@@ -136,81 +182,78 @@ afterAll(async () => {
 	await rm(fixtureRoot, { force: true, recursive: true });
 });
 
-describe.each([['vue', '/vue']] as const)(
-	'<Hydrate never> on a %s page',
-	(_framework, path) => {
-		test('the server renders the region, the browser leaves it alone, a refresh renders it again', async () => {
-			if (!app) throw new Error('fixture app is not running');
-			app.state.version = 1;
-			const html = await (await fetch(`${app.baseUrl}${path}`)).text();
-			expect(html).toContain('report v1 rendered on the server');
-			expect(html).toContain('data-absolute-region="never"');
+describe.each([
+	['vue', '/vue'],
+	['svelte', '/svelte']
+] as const)('<Hydrate never> on a %s page', (_framework, path) => {
+	test('the server renders the region, the browser leaves it alone, a refresh renders it again', async () => {
+		if (!app) throw new Error('fixture app is not running');
+		app.state.version = 1;
+		const html = await (await fetch(`${app.baseUrl}${path}`)).text();
+		expect(html).toContain('report v1 rendered on the server');
+		expect(html).toContain('data-absolute-region="never"');
 
-			const errors: string[] = [];
-			const messages: string[] = [];
-			const session = await openPage(`${app.baseUrl}${path}`, {
-				consoleLog: (message) => messages.push(message),
-				onPage: (page) => {
-					page.on('pageerror', (error) => errors.push(error.message));
-				}
-			});
-			try {
-				const { page } = session;
-				await page.waitForFunction(
-					() => Reflect.get(window, '__pageHydrated') === true,
-					undefined,
-					{ timeout: 30_000 }
-				);
-				await page.click('#clicks');
-				await page.click('#clicks');
-				await page.waitForFunction(
-					() =>
-						document
-							.querySelector('#clicks')
-							?.textContent?.trim() === 'clicks 2'
-				);
-				expect((await page.textContent('#report'))?.trim()).toBe(
-					'report v1 rendered on the server'
-				);
-				expect(await page.textContent('#second')).toBe('second root');
-
-				await page.evaluate(() =>
-					Reflect.set(window, '__sameDocument', true)
-				);
-				app.state.version = 2;
-				await page.click('#refresh');
-				await page.waitForFunction(
-					() => Reflect.get(window, '__outcome') !== undefined,
-					undefined,
-					{ timeout: 10_000 }
-				);
-				expect(
-					await page.evaluate(() => Reflect.get(window, '__outcome'))
-				).toBe('updated');
-				expect((await page.textContent('#report'))?.trim()).toBe(
-					'report v2 rendered on the server'
-				);
-				expect(await page.textContent('#second')).toBe('second root');
-				expect((await page.textContent('#outside'))?.trim()).toBe(
-					'outside v2'
-				);
-				expect((await page.textContent('#clicks'))?.trim()).toBe(
-					'clicks 2'
-				);
-				expect(
-					await page.evaluate(() =>
-						Reflect.get(window, '__sameDocument')
-					)
-				).toBe(true);
-				expect(errors).toEqual([]);
-				expect(
-					messages.filter((message) =>
-						/hydrat|mismatch|\[Vue warn\]|svelte/i.test(message)
-					)
-				).toEqual([]);
-			} finally {
-				await session.close();
+		const errors: string[] = [];
+		const messages: string[] = [];
+		const session = await openPage(`${app.baseUrl}${path}`, {
+			consoleLog: (message) => messages.push(message),
+			onPage: (page) => {
+				page.on('pageerror', (error) => errors.push(error.message));
 			}
-		}, 120_000);
-	}
-);
+		});
+		try {
+			const { page } = session;
+			await page.waitForFunction(
+				() => Reflect.get(window, '__pageHydrated') === true,
+				undefined,
+				{ timeout: 30_000 }
+			);
+			await page.click('#clicks');
+			await page.click('#clicks');
+			await page.waitForFunction(
+				() =>
+					document.querySelector('#clicks')?.textContent?.trim() ===
+					'clicks 2'
+			);
+			expect((await page.textContent('#report'))?.trim()).toBe(
+				'report v1 rendered on the server'
+			);
+			expect(await page.textContent('#second')).toBe('second root');
+
+			await page.evaluate(() =>
+				Reflect.set(window, '__sameDocument', true)
+			);
+			app.state.version = 2;
+			await page.click('#refresh');
+			await page.waitForFunction(
+				() => Reflect.get(window, '__outcome') !== undefined,
+				undefined,
+				{ timeout: 10_000 }
+			);
+			expect(
+				await page.evaluate(() => Reflect.get(window, '__outcome'))
+			).toBe('updated');
+			expect((await page.textContent('#report'))?.trim()).toBe(
+				'report v2 rendered on the server'
+			);
+			expect(await page.textContent('#second')).toBe('second root');
+			expect((await page.textContent('#outside'))?.trim()).toBe(
+				'outside v2'
+			);
+			expect((await page.textContent('#clicks'))?.trim()).toBe(
+				'clicks 2'
+			);
+			expect(
+				await page.evaluate(() => Reflect.get(window, '__sameDocument'))
+			).toBe(true);
+			expect(errors).toEqual([]);
+			expect(
+				messages.filter((message) =>
+					/hydrat|mismatch|\[Vue warn\]|svelte/i.test(message)
+				)
+			).toEqual([]);
+		} finally {
+			await session.close();
+		}
+	}, 120_000);
+});

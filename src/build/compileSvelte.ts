@@ -34,6 +34,7 @@ const layoutSpecifier = (pageSource: string, layoutSource: string) => {
 import { getFrameworkGeneratedDir } from '../utils/generatedDir';
 import { buildIslandMetadataExports } from '../islands/sourceMetadata';
 import { createSvelteStylePreprocessor } from './stylePreprocessor';
+import { lowerSvelteHydrateSyntax } from '../svelte/lowerHydrateSyntax';
 import { lowerSvelteIslandSyntax } from '../svelte/lowerIslandSyntax';
 import {
 	createAwaitScopeClassCapture,
@@ -277,8 +278,9 @@ export const compileSvelte = async (
 	stylePreprocessors?: StylePreprocessorConfig,
 	options: CompileSvelteOptions = {}
 ) => {
-	const { compile, compileModule, parse, preprocess } =
-		await import('svelte/compiler');
+	const { compile, compileModule, parse, preprocess } = await import(
+		'svelte/compiler'
+	);
 	const externalCss = options.externalCss === true;
 	const cssMode = externalCss ? 'external' : 'injected';
 	const persistentCache = persistentCaches[cssMode];
@@ -356,12 +358,19 @@ export const compileSvelte = async (
 		const routed = isModule
 			? raw
 			: (lowerSvelteRoutePages(raw, parse) ?? raw);
+		// `<Hydrate never>`: children on the server, nothing in the browser.
+		const regionsServer = isModule
+			? { code: routed, transformed: false }
+			: lowerSvelteHydrateSyntax(routed, 'server');
+		const regionsClient = isModule
+			? regionsServer
+			: lowerSvelteHydrateSyntax(routed, 'client');
 		const loweredAwaitServerSource = isModule
 			? { code: raw, transformed: false }
-			: lowerSvelteAwaitSlotSyntax(routed, src);
+			: lowerSvelteAwaitSlotSyntax(regionsServer.code, src);
 		const loweredAwaitClientSource = isModule
 			? loweredAwaitServerSource
-			: lowerSvelteAwaitSlotSyntax(routed, src);
+			: lowerSvelteAwaitSlotSyntax(regionsClient.code, src);
 		const loweredServerSource = isModule
 			? loweredAwaitServerSource
 			: lowerSvelteIslandSyntax(loweredAwaitServerSource.code, 'server');
@@ -369,6 +378,7 @@ export const compileSvelte = async (
 			? loweredAwaitClientSource
 			: lowerSvelteIslandSyntax(loweredAwaitClientSource.code, 'client');
 		const transformedByLowering =
+			regionsServer.transformed ||
 			loweredAwaitServerSource.transformed ||
 			loweredAwaitClientSource.transformed ||
 			loweredServerSource.transformed ||
@@ -809,6 +819,21 @@ if (lazyRoutes) {
   await preloadLazyRoutes(0);
 }
 
+// <Hydrate never> regions: the client template renders each one empty
+// (svelte/lowerHydrateSyntax.ts), so their server markup is moved out of
+// the way while Svelte hydrates or mounts, and put back after.
+var regionSelector = "[data-absolute-region]";
+var outermostRegions = function () {
+  return Array.prototype.filter.call(target.querySelectorAll(regionSelector), function (region) {
+    return !(region.parentElement && region.parentElement.closest(regionSelector));
+  });
+};
+var detachedRegions = outermostRegions().map(function (region) {
+  var held = document.createDocumentFragment();
+  while (region.firstChild) held.appendChild(region.firstChild);
+  return held;
+});
+
 if (isHMR) {
   if (typeof window.__SVELTE_UNMOUNT__ === "function") {
     try { window.__SVELTE_UNMOUNT__(); } catch (err) { /* ignore */ }
@@ -828,6 +853,11 @@ if (isHMR) {
     restoreTranslation();
   }
 }
+
+outermostRegions().forEach(function (region, index) {
+  var held = detachedRegions[index];
+  if (held && !region.firstChild) region.appendChild(held);
+});
 
 if (typeof window !== "undefined") {
   window.__SVELTE_COMPONENT__ = component;

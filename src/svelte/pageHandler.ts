@@ -47,6 +47,7 @@ import { createSvelteRouterSsr } from './routerSsr';
 import { reportServerError } from '../core/errorReporter';
 import { ABS_RENDER_ATTRS, withRenderSpan } from '../core/renderTracing';
 import type { RenderSpan } from '../../types/tracing';
+import { documentRequestFor, regionsOfDocument } from '../core/hydrateRegion';
 
 type GenericSvelteComponent = SvelteComponent<Record<string, unknown>>;
 type ResolvedSveltePage = {
@@ -175,7 +176,7 @@ const renderSveltePageRequest = async <
 >(
 	input: SveltePageRequestInput<Component>,
 	span: RenderSpan
-) => {
+): Promise<Response> => {
 	// Dev on-demand pages: `asset()` returned `''` for a page that has not
 	// been built yet. Build it now and re-read the manifest; otherwise fall
 	// through to the manifest error so the overlay shows the real cause.
@@ -236,6 +237,18 @@ const renderSveltePageRequest = async <
 			runtimes: [String(ABSOLUTE_MOBILE_PAGE_PROTOCOL_VERSION)]
 		},
 		props: resolvedProps ?? Object.create(null),
+		// `<Hydrate never>` regions, for a page given new data in place:
+		// the page is rendered as a document and only the regions kept.
+		regions: () =>
+			regionsOfDocument(async () =>
+				renderSveltePageRequest(
+					{
+						...input,
+						request: request ? documentRequestFor(request) : request
+					},
+					span
+				)
+			),
 		request,
 		// Web route data: the assets a hovered `<Link>` warms before the
 		// click, read back out of the head content this handler is about
@@ -335,8 +348,9 @@ const renderSveltePageRequest = async <
 					};
 				};
 
-			const { renderToReadableStream } =
-				await import('./renderToReadableStream');
+			const { renderToReadableStream } = await import(
+				'./renderToReadableStream'
+			);
 			const resolvedPage = await resolvePageComponent();
 
 			// Inline per-page compiled CSS so scoped styles ship in the
