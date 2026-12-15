@@ -412,8 +412,8 @@ const assertCompute = async (baseUrl: string) => {
 		});
 	if (nativeFixture)
 		expect(await (await fetch(`${baseUrl}/api/empty`)).json()).toEqual({
-			ok: false,
-			error: { kind: 'Empty' }
+			error: { kind: 'Empty' },
+			ok: false
 		});
 	const exit = await fetch(`${baseUrl}/api/recover`);
 	expect(await exit.json()).toEqual({ code: 'EXIT' });
