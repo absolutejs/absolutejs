@@ -51,6 +51,10 @@ export const buildProviders = (
 	 * client half is in the page index that `compileAngular` generates. */
 	deps.provideClientHydration(
 		deps.withEventReplay(),
+		/* `@defer (hydrate never | on idle | on viewport …)`: a block stays
+		 * server-rendered until its trigger, and its code loads only then
+		 * (never, for `hydrate never`). Needs the client half too. */
+		deps.withIncrementalHydration(),
 		deps.withHttpTransferCacheOptions(
 			buildAbsoluteHttpTransferCacheOptions()
 		)

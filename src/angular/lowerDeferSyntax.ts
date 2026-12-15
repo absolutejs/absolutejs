@@ -529,6 +529,22 @@ const consumeLoweredDeferStep = (input: {
 		template,
 		skipWhitespace(template, resolvedBlock.nextIndex)
 	);
+	/* `hydrate never | on …` is incremental hydration: Angular renders the
+	 * block on the server and decides on the client when, if ever, its code
+	 * loads. That is Angular's own feature, so the block stays native for
+	 * Angular's compiler instead of becoming a streaming slot. */
+	if (isHydrateTrigger(triggerExpression)) {
+		return {
+			changed,
+			cursor: blockContent.cursorAfterResolved,
+			keptNative: true,
+			slotIndex,
+			template:
+				nextLoweredChunk.template +
+				template.slice(deferIndex, blockContent.cursorAfterResolved)
+		};
+	}
+
 	const builtSlot = buildDeferredSlot({
 		cursorAfterResolved: blockContent.cursorAfterResolved,
 		errorHtml: blockContent.errorHtml,
@@ -744,6 +760,9 @@ const buildSlotTemplates = (slot: LoweredAngularDeferSlot) => {
 	return templates.join('');
 };
 
+const isHydrateTrigger = (triggerExpression: string | undefined) =>
+	triggerExpression !== undefined && /\bhydrate\b/.test(triggerExpression);
+
 export const lowerAngularDeferSyntax = (
 	template: string
 ): LoweredAngularDeferResult => {
@@ -768,8 +787,10 @@ export const lowerAngularDeferSyntax = (
 		slots,
 		template
 	});
+	let keptNative = false;
 	while (nextState) {
 		({ changed, cursor, slotIndex, template: loweredTemplate } = nextState);
+		keptNative ||= 'keptNative' in nextState;
 		nextState = consumeLoweredDeferStep({
 			changed,
 			cursor,
@@ -781,7 +802,7 @@ export const lowerAngularDeferSyntax = (
 	}
 
 	const transformedTemplate =
-		slots.length > 0
+		slots.length > 0 || keptNative
 			? loweredTemplate + template.slice(cursor)
 			: template.replaceAll('@defer', '&#64;defer');
 
