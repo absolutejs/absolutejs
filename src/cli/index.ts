@@ -373,9 +373,12 @@ if (command === 'dev') {
 	} else if (target === 'elysia-2') {
 		const { migrateElysia2 } = await import('./scripts/migrateElysia2');
 		migrateElysia2(parseNamedArg('--path') ?? process.cwd(), args);
+	} else if (target === 'next') {
+		const { migrateNext } = await import('./scripts/migrateNext');
+		migrateNext(parseNamedArg('--path') ?? process.cwd(), args);
 	} else if (target || args.includes('--json') || args.includes('--check')) {
 		console.error(
-			'Supported migration target: --target elysia-2 [--check] [--json] [--apply]'
+			'Supported migration targets: --target elysia-2 [--check] [--json] [--apply], --target next [--json] [--apply]'
 		);
 		process.exitCode = 2;
 	} else migrate(parseNamedArg('--path'), args.includes('--apply'));

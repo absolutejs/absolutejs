@@ -134,6 +134,7 @@ export const COMMAND_USAGE: readonly string[] = [
 	'upgrade [--to version] [--dry-run] Apply the migrations between the installed version and a newer one, and list the ones a person has to make',
 	'migrate       Report what moving this project to AbsoluteJS involves',
 	'migrate --replacements [--apply] Tools and rules AbsoluteJS replaces 1:1, checked before and after',
+	'migrate --target next [--apply] Convert a Next.js Pages Router app to file routes',
 	'bun-patch [status|install|remove|reset] Bun with the React Fast Refresh fix (oven-sh/bun#32919)',
 	'scan          Check source exposure, dependencies and registry images',
 	'telemetry     Manage anonymous telemetry',
