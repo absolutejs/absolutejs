@@ -2,7 +2,8 @@
  * never hydrated.
  *
  * Every framework's `Hydrate` renders its children inside one marker
- * element, `<div data-absolute-region="never" style="display: contents">`,
+ * element, `<absolute-region data-absolute-region="never"
+ * style="display: contents">`,
  * and on the client renders the same element around something that never
  * resolves, so the framework leaves the server's markup alone.
  *
@@ -16,23 +17,29 @@
  * of the outer one's markup, so only outermost regions count, on both
  * sides. */
 
+/** The marker element: a custom element, so it is plainly not part of
+ *  the page's layout, and `display: contents` keeps it out of the box
+ *  tree. */
 export const REGION_ATTRIBUTE = 'data-absolute-region';
-
-/** Sent with a route-data request by a page that has regions on screen. */
+export const REGION_TAG = 'absolute-region';
 export const REGIONS_HEADER = 'x-absolute-regions';
 
-const REGION_OPEN = /<div\b[^>]*\sdata-absolute-region(?:=|\s|>|\/)[^>]*>/gi;
-const DIV_TAG = /<div\b[^>]*>|<\/div\s*>/gi;
+const REGION_OPEN = /<absolute-region\b[^>]*>/gi;
+const REGION_TAG_RE = /<absolute-region\b[^>]*>|<\/absolute-region\s*>/gi;
 
-/* The index just past the `</div>` that closes the `<div>` whose start
- * tag ends at `from`, or undefined when the markup ends first. */
-const closingDivEnd = (html: string, from: number) => {
-	DIV_TAG.lastIndex = from;
+/* Where the `</absolute-region>` closing the region whose start tag ends
+ * at `from` is, or undefined when the markup ends first. */
+const closingRegion = (html: string, from: number) => {
+	REGION_TAG_RE.lastIndex = from;
 	let depth = 1;
-	for (let tag = DIV_TAG.exec(html); tag; tag = DIV_TAG.exec(html)) {
+	for (
+		let tag = REGION_TAG_RE.exec(html);
+		tag;
+		tag = REGION_TAG_RE.exec(html)
+	) {
 		depth += tag[0].startsWith('</') ? -1 : 1;
 		if (depth === 0)
-			return { contentEnd: tag.index, end: DIV_TAG.lastIndex };
+			return { contentEnd: tag.index, end: REGION_TAG_RE.lastIndex };
 	}
 
 	return undefined;
@@ -40,6 +47,13 @@ const closingDivEnd = (html: string, from: number) => {
 
 /** The inner markup of every outermost region in a rendered page, in
  *  document order. */
+export const documentRequestFor = (request: Request) => {
+	const headers = new Headers(request.headers);
+	headers.set('accept', 'text/html');
+	headers.delete(REGIONS_HEADER);
+
+	return new Request(request.url, { headers, method: 'GET' });
+};
 export const extractRegionHtml = (html: string) => {
 	const regions: string[] = [];
 	REGION_OPEN.lastIndex = 0;
@@ -49,7 +63,7 @@ export const extractRegionHtml = (html: string) => {
 		open = REGION_OPEN.exec(html)
 	) {
 		const contentStart = REGION_OPEN.lastIndex;
-		const closed = closingDivEnd(html, contentStart);
+		const closed = closingRegion(html, contentStart);
 		if (!closed) break;
 		regions.push(html.slice(contentStart, closed.contentEnd));
 		REGION_OPEN.lastIndex = closed.end;
@@ -57,23 +71,7 @@ export const extractRegionHtml = (html: string) => {
 
 	return regions;
 };
-
-/** Whether a route-data request came from a page with regions on screen. */
-export const wantsRegions = (request: Request | undefined) =>
-	request?.headers.get(REGIONS_HEADER) === '1';
-
-/** `request` as an ordinary document request: what a handler renders
- *  its page for when the page's regions are wanted. */
-export const documentRequestFor = (request: Request) => {
-	const headers = new Headers(request.headers);
-	headers.set('accept', 'text/html');
-	headers.delete(REGIONS_HEADER);
-
-	return new Request(request.url, { headers, method: 'GET' });
-};
-
-/** The regions of the page `render` answers with. For a renderer that
- *  writes its markup in order (Vue, Svelte): the finished document holds
- *  every region complete. */
 export const regionsOfDocument = async (render: () => Promise<Response>) =>
 	extractRegionHtml(await (await render()).text());
+export const wantsRegions = (request: Request | undefined) =>
+	request?.headers.get(REGIONS_HEADER) === '1';

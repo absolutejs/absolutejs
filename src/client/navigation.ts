@@ -109,9 +109,7 @@ type ScrollPosition = { left: number; top: number };
 
 /* Which inline scripts / styles of a fetched page may run here. */
 type ElementTrust =
-	| { kind: 'all' }
-	| { kind: 'none' }
-	| { kind: 'nonce'; nonce: string };
+	{ kind: 'all' } | { kind: 'none' } | { kind: 'nonce'; nonce: string };
 
 type PendingScript = {
 	placeholder: Comment;

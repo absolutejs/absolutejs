@@ -14,9 +14,10 @@ import {
 	findMarkupRegions,
 	pruneRegionImports
 } from '../build/stripHydrateRegions';
-import { REGION_ATTRIBUTE } from '../core/hydrateRegion';
+import { REGION_ATTRIBUTE, REGION_TAG } from '../core/hydrateRegion';
 
-const REGION_OPEN = `<div ${REGION_ATTRIBUTE}="never" style="display: contents">`;
+const REGION_OPEN = `<${REGION_TAG} ${REGION_ATTRIBUTE}="never" style="display: contents">`;
+const REGION_CLOSE = `</${REGION_TAG}>`;
 
 export const lowerSvelteHydrateSyntax = (
 	source: string,
@@ -34,7 +35,7 @@ export const lowerSvelteHydrateSyntax = (
 					).code
 				: '';
 
-		return `${text.slice(0, region.open)}${REGION_OPEN}${children}</div>${text.slice(region.end)}`;
+		return `${text.slice(0, region.open)}${REGION_OPEN}${children}${REGION_CLOSE}${text.slice(region.end)}`;
 	}, source);
 
 	return {

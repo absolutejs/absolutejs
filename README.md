@@ -917,6 +917,20 @@ startIslands({
 If a page has islands but the build produced no bootstrap, the dev server logs
 a warning instead of serving islands that never hydrate.
 
+### Parts of a page that never hydrate
+
+The opposite of an island: a hydrated page with a part that stays server-only. Wrap it in `<Hydrate never>`. That part can hold async components, server-only data, or anything heavy that is only shown:
+
+```tsx
+import { Hydrate } from '@absolutejs/absolute/react/components';
+
+<Hydrate never>
+	<SalesReport quarter={quarter} />
+</Hydrate>;
+```
+
+Vue imports it from `@absolutejs/absolute/vue/components`, Svelte from `@absolutejs/absolute/svelte/components/Hydrate.svelte`, and Angular uses its own `@defer (hydrate never) { … }`. The markup is rendered on the server and left as it is. The children's code is removed from the browser build, along with any import only they used, and islands inside still hydrate. When the page gets new data (`invalidate()`, or a navigation to the same page), the rest of the page keeps its state and the region is rendered again on the server.
+
 ### Security headers and CSP
 
 `secureHeaders()` adds a strict Content-Security-Policy with a fresh nonce

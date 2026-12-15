@@ -237,6 +237,7 @@ const renderSveltePageRequest = async <
 			runtimes: [String(ABSOLUTE_MOBILE_PAGE_PROTOCOL_VERSION)]
 		},
 		props: resolvedProps ?? Object.create(null),
+		request,
 		// `<Hydrate never>` regions, for a page given new data in place:
 		// the page is rendered as a document and only the regions kept.
 		regions: () =>
@@ -249,7 +250,6 @@ const renderSveltePageRequest = async <
 					span
 				)
 			),
-		request,
 		// Web route data: the assets a hovered `<Link>` warms before the
 		// click, read back out of the head content this handler is about
 		// to render.
@@ -348,9 +348,8 @@ const renderSveltePageRequest = async <
 					};
 				};
 
-			const { renderToReadableStream } = await import(
-				'./renderToReadableStream'
-			);
+			const { renderToReadableStream } =
+				await import('./renderToReadableStream');
 			const resolvedPage = await resolvePageComponent();
 
 			// Inline per-page compiled CSS so scoped styles ship in the

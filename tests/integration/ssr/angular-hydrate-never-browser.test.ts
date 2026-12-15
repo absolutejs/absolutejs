@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+	mkdir,
+	mkdtemp,
+	readdir,
+	rm,
+	symlink,
+	writeFile
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { openPage } from '../../helpers/browser';
@@ -211,18 +218,31 @@ const check = async (baseUrl: string, mode: 'dev' | 'start') => {
 	});
 	try {
 		const { page } = session;
-		await page.waitForFunction(() => document.querySelector('#count')?.textContent?.includes('count 0'));
+		await page.waitForFunction(() =>
+			document.querySelector('#count')?.textContent?.includes('count 0')
+		);
 		await Bun.sleep(500);
 		await page.click('#count');
 		await page.click('#count');
-		await page.waitForFunction(() => document.querySelector('#count')?.textContent?.includes('count 2'), undefined, { timeout: 10_000 });
+		await page.waitForFunction(
+			() =>
+				document
+					.querySelector('#count')
+					?.textContent?.includes('count 2'),
+			undefined,
+			{ timeout: 10_000 }
+		);
 		await Bun.sleep(300);
 		const article = await page.textContent('#heavy');
 		expect(article).toContain(`${MARKER} server text`);
 		expect(errors).toEqual([]);
-		expect(messages.filter((message) => /NG0\d+/.test(message))).toEqual([]);
+		expect(messages.filter((message) => /NG0\d+/.test(message))).toEqual(
+			[]
+		);
 		if (mode === 'start') {
-			expect(scripts.filter((script) => script.includes(MARKER))).toEqual([]);
+			expect(scripts.filter((script) => script.includes(MARKER))).toEqual(
+				[]
+			);
 		}
 	} finally {
 		await session.close();

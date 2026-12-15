@@ -1,7 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import type {
 	IslandFramework,
-	IslandHydrateMode,
 	IslandRegistryInput,
 	RuntimeIslandRenderProps
 } from '../../types/island';

@@ -14,7 +14,8 @@ const REGION_SELECTOR = `[${REGION_ATTRIBUTE}]`;
 /** The page's outermost regions, in document order. A region inside
  *  another is part of the outer one's markup. */
 const outermostRegions = () =>
-	typeof document === 'undefined'
+	typeof document === 'undefined' ||
+	typeof document.querySelectorAll !== 'function'
 		? []
 		: Array.from(document.querySelectorAll(REGION_SELECTOR)).filter(
 				(region) => !region.parentElement?.closest(REGION_SELECTOR)
@@ -23,8 +24,11 @@ const outermostRegions = () =>
 export const hasRegions = () => outermostRegions().length > 0;
 
 /** The header a route-data request carries when regions are on screen. */
-export const regionRequestHeaders = (): Record<string, string> =>
-	hasRegions() ? { [REGIONS_HEADER]: '1' } : {};
+const NO_HEADERS: Record<string, string> = {};
+const REGION_HEADERS: Record<string, string> = { [REGIONS_HEADER]: '1' };
+
+export const regionRequestHeaders = () =>
+	hasRegions() ? REGION_HEADERS : NO_HEADERS;
 
 const isStringArray = (value: unknown): value is string[] =>
 	Array.isArray(value) && value.every((entry) => typeof entry === 'string');

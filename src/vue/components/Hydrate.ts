@@ -1,5 +1,5 @@
 import { defineAsyncComponent, defineComponent, Fragment, h } from 'vue';
-import { REGION_ATTRIBUTE } from '../../core/hydrateRegion';
+import { REGION_ATTRIBUTE, REGION_TAG } from '../../core/hydrateRegion';
 
 /* Never loads. Vue hydrating an async component that has not loaded
  * claims the server's markup for it — one node, or one fragment — and
@@ -32,7 +32,7 @@ export const Hydrate = defineComponent({
 		 * never-loading component claims in the browser. */
 		return () =>
 			h(
-				'div',
+				REGION_TAG,
 				{ [REGION_ATTRIBUTE]: 'never', style: 'display: contents' },
 				isBrowser
 					? [h(NeverResolves)]

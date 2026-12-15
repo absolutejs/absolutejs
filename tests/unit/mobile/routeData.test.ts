@@ -51,7 +51,9 @@ describe('web route data', () => {
 		expect(response.headers.get('content-type')).toBe(
 			`${ABSOLUTE_ROUTE_DATA_MEDIA_TYPE}; version=${ABSOLUTE_ROUTE_DATA_PROTOCOL_VERSION}`
 		);
-		expect(response.headers.get('vary')).toBe('Accept, x-absolute-page');
+		expect(response.headers.get('vary')).toBe(
+			'Accept, x-absolute-page, x-absolute-regions'
+		);
 		expect(await response.json()).toEqual({
 			assets: {
 				client: '/vue/client/Account-def.js',
@@ -263,5 +265,54 @@ describe('web route data for the page the browser has mounted', () => {
 
 	test('a request that names no page is answered as before', () => {
 		expect(finalize(routeRequest())).toBeDefined();
+	});
+});
+
+describe('route data for a page with <Hydrate never> regions', () => {
+	const withRegions = (regions: () => Promise<string[]>, ask: boolean) =>
+		finalizeAbsoluteMobilePage({
+			compatibility,
+			props: { displayName: 'Ada' },
+			regions,
+			request: routeRequest({
+				headers: {
+					accept: ABSOLUTE_ROUTE_DATA_MEDIA_TYPE,
+					...(ask ? { 'x-absolute-regions': '1' } : {})
+				}
+			}),
+			route
+		});
+
+	test('carries their markup when the page says it has some', async () => {
+		const response = withRegions(async () => ['<p>one</p>'], true);
+		const body = await response?.json();
+
+		expect(body.regions).toEqual(['<p>one</p>']);
+		expect(body.props).toEqual({ displayName: 'Ada' });
+		// Rendered for this request: never cached.
+		expect(response?.headers.get('etag')).toBeNull();
+	});
+
+	test('renders nothing extra when the page has none', async () => {
+		let rendered = false;
+		const response = withRegions(async () => {
+			rendered = true;
+
+			return [];
+		}, false);
+		const body = await response?.json();
+
+		expect(rendered).toBe(false);
+		expect(body.regions).toBeUndefined();
+	});
+
+	test('a render that fails answers with the error envelope', async () => {
+		const response = withRegions(async () => {
+			throw new Error('boom');
+		}, true);
+
+		const body = await response?.json();
+
+		expect(body?.kind).toBe('error');
 	});
 });

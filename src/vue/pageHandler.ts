@@ -264,6 +264,7 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 			runtimes: [String(ABSOLUTE_MOBILE_PAGE_PROTOCOL_VERSION)]
 		},
 		props: input.props ?? Object.create(null),
+		request,
 		// `<Hydrate never>` regions, for a page given new data in place:
 		// the page is rendered as a document and only the regions kept.
 		regions: () =>
@@ -276,7 +277,6 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 					span
 				)
 			),
-		request,
 		// Web route data: the assets a hovered `<Link>` warms before the
 		// click. Read back out of the head this handler is about to
 		// render, so no manifest key is resolved twice.
@@ -400,9 +400,8 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 
 			const resolvedPage = await resolvePageComponent();
 			const { createSSRApp } = await import('vue');
-			const { renderToString, renderToWebStream } = await import(
-				'vue/server-renderer'
-			);
+			const { renderToString, renderToWebStream } =
+				await import('vue/server-renderer');
 
 			// Match the generated client entry exactly: both sides must use the
 			// page component itself as the app root. Wrapping it in an extra server-

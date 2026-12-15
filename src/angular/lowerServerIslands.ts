@@ -1,6 +1,5 @@
 import type {
 	IslandFramework,
-	IslandHydrateMode,
 	RuntimeIslandRenderProps
 } from '../../types/island';
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';

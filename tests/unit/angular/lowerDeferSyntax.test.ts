@@ -92,7 +92,8 @@ describe('lowerAngularDeferSyntax', () => {
 
 describe('incremental hydration blocks stay native', () => {
 	test('`hydrate never` reaches Angular as written', () => {
-		const template = '<main>@defer (hydrate never) {<heavy-article />}</main>';
+		const template =
+			'<main>@defer (hydrate never) {<heavy-article />}</main>';
 		const result = lowerAngularDeferSyntax(template);
 
 		expect(result.template).toBe(template);
@@ -106,6 +107,8 @@ describe('incremental hydration blocks stay native', () => {
 
 		expect(result.slots).toHaveLength(1);
 		expect(result.template).toContain('<abs-defer-slot');
-		expect(result.template).toContain('@defer (on idle; hydrate on viewport) {<heavy-article />}');
+		expect(result.template).toContain(
+			'@defer (on idle; hydrate on viewport) {<heavy-article />}'
+		);
 	});
 });

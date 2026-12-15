@@ -10,6 +10,6 @@
 	let { children }: { children?: Snippet; never: true } = $props();
 </script>
 
-<div data-absolute-region="never" style="display: contents">
+<absolute-region data-absolute-region="never" style="display: contents">
 	{@render children?.()}
-</div>
+</absolute-region>

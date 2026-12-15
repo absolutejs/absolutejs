@@ -1,5 +1,5 @@
-import { type ReactNode, Suspense } from 'react';
-import { REGION_ATTRIBUTE } from '../../core/hydrateRegion';
+import { createElement, type ReactNode, Suspense } from 'react';
+import { REGION_ATTRIBUTE, REGION_TAG } from '../../core/hydrateRegion';
 
 export type HydrateProps = {
 	children?: ReactNode;
@@ -13,8 +13,9 @@ export type HydrateProps = {
  *  Islands inside still hydrate. When the page gets new data (a refresh,
  *  or a navigation to the same page), its markup is rendered again on the
  *  server and replaced. */
-export const Hydrate = ({ children }: HydrateProps) => (
-	<div {...{ [REGION_ATTRIBUTE]: 'never' }} style={{ display: 'contents' }}>
+export const Hydrate = ({ children }: HydrateProps) =>
+	createElement(
+		REGION_TAG,
+		{ [REGION_ATTRIBUTE]: 'never', style: { display: 'contents' } },
 		<Suspense fallback={null}>{children}</Suspense>
-	</div>
-);
+	);

@@ -71,8 +71,7 @@ type ReactPageRenderOptions = StreamingSlotEnhancerOptions &
  *    (docs/ISLAND_SLOTS_PLAN.md). In dev the page gets the small HMR
  *    client HTML pages get, and an edit to it reloads it. */
 type ReactPageClientMode =
-	| { client: 'none'; index?: string }
-	| { client?: 'auto'; index: string };
+	{ client: 'none'; index?: string } | { client?: 'auto'; index: string };
 export type ReactPageRequestInput<
 	Props extends Record<string, unknown> = Record<never, never>
 > = ReactPageRenderOptions &
@@ -214,6 +213,7 @@ const renderReactPageRequest = async <
 			runtimes: [String(ABSOLUTE_MOBILE_PAGE_PROTOCOL_VERSION)]
 		},
 		props: maybeProps ?? Object.create(null),
+		request,
 		// `<Hydrate never>` regions, for a page given new data in place:
 		// the page is rendered and only the regions' markup is kept.
 		regions: async () => {
@@ -228,7 +228,6 @@ const renderReactPageRequest = async <
 
 			return extractRegionHtml(await new Response(stream).text());
 		},
-		request,
 		// Web route data: the assets a hovered `<Link>` warms before the
 		// click. React pages own their `<head>` inside the component, so
 		// the handler can only name the client entry (plus any stylesheet

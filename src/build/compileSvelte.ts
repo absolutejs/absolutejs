@@ -278,9 +278,8 @@ export const compileSvelte = async (
 	stylePreprocessors?: StylePreprocessorConfig,
 	options: CompileSvelteOptions = {}
 ) => {
-	const { compile, compileModule, parse, preprocess } = await import(
-		'svelte/compiler'
-	);
+	const { compile, compileModule, parse, preprocess } =
+		await import('svelte/compiler');
 	const externalCss = options.externalCss === true;
 	const cssMode = externalCss ? 'external' : 'injected';
 	const persistentCache = persistentCaches[cssMode];

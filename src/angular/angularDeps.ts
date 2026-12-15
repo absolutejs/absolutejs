@@ -94,9 +94,9 @@ const loadAngularDeps = async () => {
 		Sanitizer: core.Sanitizer,
 		SecurityContext: core.SecurityContext,
 		withEventReplay: platformBrowser.withEventReplay,
-		withIncrementalHydration: platformBrowser.withIncrementalHydration,
 		withHttpTransferCacheOptions:
-			platformBrowser.withHttpTransferCacheOptions
+			platformBrowser.withHttpTransferCacheOptions,
+		withIncrementalHydration: platformBrowser.withIncrementalHydration
 	};
 };
 

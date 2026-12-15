@@ -137,8 +137,9 @@ beforeAll(async () => {
 	});
 	const manifest = result?.manifest ?? {};
 	const buildDir = join(fixtureRoot, 'build');
-	const state = { version: 1 };
+	const state: ServedApp['state'] = { version: 1 };
 	const server = Bun.serve({
+		port: 0,
 		fetch: async (request) => {
 			const { pathname } = new URL(request.url);
 			setCurrentIslandManifest(manifest, buildDir);
@@ -167,8 +168,7 @@ beforeAll(async () => {
 			return new Response(Bun.file(filePath), {
 				headers: { 'Content-Type': contentType(filePath) }
 			});
-		},
-		port: 0
+		}
 	});
 	app = {
 		baseUrl: `http://localhost:${server.port}`,

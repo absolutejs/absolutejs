@@ -110,8 +110,9 @@ beforeAll(async () => {
 	if (!isReactPage(Page)) throw new Error('fixture page did not load');
 	const buildDir = join(fixtureRoot, 'build');
 	const manifest = result?.manifest ?? {};
-	const state = { version: 1 };
+	const state: ServedApp['state'] = { version: 1 };
 	const server = Bun.serve({
+		port: 0,
 		fetch: async (request) => {
 			const { pathname } = new URL(request.url);
 			if (pathname === '/page')
@@ -133,8 +134,7 @@ beforeAll(async () => {
 						: 'application/octet-stream'
 				}
 			});
-		},
-		port: 0
+		}
 	});
 	app = {
 		baseUrl: `http://localhost:${server.port}`,

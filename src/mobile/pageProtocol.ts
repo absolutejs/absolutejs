@@ -36,13 +36,7 @@ export const MOBILE_PAGE_REQUEST_HEADERS = {
 } as const;
 
 export type AbsoluteMobilePageFramework =
-	| 'angular'
-	| 'ember'
-	| 'html'
-	| 'htmx'
-	| 'react'
-	| 'svelte'
-	| 'vue';
+	'angular' | 'ember' | 'html' | 'htmx' | 'react' | 'svelte' | 'vue';
 
 export type AbsoluteMobilePageClient = {
 	appBuild: string;
@@ -82,10 +76,7 @@ export type AbsoluteMobilePageResult = {
 };
 
 export type AbsoluteMobileUpgradeReason =
-	| 'app-release'
-	| 'page-contract'
-	| 'protocol'
-	| 'runtime';
+	'app-release' | 'page-contract' | 'protocol' | 'runtime';
 
 export type AbsoluteMobileUpgradeRequiredResult = {
 	kind: 'upgrade-required';
@@ -511,7 +502,7 @@ const ROUTE_DATA_CACHE_CONTROL = 'private, max-age=0, must-revalidate';
  * client entry here when it navigates, and asks for both
  * representations. The same page is answered with its data, which the
  * mounted page is simply handed; another page is answered with its
-const ROUTE_DATA_VARY = `Accept, ${ROUTE_DATA_PAGE_HEADER}, ${REGIONS_HEADER}`;
+ * document, which the browser needed anyway. One request either way —
  * without this the browser has to guess, and a wrong guess costs a
  * second request and a second run of the route's loaders.
  *
@@ -519,7 +510,7 @@ const ROUTE_DATA_VARY = `Accept, ${ROUTE_DATA_PAGE_HEADER}, ${REGIONS_HEADER}`;
  * module it is running, which carries an origin the manifest's does
  * not. */
 const ROUTE_DATA_PAGE_HEADER = 'x-absolute-page';
-const ROUTE_DATA_VARY = `Accept, ${ROUTE_DATA_PAGE_HEADER}`;
+const ROUTE_DATA_VARY = `Accept, ${ROUTE_DATA_PAGE_HEADER}, ${REGIONS_HEADER}`;
 
 const pathOfAsset = (href: string) => {
 	try {

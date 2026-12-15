@@ -599,6 +599,13 @@ const build = async () => {
 		join('src', 'client', 'scriptMarker.ts'),
 		join(DIST, 'client', 'scriptMarker.ts')
 	);
+	/* refreshInPlace.ts imports ./hydrateRegions, which imports
+	 * ../core/hydrateRegion (no imports of its own): the dev client loads
+	 * them from dist/ as source too. */
+	await cp(
+		join('src', 'client', 'hydrateRegions.ts'),
+		join(DIST, 'client', 'hydrateRegions.ts')
+	);
 	/* Island.svelte imports ../../core/islandHydrateMode for the hydrate
 	 * strategy's markup form. Same arrangement again: the component ships
 	 * as source, so every path it names has to exist under dist/. That
@@ -608,6 +615,10 @@ const build = async () => {
 	await cp(
 		join('src', 'core', 'islandHydrateMode.ts'),
 		join(DIST, 'core', 'islandHydrateMode.ts')
+	);
+	await cp(
+		join('src', 'core', 'hydrateRegion.ts'),
+		join(DIST, 'core', 'hydrateRegion.ts')
 	);
 	await copyPublishedSvelteRouterSources();
 	await mkdir(join(DIST, 'vue', 'components'), { recursive: true });
