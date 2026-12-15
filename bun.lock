@@ -33,7 +33,7 @@
       },
       "devDependencies": {
         "@absolutejs/blob": "0.7.3",
-        "@absolutejs/changelog": "^0.9.1",
+        "@absolutejs/changelog": "^0.10.1",
         "@absolutejs/devices-expo": "0.0.13",
         "@absolutejs/dispatch": "0.9.5",
         "@absolutejs/manifest": "0.10.0",
@@ -418,7 +418,7 @@
 
     "@absolutejs/bvm-windows-x64": ["@absolutejs/bvm-windows-x64@0.1.1", "", { "os": "win32", "cpu": "x64" }, "sha512-XlkK3c89uRaTsMHJHdewgF/aS+Eb5V8kx8tJTXVXnnGCgZ7GUQZfUnLeptVEuToeGe3dgncNzBOgT2+RGzOFqA=="],
 
-    "@absolutejs/changelog": ["@absolutejs/changelog@0.9.1", "", { "dependencies": { "typescript": "^5.8.3" }, "bin": { "absolute-changelog": "dist/cli.js" } }, "sha512-IwTgqv/kf8jIdOQnQJaBvdo0a+fBy8jxdKf5dVXwXcEKxtIO7DH5Nssg1hR0alOBksw4vxn8WlLTa4qpvg7UaA=="],
+    "@absolutejs/changelog": ["@absolutejs/changelog@0.10.1", "", { "dependencies": { "typescript": "^5.8.3" }, "bin": { "absolute-changelog": "dist/cli.js" } }, "sha512-o57H/Kl/SlA20wd46e1WKRlBJR7EEZ75T6ieA/7T1lVDpmPxg58DMSfAttz4Qx74mbVRjnO4aYZiWx5bebbh1g=="],
 
     "@absolutejs/compute": ["@absolutejs/compute@0.8.0", "", { "peerDependencies": { "elysia": "^2.0.0-rc.0" }, "optionalPeers": ["elysia"], "bin": { "absolute-compute": "dist/cli.js" } }, "sha512-xCUGS4S9F6zyrkk7K8vEKh3KyYpoJuQdMt6fDyfGSTSSzOKQ5wV+0UZeOPMnZRQl9fOaPAZSeyilarrlFChUjQ=="],
 

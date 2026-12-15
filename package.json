@@ -36,7 +36,7 @@
 	"description": "A fullstack meta-framework for building web applications with TypeScript",
 	"devDependencies": {
 		"@absolutejs/blob": "0.7.3",
-		"@absolutejs/changelog": "^0.9.1",
+		"@absolutejs/changelog": "^0.10.1",
 		"@absolutejs/devices-expo": "0.0.13",
 		"@absolutejs/dispatch": "0.9.5",
 		"@absolutejs/manifest": "0.10.0",
