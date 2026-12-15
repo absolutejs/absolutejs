@@ -197,26 +197,35 @@ still need separate packaging.
 
 #### Native Compute tasks
 
+Use `@absolutejs/compute@^0.4.0` and a dedicated
+`createPool({ isolation: 'process', maxWorkers: 1 })` to contain native
+crashes. To generate a Rust example, run `bun run absolute-compute init src/nativeSum`
+then `bun run absolute-compute build src/nativeSum` with rustc installed.
+The generated loader checks the operating system and CPU before loading.
+
 For a task named `edges.ts`, place its trusted, prebuilt addon and linked
 libraries together in `edges.native/` next to that file. Load the addon inside
 the worker with a path based on the task module. The application chooses
 the library. Only the data comes from the caller.
 
 ```ts
-import { defineTask } from '@absolutejs/compute';
+import { defineTask, processOnly } from '@absolutejs/compute';
 
 type EdgeAddon = { edges(frame: Uint8Array): number };
 let addon: EdgeAddon | undefined;
 
-export default defineTask(import.meta.url, (frame: Uint8Array) => {
-	if (frame.byteLength !== 1920 * 1080)
-		throw new RangeError('Expected a grayscale frame');
-	addon ??= require(
-		import.meta.dir + '/edges.native/edges.node'
-	) as EdgeAddon;
+export default defineTask(
+	import.meta.url,
+	processOnly((frame: Uint8Array) => {
+		if (frame.byteLength !== 1920 * 1080)
+			throw new RangeError('Expected a grayscale frame');
+		addon ??= require(
+			import.meta.dir + '/edges.native/edges.node'
+		) as EdgeAddon;
 
-	return addon.edges(frame);
-});
+		return addon.edges(frame);
+	})
+);
 ```
 
 Build the libraries for the deployment OS, CPU and ABI before running
@@ -229,10 +238,12 @@ files. Sign the whole release and keep the extracted runtime private and
 read-only to other users. A digest only authenticates bytes relative to
 a trusted manifest.
 
-A worker exit fails the active call and the pool can replace the worker.
-Native code shares the server process. A native crash can take down the
-server and a timeout cannot interrupt every native call. Use a separate
-process for fault isolation. See the [binding comparison and integration
+Keep all native loading inside the guarded handler. The application still
+imports the task module, so top-level initialization runs in the server.
+A child crash can reject the call with `EXIT` or `TIMEOUT`. Compute can
+start a replacement for the next call without replaying the failed job.
+Default thread pools still share the server process.
+See the [binding comparison and integration
 test](https://github.com/absolutejs/benchmarks/tree/main/compute) before
 choosing a native path.
 
