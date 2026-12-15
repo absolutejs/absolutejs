@@ -151,3 +151,26 @@ describe('changeNeedsRestart', () => {
 		}
 	});
 });
+
+test('only Rust siblings of native Compute tasks bypass the restart fallback', () => {
+	const root = mkdtempSync(join(tmpdir(), 'rust-restart-'));
+	const task = join(root, 'sum.ts');
+	const rust = join(root, 'sum.rs');
+	const restart = () => changeNeedsRestart(rust, isLoaded, () => false);
+	try {
+		expect(restart()).toBe(true);
+		writeFileSync(task, "export default '@absolutejs/compute/native';");
+		expect(restart()).toBe(true);
+		writeFileSync(
+			task,
+			`import {defineTask} from '@absolutejs/compute';
+import {nativeLibrary} from '@absolutejs/compute/native';
+export default defineTask(import.meta.url, () => nativeLibrary(import.meta.dir, 'sum'));`
+		);
+		expect(restart()).toBe(false);
+		writeFileSync(rust, 'broken save');
+		expect(restart()).toBe(false);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});

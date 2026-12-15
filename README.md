@@ -205,8 +205,10 @@ and `absolute compile` rebuild each imported TypeScript Compute task that import
 `@absolutejs/compute/native` and has a matching sibling `.rs` file. Install rustc
 on the build host. The build targets that host, writes only to temporary storage
 and private output, and fails if compilation fails, even with an older local
-library. Keep Rust sources in version control. For local development run
-`bun run absolute-compute build src/nativeSum` after editing Rust. For prebuilt
+library. Keep Rust sources in version control. With Compute 0.5.3 and backend HMR enabled,
+`absolute dev` builds on first use and reloads the sibling Rust file after edits.
+Active calls finish on the previous library. A failed rebuild leaves it in use.
+Outside dev, run `bun run absolute-compute build src/nativeSum`. For prebuilt
 libraries only, omit the matching Rust source from the build input.
 The generated loader checks the operating system and CPU before loading.
 

@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Keep the dev server running while Compute reloads Rust task sources, including files next to the server entry."
+				}
+			],
+			"date": "2026-12-15",
+			"version": "0.20.0-beta.507"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Automatically build imported Rust Compute tasks in absolute prepare and absolute compile using the shared Compute builder."
 				}
 			],

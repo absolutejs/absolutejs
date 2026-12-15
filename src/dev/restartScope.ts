@@ -1,4 +1,4 @@
-import { realpathSync, statSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { currentI18nRouting } from '../utils/i18nRoutingRef';
 import { isTestSourcePath } from '../utils/isTestSourcePath';
@@ -79,6 +79,31 @@ const isDeclaredCatalog = (path: string) => {
 	);
 };
 
+// Both the CLI's entry-directory watcher and the server's recursive
+// watcher see these edits. Compute owns the sibling source, including
+// deletion and atomic replacement, once the task runs in a dev pool.
+const isComputeRustSource = (path: string) => {
+	if (!path.endsWith('.rs') || process.env.ABSOLUTE_BACKEND_HMR === '0')
+		return false;
+	const task = path.slice(0, -3) + '.ts';
+	try {
+		if (!lstatSync(task).isFile()) return false;
+		const scan = new Bun.Transpiler({ loader: 'ts' }).scan(
+			readFileSync(task, 'utf8')
+		);
+
+		return (
+			scan.exports.includes('default') &&
+			scan.imports.some((item) => item.path === '@absolutejs/compute') &&
+			scan.imports.some(
+				(item) => item.path === '@absolutejs/compute/native'
+			)
+		);
+	} catch {
+		return false;
+	}
+};
+
 export const changeNeedsRestart = (
 	path: string,
 	isLoaded: (path: string) => boolean = isLoadedByThisProcess,
@@ -87,7 +112,7 @@ export const changeNeedsRestart = (
 	if (DOCUMENT_FILE.test(path) || isTestSourcePath(path)) return false;
 	if (MODULE_FILE.test(path) || isDeclaredCatalog(path))
 		return isLoaded(path);
-	if (DATABASE_FILE.test(path)) return false;
+	if (DATABASE_FILE.test(path) || isComputeRustSource(path)) return false;
 	if (ENV_FILE.test(path.replace(/\\/g, '/'))) return true;
 	if (isDirectory(path)) return false;
 
