@@ -171,6 +171,6 @@ export default defineTask(import.meta.url, () => nativeLibrary(import.meta.dir, 
 		writeFileSync(rust, 'broken save');
 		expect(restart()).toBe(false);
 	} finally {
-		rmSync(root, { recursive: true, force: true });
+		rmSync(root, { force: true, recursive: true });
 	}
 });

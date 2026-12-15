@@ -85,7 +85,7 @@ const isDeclaredCatalog = (path: string) => {
 const isComputeRustSource = (path: string) => {
 	if (!path.endsWith('.rs') || process.env.ABSOLUTE_BACKEND_HMR === '0')
 		return false;
-	const task = path.slice(0, -3) + '.ts';
+	const task = path.replace(/\.rs$/, '.ts');
 	try {
 		if (!lstatSync(task).isFile()) return false;
 		const scan = new Bun.Transpiler({ loader: 'ts' }).scan(
