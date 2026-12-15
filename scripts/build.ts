@@ -189,6 +189,8 @@ const SERVER_ENTRY_POINTS = [
 	'src/next/headers.ts',
 	'src/next/font.tsx',
 	'src/next/env.ts',
+	'src/next/cache.ts',
+	'src/next/thirdParties.tsx',
 	'src/react/index.ts',
 	'src/react/browser.ts',
 	'src/react/server.ts',

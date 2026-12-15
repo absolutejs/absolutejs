@@ -67,3 +67,10 @@ export const permanentRedirect = (url: string): never => {
 export const notFound = (): never => {
 	throw new NextNavigationSignal('not-found');
 };
+
+/** CSS-in-JS registries call it to put styles in the server HTML. React 19
+ *  hoists `<style>`/`<link>` rendered in the tree, so this has nothing to do. */
+export const useServerInsertedHTML = (_callback: () => unknown) => undefined;
+
+export const useSelectedLayoutSegment = () => usePathname().split('/').filter(Boolean)[0] ?? null;
+export const useSelectedLayoutSegments = () => usePathname().split('/').filter(Boolean);

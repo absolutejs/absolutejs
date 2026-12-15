@@ -30,6 +30,8 @@ const RENAMED: Record<string, string> = {
 	'next/dynamic': `${NEXT}/dynamic`,
 	'next/error': `${NEXT}/error`,
 	'@next/env': `${NEXT}/env`,
+	'@next/third-parties/google': `${NEXT}/third-parties/google`,
+	'next/cache': `${NEXT}/cache`,
 	'next/headers': `${NEXT}/headers`,
 	'next/server': `${NEXT}/server`,
 	'next/navigation': `${NEXT}/navigation`,
@@ -45,7 +47,6 @@ const COMPONENT_DEFAULTS: Record<string, string> = {
 
 const UNSUPPORTED: Record<string, string> = {
 	'next/amp': 'AMP has no counterpart; remove the AMP variant.',
-	'next/cache': '`revalidatePath`/`revalidateTag`/`unstable_cache` have no counterpart yet; pages render per request.',
 	'next/config': '`getConfig()` (publicRuntimeConfig) has no counterpart; read `process.env` instead.',
 };
 
@@ -97,6 +98,9 @@ export const rewriteNextSource = (path: string, text: string): RewriteResult => 
 		const renamed = RENAMED[from];
 		if (renamed) {
 			edits.push({ end: specifier.getEnd(), start: specifier.getStart(source), text: `'${renamed}'` });
+			if (from === 'next/cache') {
+				findings.push({ file: path, message: '`next/cache`: pages render on each request, so revalidate calls do nothing and `unstable_cache` runs its function.', severity: 'converted' });
+			}
 			continue;
 		}
 		const component = COMPONENT_DEFAULTS[from];

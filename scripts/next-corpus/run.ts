@@ -55,7 +55,9 @@ for (const name of names) {
 	if (!existsSync(join(from, 'package.json'))) continue;
 	const hasPages = existsSync(join(from, 'pages')) || existsSync(join(from, 'src/pages'));
 	const hasApp = existsSync(join(from, 'app')) || existsSync(join(from, 'src/app'));
-	if (!hasPages || hasApp) continue;
+	// NEXT_CORPUS_ROUTER=app runs the App Router examples instead.
+	const router = process.env.NEXT_CORPUS_ROUTER === 'app' ? 'app' : 'pages';
+	if (router === 'pages' ? !hasPages || hasApp : !hasApp) continue;
 	const to = join(workDir, name);
 	const result: Record<string, unknown> = { name };
 	results.push(result);
@@ -91,11 +93,13 @@ for (const name of names) {
 			if (!up) await Bun.sleep(500);
 		}
 		const staticRoutes = Object.keys(plan.writes)
-			.filter((path) => /\/routes\/.*\.[jt]sx$/.test(`/${path}`) && !/\/(layout|error|not-found)\.[jt]sx$/.test(path) && !path.includes('['))
+			.filter((path) => /\/routes\/.*\.[jt]sx$/.test(`/${path}`) && !/\/(layout|error|not-found)\.[jt]sx$/.test(path) && !path.includes('[') && !/(^|\/)_/.test(path) && !/\.(test|spec|stories)\.[jt]sx$/.test(path))
 			.map((path) => `/${path.replace(/^(src\/)?routes\//, '').replace(/\.[jt]sx$/, '').replace(/(^|\/)index$/, '')}`.replace(/\/$/, '') || '/');
 		result.pages = up ? await crawl(origin, ['/', ...staticRoutes]) : {};
 		server.kill('SIGKILL');
 		await Promise.race([server.exited, Bun.sleep(5_000)]);
+		// `absolute start` runs the server as its own child: stop that too.
+		Bun.spawnSync(['pkill', '-9', '-f', `${to}/build/`]);
 		const log = await Bun.file(serverLog).text().catch(() => '');
 		const errors = [...log.replace(/\x1b\[[0-9;]*m/g, '').matchAll(/\[SSR\][^\n]*\n[^\n]*\n?[^\n]*/g)].map((match) => match[0]).slice(0, 3);
 		if (!up) result.error = tail(log);

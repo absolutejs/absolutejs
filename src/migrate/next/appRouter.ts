@@ -16,7 +16,7 @@
 
 import type TypeScript from 'typescript';
 import { ts } from '../../utils/lazyTypescript';
-import { type RebaseEntry, rebaseImports } from './imports';
+import { pathAliasesOf, type RebaseEntry, rebaseImports } from './imports';
 import { rewriteNextSource } from './jsx';
 import {
 	catchAllOf,
@@ -412,7 +412,7 @@ export const planAppRouterConversion = ({ elysiaVersion, files, frameworkVersion
 		if (moved.has(path) || !SCRIPT_RE.test(path) || path.startsWith('node_modules/')) continue;
 		entries.push({ newPath: path, oldPath: path, text: writes[path] ?? text });
 	}
-	for (const [path, text] of rebaseImports(entries, new Set(files.keys()), moved)) writes[path] = text;
+	for (const [path, text] of rebaseImports(entries, new Set(files.keys()), moved, pathAliasesOf(files.get('tsconfig.json') ?? files.get('jsconfig.json')))) writes[path] = text;
 	for (const source of moved.keys()) deletes.push(source);
 	for (const [from, to] of Object.entries(fontFiles)) copies[from] = `public${to}`;
 

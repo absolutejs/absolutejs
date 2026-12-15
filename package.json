@@ -196,6 +196,10 @@
 			"import": "./dist/next/app.js",
 			"types": "./dist/src/next/app.d.ts"
 		},
+		"./next/cache": {
+			"import": "./dist/next/cache.js",
+			"types": "./dist/src/next/cache.d.ts"
+		},
 		"./next/document": {
 			"import": "./dist/next/document.js",
 			"types": "./dist/src/next/document.d.ts"
@@ -227,6 +231,10 @@
 		"./next/router": {
 			"import": "./dist/next/router.js",
 			"types": "./dist/src/next/router.d.ts"
+		},
+		"./next/third-parties/google": {
+			"import": "./dist/next/thirdParties.js",
+			"types": "./dist/src/next/thirdParties.d.ts"
 		},
 		"./next/server": {
 			"import": "./dist/next/server.js",

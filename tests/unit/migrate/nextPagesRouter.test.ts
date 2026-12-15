@@ -42,6 +42,7 @@ export const A = () => <><Head><title>Hi</title></Head><p /></>;`);
 		expect(text).toContain(`from '@absolutejs/absolute/next/router'`);
 		expect(text).toContain(`import type { GetStaticProps } from '@absolutejs/absolute/next'`);
 		expect(text).toContain(`import { cookies } from '@absolutejs/absolute/next/headers'`);
+		expect(text).toContain(`import { revalidatePath } from '@absolutejs/absolute/next/cache'`);
 		expect(findings.map((finding) => finding.message).join()).toContain('next/cache');
 	});
 });

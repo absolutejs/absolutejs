@@ -3,7 +3,32 @@
  * where the file is to where its target went. */
 
 const EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json'];
-const SPECIFIER_RE = /(\bfrom\s*|\bimport\s*|\bimport\(\s*|\brequire\(\s*)(['"])(\.{1,2}\/[^'"]*|\.{1,2})\2/g;
+const SPECIFIER_RE = /(\bfrom\s*|\bimport\s*|\bimport\(\s*|\brequire\(\s*|\bvi\.mock\(\s*|\bjest\.mock\(\s*)(['"])([^'"\n]+)\2/g;
+
+/** A tsconfig `paths` entry with one `*`: `@/*` → `./src/*` is `{ prefix: '@/', dir: 'src/' }`. */
+export type PathAlias = { dir: string; prefix: string };
+
+/** The single-star aliases in a tsconfig/jsconfig (comments and trailing commas allowed). */
+export const pathAliasesOf = (configText: string | undefined): PathAlias[] => {
+	if (!configText) return [];
+	const json = configText.replace(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (match, string: string | undefined) => string ?? '').replace(/,(\s*[}\]])/g, '$1');
+	let parsed: { compilerOptions?: { baseUrl?: string; paths?: Record<string, string[]> } };
+	try {
+		parsed = JSON.parse(json);
+	} catch {
+		return [];
+	}
+	const baseUrl = normalize(parsed.compilerOptions?.baseUrl ?? '.');
+	const aliases: PathAlias[] = [];
+	for (const [key, [target] = []] of Object.entries(parsed.compilerOptions?.paths ?? {})) {
+		if (!key.endsWith('*') || !target?.endsWith('*')) continue;
+		const dir = normalize(`${baseUrl}/${target.slice(0, -1)}`);
+		aliases.push({ dir: dir ? `${dir}/` : '', prefix: key.slice(0, -1) });
+	}
+
+	// The longest prefix wins, as in TypeScript.
+	return aliases.sort((left, right) => right.prefix.length - left.prefix.length);
+};
 
 const dirOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
 
@@ -18,8 +43,8 @@ const normalize = (path: string) => {
 	return parts.join('/');
 };
 
-const resolve = (from: string, specifier: string, exists: (path: string) => boolean) => {
-	const base = normalize(`${dirOf(from)}/${specifier}`);
+const resolve = (from: string, specifier: string, exists: (path: string) => boolean, alias?: PathAlias) => {
+	const base = alias ? normalize(`${alias.dir}${specifier.slice(alias.prefix.length)}`) : normalize(`${dirOf(from)}/${specifier}`);
 	for (const extension of EXTENSIONS) if (exists(`${base}${extension}`)) return { index: false, path: `${base}${extension}` };
 	for (const extension of EXTENSIONS.slice(1)) if (exists(`${base}/index${extension}`)) return { index: true, path: `${base}/index${extension}` };
 
@@ -47,18 +72,29 @@ export type RebaseEntry = {
 };
 
 /** Each entry's text with its relative imports rewritten, when any changed. */
-export const rebaseImports = (entries: readonly RebaseEntry[], original: ReadonlySet<string>, moved: ReadonlyMap<string, string>) => {
+export const rebaseImports = (
+	entries: readonly RebaseEntry[],
+	original: ReadonlySet<string>,
+	moved: ReadonlyMap<string, string>,
+	aliases: readonly PathAlias[] = []
+) => {
 	const results = new Map<string, string>();
 	const exists = (path: string) => original.has(path);
 	for (const { newPath, oldPath, text } of entries) {
 		const rewritten = text.replace(SPECIFIER_RE, (match, lead: string, quote: string, specifier: string) => {
-			const found = resolve(oldPath, specifier, exists);
+			const isRelative = specifier === '.' || specifier === '..' || specifier.startsWith('./') || specifier.startsWith('../');
+			const alias = isRelative ? undefined : aliases.find((candidate) => specifier.startsWith(candidate.prefix));
+			if (!isRelative && !alias) return match;
+			const found = resolve(oldPath, specifier, exists, alias);
 			if (!found) return match;
 			const target = moved.get(found.path) ?? found.path;
+			// An alias stays an alias while its target is still under the alias's folder.
+			const write = (path: string) => (alias && path.startsWith(alias.dir) ? `${alias.prefix}${path.slice(alias.dir.length)}` : relative(newPath, path));
+			if (alias && target === found.path) return match;
 			let next: string;
-			if (found.index && /\/index\.[^/]+$/.test(target)) next = relative(newPath, dirOf(target));
-			else if (/\.[a-z]+$/i.test(specifier.slice(specifier.lastIndexOf('/') + 1)) && found.path.endsWith(specifier.slice(specifier.lastIndexOf('/') + 1))) next = relative(newPath, target);
-			else next = relative(newPath, target.replace(/\.(?:[cm]?[jt]sx?)$/, ''));
+			if (found.index && /\/index\.[^/]+$/.test(target)) next = write(dirOf(target));
+			else if (/\.[a-z]+$/i.test(specifier.slice(specifier.lastIndexOf('/') + 1)) && found.path.endsWith(specifier.slice(specifier.lastIndexOf('/') + 1))) next = write(target);
+			else next = write(target.replace(/\.(?:[cm]?[jt]sx?)$/, ''));
 
 			return next === specifier ? match : `${lead}${quote}${next}${quote}`;
 		});

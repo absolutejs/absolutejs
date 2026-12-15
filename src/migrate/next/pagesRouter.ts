@@ -15,7 +15,7 @@
 import type TypeScript from 'typescript';
 import { ts } from '../../utils/lazyTypescript';
 import { convertNextConfig } from './config';
-import { type RebaseEntry, rebaseImports } from './imports';
+import { pathAliasesOf, type RebaseEntry, rebaseImports } from './imports';
 import { rewriteNextSource } from './jsx';
 import {
 	declaredNames,
@@ -520,7 +520,7 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 		if (moved.has(path) || !SCRIPT_RE.test(path) || path.startsWith('node_modules/')) continue;
 		entries.push({ newPath: path, oldPath: path, text: writes[path] ?? text });
 	}
-	for (const [path, text] of rebaseImports(entries, new Set(files.keys()), moved)) writes[path] = text;
+	for (const [path, text] of rebaseImports(entries, new Set(files.keys()), moved, pathAliasesOf(files.get('tsconfig.json') ?? files.get('jsconfig.json')))) writes[path] = text;
 	for (const [source, target] of moved) {
 		if (!(target in writes) && !(source in copies)) writes[target] = files.get(source) ?? '';
 		deletes.push(source);

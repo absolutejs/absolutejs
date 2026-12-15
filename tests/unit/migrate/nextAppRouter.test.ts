@@ -83,6 +83,18 @@ export async function GET() { return NextResponse.json({ hello: 'world' }); }
 		expect(result.writes['server/app/api/hello/route.ts']).toContain("from '@absolutejs/absolute/next/server'");
 	});
 
+	test('tsconfig path aliases follow a move and stay aliases', () => {
+		const aliased = plan({
+			'package.json': '{}',
+			'src/app/_components/container.tsx': 'export const Container = () => null;',
+			'src/app/page.tsx': "import { Container } from '@/app/_components/container';\nimport { util } from '@/lib/util';\nexport default function P() { return <Container />; }",
+			'src/lib/util.ts': 'export const util = 1;',
+			'tsconfig.json': '{ // comment\n "compilerOptions": { "paths": { "@/*": ["./src/*"], }, }, }'
+		});
+		expect(aliased.writes['src/routes/index.tsx']).toContain("from '@/routes/_components/container'");
+		expect(aliased.writes['src/routes/index.tsx']).toContain("from '@/lib/util'");
+	});
+
 	test('an async component below a page is reported', () => {
 		const deep = plan({ 'app/page.tsx': "import { Feed } from './feed';\nexport default function P() { return <Feed />; }", 'app/feed.tsx': 'export async function Feed() { const items = await fetch("x").then((r) => r.json()); return <ul>{items.map((i: string) => <li key={i}>{i}</li>)}</ul>; }', 'package.json': '{}' });
 		expect(deep.findings.some((finding) => finding.severity === 'manual' && finding.file === 'app/feed.tsx')).toBe(true);
