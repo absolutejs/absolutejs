@@ -49,7 +49,6 @@ import {
 	loadIslandRegistryBuildInfo
 } from '../build/islandEntries';
 import { generateReactIndexFiles } from '../build/generateReactIndexes';
-import { buildReactServerComponentsPass } from '../build/buildReactServerComponents';
 import { createHTMLScriptHMRPlugin } from '../build/htmlScriptHMRPlugin';
 import { transformStaticPagesWithIslands } from '../build/staticIslandPages';
 import { outputLogs } from '../build/outputLogs';
@@ -166,10 +165,8 @@ import {
 	fileRouteRootOf,
 	fileRoutesOf,
 	isInFileRouteRoot,
-	resolveFileRoutes,
 	syncFileRoutes
 } from '../build/fileRoutes';
-import { reactServerRouteConventions } from '../build/reactServerRouteConventions';
 import { createAngularLinkerPlugin } from '../build/angularLinkerPlugin';
 import { setAngularChangeDetection } from '../angular/zoneRuntime';
 import { createBunStringRawUnicodePlugin } from '../build/bunStringRawUnicodePlugin';
@@ -1295,7 +1292,6 @@ const buildUnlocked = async ({
 	islands,
 	clientModules,
 	reactDirectory,
-	reactServerComponentsDirectory,
 	htmlDirectory,
 	htmxDirectory,
 	angular,
@@ -1472,7 +1468,6 @@ const buildUnlocked = async ({
 				htmlDirectory,
 				htmxDirectory,
 				reactDirectory,
-				reactServerComponentsDirectory,
 				svelteDirectory,
 				vueDirectory
 			}),
@@ -2863,8 +2858,7 @@ const buildUnlocked = async ({
 		islandClientEntryPoints.length === 0 &&
 		globalCssEntries.length === 0 &&
 		htmxDir === undefined &&
-		htmlDir === undefined &&
-		reactServerComponentsDirectory === undefined
+		htmlDir === undefined
 	) {
 		logWarn('No entry points found, manifest will be empty');
 		sendTelemetryEvent('build:empty', {
@@ -3896,43 +3890,6 @@ const buildUnlocked = async ({
 	];
 	outputLogs(allLogs);
 
-	// ── React Server Components (opt-in) — see build/buildReactServerComponents.ts
-	// File routes whose pages are server components: the RSC route folder.
-	const reactServerRouteRoot = resolveFileRoutes({
-		fileRoutes,
-		reactServerComponentsDirectory
-	})?.roots.find((root) => root.framework === 'react-server')?.dir;
-	const reactServerResult = await tracePhase('bun/react-server', () =>
-		buildReactServerComponentsPass({
-			buildPath,
-			directory: reactServerComponentsDirectory,
-			incrementalFiles: normalizedIncrementalFiles,
-			isDev,
-			projectRoot,
-			routeRoot: reactServerRouteRoot,
-			styleTransformConfig
-		})
-	);
-	if (reactServerResult && !reactServerResult.success) {
-		handlePassFailure(
-			reactServerResult.logs,
-			'react-server',
-			'React Server Components'
-		);
-	}
-	// Its folders' `error` and `not-found`, pointed at what the pass built.
-	if (reactServerResult?.success) {
-		const routeConventions = await reactServerRouteConventions(
-			reactServerRouteRoot,
-			reactServerResult.conventionOutputs
-		);
-		reportFileRouteProblems({ problems: routeConventions.problems }, isDev);
-		if (routeConventions.entry)
-			conventionsMap['react-server'] = routeConventions.entry;
-		reportFolderNotFoundConflicts(conventionsMap, isDev);
-	}
-	// ── end React Server Components
-
 	const manifest: Record<string, string> = {
 		...(options?.baseManifest || {}),
 		...generateManifest(
@@ -3945,8 +3902,7 @@ const buildUnlocked = async ({
 			],
 			buildPath
 		),
-		...fontResult?.manifest,
-		...reactServerResult?.manifest
+		...fontResult?.manifest
 	};
 
 	// The server injects the islands bootstrap by a reserved manifest key, so
@@ -4319,8 +4275,7 @@ const buildUnlocked = async ({
 					...siblingCssPaths,
 					...spaSideManifestPaths,
 					...conventionOutputPaths,
-					...(fontResult?.outputPaths ?? []),
-					...(reactServerResult?.outputPaths ?? [])
+					...(fontResult?.outputPaths ?? [])
 				],
 				{ pruneRecorded: !hmr }
 			)

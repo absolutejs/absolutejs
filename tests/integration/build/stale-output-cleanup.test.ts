@@ -6,8 +6,8 @@ import { build } from '../../../src/core/build';
 
 /* Back-to-back production builds into the same directory must leave one set
  * of hashed outputs. The stale-output cleanup used to recognise only hex
- * hashes, but Bun's `[hash]` is base36, so nearly every earlier server, page,
- * worker and React Server Components bundle stayed behind. */
+ * hashes, but Bun's `[hash]` is base36, so nearly every earlier server, page
+ * and worker bundle stayed behind. */
 
 const tempDirs: string[] = [];
 const testBuildRoot = join(

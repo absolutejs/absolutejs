@@ -51,14 +51,24 @@ describe('cleanStaleOutputs', () => {
 
 	test('removes older base36-hashed versions of current outputs', async () => {
 		const buildDir = mkdtempSync(join(tmpdir(), 'clean-stale-outputs-'));
-		const dir = join(buildDir, 'react', 'server', 'rsc');
-		mkdirSync(join(buildDir, 'react', 'rsc'), { recursive: true });
+		const dir = join(buildDir, 'react', 'server', 'pages');
+		mkdirSync(join(buildDir, 'react', 'indexes'), { recursive: true });
 		mkdirSync(dir, { recursive: true });
 		const live = join(dir, 'Dashboard.k3x9a0bq.js');
 		const stale = join(dir, 'Dashboard.zz81mq0p.js');
 		const staleMap = join(dir, 'Dashboard.zz81mq0p.js.map');
-		const liveChunk = join(buildDir, 'react', 'rsc', 'chunk-m2n4p6q8.js');
-		const staleChunk = join(buildDir, 'react', 'rsc', 'chunk-r5t7v9x1.js');
+		const liveChunk = join(
+			buildDir,
+			'react',
+			'indexes',
+			'chunk-m2n4p6q8.js'
+		);
+		const staleChunk = join(
+			buildDir,
+			'react',
+			'indexes',
+			'chunk-r5t7v9x1.js'
+		);
 		const userFile = join(buildDir, 'fonts', 'inter.variable.woff2');
 		mkdirSync(join(buildDir, 'fonts'), { recursive: true });
 		const staleBrotli = `${stale}.br`;

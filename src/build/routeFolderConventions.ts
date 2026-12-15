@@ -39,7 +39,6 @@ const EXTENSIONS: Record<FileRouteFramework, readonly string[]> = {
 	html: ['.html'],
 	htmx: ['.html'],
 	react: ['.tsx', '.jsx'],
-	'react-server': ['.tsx', '.jsx'],
 	svelte: ['.svelte'],
 	vue: ['.vue']
 };
@@ -137,24 +136,16 @@ export type ScannedRouteFolderConventions = {
 	routes: Record<string, RouteFolderConventions>;
 };
 
-type ConventionRoute = { name: string; source: string };
-type ConventionScope = { rootDir: string; routes: readonly ConventionRoute[] };
-
 /** What a framework's route folder holds, from the last route scan;
- *  undefined when file routing is off for it or it has none.
- *
- *  `scope` names the folder and its routes outright, for a caller that
- *  has just scanned them itself (the React Server Components pass, which
- *  runs on its own in dev). */
+ *  undefined when file routing is off for it or it has none. */
 export const scanRouteFolderConventions = async (
-	framework: FileRouteFramework,
-	scope?: ConventionScope
+	framework: FileRouteFramework
 ) => {
-	const rootDir = scope?.rootDir ?? fileRouteRootOf(framework);
+	const rootDir = fileRouteRootOf(framework);
 	if (!rootDir || !existsSync(rootDir)) return undefined;
 	const extensions = EXTENSIONS[framework];
 	const routes: Record<string, RouteFolderConventions> = {};
-	for (const route of scope?.routes ?? fileRoutesOf(framework)) {
+	for (const route of fileRoutesOf(framework)) {
 		const dir = dirname(route.source);
 		const error = nearest(rootDir, dir, 'error', extensions);
 		const notFound = nearest(rootDir, dir, 'not-found', extensions);

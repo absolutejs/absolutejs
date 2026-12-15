@@ -20,7 +20,6 @@ export const computeFrameworkTailwindSources = (config: BuildConfig) => {
 		[config.svelteDirectory, '**/*.{ts,tsx,svelte,html,htm}'],
 		[config.vueDirectory, '**/*.{ts,tsx,vue,html,htm}'],
 		[config.reactDirectory, '**/*.{ts,tsx,js,jsx,html,htm}'],
-		[config.reactServerComponentsDirectory, '**/*.{ts,tsx,js,jsx}'],
 		[config.htmlDirectory, '**/*.{html,htm}'],
 		[config.htmxDirectory, '**/*.{html,htm,js,ts}'],
 		[config.emberDirectory, '**/*.{ts,tsx,gts,gjs,hbs,html,htm}']

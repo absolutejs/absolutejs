@@ -21,8 +21,7 @@ import { Glob } from 'bun';
 //    first build after an upgrade, before any record exists.
 // 3. It is a code-splitting chunk (`chunk-<hash>.js`, no `.<hash>.` segment)
 //    in the build root, where every client pass emits its chunks, or in a
-//    directory this build emitted chunks into (React Server Components put
-//    theirs in `react/rsc/`). Vendor bundles (`react/vendor/`, `vendor/`,
+//    directory this build emitted chunks into. Vendor bundles (`react/vendor/`, `vendor/`,
 //    `angular/vendor/server/`) emit their own chunks outside this pass and
 //    are never touched.
 //

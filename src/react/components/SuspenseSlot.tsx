@@ -6,10 +6,6 @@ import {
 } from '../../core/streamingSlotRegistrar';
 import { REACT_SUSPENSE_PAYLOAD_KIND } from './suspenseSlotPayload';
 import { NativeSlotBoundary, settleSlot } from './suspenseSlotContent';
-import {
-	getReactServerNodeRenderer,
-	type ReactServerNodeRenderer
-} from '../serverComponents/nodeRendererRef';
 
 type LegacySuspenseSlotProps = {
 	className?: string;
@@ -81,13 +77,7 @@ const isLegacyProps = <T,>(
  * production server bundle (it is ~4,000 lines nothing else uses), so
  * renderToStaticMarkup is undefined there and every SuspenseSlot patch
  * failed in production. */
-const renderReactNodeToHtml = async (
-	node: ReactNode,
-	serverNodeRenderer: ReactServerNodeRenderer | undefined
-) => {
-	// Inside a React Server Component react-dom/server is unavailable; the
-	// RSC page handler renders the node through Flight instead.
-	if (serverNodeRenderer) return serverNodeRenderer(node);
+const renderReactNodeToHtml = async (node: ReactNode) => {
 	const { Fragment } = await import('react');
 	const { renderToReadableStream } = await import('react-dom/server');
 	const stream = await renderToReadableStream(<Fragment>{node}</Fragment>);
@@ -135,18 +125,14 @@ async function resolveNodeSuspenseValue(props: FrameworkSuspenseNodeProps) {
 
 const renderErrorFallback = async <T,>(
 	props: FrameworkSuspenseSlotProps<T>,
-	error: unknown,
-	serverNodeRenderer: ReactServerNodeRenderer | undefined
+	error: unknown
 ) => {
 	if (typeof props.errorFallback === 'function') {
-		return renderReactNodeToHtml(
-			props.errorFallback(error),
-			serverNodeRenderer
-		);
+		return renderReactNodeToHtml(props.errorFallback(error));
 	}
 
 	if (props.errorFallback !== undefined) {
-		return renderReactNodeToHtml(props.errorFallback, serverNodeRenderer);
+		return renderReactNodeToHtml(props.errorFallback);
 	}
 
 	throw error;
@@ -166,9 +152,6 @@ const registerLegacySuspenseSlot = (props: LegacySuspenseSlotProps) => {
 const registerFrameworkSuspenseSlot = <T,>(
 	props: FrameworkSuspenseSlotProps<T>
 ) => {
-	// Read while the page renders: the slot resolves after the render,
-	// outside the React Server Components render's async context.
-	const serverNodeRenderer = getReactServerNodeRenderer();
 	registerStreamingSlot({
 		dynamic: props.dynamic,
 		id: props.id,
@@ -179,18 +162,14 @@ const registerFrameworkSuspenseSlot = <T,>(
 					return renderReactNodeToHtml(
 						props.children ??
 							(await resolveNodeSuspenseValue(props)) ??
-							null,
-						serverNodeRenderer
+							null
 					);
 				/* A value rendered through children(value) streams with
 				 * its HTML, so the browser can take the slot over with
 				 * the same value: the HTML shows at once and React makes
 				 * it interactive without fetching it again. */
 				const value = await resolveRenderSuspenseValue(props);
-				const html = await renderReactNodeToHtml(
-					props.children(value),
-					serverNodeRenderer
-				);
+				const html = await renderReactNodeToHtml(props.children(value));
 
 				return {
 					html,
@@ -199,11 +178,7 @@ const registerFrameworkSuspenseSlot = <T,>(
 					value
 				};
 			} catch (error) {
-				const html = await renderErrorFallback(
-					props,
-					error,
-					serverNodeRenderer
-				);
+				const html = await renderErrorFallback(props, error);
 
 				return hasRenderChildren(props)
 					? {
@@ -283,15 +258,11 @@ function valueOf(value: unknown) {
 }
 
 /* Partial prerendering keeps a dynamic slot's fallback in the cached shell
- * and patches it in per request, and a React Server Components render has
- * no react-dom to stream with: both stream through the slot collector. */
+ * and patches it in per request, so it streams through the slot collector. */
 const streamsNatively = <T,>(
 	props: SuspenseSlotProps<T>
 ): props is FrameworkSuspenseRenderProps<T> =>
-	!isLegacyProps(props) &&
-	hasRenderChildren(props) &&
-	props.dynamic !== true &&
-	getReactServerNodeRenderer() === undefined;
+	!isLegacyProps(props) && hasRenderChildren(props) && props.dynamic !== true;
 
 export const SuspenseSlot = <T,>(props: SuspenseSlotProps<T>) => {
 	if (streamsNatively(props)) return <NativeSuspenseSlot {...props} />;

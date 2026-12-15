@@ -8,7 +8,6 @@ import { nonceAttr, nonceSvelteHeadStyles, readCspNonce } from './cspNonceRef';
 import { nonceStaticHtml } from '../core/staticHtmlNonce';
 import { GENERIC_ERROR_MESSAGE } from './ssrErrorPage';
 import { currentFileRoute } from './fileRouteRef';
-import { reactServerConventionRenderer } from './reactServerConventionRef';
 
 // Use globalThis so the conventions map is shared across all bundles.
 // The main bundle (dist/index.js) calls setConventions, but framework
@@ -282,32 +281,6 @@ const logConventionRenderError = (
 const renderEmberError = async () => null;
 const renderEmberNotFound = async () => null;
 
-/* A React Server Components route folder's convention is a react-server
- * bundle, rendered by the RSC page handler that registered itself
- * (reactServerConventionRef.ts). Its `error` gets the error both spread,
- * as every framework's error page does, and as `error`, the prop a Next
- * App Router `error.tsx` reads. */
-const renderReactServerError = async (
-	conventionPath: string,
-	errorProps: ErrorPageProps
-) => {
-	const render = reactServerConventionRenderer();
-	if (!render) return null;
-
-	return render({
-		page: conventionPath,
-		props: { ...errorProps, error: errorProps },
-		status: 500
-	});
-};
-
-const renderReactServerNotFound = async (conventionPath: string) => {
-	const render = reactServerConventionRenderer();
-	if (!render) return null;
-
-	return render({ page: conventionPath, props: {}, status: 404 });
-};
-
 const ERROR_RENDERERS: Record<
 	keyof ConventionsMap,
 	(
@@ -320,7 +293,6 @@ const ERROR_RENDERERS: Record<
 	html: renderHtmlError,
 	htmx: renderHtmlError,
 	react: renderReactError,
-	'react-server': renderReactServerError,
 	svelte: renderSvelteError,
 	vue: renderVueError
 };
@@ -531,7 +503,6 @@ const NOT_FOUND_RENDERERS: Record<
 	html: renderHtmlNotFound,
 	htmx: renderHtmlNotFound,
 	react: renderReactNotFound,
-	'react-server': renderReactServerNotFound,
 	svelte: renderSvelteNotFound,
 	vue: renderVueNotFound
 };
@@ -651,7 +622,6 @@ const CONVENTION_FRAMEWORKS = new Set<string>([
 	'html',
 	'htmx',
 	'react',
-	'react-server',
 	'svelte',
 	'vue'
 ]);
@@ -754,9 +724,7 @@ const LOADING_RENDERERS: Record<
 	react: renderReactLoading,
 	svelte: renderSvelteLoading,
 	vue: renderVueLoading,
-	ember: async () => null,
-	// Not built for server components yet: the build reports one.
-	'react-server': async () => null
+	ember: async () => null
 };
 
 /* The per-framework renderers stamp the REQUEST's CSP nonce onto any
