@@ -398,6 +398,16 @@
         "react-dom": "*",
       },
     },
+    "tests/fixtures/react-server-file-routes": {
+      "name": "@absolutejs/fixture-react-server-file-routes",
+      "version": "0.0.0",
+      "dependencies": {
+        "@absolutejs/absolute": "file:../../..",
+        "elysia": "*",
+        "react": "*",
+        "react-dom": "*",
+      },
+    },
   },
   "overrides": {
     "@sinclair/typebox": "0.34.52",
@@ -470,6 +480,8 @@
     "@absolutejs/fixture-expo-android-release": ["@absolutejs/fixture-expo-android-release@workspace:tests/fixtures/expo-android-release"],
 
     "@absolutejs/fixture-react-server-components": ["@absolutejs/fixture-react-server-components@workspace:tests/fixtures/react-server-components"],
+
+    "@absolutejs/fixture-react-server-file-routes": ["@absolutejs/fixture-react-server-file-routes@workspace:tests/fixtures/react-server-file-routes"],
 
     "@absolutejs/fixture-vue-package-picker": ["@absolutejs/fixture-vue-package-picker@workspace:tests/fixtures/_packages/vue-package-picker"],
 

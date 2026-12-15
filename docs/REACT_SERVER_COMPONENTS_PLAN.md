@@ -161,6 +161,19 @@ convention) or the default export.
   `handleReactServerPageRequest` in an ordinary Elysia handler, exactly like
   the other `handle*PageRequest` functions. Nothing changes for routes that
   use `handleReactPageRequest`.
+- **File routes (built).** With `fileRoutes` on, files under
+  `<reactServerComponentsDirectory>/routes/` are file routes whose pages
+  are server components: `blog/[slug].tsx` serves `/blog/:slug`, nested
+  `layout.tsx` files are composed around the page on the server (the root
+  one renders `<html>`), and a co-located `[slug].server.ts` supplies
+  `load`/`beforeHandle`/`entries` as for any file route. Each route is its
+  own react-server entry (`<RouteName>RSC`), served by
+  `reactServerFileRoute` through `handleReactServerPageRequest`. Pages get
+  `params` and `searchParams` shaped as Next 15 passes them (a promise that
+  is also the value). A folder's `error` and `not-found` are react-server
+  entries too, rendered with status 500 and 404. A shell error in any RSC
+  page now falls back to the route's `error` (or the app's `error.html`)
+  before the built-in error page. Details: docs/FILE_ROUTER_PLAN.md, 2.7.
 - **Client navigation (Phase 3):** the same handler answers
   `Accept: text/x-component` (or `?__rsc=1` for caches that ignore `Vary`)
   with the raw Flight stream, `Vary: Accept`. The client router

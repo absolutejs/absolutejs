@@ -523,7 +523,7 @@ describe('route module', () => {
 
 			expect(problems.join('\n')).toContain('layout.html');
 			expect(problems.join('\n')).toContain(
-				'applied to React, Svelte, Vue and Angular'
+				'applied to React, React Server Components, Svelte, Vue and Angular'
 			);
 			// The route itself still serves, without the layout.
 			expect(routes.map((route) => route.path)).toEqual(['/admin']);
@@ -722,6 +722,91 @@ describe('route module', () => {
 
 			expect(problems).toEqual([
 				'html/routes/about.server.ts: `ssr` does nothing for an HTML or HTMX route, which is served as the file it is.'
+			]);
+		} finally {
+			process.chdir(cwd);
+		}
+	});
+
+	/* A React Server Components route is served from its react-server
+	 * bundle, where its layouts are composed: the route module types it
+	 * against the page and imports neither the page nor a layout. */
+	test('writes React Server Components routes against their adapter, layouts in the bundle', async () => {
+		const root = await makeProject({
+			'rsc/routes/blog/[slug].server.ts': '',
+			'rsc/routes/blog/[slug].tsx': '',
+			'rsc/routes/blog/layout.tsx': '',
+			'rsc/routes/layout.tsx': ''
+		});
+		const cwd = process.cwd();
+		process.chdir(root);
+		try {
+			const scan = syncFileRoutes({
+				fileRoutes: { output: 'routes.gen.ts' },
+				reactServerComponentsDirectory: 'rsc'
+			});
+			const source = await readFile(join(root, 'routes.gen.ts'), 'utf-8');
+			const [route] = scan?.routes ?? [];
+
+			expect(route?.framework).toBe('react-server');
+			expect(route?.path).toBe('/blog/:slug');
+			expect(
+				route?.layouts?.map((layout) => toPosix(relative(root, layout)))
+			).toEqual(['rsc/routes/layout.tsx', 'rsc/routes/blog/layout.tsx']);
+			expect(source).toContain(
+				"import { reactServerFileRoute } from '@absolutejs/absolute/react/server';"
+			);
+			expect(source).toContain(
+				"typeof import('./rsc/routes/blog/[slug]'),"
+			);
+			expect(source).toContain(
+				"server: () => import('./rsc/routes/blog/[slug].server'),"
+			);
+			expect(source).not.toContain('page: () => import(');
+			expect(source).not.toContain('layouts: [');
+		} finally {
+			process.chdir(cwd);
+		}
+	});
+
+	test('a React and a React Server Components route on one path conflict', async () => {
+		const root = await makeProject({
+			'react/routes/about.tsx': '',
+			'rsc/routes/about.tsx': ''
+		});
+		const cwd = process.cwd();
+		process.chdir(root);
+		try {
+			const { problems, routes } = scanFileRoutes({
+				fileRoutes: true,
+				reactDirectory: 'react',
+				reactServerComponentsDirectory: 'rsc'
+			});
+
+			expect(routes.map((route) => route.framework)).toEqual(['react']);
+			expect(problems).toEqual([
+				'rsc/routes/about.tsx and react/routes/about.tsx both serve /about; keep one.'
+			]);
+		} finally {
+			process.chdir(cwd);
+		}
+	});
+
+	test('reports ssr in a React Server Components route, whose page only runs on the server', async () => {
+		const root = await makeProject({
+			'rsc/routes/dashboard.server.ts': 'export const ssr = false;\n',
+			'rsc/routes/dashboard.tsx': ''
+		});
+		const cwd = process.cwd();
+		process.chdir(root);
+		try {
+			const { problems } = scanFileRoutes({
+				fileRoutes: true,
+				reactServerComponentsDirectory: 'rsc'
+			});
+
+			expect(problems).toEqual([
+				'rsc/routes/dashboard.server.ts: `ssr` does nothing for a React Server Components route, whose page only runs on the server.'
 			]);
 		} finally {
 			process.chdir(cwd);

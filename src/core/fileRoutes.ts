@@ -307,6 +307,7 @@ const serveFileRoute = async (
 	const rendersOnServer = route.ssr ? await route.ssr() : true;
 	const response = await route.render({
 		manifest,
+		params: withCatchAllParam(paramsOf(context), route.catchAll),
 		props,
 		request: context.request,
 		...(rendersOnServer ? {} : { ssr: false })

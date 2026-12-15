@@ -1,22 +1,45 @@
 import { relative, resolve } from 'node:path';
 import type { BuildConfig } from '../../types/build';
+import type { ConventionsMap } from '../../types/conventions';
 import { buildReactServerComponentsPass } from '../build/buildReactServerComponents';
+import { fileRouteRootOf } from '../build/fileRoutes';
+import { reactServerRouteConventions } from '../build/reactServerRouteConventions';
+import { getConventions, setConventions } from '../utils/resolveConvention';
 import { normalizePath } from '../utils/normalizePath';
-import { logError, logHmrUpdate } from '../utils/logger';
+import { logError, logHmrUpdate, logWarn } from '../utils/logger';
 import { populateAssetStore } from './assetStore';
 import type { HMRState } from './clientManager';
 
 const toError = (error: unknown) =>
 	error instanceof Error ? error : new Error(String(error));
 
+/* The RSC route folder's `error` and `not-found` point at bundles the
+ * pass just rebuilt under new hashes, so their entry is replaced too. */
+const refreshRouteConventions = async (
+	routeRoot: string | undefined,
+	outputs: Record<string, string>
+) => {
+	const { entry, problems } = await reactServerRouteConventions(
+		routeRoot,
+		outputs
+	);
+	for (const problem of problems) logWarn(`[file-routes] ${problem}`);
+	const conventions: ConventionsMap = { ...getConventions() };
+	if (entry) conventions['react-server'] = entry;
+	else delete conventions['react-server'];
+	setConventions(conventions);
+};
+
 const runPass = async (state: HMRState, directory: string) => {
 	const { buildDir } = state.resolvedPaths;
+	const routeRoot = fileRouteRootOf('react-server');
 	const result = await buildReactServerComponentsPass({
 		buildPath: buildDir,
 		directory,
 		incrementalFiles: undefined,
 		isDev: true,
-		projectRoot: process.cwd()
+		projectRoot: process.cwd(),
+		routeRoot
 	});
 	if (!result) return;
 	if (!result.success) {
@@ -24,6 +47,7 @@ const runPass = async (state: HMRState, directory: string) => {
 	}
 	Object.assign(state.manifest, result.manifest);
 	await populateAssetStore(state.assetStore, result.manifest, buildDir);
+	await refreshRouteConventions(routeRoot, result.conventionOutputs);
 };
 
 /* Dev rebuild for an edit under `reactServerComponentsDirectory`

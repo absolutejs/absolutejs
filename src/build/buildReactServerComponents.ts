@@ -21,6 +21,12 @@ import {
 } from '../react/serverComponents/constants';
 import { logWarn } from '../utils/logger';
 import {
+	fileRoutePageName,
+	layoutsFor,
+	scanFileRouteRoot,
+	type FileRouteRoot
+} from './fileRoutes';
+import {
 	type ActionPluginOptions,
 	actionsEntrySource,
 	callServerSource,
@@ -61,6 +67,9 @@ type ClientModule = {
 };
 
 export type ReactServerBuildResult = {
+	/** Each route folder `error` and `not-found` built, by source path:
+	 *  the react-server bundle it became. */
+	conventionOutputs: Record<string, string>;
 	logs: BuildLog[];
 	manifest: Record<string, string>;
 	outputPaths: string[];
@@ -72,6 +81,9 @@ type ReactServerBuildOptions = {
 	directory: string;
 	isDev: boolean;
 	projectRoot: string;
+	/** The RSC route folder (`<directory>/routes`) when file routes are
+	 *  on: each route there becomes a page entry of its own. */
+	routeRoot?: string;
 };
 
 const PAGE_PATTERN = '*.{tsx,jsx,ts,js}';
@@ -243,6 +255,88 @@ export { clientManifest } from ${JSON.stringify(MANIFEST_SPECIFIER)};
 // separate stream that stays on the server.
 export const developmentFlight = process.env.NODE_ENV !== 'production';
 `;
+
+const defaultExportOf = (path: string, what: string) => {
+	if (scanExportNames(path, readFileSync(path, 'utf8')).includes('default'))
+		return path;
+	throw new Error(
+		`${what} ${path} must default-export its component, as a Next App Router page or layout does.`
+	);
+};
+
+/* A file route's entry: its page inside its layouts, outermost first,
+ * composed here, on the server, so a layout is a server component like
+ * the page. Each layout gets `params` beside `children`, as in Next; the
+ * page gets every prop the route passes. A convention (`error`,
+ * `not-found`) is the same shape, inside its own folder's layouts, and
+ * may be rendered with no params at all. */
+const routeEntrySource = (pagePath: string, layouts: readonly string[]) => {
+	const imports = [
+		`import RoutePage from ${JSON.stringify(defaultExportOf(pagePath, 'Route page'))};`,
+		...layouts.map(
+			(layout, index) =>
+				`import Layout${index} from ${JSON.stringify(defaultExportOf(layout, 'Layout'))};`
+		)
+	];
+	const tree = layouts.reduceRight(
+		(inner, _layout, index) =>
+			`createElement(Layout${index}, { params }, ${inner})`,
+		'createElement(RoutePage, props)'
+	);
+
+	return `import '../asyncLocalStorage';
+import { createElement } from 'react';
+${imports.join('\n')}
+const noParams = Object.assign(Promise.resolve({}), {});
+export const Page = (props) => {
+	const params = props.params ?? noParams;
+
+	return ${tree};
+};
+export { createElement };
+export { renderToReadableStream } from 'react-server-dom-webpack/server.edge';
+export { clientManifest } from ${JSON.stringify(MANIFEST_SPECIFIER)};
+export const developmentFlight = process.env.NODE_ENV !== 'production';
+`;
+};
+
+type RouteEntry = { layouts: string[]; name: string; source: string };
+
+const CONVENTION_PATTERN = '**/{error,not-found}.{tsx,jsx}';
+
+const isPrivatePath = (relativePath: string) =>
+	relativePath
+		.split('/')
+		.some((segment) => segment.startsWith('_') || segment.startsWith('.'));
+
+/* The pages the route folder holds, and its `error` and `not-found`
+ * files, each with the layouts it renders inside. */
+const routeEntriesOf = (routeRoot: string | undefined) => {
+	const none: RouteEntry[] = [];
+	if (!routeRoot || !existsSync(routeRoot))
+		return { conventions: none, routes: none };
+	const root: FileRouteRoot = { dir: routeRoot, framework: 'react-server' };
+	const byName = new Map<string, RouteEntry>();
+	for (const route of scanFileRouteRoot(root).routes)
+		byName.set(route.name, {
+			layouts: route.layouts ?? [],
+			name: route.name,
+			source: route.source
+		});
+	const conventions = [
+		...new Glob(CONVENTION_PATTERN).scanSync({ cwd: routeRoot })
+	]
+		.map((file) => file.replace(/\\/g, '/'))
+		.filter((file) => !isPrivatePath(file))
+		.sort()
+		.map((file): RouteEntry => ({
+			layouts: layoutsFor(root, file),
+			name: fileRoutePageName('react-server', file),
+			source: join(routeRoot, file)
+		}));
+
+	return { conventions, routes: [...byName.values()] };
+};
 
 /* The one place both the server render and the browser read a page's
  * Flight root: the page itself, or, after a form posted without
@@ -509,6 +603,7 @@ const assertFlightPackage = (projectRoot: string) => {
 };
 
 const emptyResult = (): ReactServerBuildResult => ({
+	conventionOutputs: {},
 	logs: [],
 	manifest: {},
 	outputPaths: [],
@@ -551,14 +646,21 @@ export const buildReactServerComponents = async ({
 	buildPath,
 	directory,
 	isDev,
-	projectRoot
+	projectRoot,
+	routeRoot
 }: ReactServerBuildOptions) => {
 	const pagesDir = join(directory, 'pages');
-	if (!existsSync(pagesDir)) return emptyResult();
-	const pages = [
-		...new Glob(PAGE_PATTERN).scanSync({ absolute: true, cwd: pagesDir })
-	].sort();
-	if (pages.length === 0) return emptyResult();
+	const pages = existsSync(pagesDir)
+		? [
+				...new Glob(PAGE_PATTERN).scanSync({
+					absolute: true,
+					cwd: pagesDir
+				})
+			].sort()
+		: [];
+	const routeEntries = routeEntriesOf(routeRoot);
+	const routeLike = [...routeEntries.routes, ...routeEntries.conventions];
+	if (pages.length === 0 && routeLike.length === 0) return emptyResult();
 	assertFlightPackage(projectRoot);
 	// Every 'use server' module, found before the build: they all have to
 	// be in the react-server build the pages are in (reactServerActions.ts).
@@ -589,6 +691,13 @@ export const buildReactServerComponents = async ({
 			name
 		};
 	});
+	const routeEntryFiles = routeLike.map((route) => ({
+		entry: writeGeneratedFile(
+			join(generatedDir, 'routes', `${route.name}.ts`),
+			routeEntrySource(route.source, route.layouts)
+		),
+		name: route.name
+	}));
 	const sharedDefine: Record<string, string> = {
 		'process.env.NODE_ENV': JSON.stringify(
 			isDev ? 'development' : 'production'
@@ -619,6 +728,7 @@ export const buildReactServerComponents = async ({
 		define: sharedDefine,
 		entrypoints: [
 			...pageEntries.map((page) => page.entry),
+			...routeEntryFiles.map((route) => route.entry),
 			...(actionsEntry ? [actionsEntry] : [])
 		],
 		format: 'esm',
@@ -757,6 +867,22 @@ export const buildReactServerComponents = async ({
 		for (const key of pageKeys.keys.get(page.name) ?? [])
 			manifest[key] = resolve(output.path);
 	}
+	// A route's key is its page name plus the suffix: route names end
+	// in a lowercase hash, so none can already end in it.
+	const conventionOutputs: Record<string, string> = {};
+	const conventionSources = new Map(
+		routeEntries.conventions.map((entry) => [entry.name, entry.source])
+	);
+	for (const route of routeEntryFiles) {
+		const output = findOutput(serverResult.outputs, route.name);
+		if (!output) continue;
+		manifest[`${route.name}${REACT_SERVER_PAGE_MANIFEST_SUFFIX}`] = resolve(
+			output.path
+		);
+		const conventionSource = conventionSources.get(route.name);
+		if (conventionSource)
+			conventionOutputs[conventionSource] = resolve(output.path);
+	}
 	const actionsOutput = findOutput(
 		serverResult.outputs,
 		REACT_SERVER_ACTIONS_MANIFEST_KEY
@@ -767,6 +893,7 @@ export const buildReactServerComponents = async ({
 		);
 
 	const result: ReactServerBuildResult = {
+		conventionOutputs,
 		logs,
 		manifest,
 		outputPaths: [
