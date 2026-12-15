@@ -20,8 +20,8 @@ const renders: boolean[] = [];
 const signals: AbortSignal[] = [];
 let answer: (value: string) => void = () => undefined;
 
-/* Long enough for React to commit AND run the mount effect, which it
- * schedules after the commit: one macrotask is not always both. */
+// React may schedule the mount effect after the first timer fires.
+const firstLoad = Promise.withResolvers<void>();
 const settled = () => Bun.sleep(20);
 
 beforeAll(async () => {
@@ -39,6 +39,7 @@ beforeAll(async () => {
 				new Promise<string>((resolve) => {
 					signals.push(signal);
 					answer = resolve;
+					firstLoad.resolve();
 				})
 		);
 		renders.push(latest.loading);
@@ -48,7 +49,7 @@ beforeAll(async () => {
 	harness = {
 		mount: async () => {
 			root.render(createElement(Component));
-			await settled();
+			await firstLoad.promise;
 		},
 		unmount: async () => {
 			root.unmount();
