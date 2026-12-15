@@ -12,8 +12,8 @@ pages (beta.471): step 3 is complete. Refresh on pages that hydrate
 (beta.474) and forms on `client: 'none'` pages (beta.476).
 Prototypes for the rest: branches
 `proto/island-server-children` and `proto/region-refresh` (28 November
-2026). This plan replaces further work on React Server Components (RSC
-Phases 3–6, parked; see "What happens to RSC" below).
+2026). This plan replaced React Server Components, which have since been
+removed (see "What happens to RSC" below).
 
 ## Why
 
@@ -291,9 +291,9 @@ Each piece is a PR with tests in dev and production, like the prototypes.
 ## What happens to RSC
 
 React Server Components (pages, server actions, forms without JavaScript,
-`useActionState`; beta.461–462) stay as an opt-in, React-only feature,
-marked experimental, with no further phases. Once this plan has shipped,
-if RSC has no users, it is announced as deprecated in one release and
-removed in a later one. It is self-contained (the RSC build pass, its
-plugins, `src/react/serverComponents/`, the endpoint mounting, one config
-key and an optional peer), so removing it is a small change.
+`useActionState`; beta.461–462, later file routes and CSS linking) were
+removed on 2026-12-15: the RSC build pass and its plugins,
+`src/react/serverComponents/`, the action endpoint, RSC file routes, the
+`reactServerComponentsDirectory` config key and the optional
+`react-server-dom-webpack` peer. AbsoluteJS will not have RSC; this plan
+is what replaces it. See [WHY_NO_RSC.md](./WHY_NO_RSC.md).

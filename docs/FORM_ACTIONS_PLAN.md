@@ -139,8 +139,7 @@ const signup = actions.useFormAction('/actions/signup', { initialState: signupSt
   - Errors keep the fields as typed. Success resets the form unless it redirects, and a `redirect` navigates.
   - Through the typed client the path is checked against the app's form routes.
 - **React 19 `useActionState` compatibility:** `formActionReducer(path)` (typed through the client) is a `(prevState, formData) => Promise<ActionResult>`, so `useActionState(formActionReducer(path), initial)` works.
-  - It is JavaScript-only: React SSR renders a function `action` as a `javascript:` URL without RSC.
-  - The section on React Server Actions below covers how the two relate.
+  - It is JavaScript-only: React SSR renders a function `action` as a `javascript:` URL.
 - **Plain pages** (`@absolutejs/absolute/client`): `enhanceForms(root?)` / `enhanceForm(form)`.
   - It upgrades `<form data-absolute-action>` to fetch, toggles `aria-busy`, `data-action-pending` and disabled submit buttons, and applies the result with the same DOM conventions the server rewriter uses (`applyActionResult`, exported).
   - It focuses the first invalid field, fires `absolute:form-action` with `{ result }`, and resets the form or follows `redirect` on success.
@@ -216,10 +215,7 @@ const signup = actions.useFormAction('/actions/signup', { initialState: signupSt
 - **Streaming.** Results are known before render begins, so a streamed page gets them as props.
   - The HTML rewriter is streaming (`HTMLRewriter.transform`), so static pages keep their streaming slots.
   - Streaming-slot patches are separate inline scripts that the rewriter doesn't touch. A form inside a streamed slot isn't rewritten without JS (documented limitation).
-- **React Server Actions (designed in parallel).** RSC server actions (`'use server'` functions, `<form action={fn}>`, `useActionState(fn, init, permalink)`) are a separate mechanism with a different transport (the RSC action ID protocol).
-  - To avoid collisions, form actions own the `form` route option and the names `formActions`, `createFormActionClient`, `getActionState`, `useFormAction`, `submitFormAction`, `formActionReducer`, `enhanceForms`, the `x-absolute-action` header and the `absolute_action` cookie.
-  - The RSC work should use `serverAction` / `'use server'` naming and its own header (for example `Next-Action`-style `x-absolute-rsc-action`).
-  - Where they meet: Phase 4 wraps the same `form` route handler, with its schema and validation unchanged, as a server-action-compatible function for RSC pages. RSC `useActionState` with a permalink then gets the same no-JS behaviour, and one handler serves both. Until then they coexist: RSC pages use server actions, every other page uses form actions.
+- **No React Server Actions.** AbsoluteJS has no React Server Components, so form actions are the only server mutation mechanism, on every framework. See docs/WHY_NO_RSC.md.
 
 ## Phases
 
@@ -274,11 +270,10 @@ const signup = actions.useFormAction('/actions/signup', { initialState: signupSt
   - fuzzed cookies never break rendering;
   - an oversized chunked upload gets 413.
 
-### Phase 4: file router and RSC convergence
+### Phase 4: file router
 
 - Co-located page actions mounted by the file router as `form` routes at the page URL, with in-place no-JS rendering.
-- An RSC server-action adapter wrapping the same `form` route handler, so one handler serves both.
-- Exit: the same signup form defined once works on an RSC page and a non-RSC page, with JS on and off.
+- The RSC server-action adapter once planned here was dropped with React Server Components (docs/WHY_NO_RSC.md).
 
 ## Known limitations (Phase 1)
 

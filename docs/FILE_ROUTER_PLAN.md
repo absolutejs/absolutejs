@@ -875,7 +875,6 @@ reactFileRoute<'/blog/:slug', typeof import('./react/routes/blog/[slug]'),
 | Svelte | `<svelteDirectory>/routes/**/*.svelte` | `svelteFileRoute` → `handleSveltePageRequest` | 1 |
 | Vue | `<vueDirectory>/routes/**/*.vue` | `vueFileRoute` → `handleVuePageRequest` (built; see the note below — NOT compileSvelte's flat-name mapping. `headTag` from a `head` export is still open) | 2 |
 | HTML / HTMX | `<htmlDirectory>/routes/**/*.html` | `htmlFileRoute` / `htmxFileRoute` → `handleHTMLPageRequest` / `handleHTMXPageRequest` (built). Static segments and `(group)` only; a param is a build error naming the segment. The route tree is copied to `<build>/<dir>/routes` and post-processed exactly like `pages/`, NOT renamed into it — `<abs-include>` resolves against a page's source location, so a flattened route would compute a source path that does not exist and its includes would quietly expand to nothing. A server module may export `beforeHandle`; `load` is not part of the type, because props it returned would have nowhere to go | 2 |
-| React Server Components | `<reactServerComponentsDirectory>/routes/**/*.{tsx,jsx}` | `reactServerFileRoute` → `handleReactServerPageRequest` (built; see 2.7) | 3 |
 | Angular | `<angularDirectory>/routes/**/*.ts` | `angularFileRoute` → `handleAngularPageRequest` (built). An Angular page takes no props — data reaches it as the page's request context — so a route's `load` returns that context, and the middle type argument is the page's `Context` export rather than a props type. `Context` is type-only, so `typeof import(page)` cannot see it: the generated module writes a type-level `import(page).Context`, and only when the page really exports one, falling back to `Record<string, unknown>`. The compiled server module and index are renamed to the route's page name in place (as Vue's are), because a manifest key comes from an output's file name and `[slug]` would collide across folders | 3 |
 
 - **Mixing frameworks** is one URL space over every framework's route
@@ -961,98 +960,6 @@ reactFileRoute<'/blog/:slug', typeof import('./react/routes/blog/[slug]'),
     that names a path segment.
   - Two frameworks holding a `loading` for the same folder path is a build
     error in production and a warning in dev.
-
-### 2.7 React Server Components routes (built)
-
-The App Router half of a Next.js conversion needs file routes whose pages
-are server components. They get a route folder of their own, inside the
-directory the RSC pass already owns:
-
-```ts
-// absolute.config.ts
-export default defineConfig({
-	fileRoutes: true,
-	reactServerComponentsDirectory: './src/rsc'
-});
-```
-
-```
-src/rsc/routes/layout.tsx            the root layout: renders <html>
-src/rsc/routes/index.tsx             /
-src/rsc/routes/blog/layout.tsx       wraps /blog/**
-src/rsc/routes/blog/[slug].tsx       /blog/:slug
-src/rsc/routes/blog/[slug].server.ts load, beforeHandle, entries, metadata
-src/rsc/routes/blog/not-found.tsx    404 for /blog/**
-src/rsc/routes/error.tsx             error page for every route
-src/rsc/routes/docs/[...rest].tsx    /docs/*
-src/rsc/routes/(marketing)/pricing.tsx  /pricing
-```
-
-- **Why a folder and not a flag.** Everything under
-  `reactServerComponentsDirectory` is already built with the
-  `react-server` condition, and a `.tsx` there is a server component unless
-  it says `'use client'`. A route folder there needs no per-route marker,
-  keeps `<reactDirectory>/routes` meaning exactly what it did, and mirrors
-  Next's `app/` folder, so a converter moves files rather than rewriting
-  them. It is a framework of its own in the scan (`react-server`), so the
-  same path in it and in a React route folder is the usual conflict.
-- **Pages and layouts are default exports, async allowed**, as in Next. A
-  layout takes `children` and `params`; the outermost one renders the
-  document, and a route with no layout above it renders its own `<html>`
-  as an RSC page does.
-- **Composed on the server, once.** The RSC pass writes one react-server
-  entry per route with the page inside its layouts
-  (`createElement(Layout0, { params }, createElement(Layout1, …))`) and
-  manifest key `<RouteName>RSC`. The hydration side has nothing to agree
-  with: the browser hydrates from the Flight payload, which already holds
-  the composed tree. Unlike a React route, the generated route module
-  imports neither the page nor its layouts — importing a server component
-  into the app's own server would run it under the wrong React build — it
-  only types against the page module.
-- **Props, the Next way.** The page gets what `load` returned, plus
-  `params` and `searchParams` (a key given more than once is an array).
-  Each is a promise of the value that is also the value
-  (`Object.assign(Promise.resolve(params), params)`), so a Next 15 page
-  (`const { slug } = await params`, `use(params)`) and a Next 14 page
-  (`params.slug`) both work unchanged. The route types `load` against the
-  page's props minus `params` and `searchParams`, with the same errors a
-  React route gets for a wrong shape or a missing `load`. The props are
-  only ever passed to the server component, never serialised, unless the
-  page passes them on to a client component.
-- **The server module is unchanged.** `load`, `beforeHandle`, folder
-  guards, `entries()` (the sitemap, and `generateStaticParams`'s
-  counterpart), `metadata`, `markdown`, `action`/`actions` all run in
-  `fileRoutes()` exactly as for any route. `ssr = false` is reported: the
-  page only ever runs on the server.
-- **`error` and `not-found`.** Each is built as a react-server entry
-  inside its own folder's layouts and goes into the conventions map under
-  `react-server`, so the existing resolution applies: a `load` that throws
-  `NotFound` gets the nearest `not-found` (404), an address no route
-  answers gets the deepest folder's, and a `load` or a page that throws
-  before the shell is written gets the nearest `error` (500), with the
-  error spread as props and as `error`. The renderer reaches the RSC page
-  handler through a global registration (`reactServerConventionRef.ts`),
-  so the main bundle does not carry the RSC runtime. `loading` is reported
-  rather than built: in Next it is a Suspense fallback, and a `<Suspense>`
-  in the page or layout does that here.
-- **Stylesheets.** A route links in `<head>` the CSS its layouts, page
-  and client components import (`import './globals.css'` in the root
-  layout, CSS modules in server and client components), layouts' first,
-  each stylesheet one hashed asset shared by every route that imports it.
-  They go through the app's style pipeline (PostCSS, Tailwind, prefixing).
-  See "CSS" in docs/REACT_SERVER_COMPONENTS_PLAN.md.
-- **Dev.** An edit, an added route or an added convention under the
-  directory re-runs the RSC pass (which rescans the route folder itself,
-  not the registry, since the watcher may not have rescanned yet) and
-  replaces the conventions entry; the route module is rewritten by the
-  file-route watcher as for any route. Pushing the edit to an open page is
-  RSC Phase 3, so the next request shows it.
-- Tests: `tests/unit/build/fileRoutes.test.ts`,
-  `tests/unit/build/reactServerRouteConventions.test.ts`,
-  `tests/unit/react/reactServerFileRoute.test.ts`, and
-  `tests/integration/server/react-server-file-routes.test.ts` (production
-  and dev, a Playwright click on a hydrated client counter), and
-  `tests/integration/server/react-server-css.test.ts` (stylesheets).
 
 ## 3. Phases and exit criteria
 
