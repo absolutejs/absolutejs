@@ -11,6 +11,7 @@ import { renderIslandResult } from '../core/renderIslandMarkup';
 import { loadIslandRegistryBuildInfo } from './islandEntries';
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
 import { extractStaticStreamingTags } from '../core/staticStreaming';
+import { isIslandHydrateMode } from '../core/islandHydrateMode';
 
 const ISLAND_TAG_RE_SOURCE =
 	'<(?:absolute-island|island)\\b([^>]*?)(?:\\/\\>|>(?:[\\s\\S]*?)<\\/(?:absolute-island|island)>)';
@@ -24,16 +25,13 @@ const islandFrameworks: IslandFramework[] = [
 	'angular'
 ];
 
-const islandHydrationModes = ['load', 'idle', 'visible', 'none'] as const;
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null;
 
 const isIslandFramework = (value: string): value is IslandFramework =>
 	islandFrameworks.some((framework) => framework === value);
 
-const isIslandHydrationMode = (value: string): value is IslandHydrateMode =>
-	islandHydrationModes.some((mode) => mode === value);
+const isIslandHydrationMode = isIslandHydrateMode;
 
 type HTMLAttributeMap = Map<string, string>;
 

@@ -435,7 +435,7 @@ const warnUnknownHydrate = (mode: string) => {
 	if (warnedModes.has(mode)) return;
 	warnedModes.add(mode);
 	console.warn(
-		`[absolutejs] Unknown island hydrate strategy "${mode}". It hydrated immediately. Expected load, idle, visible, interaction, media or none.`
+		`[absolutejs] Unknown island hydrate strategy "${mode}". It hydrated immediately. Expected load, idle, visible, interaction, media or never.`
 	);
 };
 
@@ -446,7 +446,7 @@ const scheduleIsland = (
 	resolveComponent?: ResolveIslandComponent
 ) => {
 	const mode = element.dataset.hydrate ?? 'load';
-	if (mode === 'none') return;
+	if (mode === 'never') return;
 	if (mode === 'load') {
 		void hydrateIsland(registry, element, resolveComponent);
 
@@ -554,7 +554,7 @@ const remountIslandElement = async (
 	component: unknown,
 	element: IslandElement
 ) => {
-	// Not hydrated yet (`visible`/`idle`/`none`): its first hydration
+	// Not hydrated yet (`visible`/`idle`/`never`): its first hydration
 	// happens later; nothing on screen runs the old code.
 	if (element.dataset.hydrated !== 'true') return true;
 	try {

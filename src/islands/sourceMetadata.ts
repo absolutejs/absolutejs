@@ -1,4 +1,5 @@
 import type { IslandFramework, IslandHydrateMode } from '../../types/island';
+import { isIslandHydrateMode } from '../core/islandHydrateMode';
 
 export type PageIslandUsage = {
 	component: string;
@@ -16,18 +17,10 @@ const islandFrameworks: IslandFramework[] = [
 	'angular'
 ];
 
-const islandHydrationModes: IslandHydrateMode[] = [
-	'load',
-	'idle',
-	'visible',
-	'none'
-];
-
 const isIslandFramework = (value: string): value is IslandFramework =>
 	islandFrameworks.some((framework) => framework === value);
 
-const isIslandHydrate = (value: string): value is IslandHydrateMode =>
-	islandHydrationModes.some((hydrate) => hydrate === value);
+const isIslandHydrate = isIslandHydrateMode;
 
 const parseIslandTagAttributes = (attributeString: string) => {
 	const frameworkMatch = attributeString.match(

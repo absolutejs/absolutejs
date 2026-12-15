@@ -6,6 +6,7 @@ import type {
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
 import { lowerIslandElements } from '../core/islandElements';
 import { renderIslandResult } from '../core/renderIslandMarkup';
+import { isIslandHydrateMode } from '../core/islandHydrateMode';
 
 const ATTRIBUTE_RE =
 	/([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
@@ -15,13 +16,6 @@ const islandFrameworks: IslandFramework[] = [
 	'svelte',
 	'vue',
 	'angular'
-];
-
-const islandHydrationModes: IslandHydrateMode[] = [
-	'load',
-	'idle',
-	'visible',
-	'none'
 ];
 
 const decodeHtmlAttribute = (value: string) =>
@@ -40,8 +34,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isIslandFramework = (value: string): value is IslandFramework =>
 	islandFrameworks.some((framework) => framework === value);
 
-const isIslandHydrate = (value: string): value is IslandHydrateMode =>
-	islandHydrationModes.some((mode) => mode === value);
+const isIslandHydrate = isIslandHydrateMode;
 
 const parseAttributes = (attributeString: string) => {
 	const attributes = new Map<string, string>();

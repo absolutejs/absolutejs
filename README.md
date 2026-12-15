@@ -887,7 +887,7 @@ island's code loads only when that island hydrates:
 | `visible`                         | when it scrolls into view                                |
 | `interaction`                     | on the first pointer, touch, focus or key press on it    |
 | `{ media: '(min-width: 48rem)' }` | while the query matches, and later if it starts matching |
-| `none`                            | never — server HTML only                                 |
+| `never`                           | never — server HTML only, its code never loads           |
 
 `interaction` is for something heavy nobody has reached for yet — a date
 picker, a rich editor, a map — where `visible` already pays the moment it

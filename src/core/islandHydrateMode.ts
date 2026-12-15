@@ -32,3 +32,29 @@ export const hydrateModeOf = (
 
 	return mode;
 };
+
+/** Every word `data-hydrate` can carry. One list, so a strategy added to
+ *  the type is accepted by every place that validates one: four places
+ *  kept their own copy, and none had `interaction` or `media`. */
+export const ISLAND_HYDRATE_MODES: readonly IslandHydrateMode[] = [
+	'idle',
+	'interaction',
+	'load',
+	'media',
+	'never',
+	'visible'
+];
+
+export const isIslandHydrateMode = (
+	value: unknown
+): value is IslandHydrateMode =>
+	ISLAND_HYDRATE_MODES.some((mode) => mode === value);
+
+/** What an author may pass as `hydrate`: a mode word other than `media`,
+ *  or `{ media: '…' }`. */
+export const isIslandHydrate = (value: unknown): value is IslandHydrate =>
+	(isIslandHydrateMode(value) && value !== 'media') ||
+	(typeof value === 'object' &&
+		value !== null &&
+		'media' in value &&
+		typeof value.media === 'string');

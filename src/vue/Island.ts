@@ -45,9 +45,10 @@ const defineRuntimeIslandComponent = (
 				required: true,
 				type: String
 			},
+			/* A mode word, or `{ media: '…' }`. */
 			hydrate: {
 				required: false,
-				type: String
+				type: [String, Object]
 			},
 			/* The `persist` key the navigation layer matches on. Declared
 			   here as well as in the shared marker attributes: an undeclared
