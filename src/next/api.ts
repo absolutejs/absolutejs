@@ -43,6 +43,7 @@ export const nextApiRoute =
 				return new Response('Internal Server Error', { status: 500 });
 			}
 		}
+
 		// A handler may send after it returns (a callback, a stream): wait,
 		// as Next does, for it to end the response.
 		return done;

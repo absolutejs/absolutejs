@@ -7,7 +7,7 @@ import { planNextConversion } from '../../migrate/next/plan';
 import { applyNextPlan, readNextProject } from '../../migrate/next/project';
 
 const ownPackage = () => {
-	let dir = import.meta.dir;
+	let {dir} = import.meta;
 	for (let depth = 0; depth < 6; depth += 1) {
 		const candidate = join(dir, 'package.json');
 		if (existsSync(candidate)) {

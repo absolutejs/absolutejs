@@ -16,17 +16,6 @@ export type NextFinding = {
 	severity: 'converted' | 'manual';
 };
 
-export const scriptKindOf = (path: string) => {
-	if (path.endsWith('.tsx')) return ts.ScriptKind.TSX;
-	if (path.endsWith('.ts') || path.endsWith('.mts') || path.endsWith('.cts')) return ts.ScriptKind.TS;
-
-	// Next lets `.js` files hold JSX.
-	return ts.ScriptKind.JSX;
-};
-
-export const parseSource = (path: string, text: string) =>
-	ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKindOf(path));
-
 export const applyEdits = (text: string, edits: readonly TextEdit[]) => {
 	const sorted = [...edits].sort((left, right) => right.start - left.start || right.end - left.end);
 	let result = text;
@@ -40,23 +29,6 @@ export const applyEdits = (text: string, edits: readonly TextEdit[]) => {
 
 	return result;
 };
-
-export const visit = (node: TypeScript.Node, callback: (node: TypeScript.Node) => void) => {
-	callback(node);
-	node.forEachChild((child) => visit(child, callback));
-};
-
-/** Every identifier name a node mentions (an over-approximation of what it uses). */
-export const identifiersIn = (node: TypeScript.Node) => {
-	const names = new Set<string>();
-	visit(node, (child) => {
-		if (ts.isIdentifier(child)) names.add(child.text);
-	});
-
-	return names;
-};
-
-/** The names a top-level statement declares. */
 export const declaredNames = (statement: TypeScript.Statement) => {
 	const names: string[] = [];
 	if (
@@ -79,16 +51,31 @@ export const declaredNames = (statement: TypeScript.Statement) => {
 
 	return names;
 };
-
-export const hasExportModifier = (statement: TypeScript.Statement) =>
-	ts.canHaveModifiers(statement) &&
-	(ts.getModifiers(statement) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
-
+export const fullRange = (statement: TypeScript.Node) => ({ end: statement.getEnd(), start: statement.getFullStart() });
 export const hasDefaultModifier = (statement: TypeScript.Statement) =>
 	ts.canHaveModifiers(statement) &&
 	(ts.getModifiers(statement) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword);
+export const hasExportModifier = (statement: TypeScript.Statement) =>
+	ts.canHaveModifiers(statement) &&
+	(ts.getModifiers(statement) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
+export const identifiersIn = (node: TypeScript.Node) => {
+	const names = new Set<string>();
+	visit(node, (child) => {
+		if (ts.isIdentifier(child)) names.add(child.text);
+	});
 
-/** A statement's range with its leading trivia (the line break before it
- *  and its comments), so removing it leaves the next line intact and two
- *  removed neighbours never overlap. */
-export const fullRange = (statement: TypeScript.Node) => ({ end: statement.getEnd(), start: statement.getFullStart() });
+	return names;
+};
+export const parseSource = (path: string, text: string) =>
+	ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKindOf(path));
+export const scriptKindOf = (path: string) => {
+	if (path.endsWith('.tsx')) return ts.ScriptKind.TSX;
+	if (path.endsWith('.ts') || path.endsWith('.mts') || path.endsWith('.cts')) return ts.ScriptKind.TS;
+
+	// Next lets `.js` files hold JSX.
+	return ts.ScriptKind.JSX;
+};
+export const visit = (node: TypeScript.Node, callback: (node: TypeScript.Node) => void) => {
+	callback(node);
+	node.forEachChild((child) => visit(child, callback));
+};

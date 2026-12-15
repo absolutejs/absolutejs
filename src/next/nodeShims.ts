@@ -40,44 +40,6 @@ const headerRecord = (headers: Headers) => {
 };
 
 /** Next's `req`: method, url (path and query), headers (lower-cased), cookies, query, body. */
-export const createNextRequest = (request: Request, query: NextQuery, body?: unknown) => {
-	const url = new URL(request.url);
-
-	return {
-		body,
-		cookies: parseCookies(request.headers.get('cookie')),
-		headers: headerRecord(request.headers),
-		method: request.method,
-		query,
-		url: `${url.pathname}${url.search}`
-	};
-};
-
-/** `res` for getServerSideProps: headers and status go onto the page's response. */
-export const createNextResponse = (set: Context['set']) => {
-	const headers = set.headers as Record<string, string | string[] | undefined>;
-
-	return {
-		getHeader: (name: string) => headers[name.toLowerCase()],
-		removeHeader: (name: string) => {
-			Reflect.deleteProperty(headers, name.toLowerCase());
-		},
-		setHeader(name: string, value: string | number | readonly string[]) {
-			headers[name.toLowerCase()] = Array.isArray(value) ? value.join(', ') : String(value);
-
-			return this;
-		},
-		get statusCode() {
-			return typeof set.status === 'number' ? set.status : 200;
-		},
-		set statusCode(code: number) {
-			set.status = code;
-		}
-	};
-};
-
-/** An API route's `res`. `done` resolves with the response once the handler
- *  sends one (`json`, `send`, `end`, `redirect`). */
 export const createNextApiResponse = () => {
 	const headers = new Headers();
 	let status = 200;
@@ -168,5 +130,39 @@ export const createNextApiResponse = () => {
 			return res;
 		}
 	};
-	return { done, isSent: () => sent, res };
+
+	return { done, res, isSent: () => sent };
+};
+export const createNextRequest = (request: Request, query: NextQuery, body?: unknown) => {
+	const url = new URL(request.url);
+
+	return {
+		body,
+		cookies: parseCookies(request.headers.get('cookie')),
+		headers: headerRecord(request.headers),
+		method: request.method,
+		query,
+		url: `${url.pathname}${url.search}`
+	};
+};
+export const createNextResponse = (set: Context['set']) => {
+	const headers = set.headers as Record<string, string | string[] | undefined>;
+
+	return {
+		getHeader: (name: string) => headers[name.toLowerCase()],
+		removeHeader: (name: string) => {
+			Reflect.deleteProperty(headers, name.toLowerCase());
+		},
+		setHeader(name: string, value: string | number | readonly string[]) {
+			headers[name.toLowerCase()] = Array.isArray(value) ? value.join(', ') : String(value);
+
+			return this;
+		},
+		get statusCode() {
+			return typeof set.status === 'number' ? set.status : 200;
+		},
+		set statusCode(code: number) {
+			set.status = code;
+		}
+	};
 };

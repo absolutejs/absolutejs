@@ -13,7 +13,15 @@ export const GoogleAnalytics = ({ dataLayerName = 'dataLayer', gaId }: { dataLay
 		createElement(Script, { id: '_next-ga-init', strategy: 'afterInteractive' }, `window['${dataLayerName}']=window['${dataLayerName}']||[];function gtag(){window['${dataLayerName}'].push(arguments);}gtag('js',new Date());gtag('config','${gaId}');`),
 		createElement(Script, { id: '_next-ga', src: `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`, strategy: 'afterInteractive' })
 	);
+export const GoogleMapsEmbed = ({ allowfullscreen, apiKey, height, loading = 'lazy', mode, q, width, ...rest }: { allowfullscreen?: boolean; apiKey: string; center?: string; height?: number | string; language?: string; loading?: 'eager' | 'lazy'; mode: string; q?: string; region?: string; style?: string; width?: number | string; zoom?: string }) => {
+	const query = new URLSearchParams({ key: apiKey, ...(q ? { q } : {}) });
+	for (const name of ['center', 'zoom', 'language', 'region'] as const) {
+		const value = rest[name];
+		if (value) query.set(name, value);
+	}
 
+	return createElement('iframe', { allowFullScreen: allowfullscreen, height, loading, referrerPolicy: 'no-referrer-when-downgrade', src: `https://www.google.com/maps/embed/v1/${mode}?${query}`, style: { border: 0 }, title: 'Google Maps', width });
+};
 export const GoogleTagManager = ({ dataLayerName = 'dataLayer', gtmId }: { auth?: string; dataLayer?: Record<string, unknown>; dataLayerName?: string; gtmId: string; preview?: string }) =>
 	createElement(
 		Fragment,
@@ -21,7 +29,6 @@ export const GoogleTagManager = ({ dataLayerName = 'dataLayer', gtmId }: { auth?
 		createElement(Script, { id: '_next-gtm-init', strategy: 'afterInteractive' }, `(function(w,l){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});})(window,'${dataLayerName}');`),
 		createElement(Script, { id: '_next-gtm', src: `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(gtmId)}${dataLayerName === 'dataLayer' ? '' : `&l=${dataLayerName}`}`, strategy: 'afterInteractive' })
 	);
-
 export const sendGAEvent = (...args: unknown[]) => {
 	const target = globalThis as DataLayer;
 	target.dataLayer?.push(args.length === 1 ? args[0] : args);
@@ -31,7 +38,6 @@ export const sendGTMEvent = (data: Record<string, unknown>, dataLayerName = 'dat
 	const layer = target[dataLayerName];
 	if (Array.isArray(layer)) layer.push(data);
 };
-
 export const YouTubeEmbed = ({ height, params, playlabel, videoid, width }: { height?: number; params?: string; playlabel?: string; style?: string; videoid: string; width?: number }) =>
 	createElement('iframe', {
 		allow: 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture',
@@ -43,13 +49,3 @@ export const YouTubeEmbed = ({ height, params, playlabel, videoid, width }: { he
 		title: playlabel ?? 'YouTube video',
 		width: width ?? 560
 	});
-
-export const GoogleMapsEmbed = ({ allowfullscreen, apiKey, height, loading = 'lazy', mode, q, width, ...rest }: { allowfullscreen?: boolean; apiKey: string; center?: string; height?: number | string; language?: string; loading?: 'eager' | 'lazy'; mode: string; q?: string; region?: string; style?: string; width?: number | string; zoom?: string }) => {
-	const query = new URLSearchParams({ key: apiKey, ...(q ? { q } : {}) });
-	for (const name of ['center', 'zoom', 'language', 'region'] as const) {
-		const value = rest[name];
-		if (value) query.set(name, value);
-	}
-
-	return createElement('iframe', { allowFullScreen: allowfullscreen, height, loading, referrerPolicy: 'no-referrer-when-downgrade', src: `https://www.google.com/maps/embed/v1/${mode}?${query}`, style: { border: 0 }, title: 'Google Maps', width });
-};

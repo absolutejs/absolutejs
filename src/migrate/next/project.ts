@@ -19,14 +19,6 @@ const listFiles = (root: string, dir = root): string[] =>
 	});
 
 /** Every file of the project: text files with their contents, others with ''. */
-export const readNextProject = (root: string) => {
-	const files = new Map<string, string>();
-	for (const path of listFiles(root)) files.set(path, TEXT_RE.test(path) ? readFileSync(join(root, path), 'utf8') : '');
-
-	return files;
-};
-
-/** Write a plan into `root` (or a copy of `from` at `root`). */
 export const applyNextPlan = (root: string, plan: NextPlan, from = root) => {
 	for (const [source, target] of Object.entries(plan.copies)) {
 		mkdirSync(dirname(join(root, target)), { recursive: true });
@@ -42,4 +34,10 @@ export const applyNextPlan = (root: string, plan: NextPlan, from = root) => {
 		const path = join(root, dir);
 		if (existsSync(path) && listFiles(path).length === 0) rmSync(path, { force: true, recursive: true });
 	}
+};
+export const readNextProject = (root: string) => {
+	const files = new Map<string, string>();
+	for (const path of listFiles(root)) files.set(path, TEXT_RE.test(path) ? readFileSync(join(root, path), 'utf8') : '');
+
+	return files;
 };

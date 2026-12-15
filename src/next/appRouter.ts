@@ -83,60 +83,6 @@ const firstImage = (images: unknown) => {
 const text = (value: unknown) => (typeof value === 'string' ? value : value instanceof URL ? value.href : undefined);
 
 /** Next's `Metadata` in the route's metadata shape. */
-export const toRouteMetadata = (metadata: Metadata | null | undefined): RouteMetadata => {
-	if (!metadata) return {};
-	const result: RouteMetadata = {};
-	if (metadata.title) result.title = metadata.title as RouteMetadata['title'];
-	if (typeof metadata.description === 'string') result.description = metadata.description;
-	const alternates = metadata.alternates as { canonical?: unknown } | undefined;
-	const canonical = text(alternates?.canonical);
-	if (canonical) result.canonical = canonical;
-	const og = metadata.openGraph as Record<string, unknown> | null | undefined;
-	if (og) {
-		const image = firstImage(og.images);
-		result.openGraph = {
-			description: text(og.description),
-			image: text(image?.url),
-			imageAlt: image?.alt,
-			imageHeight: image?.height,
-			imageWidth: image?.width,
-			locale: text(og.locale),
-			siteName: text(og.siteName),
-			title: text(og.title),
-			type: text(og.type),
-			url: text(og.url)
-		};
-	}
-	const twitter = metadata.twitter as Record<string, unknown> | null | undefined;
-	if (twitter) {
-		const image = firstImage(twitter.images);
-		result.twitter = {
-			card: text(twitter.card) as NonNullable<RouteMetadata['twitter']>['card'],
-			creator: text(twitter.creator),
-			description: text(twitter.description),
-			image: text(image?.url),
-			site: text(twitter.site),
-			title: text(twitter.title)
-		};
-	}
-	const robots = metadata.robots;
-	if (robots && typeof robots === 'object') {
-		const { follow, index, nocache } = robots as Record<string, unknown>;
-		result.robots = { follow: follow as boolean | undefined, index: index as boolean | undefined, noarchive: nocache as boolean | undefined };
-	}
-	const meta: { content: string; name: string }[] = [];
-	const keywords = metadata.keywords;
-	if (keywords) meta.push({ content: Array.isArray(keywords) ? keywords.join(', ') : String(keywords), name: 'keywords' });
-	for (const name of ['applicationName', 'generator', 'creator', 'publisher', 'category'] as const) {
-		const value = metadata[name];
-		if (typeof value === 'string') meta.push({ content: value, name: name === 'applicationName' ? 'application-name' : name });
-	}
-	if (meta.length > 0) result.meta = meta;
-
-	return result;
-};
-
-/** `export const metadata` or `generateMetadata` as the route's `metadata`. */
 export const fromNextMetadata = <Props>(
 	metadata: Metadata | ((props: Props, parent: Promise<Metadata>) => Promise<Metadata> | Metadata),
 	route: NextRouteInfo
@@ -152,9 +98,6 @@ export const fromNextMetadata = <Props>(
 			)
 		);
 };
-
-/** A `route.ts` handler (`export async function GET(request, { params })`)
- *  as an Elysia handler. */
 export const nextRouteHandler =
 	<Context>(handler: (request: NextRequest, context: Context) => unknown, route: NextRouteInfo) =>
 	async ({ params, request }: { params?: Record<string, string | undefined>; request: Request }) => {
@@ -165,3 +108,55 @@ export const nextRouteHandler =
 
 		return response instanceof Response ? response : new Response(null, { status: 204 });
 	};
+export const toRouteMetadata = (metadata: Metadata | null | undefined): RouteMetadata => {
+	if (!metadata) return {};
+	const result: RouteMetadata = {};
+	if (metadata.title) result.title = metadata.title as RouteMetadata['title'];
+	if (typeof metadata.description === 'string') result.description = metadata.description;
+	const alternates = metadata.alternates as { canonical?: unknown } | undefined;
+	const canonical = text(alternates?.canonical);
+	if (canonical) result.canonical = canonical;
+	const og = metadata.openGraph;
+	if (og) {
+		const image = firstImage(og.images);
+		result.openGraph = {
+			description: text(og.description),
+			image: text(image?.url),
+			imageAlt: image?.alt,
+			imageHeight: image?.height,
+			imageWidth: image?.width,
+			locale: text(og.locale),
+			siteName: text(og.siteName),
+			title: text(og.title),
+			type: text(og.type),
+			url: text(og.url)
+		};
+	}
+	const {twitter} = metadata;
+	if (twitter) {
+		const image = firstImage(twitter.images);
+		result.twitter = {
+			card: text(twitter.card) as NonNullable<RouteMetadata['twitter']>['card'],
+			creator: text(twitter.creator),
+			description: text(twitter.description),
+			image: text(image?.url),
+			site: text(twitter.site),
+			title: text(twitter.title)
+		};
+	}
+	const {robots} = metadata;
+	if (robots && typeof robots === 'object') {
+		const { follow, index, nocache } = robots;
+		result.robots = { follow: follow as boolean | undefined, index: index as boolean | undefined, noarchive: nocache as boolean | undefined };
+	}
+	const meta: { content: string; name: string }[] = [];
+	const {keywords} = metadata;
+	if (keywords) meta.push({ content: Array.isArray(keywords) ? keywords.join(', ') : String(keywords), name: 'keywords' });
+	for (const name of ['applicationName', 'generator', 'creator', 'publisher', 'category'] as const) {
+		const value = metadata[name];
+		if (typeof value === 'string') meta.push({ content: value, name: name === 'applicationName' ? 'application-name' : name });
+	}
+	if (meta.length > 0) result.meta = meta;
+
+	return result;
+};

@@ -10,9 +10,6 @@ export type DocumentContext = Record<string, unknown> & { renderPage?: unknown }
 export type DocumentInitialProps = { html?: string; styles?: ReactNode };
 export type DocumentProps = Record<string, unknown>;
 
-export const Html = ({ children, ...props }: HTMLAttributes<HTMLHtmlElement>) => createElement('html', props, children);
-
-/** `<head>` with what Next always puts there: charset and viewport. */
 export const Head = ({ children, ...props }: HTMLAttributes<HTMLHeadElement>) =>
 	createElement(
 		'head',
@@ -21,14 +18,12 @@ export const Head = ({ children, ...props }: HTMLAttributes<HTMLHeadElement>) =>
 		createElement('meta', { content: 'width=device-width', name: 'viewport' }),
 		children
 	);
-
+export const Html = ({ children, ...props }: HTMLAttributes<HTMLHtmlElement>) => createElement('html', props, children);
 export const Main = () => {
 	const page = useContext(DocumentMain);
 
 	return createElement('div', { id: '__next' }, page);
 };
-
-/** The framework adds its own scripts. */
 export const NextScript = () => null;
 
 /** Next's default `Document`, also the base class of a custom one. */

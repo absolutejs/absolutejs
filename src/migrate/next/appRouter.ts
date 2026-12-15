@@ -125,7 +125,7 @@ const scan = (node: TypeScript.Node) => {
 		if (ts.isReturnStatement(child) && !nested) result.returns += 1;
 		if (ts.isCallExpression(child) && ts.isIdentifier(child.expression) && /^use[A-Z]/.test(child.expression.text) && !nested) result.hooks = true;
 		if (isFunctionLike(child)) {
-			const body = (child as TypeScript.FunctionLikeDeclaration).body;
+			const {body} = (child as TypeScript.FunctionLikeDeclaration);
 			if (body && ts.isBlock(body) && body.statements[0] && ts.isExpressionStatement(body.statements[0]) && ts.isStringLiteral(body.statements[0].expression) && body.statements[0].expression.text === 'use server') {
 				result.serverActions = true;
 			}
@@ -168,7 +168,7 @@ const hoistAsyncPage = (path: string, text: string, findings: NextFinding[]): Ho
 	const source = parseSource(path, text);
 	const page = findDefaultFunction(source);
 	if (!page || !isAsync(page)) return { hoisted: false, page: text };
-	const body = page.body;
+	const {body} = page;
 	const fail = (why: string) => {
 		findings.push({ file: path, message: `This async page can't become a plain component (${why}); it needs a React Server Components route.`, severity: 'manual' });
 
@@ -304,7 +304,7 @@ export const planAppRouterConversion = ({ elysiaVersion, files, frameworkVersion
 		const rewritten = rewriteNextSource(file.source, files.get(file.source) ?? '');
 		findings.push(...rewritten.findings);
 		Object.assign(fontFiles, rewritten.fontFiles);
-		let text = rewritten.text;
+		let {text} = rewritten;
 		if (/^\s*(['"])use server\1/m.test(text) && /^(['"])use server\1/.test(text.trimStart())) {
 			findings.push({ file: file.source, message: 'A `\'use server\'` module (server actions): call it from a route or an Eden endpoint instead, or keep this page as a React Server Components route.', severity: 'manual' });
 		}

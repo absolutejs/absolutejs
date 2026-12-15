@@ -6,6 +6,9 @@ const plan = (files: Record<string, string>) =>
 
 describe('the App Router conversion', () => {
 	const result = plan({
+		'app/api/hello/route.ts': `import { NextResponse } from 'next/server';
+export async function GET() { return NextResponse.json({ hello: 'world' }); }
+`,
 		'app/blog/[slug]/page.tsx': `import { notFound } from 'next/navigation';
 import { getPost, getSlugs } from '../../../lib/posts';
 
@@ -29,6 +32,7 @@ export default async function Post({ params }: { params: Promise<{ slug: string 
 import { useState } from 'react';
 export const Counter = () => { const [n, setN] = useState(0); return <button onClick={() => setN(n + 1)}>{n}</button>; };
 `,
+		'app/globals.css': 'body { margin: 0 }',
 		'app/layout.tsx': `import type { Metadata } from 'next';
 import './globals.css';
 export const metadata: Metadata = { title: { default: 'Site', template: '%s | Site' } };
@@ -39,10 +43,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 		'app/page.tsx': `import { Counter } from './counter';
 export default function Home() { return <main><Counter /></main>; }
 `,
-		'app/api/hello/route.ts': `import { NextResponse } from 'next/server';
-export async function GET() { return NextResponse.json({ hello: 'world' }); }
-`,
-		'app/globals.css': 'body { margin: 0 }',
 		'lib/posts.ts': 'export const getPost = async (slug: string) => ({ title: slug }); export const getSlugs = async () => ["a"];',
 		'package.json': JSON.stringify({ dependencies: { next: '15.0.0', react: '19.0.0' }, scripts: { build: 'next build' } }),
 		'tsconfig.json': '{ "compilerOptions": { "jsx": "preserve" } }'
@@ -96,7 +96,7 @@ export async function GET() { return NextResponse.json({ hello: 'world' }); }
 	});
 
 	test('an async component below a page is reported', () => {
-		const deep = plan({ 'app/page.tsx': "import { Feed } from './feed';\nexport default function P() { return <Feed />; }", 'app/feed.tsx': 'export async function Feed() { const items = await fetch("x").then((r) => r.json()); return <ul>{items.map((i: string) => <li key={i}>{i}</li>)}</ul>; }', 'package.json': '{}' });
+		const deep = plan({ 'app/feed.tsx': 'export async function Feed() { const items = await fetch("x").then((r) => r.json()); return <ul>{items.map((i: string) => <li key={i}>{i}</li>)}</ul>; }', 'app/page.tsx': "import { Feed } from './feed';\nexport default function P() { return <Feed />; }", 'package.json': '{}' });
 		expect(deep.findings.some((finding) => finding.severity === 'manual' && finding.file === 'app/feed.tsx')).toBe(true);
 	});
 

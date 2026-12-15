@@ -13,9 +13,9 @@ const contextFor = (url: string, params: Record<string, string>, headers: Record
 		params,
 		path: new URL(url).pathname,
 		query: Object.fromEntries(new URL(url).searchParams),
-		redirect: (location: string, status = 302) => new Response(null, { headers: { location }, status }),
 		request: new Request(url, { headers }),
-		set
+		set,
+		redirect: (location: string, status = 302) => new Response(null, { headers: { location }, status })
 	} as unknown as FileRouteContext;
 
 	return { context, set };
@@ -27,7 +27,7 @@ describe('data functions', () => {
 		const load = fromGetServerSideProps(async ({ params, query, req, res, resolvedUrl }) => {
 			res.setHeader('Cache-Control', 'no-store');
 
-			return { props: { params, query, cookie: req.cookies.session, resolvedUrl } };
+			return { props: { cookie: req.cookies.session, params, query, resolvedUrl } };
 		}, { catchAll: ['rest'], pattern: '/docs/[...rest]' });
 		const props = await load(context);
 		expect(props).toMatchObject({ cookie: 'abc', params: { rest: ['a', 'b'] }, query: { rest: ['a', 'b'], tab: '1' }, resolvedUrl: '/docs/a/b?tab=1' });
@@ -64,7 +64,7 @@ describe('API routes', () => {
 	test('status, json, headers and query', async () => {
 		const response = await call((req, res) => {
 			res.setHeader('x-id', String(req.query.id));
-			res.status(201).json({ method: req.method, body: req.body });
+			res.status(201).json({ body: req.body, method: req.method });
 		}, 'http://x/api/x?id=7', { method: 'POST' }, { name: 'a' });
 		expect(response.status).toBe(201);
 		expect(response.headers.get('x-id')).toBe('7');

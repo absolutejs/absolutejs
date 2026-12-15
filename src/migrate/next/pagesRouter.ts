@@ -85,7 +85,7 @@ const classify = (base: string, path: string): RouteFile | undefined => {
 	if (relative.startsWith('api/')) {
 		return { catchAll, kind: 'api', optional, pattern, source: path, target: join(base, 'server', relative) };
 	}
-	const special: Record<string, RouteFile['kind']> = { '404': 'not-found', '500': 'error', _app: 'app', _document: 'document', _error: 'error' };
+	const special: Record<string, RouteFile['kind']> = { _app: 'app', _document: 'document', _error: 'error', '404': 'not-found', '500': 'error' };
 	const kind = special[stem];
 	if (kind === 'app' || kind === 'document') {
 		return { catchAll, kind, optional, pattern, source: path, target: join(base, 'shell', `${stem}${pageExtension(path)}`) };
@@ -168,7 +168,7 @@ export const splitDataFunctions = (path: string, text: string, findings: NextFin
 	const removed = new Set<TypeScript.Statement>(dataStatements);
 	const edits: TextEdit[] = [];
 	for (const { names: exported, statement } of reExports) {
-		const elements = (statement.exportClause as TypeScript.NamedExports).elements;
+		const {elements} = (statement.exportClause as TypeScript.NamedExports);
 		const rest = elements.filter((element) => !exported.includes(element.name.text));
 		if (rest.length === 0) removed.add(statement);
 		else edits.push({ end: statement.getEnd(), start: statement.getStart(source), text: `export { ${rest.map((element) => element.getText(source)).join(', ')} } from ${statement.moduleSpecifier?.getText(source)};` });
@@ -273,7 +273,7 @@ export const wrapDefaultExport = (path: string, text: string, pattern: string, f
 	let wrapped = false;
 	for (const statement of source.statements) {
 		if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
-			const expression = statement.expression;
+			const {expression} = statement;
 			edits.push({ end: expression.getEnd(), start: expression.getStart(source), text: call(expression.getText(source)) });
 			wrapped = true;
 		} else if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && hasDefaultModifier(statement)) {
@@ -441,7 +441,7 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 		const rewritten = rewriteNextSource(route.source, original);
 		findings.push(...rewritten.findings);
 		Object.assign(fontFiles, rewritten.fontFiles);
-		let text = rewritten.text;
+		let {text} = rewritten;
 		if (route.kind === 'error' && errorCount > 1 && route.source.includes('_error')) {
 			findings.push({ file: route.source, message: '`_error` and `500` both exist; `500` became `routes/error`, `_error` was left out.', severity: 'manual' });
 			continue;

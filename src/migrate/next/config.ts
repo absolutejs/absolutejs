@@ -133,7 +133,7 @@ export const convertNextConfig = (path: string, text: string): ConfigConversion 
 		if (key === 'redirects' || key === 'rewrites' || key === 'headers') {
 			const rules = returnedArray(property);
 			if (!Array.isArray(rules)) {
-				unconverted(key, 'not a literal array (or a beforeFiles/afterFiles object); write it as `' + key + '` in absolute.config.ts.');
+				unconverted(key, `not a literal array (or a beforeFiles/afterFiles object); write it as \`${  key  }\` in absolute.config.ts.`);
 				continue;
 			}
 			const converted: string[] = [];

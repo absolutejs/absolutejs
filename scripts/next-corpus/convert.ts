@@ -13,7 +13,7 @@ export const convertExample = (from: string, to: string) => {
 	const frameworkVersion = JSON.parse(readFileSync(join(import.meta.dir, '../../package.json'), 'utf8')).version as string;
 	const plan = planNextConversion({ elysiaVersion: '2.0.0-rc.1', files: readNextProject(from), frameworkVersion });
 	rmSync(to, { force: true, recursive: true });
-	cpSync(from, to, { filter: (path) => !/\/(node_modules|\.next)(\/|$)/.test(path), recursive: true });
+	cpSync(from, to, { recursive: true, filter: (path) => !/\/(node_modules|\.next)(\/|$)/.test(path) });
 	applyNextPlan(to, plan, from);
 
 	return plan;

@@ -24,18 +24,18 @@ const NEXT = '@absolutejs/absolute/next';
 
 /* Imports that keep their names and change module. */
 const RENAMED: Record<string, string> = {
+	'@next/env': `${NEXT}/env`,
+	'@next/third-parties/google': `${NEXT}/third-parties/google`,
 	next: NEXT,
 	'next/app': `${NEXT}/app`,
+	'next/cache': `${NEXT}/cache`,
 	'next/document': `${NEXT}/document`,
 	'next/dynamic': `${NEXT}/dynamic`,
 	'next/error': `${NEXT}/error`,
-	'@next/env': `${NEXT}/env`,
-	'@next/third-parties/google': `${NEXT}/third-parties/google`,
-	'next/cache': `${NEXT}/cache`,
 	'next/headers': `${NEXT}/headers`,
-	'next/server': `${NEXT}/server`,
 	'next/navigation': `${NEXT}/navigation`,
-	'next/router': `${NEXT}/router`
+	'next/router': `${NEXT}/router`,
+	'next/server': `${NEXT}/server`
 };
 
 /* Default imports that become a named framework component. */
@@ -173,7 +173,7 @@ export const rewriteNextSource = (path: string, text: string): RewriteResult => 
 			}
 		}
 		if (ts.isIdentifier(node) && headNames.has(node.text)) {
-			const parent = node.parent;
+			const {parent} = node;
 			const inTag =
 				(ts.isJsxOpeningElement(parent) || ts.isJsxClosingElement(parent) || ts.isJsxSelfClosingElement(parent)) &&
 				parent.tagName === node;

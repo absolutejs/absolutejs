@@ -139,8 +139,8 @@ export const getStaticProps = async ({ params }) => ({ props: { post: toPost(par
 		'pages/plasmic.tsx': "import { prefetch } from '../lib/p';\nexport default function P() { return <p />; }\nexport async function getStaticProps() { return { props: { cache: await prefetch(<b>x</b>) } }; }",
 		'postcss.config.js': 'module.exports = { plugins: { tailwindcss: {} } };',
 		'public/logo.png': '',
-		'tailwind.config.js': "module.exports = { content: ['./pages/**/*.{js,tsx}', './components/**/*.tsx'] };",
 		'styles.css': 'body{}',
+		'tailwind.config.js': "module.exports = { content: ['./pages/**/*.{js,tsx}', './components/**/*.tsx'] };",
 		'tsconfig.json': '{\n  "compilerOptions": { "jsx": "preserve", "plugins": [{ "name": "next" }] },\n  "include": ["next-env.d.ts", "**/*.tsx"]\n}'
 	};
 	const result = plan(project);

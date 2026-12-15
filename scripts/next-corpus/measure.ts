@@ -11,6 +11,7 @@ const walk = (dir: string, out: string[] = []) => {
     const st = statSync(path);
     if (st.isDirectory()) walk(path, out); else out.push(path);
   }
+
   return out;
 };
 const version = process.argv[2]!;
@@ -90,7 +91,7 @@ for (const example of readdirSync(root)) {
 }
 const pct = (n: number) => `${Math.round((100 * n) / total)}%`;
 const show = (title: string, rec: Record<string, number>) => {
-  console.log(`  ${title}: ` + Object.entries(rec).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${pct(v)}`).join(', '));
+  console.log(`  ${title}: ${  Object.entries(rec).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${pct(v)}`).join(', ')}`);
 };
 console.log(`${version}: ${total} examples`);
 show('features', features);

@@ -32,6 +32,11 @@ const readRouteProp = (props: Record<string, unknown>): NextRouteProp | null => 
 
 /** Wraps a converted page so `useRouter` knows its route, inside the
  *  app's `_app` when it has one (`<App Component={Page} pageProps={props} />`). */
+export const useNextRoute = () => {
+	const route = useContext(NextRouteContext);
+
+	return route ?? { params: {}, pattern: currentUrl().split('?')[0] ?? '/', url: currentUrl() };
+};
 export const withNextPage = <Props extends Record<string, unknown>>(
 	Page: ComponentType<Props>,
 	pattern: string,
@@ -48,13 +53,6 @@ export const withNextPage = <Props extends Record<string, unknown>>(
 	NextPage.displayName = Page.displayName || Page.name || 'NextPage';
 
 	return NextPage;
-};
-
-/** The route of the page being rendered: its pattern, params and URL. */
-export const useNextRoute = () => {
-	const route = useContext(NextRouteContext);
-
-	return route ?? { params: {}, pattern: currentUrl().split('?')[0] ?? '/', url: currentUrl() };
 };
 
 type UrlObject = { hash?: string; pathname?: string; query?: Record<string, unknown> };
@@ -113,11 +111,11 @@ const go = (url: Url, as: Url | undefined, replace: boolean) => {
 };
 
 const actions = {
+	events,
 	back: () => {
 		if (typeof window !== 'undefined') window.history.back();
 	},
 	beforePopState: (_callback: unknown) => undefined,
-	events,
 	forward: () => {
 		if (typeof window !== 'undefined') window.history.forward();
 	},
@@ -169,18 +167,6 @@ const routerFor = (route: RouteState): NextRouter => ({
 });
 
 /** Next's Pages Router `useRouter`. */
-export const useRouter = () => routerFor(useNextRoute());
-
-/** Next's `withRouter`: the router as a `router` prop. */
-export const withRouter = <Props extends { router?: NextRouter }>(Component: ComponentType<Props>) => {
-	const WithRouter = (props: Omit<Props, 'router'>) =>
-		createElement(Component, { ...props, router: useRouter() } as Props);
-	WithRouter.displayName = `withRouter(${Component.displayName || Component.name || 'Component'})`;
-
-	return WithRouter;
-};
-
-/** Next's default `Router` export: navigation without a hook. */
 export const Router = {
 	...actions,
 	get asPath() {
@@ -192,6 +178,14 @@ export const Router = {
 	get query() {
 		return queryOf(currentUrl(), {});
 	}
+};
+export const useRouter = () => routerFor(useNextRoute());
+export const withRouter = <Props extends { router?: NextRouter }>(Component: ComponentType<Props>) => {
+	const WithRouter = (props: Omit<Props, 'router'>) =>
+		createElement(Component, { ...props, router: useRouter() } as Props);
+	WithRouter.displayName = `withRouter(${Component.displayName || Component.name || 'Component'})`;
+
+	return WithRouter;
 };
 
 export default Router;

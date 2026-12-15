@@ -11,12 +11,10 @@ const current = () => {
 	return request;
 };
 
-export const headers = async () => current().headers;
-
 export const cookies = async () => {
 	const { NextRequest } = await import('./server');
 
 	return new NextRequest(current()).cookies;
 };
-
-export const draftMode = async () => ({ disable: () => undefined, enable: () => undefined, isEnabled: false });
+export const draftMode = async () => ({ isEnabled: false, disable: () => undefined, enable: () => undefined });
+export const headers = async () => current().headers;
