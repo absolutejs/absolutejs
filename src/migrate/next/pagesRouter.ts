@@ -29,8 +29,8 @@ import {
 	applyEdits
 } from './source';
 
-const NEXT = '@absolutejs/absolute/next';
-const SCRIPT_RE = /\.(?:[cm]?[jt]sx?)$/;
+export const NEXT = '@absolutejs/absolute/next';
+export const SCRIPT_RE = /\.(?:[cm]?[jt]sx?)$/;
 const DATA_FUNCTIONS = ['getServerSideProps', 'getStaticPaths', 'getStaticProps'] as const;
 
 export type NextPlan = {
@@ -57,9 +57,9 @@ type RouteFile = {
 	target: string;
 };
 
-const join = (...parts: string[]) => parts.filter((part) => part && part !== '.').join('/');
+export const join = (...parts: string[]) => parts.filter((part) => part && part !== '.').join('/');
 
-const stripExtension = (path: string) => path.replace(SCRIPT_RE, '');
+export const stripExtension = (path: string) => path.replace(SCRIPT_RE, '');
 
 const patternOf = (relative: string) => {
 	const segments = stripExtension(relative).split('/');
@@ -68,7 +68,7 @@ const patternOf = (relative: string) => {
 	return `/${segments.join('/')}`;
 };
 
-const catchAllOf = (pattern: string) => [...pattern.matchAll(/\[\[?\.\.\.([^\]]+)\]\]?/g)].map((match) => match[1] ?? '');
+export const catchAllOf = (pattern: string) => [...pattern.matchAll(/\[\[?\.\.\.([^\]]+)\]\]?/g)].map((match) => match[1] ?? '');
 
 /* Route files keep JSX extensions: the file router reads .tsx and .jsx. */
 const pageExtension = (path: string) => (/\.tsx?$/.test(path) ? '.tsx' : '.jsx');
@@ -100,12 +100,14 @@ const classify = (base: string, path: string): RouteFile | undefined => {
 
 /* ---- Data functions: what moves to the route's `.server.ts`. ---- */
 
-type Split = { page: string; server?: string; dataFunctions: string[] };
+export type Split = { page: string; server?: string; dataFunctions: string[] };
 
-const statementDeclaresData = (statement: TypeScript.Statement) =>
-	hasExportModifier(statement) && declaredNames(statement).some((name) => (DATA_FUNCTIONS as readonly string[]).includes(name));
+const statementDeclaresData = (statement: TypeScript.Statement, names: readonly string[]) =>
+	hasExportModifier(statement) && declaredNames(statement).some((name) => names.includes(name));
 
-const splitDataFunctions = (path: string, text: string, findings: NextFinding[]): Split => {
+/** Moves the named exports (the data functions), and what only they use,
+ *  out of a page into its server module's text. */
+export const splitDataFunctions = (path: string, text: string, findings: NextFinding[], names: readonly string[] = DATA_FUNCTIONS): Split => {
 	const source = parseSource(path, text);
 	const statements = [...source.statements];
 	const declaring = new Map<string, TypeScript.Statement>();
@@ -113,15 +115,15 @@ const splitDataFunctions = (path: string, text: string, findings: NextFinding[])
 		if (ts.isImportDeclaration(statement)) continue;
 		for (const name of declaredNames(statement)) declaring.set(name, statement);
 	}
-	const dataStatements = new Set(statements.filter(statementDeclaresData));
+	const dataStatements = new Set(statements.filter((statement) => statementDeclaresData(statement, names)));
 	// `export { getStaticProps } from '../lib/posts'` re-exports.
 	const reExports: { names: string[]; statement: TypeScript.ExportDeclaration }[] = [];
 	for (const statement of statements) {
 		if (!ts.isExportDeclaration(statement) || !statement.exportClause || !ts.isNamedExports(statement.exportClause)) continue;
-		const names = statement.exportClause.elements
+		const exported = statement.exportClause.elements
 			.map((element) => element.name.text)
-			.filter((name) => (DATA_FUNCTIONS as readonly string[]).includes(name));
-		if (names.length > 0) reExports.push({ names, statement });
+			.filter((name) => names.includes(name));
+		if (exported.length > 0) reExports.push({ names: exported, statement });
 	}
 	if (dataStatements.size === 0 && reExports.length === 0) return { dataFunctions: [], page: text };
 
@@ -142,7 +144,7 @@ const splitDataFunctions = (path: string, text: string, findings: NextFinding[])
 	for (const statement of closure) for (const name of identifiersIn(statement)) serverNames.add(name);
 
 	const dataFunctions = [
-		...[...dataStatements].flatMap(declaredNames).filter((name) => (DATA_FUNCTIONS as readonly string[]).includes(name)),
+		...[...dataStatements].flatMap(declaredNames).filter((name) => names.includes(name)),
 		...reExports.flatMap(({ names }) => names)
 	];
 
@@ -154,9 +156,9 @@ const splitDataFunctions = (path: string, text: string, findings: NextFinding[])
 			if (imported) serverParts.push(imported);
 		}
 	}
-	for (const { names, statement } of reExports) {
+	for (const { names: exported, statement } of reExports) {
 		const from = statement.moduleSpecifier?.getText(source);
-		serverParts.push(`import { ${names.join(', ')} } from ${from};\nexport { ${names.join(', ')} };`);
+		serverParts.push(`import { ${exported.join(', ')} } from ${from};\nexport { ${exported.join(', ')} };`);
 	}
 	for (const statement of statements) {
 		if (closure.has(statement)) serverParts.push(statement.getFullText(source).replace(/^\s*\n/, ''));
@@ -165,9 +167,9 @@ const splitDataFunctions = (path: string, text: string, findings: NextFinding[])
 	// The page: the data functions go, then what only they used.
 	const removed = new Set<TypeScript.Statement>(dataStatements);
 	const edits: TextEdit[] = [];
-	for (const { names, statement } of reExports) {
+	for (const { names: exported, statement } of reExports) {
 		const elements = (statement.exportClause as TypeScript.NamedExports).elements;
-		const rest = elements.filter((element) => !names.includes(element.name.text));
+		const rest = elements.filter((element) => !exported.includes(element.name.text));
 		if (rest.length === 0) removed.add(statement);
 		else edits.push({ end: statement.getEnd(), start: statement.getStart(source), text: `export { ${rest.map((element) => element.getText(source)).join(', ')} } from ${statement.moduleSpecifier?.getText(source)};` });
 	}
@@ -207,7 +209,7 @@ const splitDataFunctions = (path: string, text: string, findings: NextFinding[])
 		// `InferGetStaticPropsType<typeof getStaticProps>` still needs the name.
 		page = insertAfterImports(path, page, `import type { ${typeUses.join(', ')} } from './${stem}.server';`);
 	}
-	if (/\bgetInitialProps\b/.test(page)) {
+	if (names === DATA_FUNCTIONS && /\bgetInitialProps\b/.test(page)) {
 		findings.push({ file: path, message: '`getInitialProps` is not run; move it into a `getServerSideProps`.', severity: 'manual' });
 	}
 
@@ -251,7 +253,7 @@ const pruneImport = (statement: TypeScript.ImportDeclaration, source: TypeScript
 	return `\n${importForNames(statement, source, kept) ?? ''}`;
 };
 
-const insertAfterImports = (path: string, text: string, line: string) => {
+export const insertAfterImports = (path: string, text: string, line: string) => {
 	const source = parseSource(path, text);
 	const imports = source.statements.filter(ts.isImportDeclaration);
 	const last = imports[imports.length - 1];
@@ -264,7 +266,7 @@ const insertAfterImports = (path: string, text: string, line: string) => {
 /* ---- The default export, wrapped so `useRouter` knows the route. ---- */
 
 /** `app`: the import specifier of the moved `_app`, from this page. */
-const wrapDefaultExport = (path: string, text: string, pattern: string, findings: NextFinding[], app?: string) => {
+export const wrapDefaultExport = (path: string, text: string, pattern: string, findings: NextFinding[], app?: string) => {
 	const source = parseSource(path, text);
 	const call = (expression: string) => `withNextPage(${expression}, ${JSON.stringify(pattern)}${app ? ', NextApp' : ''})`;
 	const edits: TextEdit[] = [];
@@ -314,7 +316,7 @@ const routeInfo = (route: RouteFile) =>
 
 /* The route's server module keeps the page's language, and JSX if its
    data functions render any. */
-const serverExtension = (pagePath: string, serverText: string) => {
+export const serverExtension = (pagePath: string, serverText: string) => {
 	const typed = /\.tsx?$/.test(pagePath);
 	const jsx = /<[A-Za-z][\w.]*[\s/>]/.test(serverText) && /\/>|<\/[A-Za-z]/.test(serverText);
 
@@ -347,13 +349,13 @@ const serverModule = (route: RouteFile, split: Split) => {
 	return lines.join('\n');
 };
 
-const elysiaPath = (pattern: string) =>
+export const elysiaPath = (pattern: string) =>
 	pattern
 		.replace(/\/\[\[\.\.\.[^\]]+\]\]$/, '/*')
 		.replace(/\[\.\.\.[^\]]+\]/g, '*')
 		.replace(/\[([^\]]+)\]/g, ':$1');
 
-const relativeSpecifier = (fromFile: string, toFile: string) => {
+export const relativeSpecifier = (fromFile: string, toFile: string) => {
 	const from = fromFile.split('/').slice(0, -1);
 	const to = stripExtension(toFile).split('/');
 	let common = 0;
@@ -414,6 +416,7 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 	// Non-script files under pages/ (CSS beside a page) move with it; MDX
 	// pages are a Next plugin's (Nextra, @next/mdx) and stay.
 	const copies: Record<string, string> = {};
+	const fontFiles: Record<string, string> = {};
 	const pagesDir = join(base, 'pages');
 	for (const path of files.keys()) {
 		if (!path.startsWith(`${pagesDir}/`) || SCRIPT_RE.test(path)) continue;
@@ -435,6 +438,7 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 		const original = files.get(route.source) ?? '';
 		const rewritten = rewriteNextSource(route.source, original);
 		findings.push(...rewritten.findings);
+		Object.assign(fontFiles, rewritten.fontFiles);
 		let text = rewritten.text;
 		if (route.kind === 'error' && errorCount > 1 && route.source.includes('_error')) {
 			findings.push({ file: route.source, message: '`_error` and `500` both exist; `500` became `routes/error`, `_error` was left out.', severity: 'manual' });
@@ -500,6 +504,7 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 		if (!/from\s+['"]next(?:\/|['"])/.test(text)) continue;
 		const rewritten = rewriteNextSource(path, text);
 		findings.push(...rewritten.findings);
+		Object.assign(fontFiles, rewritten.fontFiles);
 		if (rewritten.changed) writes[path] = rewritten.text;
 	}
 
@@ -519,7 +524,8 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 		deletes.push(source);
 	}
 
-	const project = projectFiles({ base, elysiaVersion, files, findings, frameworkVersion });
+	for (const [from, to] of Object.entries(fontFiles)) copies[from] = `public${to}`;
+	const project = projectFiles({ base, elysiaVersion, files, findings, frameworkVersion, hasPublic: Object.keys(fontFiles).length > 0 });
 	Object.assign(writes, project.writes);
 	deletes.push(...project.deletes);
 	for (const path of ['next-env.d.ts']) if (files.has(path)) deletes.push(path);
@@ -539,13 +545,15 @@ const NEXT_PACKAGES = /^(next|eslint-config-next|@next\/.*)$/;
 
 const indentOf = (text: string) => text.match(/^\{\s*\n([ \t]+)/)?.[1] ?? '  ';
 
-const projectFiles = ({
+export const projectFiles = ({
 	base,
 	elysiaVersion,
 	files,
 	findings,
-	frameworkVersion
+	frameworkVersion,
+	hasPublic: needsPublic = false
 }: {
+	hasPublic?: boolean;
 	base: string;
 	elysiaVersion: string;
 	files: ReadonlyMap<string, string>;
@@ -575,7 +583,7 @@ const projectFiles = ({
 				.replace(/(^|&&\s*|;\s*|\|\|\s*)next(?:\s+(build|dev|export|lint|start))?(?=\s|$)([^&;|]*)/g, (_match, lead: string, sub: string | undefined) => `${lead}absolute ${commands[sub ?? 'dev']}`)
 				.trim();
 		}
-		const plugins = Object.keys({ ...dependencies, ...devDependencies }).filter((name) => /^(nextra|nextra-theme-.*|next-auth|next-intl|next-i18next|next-seo|next-themes|next-mdx-remote|@next-auth\/.*|next-sitemap|next-pwa|next-translate|@vercel\/.*)$/.test(name));
+		const plugins = Object.keys({ ...dependencies, ...devDependencies }).filter((name) => /^(nextra|nextra-theme-.*|next-auth|next-intl|@auth0\/nextjs-auth0|@sentry\/nextjs|@clerk\/nextjs|next-i18next|next-seo|next-themes|next-mdx-remote|@next-auth\/.*|next-sitemap|next-pwa|next-translate|@vercel\/.*)$/.test(name));
 		if (plugins.length > 0) {
 			findings.push({ file: 'package.json', message: `Next-specific packages to replace or check: ${plugins.map((name) => `\`${name}\``).join(', ')}.`, severity: 'manual' });
 		}
@@ -602,7 +610,7 @@ const projectFiles = ({
 	findings.push(...config.findings);
 	if (configPath && config.complete) deletes.push(configPath);
 
-	const hasPublic = [...files.keys()].some((path) => path.startsWith('public/'));
+	const hasPublic = needsPublic || [...files.keys()].some((path) => path.startsWith('public/'));
 	// Next runs postcss.config by itself (Tailwind v3 needs it).
 	const postcssPath = [...files.keys()].find((path) => /^postcss\.config\.(?:[cm]?js|ts)$/.test(path));
 	// Tailwind v3 scans the files its `content` names: pages/ moved.

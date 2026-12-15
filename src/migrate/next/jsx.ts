@@ -29,6 +29,9 @@ const RENAMED: Record<string, string> = {
 	'next/document': `${NEXT}/document`,
 	'next/dynamic': `${NEXT}/dynamic`,
 	'next/error': `${NEXT}/error`,
+	'@next/env': `${NEXT}/env`,
+	'next/headers': `${NEXT}/headers`,
+	'next/server': `${NEXT}/server`,
 	'next/navigation': `${NEXT}/navigation`,
 	'next/router': `${NEXT}/router`
 };
@@ -44,9 +47,6 @@ const UNSUPPORTED: Record<string, string> = {
 	'next/amp': 'AMP has no counterpart; remove the AMP variant.',
 	'next/cache': '`revalidatePath`/`revalidateTag`/`unstable_cache` have no counterpart yet; pages render per request.',
 	'next/config': '`getConfig()` (publicRuntimeConfig) has no counterpart; read `process.env` instead.',
-	'next/font': '`next/font` needs `fonts` in absolute.config.ts; use the family name where `font.className` was.',
-	'next/headers': '`headers()`/`cookies()` are the request in a route `load`: read `ctx.headers` or `ctx.request`.',
-	'next/server': '`NextRequest`/`NextResponse` are Fetch `Request`/`Response`: write the handler as an Elysia route.'
 };
 
 const LINK_DROPPED = new Set(['legacyBehavior', 'locale', 'passHref', 'scroll', 'shallow']);
@@ -71,6 +71,8 @@ const meaningfulChildren = (element: TypeScript.JsxElement) =>
 
 export type RewriteResult = {
 	changed: boolean;
+	/** `localFont` files to copy into the public directory: repo path → public path. */
+	fontFiles: Record<string, string>;
 	findings: NextFinding[];
 	text: string;
 	/** `next/head` was used and is gone. */
@@ -83,6 +85,8 @@ export const rewriteNextSource = (path: string, text: string): RewriteResult => 
 	const findings: NextFinding[] = [];
 	const linkNames = new Set<string>();
 	const headNames = new Set<string>();
+	const localFontNames = new Set<string>();
+	const fontFiles: Record<string, string> = {};
 	let needsFormatUrl = false;
 
 	for (const statement of source.statements) {
@@ -113,6 +117,24 @@ export const rewriteNextSource = (path: string, text: string): RewriteResult => 
 			});
 			continue;
 		}
+		if (from === 'next/font/google' && clause) {
+			// `Inter` → `const Inter = googleFontFamily('Inter')`.
+			const bindings = clause.namedBindings;
+			const fonts = bindings && ts.isNamedImports(bindings) ? bindings.elements : [];
+			const lines = [`import { googleFontFamily } from '${NEXT}/font';`];
+			for (const element of fonts) {
+				const family = (element.propertyName ?? element.name).text.replace(/_/g, ' ');
+				lines.push(`const ${element.name.text} = googleFontFamily(${JSON.stringify(family)});`);
+			}
+			edits.push({ end: statement.getEnd(), start: statement.getStart(source), text: lines.join('\n') });
+			continue;
+		}
+		if (from === 'next/font/local' && clause?.name) {
+			localFontNames.add(clause.name.text);
+			const local = clause.name.text;
+			edits.push({ end: statement.getEnd(), start: statement.getStart(source), text: `import { ${local === 'localFont' ? 'localFont' : `localFont as ${local}`} } from '${NEXT}/font';` });
+			continue;
+		}
 		if (from === 'next/head' && clause?.name) {
 			headNames.add(clause.name.text);
 			edits.push({ end: statement.getEnd(), start: statement.getStart(source), text: '' });
@@ -123,6 +145,29 @@ export const rewriteNextSource = (path: string, text: string): RewriteResult => 
 	}
 
 	visit(source, (node) => {
+		// localFont({ src: './fonts/Geist.woff2' }): the files move to public/.
+		if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && localFontNames.has(node.expression.text)) {
+			visit(node, (child) => {
+				if (!ts.isStringLiteral(child) || !child.text.startsWith('.')) return;
+				const property = child.parent;
+				const isSource = ts.isPropertyAssignment(property) ? ['src', 'path'].includes(property.name.getText(source)) : ts.isArrayLiteralExpression(property);
+				if (!isSource) return;
+				const repoPath = joinRelative(path, child.text);
+				const publicPath = `/next-fonts/${repoPath.replace(/^.*\//, '')}`;
+				fontFiles[repoPath] = publicPath;
+				edits.push({ end: child.getEnd(), start: child.getStart(source), text: JSON.stringify(publicPath) });
+			});
+		}
+		// styled-jsx: `<style jsx>` is a plain `<style>` here (scoping is lost).
+		if (ts.isJsxOpeningElement(node) && node.tagName.getText(source) === 'style') {
+			const styledJsx = node.attributes.properties.filter((attribute) => ['global', 'jsx'].includes(attributeName(attribute) ?? ''));
+			if (styledJsx.some((attribute) => attributeName(attribute) === 'jsx')) {
+				for (const attribute of styledJsx) edits.push({ end: attribute.getEnd(), start: attribute.getFullStart(), text: '' });
+				if (!styledJsx.some((attribute) => attributeName(attribute) === 'global')) {
+					findings.push({ file: path, message: '`<style jsx>` became a plain `<style>`: its rules now apply to the whole page, not only this component.', severity: 'converted' });
+				}
+			}
+		}
 		if (ts.isIdentifier(node) && headNames.has(node.text)) {
 			const parent = node.parent;
 			const inTag =
@@ -158,7 +203,18 @@ export const rewriteNextSource = (path: string, text: string): RewriteResult => 
 	}
 	const rewritten = applyEdits(text, edits);
 
-	return { changed: rewritten !== text, findings, text: rewritten, usedHead: headNames.size > 0 };
+	return { changed: rewritten !== text, findings, fontFiles, text: rewritten, usedHead: headNames.size > 0 };
+};
+
+/* `pages/_app.tsx` + `../fonts/a.woff2` → `fonts/a.woff2`. */
+const joinRelative = (fromFile: string, specifier: string) => {
+	const parts = fromFile.split('/').slice(0, -1);
+	for (const part of specifier.split('/')) {
+		if (part === '..') parts.pop();
+		else if (part !== '.' && part !== '') parts.push(part);
+	}
+
+	return parts.join('/');
 };
 
 const rewriteLink = (element: JsxTarget, source: TypeScript.SourceFile, path: string) => {

@@ -204,9 +204,21 @@
 			"import": "./dist/next/dynamic.js",
 			"types": "./dist/src/next/dynamic.d.ts"
 		},
+		"./next/env": {
+			"import": "./dist/next/env.js",
+			"types": "./dist/src/next/env.d.ts"
+		},
 		"./next/error": {
 			"import": "./dist/next/error.js",
 			"types": "./dist/src/next/error.d.ts"
+		},
+		"./next/font": {
+			"import": "./dist/next/font.js",
+			"types": "./dist/src/next/font.d.ts"
+		},
+		"./next/headers": {
+			"import": "./dist/next/headers.js",
+			"types": "./dist/src/next/headers.d.ts"
 		},
 		"./next/navigation": {
 			"import": "./dist/next/navigation.js",
@@ -215,6 +227,10 @@
 		"./next/router": {
 			"import": "./dist/next/router.js",
 			"types": "./dist/src/next/router.d.ts"
+		},
+		"./next/server": {
+			"import": "./dist/next/server.js",
+			"types": "./dist/src/next/server.d.ts"
 		},
 		"./react": {
 			"browser": "./dist/react/browser.js",

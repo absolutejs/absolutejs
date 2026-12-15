@@ -35,12 +35,14 @@ const b = <Link href={{ pathname: '/blog/[slug]', query: { slug } }}>y</Link>;`)
 import { useRouter } from 'next/router';
 import type { GetStaticProps } from 'next';
 import { cookies } from 'next/headers';
+import { revalidatePath } from 'next/cache';
 export const A = () => <><Head><title>Hi</title></Head><p /></>;`);
 		expect(text).not.toContain("from 'next/head'");
 		expect(text).toContain('<><><title>Hi</title></><p /></>');
 		expect(text).toContain(`from '@absolutejs/absolute/next/router'`);
 		expect(text).toContain(`import type { GetStaticProps } from '@absolutejs/absolute/next'`);
-		expect(findings.map((finding) => finding.message).join()).toContain('next/headers');
+		expect(text).toContain(`import { cookies } from '@absolutejs/absolute/next/headers'`);
+		expect(findings.map((finding) => finding.message).join()).toContain('next/cache');
 	});
 });
 
@@ -72,6 +74,25 @@ module.exports = nextConfig;`);
 		expect(result.entries.find((entry) => entry.startsWith('headers'))).toContain('{ path: "/*", headers: {"Cache-Control":"public, max-age=60"} }');
 		expect(result.complete).toBe(false);
 		expect(result.findings.map((finding) => finding.message).join('\n')).toMatch(/has.*missing[\s\S]*webpack/);
+	});
+});
+
+describe('fonts and styled-jsx', () => {
+	test('next/font/google becomes googleFontFamily, localFont files go to public/', () => {
+		const { fontFiles, text } = rewriteNextSource('app/layout.tsx', `import { Inter, Roboto_Mono as Mono } from 'next/font/google';
+import localFont from 'next/font/local';
+const inter = Inter({ subsets: ['latin'] });
+const geist = localFont({ src: './fonts/GeistVF.woff', variable: '--font-geist' });`);
+		expect(text).toContain(`import { googleFontFamily } from '@absolutejs/absolute/next/font';\nconst Inter = googleFontFamily("Inter");\nconst Mono = googleFontFamily("Roboto Mono");`);
+		expect(text).toContain(`import { localFont } from '@absolutejs/absolute/next/font';`);
+		expect(text).toContain(`localFont({ src: "/next-fonts/GeistVF.woff", variable: '--font-geist' })`);
+		expect(fontFiles).toEqual({ 'app/fonts/GeistVF.woff': '/next-fonts/GeistVF.woff' });
+	});
+
+	test('<style jsx> becomes <style>, and losing the scope is reported', () => {
+		const { findings, text } = rewriteNextSource('a.jsx', 'export const A = () => <div><style jsx>{`p { color: red }`}</style><style jsx global>{`body { margin: 0 }`}</style></div>;');
+		expect(text).toBe('export const A = () => <div><style>{`p { color: red }`}</style><style>{`body { margin: 0 }`}</style></div>;');
+		expect(findings).toHaveLength(1);
 	});
 });
 

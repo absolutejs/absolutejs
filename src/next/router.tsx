@@ -10,6 +10,7 @@
 
 import { type ComponentType, createContext, createElement, useContext } from 'react';
 import { type Renderable, renderComponent } from './component';
+import { NextFonts } from './font';
 import { NEXT_ROUTE_PROP, type NextParams, type NextRouteProp } from './route';
 
 type RouteState = { params: NextParams; pattern: string; url: string };
@@ -42,7 +43,7 @@ export const withNextPage = <Props extends Record<string, unknown>>(
 		const value: RouteState = { params: route?.params ?? {}, pattern: route?.pattern ?? pattern, url };
 		const page = App ? renderComponent(App, { Component: Page, pageProps: props }) : createElement(Page, props);
 
-		return createElement(NextRouteContext.Provider, { value }, page);
+		return createElement(NextRouteContext.Provider, { value }, createElement(NextFonts), page);
 	};
 	NextPage.displayName = Page.displayName || Page.name || 'NextPage';
 
