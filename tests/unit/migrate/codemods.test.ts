@@ -55,6 +55,19 @@ describe('rewriteSource', () => {
 		expect(result.source).toContain('const x = 1;');
 	});
 
+	/* `next/script` was refused until `<Script>` took Next's spellings:
+	 * inline source as children and plain `data-*` configuration. */
+	test('rewrites next/script to the Script component', () => {
+		const result = rewriteSource(
+			'import Script from \'next/script\';\nexport const A = () => <Script src="/a.js" data-domain="x" />;\n'
+		);
+
+		expect(result.source).toContain(
+			"import { Script } from '@absolutejs/absolute/react/components';"
+		);
+		expect(result.source).not.toContain('next/script');
+	});
+
 	test('leaves a file with nothing to rewrite byte-identical', () => {
 		const source = "import { useState } from 'react';\n";
 		const result = rewriteSource(source);
