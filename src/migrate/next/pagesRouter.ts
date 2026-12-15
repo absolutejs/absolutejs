@@ -312,6 +312,15 @@ const routeInfo = (route: RouteFile) =>
 		? `{ catchAll: ${JSON.stringify(route.catchAll)}, pattern: ${JSON.stringify(route.pattern)} }`
 		: `{ pattern: ${JSON.stringify(route.pattern)} }`;
 
+/* The route's server module keeps the page's language, and JSX if its
+   data functions render any. */
+const serverExtension = (pagePath: string, serverText: string) => {
+	const typed = /\.tsx?$/.test(pagePath);
+	const jsx = /<[A-Za-z][\w.]*[\s/>]/.test(serverText) && /\/>|<\/[A-Za-z]/.test(serverText);
+
+	return `.server.${typed ? 'ts' : 'js'}${jsx ? 'x' : ''}`;
+};
+
 const serverModule = (route: RouteFile, split: Split) => {
 	const lines: string[] = [];
 	const adapters: string[] = [];
@@ -437,7 +446,7 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 			text = wrapDefaultExport(route.source, split.page, route.pattern, findings, appFrom(route.target));
 			const dynamic = route.pattern.includes('[');
 			if (split.dataFunctions.length > 0 || dynamic) {
-				const serverPath = route.target.replace(/\.[jt]sx$/, '.server.ts');
+				const serverPath = route.target.replace(/\.[jt]sx$/, serverExtension(route.source, split.server ?? ''));
 				writes[serverPath] = serverModule(route, split);
 				serverOf.set(serverPath, route.source);
 			}
@@ -452,7 +461,7 @@ export const planPagesRouterConversion = ({ elysiaVersion, files, frameworkVersi
 				} else {
 					const stem = route.target.slice(dir.length + 1).replace(/\.[jt]sx$/, '');
 					writes[index] = `export { default } from './${stem}';\n`;
-					writes[index.replace(/\.[jt]sx$/, '.server.ts')] = `export * from './${stem}.server';\n`;
+					writes[index.replace(/\.[jt]sx$/, serverExtension(route.source, ''))] = `export * from './${stem}.server';\n`;
 				}
 			}
 		}
@@ -594,10 +603,20 @@ const projectFiles = ({
 	if (configPath && config.complete) deletes.push(configPath);
 
 	const hasPublic = [...files.keys()].some((path) => path.startsWith('public/'));
+	// Next runs postcss.config by itself (Tailwind v3 needs it).
+	const postcssPath = [...files.keys()].find((path) => /^postcss\.config\.(?:[cm]?js|ts)$/.test(path));
+	// Tailwind v3 scans the files its `content` names: pages/ moved.
+	const tailwindPath = [...files.keys()].find((path) => /^tailwind\.config\.(?:[cm]?js|ts)$/.test(path));
+	const tailwindText = tailwindPath ? files.get(tailwindPath) : undefined;
+	if (tailwindPath && tailwindText) {
+		const moved = tailwindText.replace(/(['"`])\.\/(src\/)?pages\//g, '$1./$2{routes,shell}/');
+		if (moved !== tailwindText) writes[tailwindPath] = moved;
+	}
 	const entries = [
 		"buildDirectory: 'build'",
 		'fileRoutes: true',
 		...config.entries,
+		...(postcssPath ? [`postcss: { config: './${postcssPath}' }`] : []),
 		...(hasPublic ? ["publicDirectory: 'public'"] : []),
 		// Next inlines NEXT_PUBLIC_* into browser code; other variables read as undefined there.
 		"publicEnv: 'NEXT_PUBLIC_'",

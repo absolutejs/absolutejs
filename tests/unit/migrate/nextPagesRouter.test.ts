@@ -114,7 +114,10 @@ export const getStaticProps = async ({ params }) => ({ props: { post: toPost(par
 `,
 		'pages/docs/[[...path]].js': 'export default () => <p>docs</p>;',
 		'pages/index.js': "import Link from 'next/link';\nconst Home = () => <Link href=\"/blog/a\"><a>A</a></Link>;\nexport default Home;",
+		'pages/plasmic.tsx': "import { prefetch } from '../lib/p';\nexport default function P() { return <p />; }\nexport async function getStaticProps() { return { props: { cache: await prefetch(<b>x</b>) } }; }",
+		'postcss.config.js': 'module.exports = { plugins: { tailwindcss: {} } };',
 		'public/logo.png': '',
+		'tailwind.config.js': "module.exports = { content: ['./pages/**/*.{js,tsx}', './components/**/*.tsx'] };",
 		'styles.css': 'body{}',
 		'tsconfig.json': '{\n  "compilerOptions": { "jsx": "preserve", "plugins": [{ "name": "next" }] },\n  "include": ["next-env.d.ts", "**/*.tsx"]\n}'
 	};
@@ -142,7 +145,7 @@ export const getStaticProps = async ({ params }) => ({ props: { post: toPost(par
 		expect(result.writes['routes/index.jsx']).toContain('export default withNextPage(Home, "/", NextApp);');
 		expect(result.writes['routes/docs/[...path].jsx']).toContain('export default withNextPage(() => <p>docs</p>, "/docs/[[...path]]", NextApp);');
 		expect(result.writes['routes/docs/index.jsx']).toBe("export { default } from './[...path]';\n");
-		expect(result.writes['routes/docs/[...path].server.ts']).toContain('catchAll: ["path"]');
+		expect(result.writes['routes/docs/[...path].server.js']).toContain('catchAll: ["path"]');
 	});
 
 	test('_app runs under the root layout, API routes are mounted, the project files follow', () => {
@@ -157,6 +160,9 @@ export const getStaticProps = async ({ params }) => ({ props: { post: toPost(par
 		expect(JSON.parse(result.writes['tsconfig.json'] ?? '{}')).toEqual({ compilerOptions: { jsx: 'react-jsx' }, include: ['**/*.tsx'] });
 		expect(result.writes['absolute.config.ts']).toContain("publicDirectory: 'public'");
 		expect(result.deletes).toContain('next.config.js');
+		expect(result.writes['routes/plasmic.server.tsx']).toContain('await prefetch(<b>x</b>)');
+		expect(result.writes['absolute.config.ts']).toContain("postcss: { config: './postcss.config.js' }");
+		expect(result.writes['tailwind.config.js']).toContain("'./{routes,shell}/**/*.{js,tsx}', './components/**/*.tsx'");
 		expect(result.deletes).toContain('pages/index.js');
 	});
 });

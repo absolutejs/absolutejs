@@ -92,7 +92,9 @@ const PAGE_EXTENSIONS: Record<FileRouteFramework, readonly string[]> = {
 	svelte: ['.svelte'],
 	vue: ['.vue']
 };
-const SERVER_EXTENSIONS = ['.server.ts', '.server.js'];
+/* `.tsx`/`.jsx` for a server module that renders JSX itself (a
+   converted Next `getStaticProps` that prefetches a component's data). */
+const SERVER_EXTENSIONS = ['.server.ts', '.server.tsx', '.server.js', '.server.jsx'];
 const CONVENTION_RE = /^(?:.+\.)?(?:error|loading|not-found)\.[^.]+$/;
 /* `layout.tsx`, `layout.svelte`, … — a folder's layout, not a route. */
 const LAYOUT_RE = /^layout\.[^.]+$/;
