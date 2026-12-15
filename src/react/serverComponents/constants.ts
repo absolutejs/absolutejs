@@ -22,3 +22,15 @@ export const REACT_SERVER_RENDERER_MANIFEST_KEY = 'ReactServerRenderer';
 /** Written next to the react-server page bundles: where the SSR renderer and
  *  the hydration entry of the same build live. */
 export const REACT_SERVER_RUNTIME_FILE = 'react-server-runtime.json';
+/** What REACT_SERVER_RUNTIME_FILE holds. */
+export type ReactServerRuntimeFile = {
+	/** URL of the hydration entry. */
+	client: string;
+	/** The SSR renderer, relative to the runtime file. */
+	ssr: string;
+	/** By page bundle file name: the stylesheet URLs the page links in
+	 *  `<head>`, in import order. Absent from builds before RSC CSS. */
+	styles?: Record<string, string[]>;
+};
+/** Prefix of the manifest keys of RSC stylesheet assets. */
+export const REACT_SERVER_STYLE_MANIFEST_PREFIX = 'ReactServerCSS:';

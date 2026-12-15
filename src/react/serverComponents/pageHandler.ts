@@ -1,7 +1,7 @@
 import { HTML_CONTENT_TYPE } from '../../constants';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { readCspNonce } from '../../utils/cspNonceRef';
 import { isProductionRuntime } from '../../utils/runtimeMode';
 import { getCurrentAbsoluteRequest } from '../../core/requestContext';
@@ -26,7 +26,8 @@ import {
 	REACT_SERVER_FORM_STATE_GLOBAL,
 	REACT_SERVER_FORM_STATE_KEY,
 	REACT_SERVER_FORM_STATE_PAGE_KEY,
-	REACT_SERVER_RUNTIME_FILE
+	REACT_SERVER_RUNTIME_FILE,
+	type ReactServerRuntimeFile
 } from './constants';
 import { takeFormState } from './formStateRef';
 import { injectFlightPayload } from './flightPayload';
@@ -92,7 +93,12 @@ type ReactServerRendererModule = {
 	/** Absent from renderers built before SuspenseSlot rendered in RSC. */
 	renderStaticHtml?: (flight: ReadableStream<Uint8Array>) => Promise<string>;
 };
-type ReactServerRuntime = { client: string; ssr: string };
+type ReactServerRuntime = {
+	client: string;
+	ssr: string;
+	/** The stylesheet URLs this page links, in order. */
+	styles: string[];
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null;
@@ -107,10 +113,17 @@ const isPageModule = (value: unknown): value is ReactServerPageModule =>
 const isRendererModule = (value: unknown): value is ReactServerRendererModule =>
 	isRecord(value) && typeof value.renderHtml === 'function';
 
-const isRuntime = (value: unknown): value is ReactServerRuntime =>
+const isStringList = (value: unknown): value is string[] =>
+	Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+
+const isStyleMap = (value: unknown): value is Record<string, string[]> =>
+	isRecord(value) && Object.values(value).every(isStringList);
+
+const isRuntime = (value: unknown): value is ReactServerRuntimeFile =>
 	isRecord(value) &&
 	typeof value.client === 'string' &&
-	typeof value.ssr === 'string';
+	typeof value.ssr === 'string' &&
+	(value.styles === undefined || isStyleMap(value.styles));
 
 const runtimeCache = new Map<string, Promise<ReactServerRuntime>>();
 
@@ -125,7 +138,13 @@ const loadRuntime = async (pagePath: string) => {
 		);
 	}
 
-	return { client: parsed.client, ssr: join(runtimeDir, parsed.ssr) };
+	const runtime: ReactServerRuntime = {
+		client: parsed.client,
+		ssr: join(runtimeDir, parsed.ssr),
+		styles: parsed.styles?.[basename(pagePath)] ?? []
+	};
+
+	return runtime;
 };
 
 /* Production builds never change under a running server; dev rebuilds
@@ -163,6 +182,34 @@ const loadRenderer = async (rendererPath: string) => {
 	}
 
 	return loaded;
+};
+
+/* The stylesheets the page's server and client components import, as
+ * React 19 stylesheet resources beside the page: React puts them in the
+ * document's `<head>`, ahead of the content, and holds back revealing
+ * streamed content until they have loaded, so nothing paints unstyled.
+ * They are part of the Flight root, so the browser renders the same links
+ * and hydration matches. */
+const withStylesheets = (
+	pageModule: ReactServerPageModule,
+	styles: string[],
+	props: Record<string, unknown>
+) => {
+	if (styles.length === 0)
+		return pageModule.createElement(pageModule.Page, props);
+	const links = styles.map((href) =>
+		pageModule.createElement('link', {
+			href,
+			key: href,
+			precedence: 'default',
+			rel: 'stylesheet'
+		})
+	);
+
+	return [
+		...links,
+		pageModule.createElement(pageModule.Page, { ...props, key: 'page' })
+	];
 };
 
 const logRenderError = (error: unknown) => {
@@ -253,8 +300,9 @@ const renderReactServerPage = async (
 			const renderer = await loadRenderer(runtime.ssr);
 			const nonce = readCspNonce();
 			const debugChannel = createDevelopmentDebugChannel(pageModule);
-			const page = pageModule.createElement(
-				pageModule.Page,
+			const page = withStylesheets(
+				pageModule,
+				runtime.styles,
 				input.props ?? {}
 			);
 			const model = formState

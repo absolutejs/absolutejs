@@ -292,6 +292,31 @@ are Phase 4.
   `prerender` works once the route is listed; the Flight payload is inside
   the HTML. ISR keeps the payload alongside (`<route>.rsc`) for client
   navigation.
+- **CSS (Phase 5, built).** Stylesheets imported by server components,
+  layouts, pages and `"use client"` components are linked in `<head>`.
+  Every RSC pass loads stylesheets through the app's style plugin
+  (`createStylePreprocessorPlugin` with `stylePreprocessors`, `postcss`,
+  `browsers`/`autoprefixer`, the same as classic pages), so a CSS module
+  gets the same class names in the server render, the HTML and the
+  browser. The react-server and SSR passes write a metafile; per page or
+  route entry, src/build/reactServerStyles.ts walks the react-server
+  import graph depth first in source order, follows each `"use client"`
+  module into the SSR graph (where its real source is), and collects the
+  stylesheets in first-import order (a route's layouts are imported before
+  its page, so the root layout's globals come first). Each stylesheet
+  found anywhere is built once, from a generated module that imports it,
+  into its own hashed asset under `react/rsc/css/` (Bun's own per-entry
+  CSS bundles, which repeat a shared stylesheet in every page, are
+  discarded). `react-server-runtime.json` maps each page bundle to its
+  stylesheet URLs, and the page handler puts them in the Flight root
+  beside the page as `<link rel="stylesheet" precedence="default">`
+  elements: React hoists them into `<head>` ahead of the content, holds
+  streamed content until they load, and the browser renders the same
+  links from the payload, so hydration matches. Each asset also has a
+  `ReactServerCSS:<source>` manifest key so the dev asset store serves it.
+  In dev a stylesheet edit re-runs the pass (also for a stylesheet outside
+  the directory that a page links), and the next request links the new
+  asset; pushing it to an open page is Phase 3.
 - **absolute compile (Phase 5).** Server bundles are imported by absolute
   path from the manifest like Svelte/Vue SSR bundles; `compile` must embed
   `react/server/{rsc,ssr}` and the runtime JSON. Not verified yet.
@@ -363,14 +388,16 @@ are Phase 4.
 4. **Phase 4 — Islands + inline closures.** Cross-framework islands in RSC
    pages, inline `"use server"` closures with encrypted bound args.
 5. **Phase 5 — Prerender/ISR, compile, CSS.** CSS imported by client and
-   server components linked in `<head>` (today: not collected), prerender,
+   server components linked in `<head>` (done, see "CSS" above), prerender,
    `absolute compile`, external server packages (today the react-server
    pass bundles all dependencies, which breaks native addons).
 6. **Phase 6 — Docs + scaffold.** create-absolutejs option, README section.
 
 ## Phase 1 limitations (known)
 
-- CSS imported from server or client components is not linked.
+- ~~CSS imported from server or client components is not linked.~~
+  Linked since Phase 5's CSS work. A stylesheet change still needs a
+  reload (no push HMR).
 - Binary Flight rows (typed arrays as props) are decoded as UTF-8 text.
 - `export *` in a `"use client"` module is not expanded (only direct
   exports become references).

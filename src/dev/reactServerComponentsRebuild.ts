@@ -1,7 +1,11 @@
 import { relative, resolve } from 'node:path';
 import type { BuildConfig } from '../../types/build';
 import type { ConventionsMap } from '../../types/conventions';
-import { buildReactServerComponentsPass } from '../build/buildReactServerComponents';
+import {
+	buildReactServerComponentsPass,
+	isReactServerStyleSource
+} from '../build/buildReactServerComponents';
+import { createStyleTransformConfig } from '../build/stylePreprocessor';
 import { fileRouteRootOf } from '../build/fileRoutes';
 import { reactServerRouteConventions } from '../build/reactServerRouteConventions';
 import { getConventions, setConventions } from '../utils/resolveConvention';
@@ -30,7 +34,11 @@ const refreshRouteConventions = async (
 	setConventions(conventions);
 };
 
-const runPass = async (state: HMRState, directory: string) => {
+const runPass = async (
+	state: HMRState,
+	config: BuildConfig,
+	directory: string
+) => {
 	const { buildDir } = state.resolvedPaths;
 	const routeRoot = fileRouteRootOf('react-server');
 	const result = await buildReactServerComponentsPass({
@@ -39,7 +47,12 @@ const runPass = async (state: HMRState, directory: string) => {
 		incrementalFiles: undefined,
 		isDev: true,
 		projectRoot: process.cwd(),
-		routeRoot
+		routeRoot,
+		styleTransformConfig: createStyleTransformConfig(
+			config.stylePreprocessors,
+			config.postcss,
+			{ autoprefixer: config.autoprefixer, browsers: config.browsers }
+		)
 	});
 	if (!result) return;
 	if (!result.success) {
@@ -66,13 +79,18 @@ export const rebuildReactServerComponents = async (
 	const directory = config.reactServerComponentsDirectory;
 	if (!directory) return false;
 	const absolutePath = normalizePath(resolve(filePath));
-	if (!absolutePath.startsWith(`${normalizePath(resolve(directory))}/`))
-		return false;
+	const inDirectory = absolutePath.startsWith(
+		`${normalizePath(resolve(directory))}/`
+	);
+	// A stylesheet outside the directory that a page links (a shared
+	// `styles/globals.css`) rebuilds the pass too, and is still left to
+	// whatever else uses it.
+	if (!inDirectory && !isReactServerStyleSource(absolutePath)) return false;
 
-	state.fileHashes.set(absolutePath, currentHash);
+	if (inDirectory) state.fileHashes.set(absolutePath, currentHash);
 	const startedAt = performance.now();
 	try {
-		await runPass(state, directory);
+		await runPass(state, config, directory);
 		logHmrUpdate(
 			relative(process.cwd(), filePath),
 			'react-server',
@@ -82,5 +100,5 @@ export const rebuildReactServerComponents = async (
 		logError('React Server Components build failed', toError(error));
 	}
 
-	return true;
+	return inDirectory;
 };
