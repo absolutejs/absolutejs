@@ -6,14 +6,7 @@ import {
 	rmSync,
 	writeFileSync
 } from 'node:fs';
-import {
-	basename,
-	dirname,
-	extname,
-	join,
-	relative,
-	resolve
-} from 'node:path';
+import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import {
 	build as bunBuild,
 	type BuildArtifact,
