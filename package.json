@@ -11,7 +11,7 @@
 		"@absolutejs/auth": ">=0.101.0 <1",
 		"@absolutejs/beacon": "^0.7.0-beta.42",
 		"@absolutejs/bvm": "^0.1.1",
-		"@absolutejs/compute": "0.7.0",
+		"@absolutejs/compute": "0.8.0",
 		"@absolutejs/deploy": "0.34.2",
 		"@absolutejs/devices": "0.7.2",
 		"@absolutejs/devices-capacitor": "0.8.2",
@@ -625,7 +625,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.509",
+	"version": "0.20.0-beta.510",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"

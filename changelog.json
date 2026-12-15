@@ -5,6 +5,45 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Build and verify generated Compute 0.8 tasks with Rust strings, typed buffers, nullable values, lists and named structs during prepare and compile."
+				},
+				{
+					"kind": "removed",
+					"migration": {
+						"instruction": "Move RSC pages to classic React pages or file routes (an async page's awaits go into the route's load), render pages that need no JavaScript with client: 'none', turn 'use client' components into islands (islands with slots for ones wrapping server content), and turn server actions into form actions. Remove reactServerComponentsDirectory from absolute.config.ts and uninstall react-server-dom-webpack.",
+						"manual": true
+					},
+					"summary": "Remove React Server Components: the reactServerComponentsDirectory config key, handleReactServerPageRequest, reactServerFileRoute and its route types, RSC file routes, server actions (POST /__absolute/action), the RSC build pass and its CSS linking, and the optional react-server-dom-webpack peer. AbsoluteJS will not have RSC; islands with slots, client: 'none' pages, form actions and streaming slots replace it. See docs/WHY_NO_RSC.md",
+					"symbols": [
+						"handleReactServerPageRequest",
+						"reactServerFileRoute",
+						"ReactServerRouteProps",
+						"ReactServerLayoutProps",
+						"ReactServerSearchParams",
+						"AwaitableProps"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "The style-module-shim types CSS modules: import styles from './page.module.css' gives a class-name map instead of an empty module"
+				},
+				{
+					"kind": "changed",
+					"summary": "With React Server Components removed, BaseBuildConfig no longer has reactServerComponentsDirectory, FileRouteFramework no longer includes 'react-server', and ConventionsMap no longer has a 'react-server' entry. See docs/WHY_NO_RSC.md",
+					"symbols": [
+						"BaseBuildConfig",
+						"FileRouteFramework",
+						"ConventionsMap"
+					]
+				}
+			],
+			"date": "2026-12-15",
+			"version": "0.20.0-beta.510"
+		},
+		{
+			"changes": [
+				{
 					"detail": "FileRouteFramework gains 'react-server', ConventionsMap a 'react-server' entry for those route folders' conventions, and FileRouteRenderInput an optional params (the request's route params, which an RSC route passes to its page and layouts).",
 					"kind": "added",
 					"summary": "File routes can be React Server Components pages: with fileRoutes on, files under <reactServerComponentsDirectory>/routes are served as RSC file routes, with async pages, nested server layouts (the root one renders <html>), [param]/[...rest]/(group) segments, the co-located .server.ts load/beforeHandle/entries, folder error and not-found pages, and Next App Router params/searchParams that work awaited or read directly.",

@@ -406,7 +406,10 @@ export function MultiPage() {
 
 const assertCompute = async (baseUrl: string) => {
 	if (nativeFixture)
-		expect(await (await fetch(`${baseUrl}/api/total`)).json()).toBe(42);
+		expect(await (await fetch(`${baseUrl}/api/total`)).json()).toEqual({
+			name: 'sum',
+			total: 42
+		});
 	const exit = await fetch(`${baseUrl}/api/recover`);
 	expect(await exit.json()).toEqual({ code: 'EXIT' });
 	const task = await fetch(`${baseUrl}/api/square`);
@@ -677,7 +680,16 @@ describe('published beta compile acceptance', () => {
 				const task = join(appRoot, 'total.ts');
 				const original = await readFile(task, 'utf8');
 				const code = await readFile(rust, 'utf8');
-				await writeFile(rust, code.replace('fn sum(', 'fn renamed('));
+				await writeFile(
+					rust,
+					code.slice(0, code.lastIndexOf('compute_task! {')) +
+						`compute_task! {
+    struct Summary { name: String, total: i32 }
+    fn summarize(values: &[i32]) -> Summary {
+        Summary { name: "sum".to_owned(), total: values.iter().sum() }
+    }
+}`
+				);
 				await expect(
 					runProcess(
 						['bun', 'run', 'absolute', 'prepare', 'server.ts'],
@@ -690,7 +702,7 @@ describe('published beta compile acceptance', () => {
 					{ cwd: appRoot }
 				);
 				expect(await readFile(task, 'utf8')).toContain(
-					'to_f64_renamed'
+					'Output = { name: string; total: number }'
 				);
 			}
 			await assertPreparedCompute(appRoot);
