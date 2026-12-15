@@ -197,10 +197,17 @@ still need separate packaging.
 
 #### Native Compute tasks
 
-Use `@absolutejs/compute@^0.4.0` and a dedicated
+Use `@absolutejs/compute@^0.5.0` and a dedicated
 `createPool({ isolation: 'process', maxWorkers: 1 })` to contain native
 crashes. To generate a Rust example, run `bun run absolute-compute init src/nativeSum`
-then `bun run absolute-compute build src/nativeSum` with rustc installed.
+and import the task in your server. Starting with beta.506, `absolute prepare`
+and `absolute compile` rebuild each imported TypeScript Compute task that imports
+`@absolutejs/compute/native` and has a matching sibling `.rs` file. Install rustc
+on the build host. The build targets that host, writes only to temporary storage
+and private output, and fails if compilation fails, even with an older local
+library. Keep Rust sources in version control. For local development run
+`bun run absolute-compute build src/nativeSum` after editing Rust. For prebuilt
+libraries only, omit the matching Rust source from the build input.
 The generated loader checks the operating system and CPU before loading.
 
 For a task named `edges.ts`, place its trusted, prebuilt addon and linked

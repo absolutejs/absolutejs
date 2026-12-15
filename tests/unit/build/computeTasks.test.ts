@@ -1,3 +1,4 @@
+import { filename, hostTarget } from '@absolutejs/compute/native';
 import { expect, test } from 'bun:test';
 import {
 	mkdirSync,
@@ -46,6 +47,7 @@ test('the relocated server can run two tasks without source or node_modules', as
  export default defineTask(import.meta.url,(input:number)=>{if(isMainThread)throw Error('inline'); return input ${op} amount;});`
 			);
 		}
+		writeFileSync(join(src, 'product.rs'), 'unrelated source');
 		mkdirSync(join(src, 'sum.native'));
 		writeFileSync(join(src, 'sum.native', 'math.node'), 'fixture');
 		const server = join(src, 'server.ts');
@@ -145,6 +147,37 @@ test('Compute refuses links and unrelated files in native inputs', async () => {
 		rmSync(folder, { recursive: true });
 		symlinkSync(root, folder, 'dir');
 		await expect(build()).rejects.toThrow();
+	} finally {
+		rmSync(root, { force: true, recursive: true });
+	}
+});
+
+test('a stale native library cannot hide an invalid Rust source', async () => {
+	const root = mkdtempSync(join(tmpdir(), 'absolute-native-'));
+	const entry = join(root, 'score.ts');
+	const folder = join(root, 'score.native');
+	try {
+		symlinkSync(
+			join(process.cwd(), 'node_modules'),
+			join(root, 'node_modules'),
+			'dir'
+		);
+		writeFileSync(
+			entry,
+			`import {defineTask} from '@absolutejs/compute';
+import {nativeLibrary} from '@absolutejs/compute/native';
+export default defineTask(import.meta.url,()=>nativeLibrary(import.meta.dir,'score'));`
+		);
+		mkdirSync(folder);
+		writeFileSync(join(folder, filename(hostTarget())), 'stale');
+		symlinkSync(entry, join(root, 'score.rs'));
+		const tasks = computeTasks(join(root, 'build'));
+		await Bun.build({
+			entrypoints: [entry],
+			plugins: [tasks.plugin],
+			target: 'bun'
+		});
+		await expect(tasks.emit()).rejects.toThrow('regular Rust task source');
 	} finally {
 		rmSync(root, { force: true, recursive: true });
 	}

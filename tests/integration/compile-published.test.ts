@@ -9,6 +9,7 @@ import {
 	rm,
 	writeFile
 } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getAvailablePort } from '../helpers/ports';
@@ -232,6 +233,12 @@ export default defineTask(import.meta.url, (n:number)=>{
 		`import { Elysia } from 'elysia';
 import {bindTask,createPool} from '@absolutejs/compute';
 import square from './square';
+${
+	nativeFixture
+		? `import total from './total';
+const sum=bindTask(createPool({isolation:'process',maxWorkers:1}),total);`
+		: ''
+}
 const computeSquare=bindTask(createPool({maxWorkers:1}),square);
 import { asset, networking, prepare } from '@absolutejs/absolute';
 import { handleReactPageRequest } from '@absolutejs/absolute/react';
@@ -269,6 +276,7 @@ export const server = new Elysia()
 		})
 	)
 	.get('/api/recover', () => computeSquare.run(-1).catch(error => ({code:error.code})))
+	${nativeFixture ? ".get('/api/total',()=>sum.run(new Int32Array([40,2])))" : ''}
 	.get('/api/square', () => computeSquare.run(7))
 	.get('/api/env', () => ({
 		secret: process.env.COMPILE_ACCEPTANCE_SECRET ?? null
@@ -397,6 +405,8 @@ export function MultiPage() {
 };
 
 const assertCompute = async (baseUrl: string) => {
+	if (nativeFixture)
+		expect(await (await fetch(`${baseUrl}/api/total`)).json()).toBe(42);
 	const exit = await fetch(`${baseUrl}/api/recover`);
 	expect(await exit.json()).toEqual({ code: 'EXIT' });
 	const task = await fetch(`${baseUrl}/api/square`);
@@ -419,7 +429,7 @@ const assertPreparedCompute = async (cwd: string) => {
 		await readFile(join(cwd, 'dist', 'absolute-runtime.json'), 'utf8')
 	);
 	const paths = Object.keys(runtime.compute);
-	expect(paths).toHaveLength(nativeFixture ? 5 : 3);
+	expect(paths).toHaveLength(nativeFixture ? 7 : 3);
 	const proc = Bun.spawn(
 		['bun', 'run', 'absolute', 'start', 'server.ts', '--prebuilt'],
 		{ cwd, env, stderr: 'inherit', stdout: 'ignore' }
@@ -651,7 +661,14 @@ describe('published beta compile acceptance', () => {
 					timeoutMs: 120_000
 				}
 			);
+			if (nativeFixture)
+				await runProcess(
+					['bun', 'run', 'absolute-compute', 'init', 'total'],
+					{ cwd: appRoot }
+				);
 			await assertPreparedCompute(appRoot);
+			if (nativeFixture)
+				expect(existsSync(join(appRoot, 'total.native'))).toBe(false);
 			const compilePort = await getAvailablePort();
 			await runProcess(['bun', 'run', 'compile'], {
 				cwd: appRoot,
@@ -665,6 +682,7 @@ describe('published beta compile acceptance', () => {
 				join(runRoot, 'compiled-server')
 			);
 			await chmod(join(runRoot, 'compiled-server'), 0o755);
+			await rm(appRoot, { force: true, recursive: true });
 
 			const port = await getAvailablePort();
 			const proc = await startCompiledServer(runRoot, port, {
