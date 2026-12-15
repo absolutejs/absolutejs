@@ -1,4 +1,4 @@
-/* `absolute migrate --target next`: convert a Next.js Pages Router app.
+/* `absolute migrate --target next`: convert a Next.js app (Pages or App Router).
  * Previews unless `--apply`; `--json` prints the plan as data. */
 
 import { existsSync, readFileSync } from 'node:fs';
