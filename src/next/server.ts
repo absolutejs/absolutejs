@@ -10,7 +10,7 @@ const parseCookies = (header: string | null) =>
 			.split(';')
 			.map((part) => part.trim())
 			.filter(Boolean)
-			.map((part): [string, Cookie] => {
+			.map((part) => {
 				const index = part.indexOf('=');
 				const name = index < 0 ? part : part.slice(0, index);
 				const raw = index < 0 ? '' : part.slice(index + 1);
@@ -21,7 +21,9 @@ const parseCookies = (header: string | null) =>
 					// Kept as sent.
 				}
 
-				return [name, { name, value }];
+				const entry: [string, Cookie] = [name, { name, value }];
+
+				return entry;
 			})
 	);
 

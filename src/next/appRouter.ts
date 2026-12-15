@@ -8,10 +8,11 @@
 
 import { NotFound } from 'elysia';
 import type { FileRouteContext } from '../../types/fileRoutes';
+import type { TwitterCard } from '../../types/metadata';
 import type { RouteMetadata, RouteMetadataContext } from '../../types/routeMetadata';
 import { NextNavigationSignal } from './navigation';
 import { NextRequest } from './server';
-import { NEXT_ROUTE_PROP, type NextParams, type NextRouteInfo, toNextParams } from './route';
+import { NEXT_ROUTE_PROP, type NextParams, type NextRouteInfo, type NextRouteProp, toNextParams } from './route';
 import type { Metadata } from './types';
 
 type SearchParams = Record<string, string | string[]>;
@@ -25,7 +26,7 @@ export type NextAppPageProps = {
 /* Next 15+ awaits them, Next 13–14 reads them directly: both work. */
 const promiseAndValue = <Value extends object>(value: Value) => Object.assign(Promise.resolve(value), value);
 
-const searchParamsOf = (request: Request): SearchParams => {
+const searchParamsOf = (request: Request) => {
 	const result: SearchParams = {};
 	for (const [name, value] of new URL(request.url).searchParams) {
 		const existing = result[name];
@@ -36,21 +37,37 @@ const searchParamsOf = (request: Request): SearchParams => {
 	return result;
 };
 
+/* The app's function declared its own view of what Next passes it (its
+ * route's param names, `params` awaited or read directly). The adapters
+ * pass Next's objects, which carry `params` as every such view expects. */
+const isAppView = <View extends object>(value: object): value is View => 'params' in value;
+
+const viewError = () => new Error('Next passes { params }: the adapter built an object without it.');
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+const TWITTER_CARDS: readonly NonNullable<TwitterCard['card']>[] = ['app', 'player', 'summary', 'summary_large_image'];
+const isTwitterCard = (value: unknown): value is NonNullable<TwitterCard['card']> => TWITTER_CARDS.some((card) => card === value);
+const optionalBoolean = (value: unknown) => (typeof value === 'boolean' ? value : undefined);
+const optionalNumber = (value: unknown) => (typeof value === 'number' ? value : undefined);
+const optionalString = (value: unknown) => (typeof value === 'string' ? value : undefined);
+
 /** A route's `load` from the part of an async page that ran before its JSX.
  *  `notFound()` and `redirect()` from `next/navigation` work as in Next. */
 export const nextAppLoad =
-	<Props, Loaded extends Record<string, unknown>>(
+	<Props extends object, Loaded extends Record<string, unknown>>(
 		body: ((props: Props) => Promise<Loaded> | Loaded) | undefined,
 		route: NextRouteInfo
 	) =>
 	async (context: FileRouteContext) => {
-		const params = toNextParams(context.params as Record<string, string | undefined>, route);
+		const params = toNextParams(context.params, route);
 		const searchParams = searchParamsOf(context.request);
-		const routeProp = { [NEXT_ROUTE_PROP]: { params, pattern: route.pattern } };
+		const routeProp: { [NEXT_ROUTE_PROP]: NextRouteProp } = { [NEXT_ROUTE_PROP]: { params, pattern: route.pattern } };
 		try {
 			const pageProps: NextAppPageProps = { params: promiseAndValue(params), searchParams: promiseAndValue(searchParams) };
-			// The page declared its own view of these (its route's param names).
-			const loaded = body ? await body(pageProps as never) : ({} as Loaded);
+			if (!isAppView<Props>(pageProps)) throw viewError();
+			// No hoisted body: the page only reads its params.
+			const loaded = Object.assign({}, body ? await body(pageProps) : undefined);
 
 			return { params, searchParams, ...loaded, ...routeProp };
 		} catch (error) {
@@ -75,68 +92,69 @@ export const fromGenerateStaticParams =
 const firstImage = (images: unknown) => {
 	const image = Array.isArray(images) ? images[0] : images;
 	if (typeof image === 'string') return { url: image };
-	if (image && typeof image === 'object') return image as { alt?: string; height?: number; url?: string | URL; width?: number };
+	if (!isRecord(image)) return undefined;
 
-	return undefined;
+	return { alt: optionalString(image.alt), height: optionalNumber(image.height), url: image.url, width: optionalNumber(image.width) };
 };
 
-const text = (value: unknown) => (typeof value === 'string' ? value : value instanceof URL ? value.href : undefined);
+const text = (value: unknown) => {
+	if (typeof value === 'string') return value;
+
+	return value instanceof URL ? value.href : undefined;
+};
 
 /** Next's `Metadata` in the route's metadata shape. */
-export const fromNextMetadata = <Props>(
+export const fromNextMetadata = <Props extends object>(
 	metadata: Metadata | ((props: Props, parent: Promise<Metadata>) => Promise<Metadata> | Metadata),
 	route: NextRouteInfo
 ) => {
 	if (typeof metadata !== 'function') return toRouteMetadata(metadata);
 
-	return async (context: RouteMetadataContext) =>
-		toRouteMetadata(
-			await metadata(
-				// The app declared its own view of these (its route's param names).
-				{ params: promiseAndValue(toNextParams(context.params, route)), searchParams: promiseAndValue(searchParamsOf(context.request)) } satisfies NextAppPageProps as never,
-				Promise.resolve({})
-			)
-		);
+	return async (context: RouteMetadataContext) => {
+		const pageProps: NextAppPageProps = { params: promiseAndValue(toNextParams(context.params, route)), searchParams: promiseAndValue(searchParamsOf(context.request)) };
+		if (!isAppView<Props>(pageProps)) throw viewError();
+
+		return toRouteMetadata(await metadata(pageProps, Promise.resolve({})));
+	};
 };
 export const nextRouteHandler =
-	<Context>(handler: (request: NextRequest, context: Context) => unknown, route: NextRouteInfo) =>
+	<Context extends object>(handler: (request: NextRequest, context: Context) => unknown, route: NextRouteInfo) =>
 	async ({ params, request }: { params?: Record<string, string | undefined>; request: Request }) => {
 		const nextParams = toNextParams(params, route);
-		// The handler declared its own view of `params` (its route's param names).
-		const context = { params: promiseAndValue(nextParams) } as never;
+		const context: Pick<NextAppPageProps, 'params'> = { params: promiseAndValue(nextParams) };
+		if (!isAppView<Context>(context)) throw viewError();
 		const response = await handler(new NextRequest(request), context);
 
 		return response instanceof Response ? response : new Response(null, { status: 204 });
 	};
-export const toRouteMetadata = (metadata: Metadata | null | undefined): RouteMetadata => {
-	if (!metadata) return {};
+export const toRouteMetadata = (metadata: Metadata | null | undefined) => {
 	const result: RouteMetadata = {};
-	if (metadata.title) result.title = metadata.title as RouteMetadata['title'];
+	if (!metadata) return result;
+	if (metadata.title) result.title = metadata.title;
 	if (typeof metadata.description === 'string') result.description = metadata.description;
-	const alternates = metadata.alternates as { canonical?: unknown } | undefined;
-	const canonical = text(alternates?.canonical);
+	const canonical = text(metadata.alternates?.canonical);
 	if (canonical) result.canonical = canonical;
-	const og = metadata.openGraph;
-	if (og) {
-		const image = firstImage(og.images);
+	const { openGraph } = metadata;
+	if (openGraph) {
+		const image = firstImage(openGraph.images);
 		result.openGraph = {
-			description: text(og.description),
+			description: text(openGraph.description),
 			image: text(image?.url),
 			imageAlt: image?.alt,
 			imageHeight: image?.height,
 			imageWidth: image?.width,
-			locale: text(og.locale),
-			siteName: text(og.siteName),
-			title: text(og.title),
-			type: text(og.type),
-			url: text(og.url)
+			locale: text(openGraph.locale),
+			siteName: text(openGraph.siteName),
+			title: text(openGraph.title),
+			type: text(openGraph.type),
+			url: text(openGraph.url)
 		};
 	}
 	const {twitter} = metadata;
 	if (twitter) {
 		const image = firstImage(twitter.images);
 		result.twitter = {
-			card: text(twitter.card) as NonNullable<RouteMetadata['twitter']>['card'],
+			card: isTwitterCard(twitter.card) ? twitter.card : undefined,
 			creator: text(twitter.creator),
 			description: text(twitter.description),
 			image: text(image?.url),
@@ -147,7 +165,7 @@ export const toRouteMetadata = (metadata: Metadata | null | undefined): RouteMet
 	const {robots} = metadata;
 	if (robots && typeof robots === 'object') {
 		const { follow, index, nocache } = robots;
-		result.robots = { follow: follow as boolean | undefined, index: index as boolean | undefined, noarchive: nocache as boolean | undefined };
+		result.robots = { follow: optionalBoolean(follow), index: optionalBoolean(index), noarchive: optionalBoolean(nocache) };
 	}
 	const meta: { content: string; name: string }[] = [];
 	const {keywords} = metadata;

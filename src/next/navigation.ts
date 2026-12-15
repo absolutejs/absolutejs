@@ -3,10 +3,20 @@
  * `redirect` / `notFound`, over the same route context as router.tsx. */
 
 import { useMemo } from 'react';
+import type { NextParams } from './route';
 import { formatNextUrl, useNextRoute } from './router';
 
-export const useParams = <Params extends Record<string, string | string[]> = Record<string, string | string[]>>() =>
-	useNextRoute().params as Params;
+/* Next's `useParams<Params>()` names the params the caller expects; the
+ * route's params are always strings or string arrays. */
+const isParamsOf = <Params extends NextParams>(params: NextParams): params is Params =>
+	Object.values(params).every((value) => typeof value === 'string' || Array.isArray(value));
+
+export const useParams = <Params extends NextParams = NextParams>() => {
+	const { params } = useNextRoute();
+	if (!isParamsOf<Params>(params)) throw new Error('useParams: the route params are not strings or string arrays.');
+
+	return params;
+};
 export const usePathname = () => useNextRoute().url.split('?')[0] ?? '/';
 export const useSearchParams = () => {
 	const { url } = useNextRoute();
@@ -20,7 +30,16 @@ const navigate = (href: string, replace: boolean) => {
 	else window.location.assign(href);
 };
 
-const appRouter = {
+type AppRouter = {
+	back: () => void;
+	forward: () => void;
+	prefetch: (_href: string) => undefined;
+	push: (href: string, _options?: { scroll?: boolean }) => void;
+	refresh: () => void;
+	replace: (href: string, _options?: { scroll?: boolean }) => void;
+};
+
+const appRouter: AppRouter = {
 	back: () => {
 		if (typeof window !== 'undefined') window.history.back();
 	},
@@ -45,14 +64,15 @@ export class NextNavigationSignal extends Error {
 		super(kind === 'redirect' ? `NEXT_REDIRECT ${location}` : 'NEXT_NOT_FOUND');
 	}
 };
-export const notFound = (): never => {
+/* Typed as `() => never` so the caller's code after the call narrows. */
+export const notFound: () => never = () => {
 	throw new NextNavigationSignal('not-found');
 };
-export const permanentRedirect = (url: string): never => {
+export const permanentRedirect: (url: string) => never = (url) => {
 	if (typeof window !== 'undefined') window.location.replace(url);
 	throw new NextNavigationSignal('redirect', url, 308);
 };
-export const redirect = (url: string): never => {
+export const redirect: (url: string) => never = (url) => {
 	if (typeof window !== 'undefined') window.location.replace(url);
 	throw new NextNavigationSignal('redirect', url, 307);
 };

@@ -13,18 +13,21 @@ import type { Context } from 'elysia';
 
 export type NextQuery = Record<string, string | string[]>;
 
+const decodeCookie = (raw: string) => {
+	try {
+		return decodeURIComponent(raw);
+	} catch {
+		return raw;
+	}
+};
+
 const parseCookies = (header: string | null) => {
 	const cookies: Record<string, string> = {};
 	for (const part of (header ?? '').split(';')) {
 		const index = part.indexOf('=');
 		if (index <= 0) continue;
 		const name = part.slice(0, index).trim();
-		const raw = part.slice(index + 1).trim();
-		try {
-			cookies[name] = decodeURIComponent(raw);
-		} catch {
-			cookies[name] = raw;
-		}
+		cookies[name] = decodeCookie(part.slice(index + 1).trim());
 	}
 
 	return cookies;
@@ -37,6 +40,22 @@ const headerRecord = (headers: Headers) => {
 	});
 
 	return record;
+};
+
+/** Next's `res` for an API route: the part of ServerResponse Next code uses. */
+export type NextApiResponseShim = {
+	end: (body?: string | Uint8Array) => NextApiResponseShim;
+	getHeader: (name: string) => string | undefined;
+	readonly headersSent: boolean;
+	json: (value: unknown) => NextApiResponseShim;
+	redirect: (statusOrUrl: number | string, maybeUrl?: string) => NextApiResponseShim;
+	removeHeader: (name: string) => void;
+	send: (body: unknown) => NextApiResponseShim;
+	setHeader: (name: string, value: string | number | readonly string[]) => NextApiResponseShim;
+	status: (code: number) => NextApiResponseShim;
+	statusCode: number;
+	write: (chunk: string) => boolean;
+	writeHead: (code: number, values?: Record<string, string>) => NextApiResponseShim;
 };
 
 /** Next's `req`: method, url (path and query), headers (lower-cased), cookies, query, body. */
@@ -62,7 +81,7 @@ export const createNextApiResponse = () => {
 		// A copy on its own ArrayBuffer, which is what Response takes.
 		finish(new Response(Uint8Array.from(body instanceof ArrayBuffer ? new Uint8Array(body) : body), { headers, status }));
 	};
-	const res = {
+	const res: NextApiResponseShim = {
 		end(body?: string | Uint8Array) {
 			end(body ?? null);
 
@@ -146,7 +165,7 @@ export const createNextRequest = (request: Request, query: NextQuery, body?: unk
 	};
 };
 export const createNextResponse = (set: Context['set']) => {
-	const headers = set.headers as Record<string, string | string[] | undefined>;
+	const { headers } = set;
 
 	return {
 		getHeader: (name: string) => headers[name.toLowerCase()],

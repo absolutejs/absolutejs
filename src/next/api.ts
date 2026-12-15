@@ -31,17 +31,16 @@ const queryOf = (request: Request, params: Record<string, string | string[]>) =>
 export const nextApiRoute =
 	(handler: NextApiHandler, route: NextRouteInfo) =>
 	async ({ body, params, request }: Pick<Context, 'body' | 'params' | 'request'>) => {
-		const nextParams = toNextParams(params as Record<string, string | undefined> | undefined, route);
+		const nextParams = toNextParams(params, route);
 		const { done, isSent, res } = createNextApiResponse();
 		const req = createNextRequest(request, queryOf(request, nextParams), body);
 		try {
 			await handler(req, res);
 		} catch (error) {
-			if (!isSent()) {
-				console.error(`[absolutejs] API route ${route.pattern} threw:`, error);
+			if (isSent()) return done;
+			console.error(`[absolutejs] API route ${route.pattern} threw:`, error);
 
-				return new Response('Internal Server Error', { status: 500 });
-			}
+			return new Response('Internal Server Error', { status: 500 });
 		}
 
 		// A handler may send after it returns (a callback, a stream): wait,

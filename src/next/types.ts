@@ -9,7 +9,9 @@ import type { NextParams } from './route';
 type Query = Record<string, string | string[]>;
 type Redirect = { basePath?: false; destination: string; permanent?: boolean; statusCode?: number };
 
-export type NextApiRequest = ReturnType<typeof createNextRequest> & { body: any };
+/* Next types the parsed body as `any`; here it is `unknown` until a
+ * handler names it (`NextApiRequest<{ name: string }>`). */
+export type NextApiRequest<Body = unknown> = ReturnType<typeof createNextRequest> & { body: Body };
 export type NextApiResponse<Data = unknown> = ReturnType<typeof createNextApiResponse>['res'] & {
 	json: (value: Data) => NextApiResponse<Data>;
 };
@@ -24,7 +26,7 @@ export type GetServerSidePropsContext<Params extends NextParams = NextParams> = 
 	resolvedUrl: string;
 };
 export type GetServerSidePropsResult<Props> = { notFound: true } | { props: Props | Promise<Props> } | { redirect: Redirect };
-export type GetServerSideProps<Props extends Record<string, any> = Record<string, any>, Params extends NextParams = NextParams> = (
+export type GetServerSideProps<Props extends object = Record<string, unknown>, Params extends NextParams = NextParams> = (
 	context: GetServerSidePropsContext<Params>
 ) => Promise<GetServerSidePropsResult<Props>>;
 
@@ -33,7 +35,7 @@ export type GetStaticPropsResult<Props> =
 	| { notFound: true; revalidate?: number | boolean }
 	| { props: Props; revalidate?: number | boolean }
 	| { redirect: Redirect; revalidate?: number | boolean };
-export type GetStaticProps<Props extends Record<string, any> = Record<string, any>, Params extends NextParams = NextParams> = (
+export type GetStaticProps<Props extends object = Record<string, unknown>, Params extends NextParams = NextParams> = (
 	context: GetStaticPropsContext<Params>
 ) => Promise<GetStaticPropsResult<Props>> | GetStaticPropsResult<Props>;
 
@@ -47,8 +49,8 @@ export type GetStaticPaths<Params extends NextParams = NextParams> = (context: {
 }) => Promise<GetStaticPathsResult<Params>> | GetStaticPathsResult<Params>;
 
 type PropsOf<Result> = Result extends { props: infer Props } ? Awaited<Props> : never;
-export type InferGetStaticPropsType<Fn extends (...args: any[]) => any> = PropsOf<Awaited<ReturnType<Fn>>>;
-export type InferGetServerSidePropsType<Fn extends (...args: any[]) => any> = PropsOf<Awaited<ReturnType<Fn>>>;
+export type InferGetStaticPropsType<Fn extends (...args: never[]) => unknown> = PropsOf<Awaited<ReturnType<Fn>>>;
+export type InferGetServerSidePropsType<Fn extends (...args: never[]) => unknown> = PropsOf<Awaited<ReturnType<Fn>>>;
 
 export type NextPage<Props = Record<string, unknown>> = ComponentType<Props> & { getLayout?: (page: ReactNode) => ReactNode };
 
