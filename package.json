@@ -188,6 +188,26 @@
 			"import": "./dist/mobile/uiPrimitives.js",
 			"types": "./dist/src/mobile/uiPrimitives.d.ts"
 		},
+		"./next": {
+			"import": "./dist/next/index.js",
+			"types": "./dist/src/next/index.d.ts"
+		},
+		"./next/dynamic": {
+			"import": "./dist/next/dynamic.js",
+			"types": "./dist/src/next/dynamic.d.ts"
+		},
+		"./next/error": {
+			"import": "./dist/next/error.js",
+			"types": "./dist/src/next/error.d.ts"
+		},
+		"./next/navigation": {
+			"import": "./dist/next/navigation.js",
+			"types": "./dist/src/next/navigation.d.ts"
+		},
+		"./next/router": {
+			"import": "./dist/next/router.js",
+			"types": "./dist/src/next/router.d.ts"
+		},
 		"./react": {
 			"browser": "./dist/react/browser.js",
 			"import": "./dist/react/index.js",

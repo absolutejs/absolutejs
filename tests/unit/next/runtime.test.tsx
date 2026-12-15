@@ -1,0 +1,110 @@
+import { describe, expect, test } from 'bun:test';
+import { NotFound } from 'elysia';
+import { renderToString } from 'react-dom/server';
+import { fromGetServerSideProps, fromGetStaticPaths, fromGetStaticProps, nextApiRoute, nextRouteLoad } from '../../../src/next';
+import { formatNextUrl, useRouter, withNextPage } from '../../../src/next/router';
+import { useParams, usePathname, useSearchParams } from '../../../src/next/navigation';
+import type { FileRouteContext } from '../../../types/fileRoutes';
+
+const contextFor = (url: string, params: Record<string, string>, headers: Record<string, string> = {}) => {
+	const set = { headers: {} as Record<string, string>, status: 200 as number | undefined };
+	const context = {
+		headers,
+		params,
+		path: new URL(url).pathname,
+		query: Object.fromEntries(new URL(url).searchParams),
+		redirect: (location: string, status = 302) => new Response(null, { headers: { location }, status }),
+		request: new Request(url, { headers }),
+		set
+	} as unknown as FileRouteContext;
+
+	return { context, set };
+};
+
+describe('data functions', () => {
+	test('getServerSideProps sees Next\'s context, catch-alls as arrays, and its props reach the page', async () => {
+		const { context, set } = contextFor('http://x/docs/a/b?tab=1', { rest: 'a/b' }, { cookie: 'session=abc' });
+		const load = fromGetServerSideProps(async ({ params, query, req, res, resolvedUrl }) => {
+			res.setHeader('Cache-Control', 'no-store');
+
+			return { props: { params, query, cookie: req.cookies.session, resolvedUrl } };
+		}, { catchAll: ['rest'], pattern: '/docs/[...rest]' });
+		const props = await load(context);
+		expect(props).toMatchObject({ cookie: 'abc', params: { rest: ['a', 'b'] }, query: { rest: ['a', 'b'], tab: '1' }, resolvedUrl: '/docs/a/b?tab=1' });
+		expect(props).toMatchObject({ __nextRoute: { params: { rest: ['a', 'b'] }, pattern: '/docs/[...rest]' } });
+		expect(set.headers['cache-control']).toBe('no-store');
+	});
+
+	test('redirect and notFound are read the way Next reads them', async () => {
+		const { context } = contextFor('http://x/old', {});
+		const redirect = await fromGetServerSideProps(() => ({ redirect: { destination: '/new', permanent: true } }), { pattern: '/old' })(context);
+		expect(redirect).toBeInstanceOf(Response);
+		expect((redirect as Response).status).toBe(308);
+		expect((redirect as Response).headers.get('location')).toBe('/new');
+		await expect(fromGetStaticProps(() => ({ notFound: true }), { pattern: '/old' })(context)).rejects.toBeInstanceOf(NotFound);
+		// Next 12 allows a promise of props.
+		expect(await fromGetStaticProps(() => ({ props: Promise.resolve({ a: 1 }), revalidate: 60 }), { pattern: '/old' })(context)).toMatchObject({ a: 1 });
+	});
+
+	test('getStaticPaths becomes entries, from params objects or path strings', async () => {
+		const entries = fromGetStaticPaths(() => ({ fallback: 'blocking', paths: [{ params: { slug: ['x', 'y'] } }, '/docs/z/w'] }), { catchAll: ['slug'], pattern: '/docs/[...slug]' });
+		expect(await entries()).toEqual([{ slug: 'x/y' }, { slug: 'z/w' }]);
+	});
+
+	test('a route with no data function still knows its params', () => {
+		const { context } = contextFor('http://x/blog/hello', { slug: 'hello' });
+		expect(nextRouteLoad({ pattern: '/blog/[slug]' })(context)).toEqual({ __nextRoute: { params: { slug: 'hello' }, pattern: '/blog/[slug]' } });
+	});
+});
+
+describe('API routes', () => {
+	const call = (handler: Parameters<typeof nextApiRoute>[0], url: string, init: RequestInit = {}, body?: unknown, params: Record<string, string> = {}) =>
+		nextApiRoute(handler, { pattern: '/api/x' })({ body, params, request: new Request(url, init) });
+
+	test('status, json, headers and query', async () => {
+		const response = await call((req, res) => {
+			res.setHeader('x-id', String(req.query.id));
+			res.status(201).json({ method: req.method, body: req.body });
+		}, 'http://x/api/x?id=7', { method: 'POST' }, { name: 'a' });
+		expect(response.status).toBe(201);
+		expect(response.headers.get('x-id')).toBe('7');
+		expect(await response.json()).toEqual({ body: { name: 'a' }, method: 'POST' });
+	});
+
+	test('send, redirect, write then end, and a handler that sends later', async () => {
+		expect(await (await call((_req, res) => res.send('hi'), 'http://x/api/x')).text()).toBe('hi');
+		const moved = await call((_req, res) => res.redirect(301, '/elsewhere'), 'http://x/api/x');
+		expect([moved.status, moved.headers.get('location')]).toEqual([301, '/elsewhere']);
+		expect(await (await call((_req, res) => { res.write('a'); res.write('b'); res.end('c'); }, 'http://x/api/x')).text()).toBe('abc');
+		expect(await (await call((_req, res) => { setTimeout(() => res.json({ late: true }), 5); }, 'http://x/api/x')).json()).toEqual({ late: true });
+	});
+
+	test('a route without params (Elysia passes none) still runs', async () => {
+		const response = await nextApiRoute((req, res) => res.json(req.query), { pattern: '/api/x' })({ body: undefined, params: undefined as unknown as Record<string, string>, request: new Request('http://x/api/x?a=1') });
+		expect(await response.json()).toEqual({ a: '1' });
+	});
+
+	test('a handler that throws before sending answers 500', async () => {
+		expect((await call(() => { throw new Error('boom'); }, 'http://x/api/x')).status).toBe(500);
+	});
+});
+
+describe('router hooks', () => {
+	test('useRouter, usePathname, useSearchParams and useParams see the page\'s route on the server', () => {
+		const Page = () => {
+			const router = useRouter();
+			const search = useSearchParams();
+
+			return <p>{`${router.pathname}|${router.asPath}|${JSON.stringify(router.query)}|${usePathname()}|${search.get('tab')}|${JSON.stringify(useParams())}`}</p>;
+		};
+		const Wrapped = withNextPage(Page, '/blog/[slug]');
+		const html = renderToString(<Wrapped __nextRoute={{ params: { slug: 'hello' }, pattern: '/blog/[slug]' }} url="/blog/hello?tab=2" />);
+		expect(html).toContain('/blog/[slug]|/blog/hello?tab=2|{&quot;tab&quot;:&quot;2&quot;,&quot;slug&quot;:&quot;hello&quot;}|/blog/hello|2|{&quot;slug&quot;:&quot;hello&quot;}');
+	});
+
+	test('formatNextUrl fills a pattern from a query object', () => {
+		expect(formatNextUrl({ pathname: '/blog/[slug]', query: { page: 2, slug: 'a b' } })).toBe('/blog/a%20b?page=2');
+		expect(formatNextUrl({ pathname: '/docs/[...rest]', query: { rest: ['x', 'y'] } })).toBe('/docs/x/y');
+		expect(formatNextUrl('/plain')).toBe('/plain');
+	});
+});

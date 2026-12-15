@@ -1,0 +1,9 @@
+/* `@absolutejs/absolute/next`: the server half of running a converted
+ * Next.js app (docs/NEXTJS_MIGRATION_PLAN.md). Data functions and API
+ * routes run unchanged through these adapters. The hooks are in
+ * `@absolutejs/absolute/next/router` and `/next/navigation`. */
+
+export { nextApiRoute } from './api';
+export { fromGetServerSideProps, fromGetStaticPaths, fromGetStaticProps, nextRouteLoad } from './data';
+export { NEXT_ROUTE_PROP, toNextParams, type NextParams, type NextRouteInfo, type NextRouteProp } from './route';
+export type * from './types';

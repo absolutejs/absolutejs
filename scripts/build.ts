@@ -174,6 +174,15 @@ const SERVER_ENTRY_POINTS = [
 	'src/islands/index.ts',
 	'src/mobile/browser.ts',
 	'src/mobile/index.ts',
+	// Published as `@absolutejs/absolute/next`, `/next/router` and
+	// `/next/navigation`: what a converted Next.js app imports
+	// (docs/NEXTJS_MIGRATION_PLAN.md). The server adapters stay out of
+	// the two hook modules, which ship to the browser.
+	'src/next/index.ts',
+	'src/next/router.tsx',
+	'src/next/navigation.ts',
+	'src/next/dynamic.tsx',
+	'src/next/error.tsx',
 	'src/react/index.ts',
 	'src/react/browser.ts',
 	'src/react/server.ts',

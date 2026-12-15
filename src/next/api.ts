@@ -1,0 +1,49 @@
+/* A Next.js API route (`pages/api/**`), served unchanged by Elysia.
+ *
+ *   server.use(new Elysia().all('/api/posts/:id', nextApiRoute(handler, { pattern: '/api/posts/[id]' })))
+ *
+ * The handler gets Next's `req` and `res` (nodeShims.ts) and the response
+ * is whatever it sends. This is a Fetch boundary by nature: a Next handler
+ * writes headers and a body, so the adapter answers with the Response it
+ * built rather than typed data. */
+
+import type { Context } from 'elysia';
+import { type NextRouteInfo, toNextParams } from './route';
+import { createNextApiResponse, createNextRequest, type NextQuery } from './nodeShims';
+
+type NextApiHandler = (
+	req: ReturnType<typeof createNextRequest>,
+	res: ReturnType<typeof createNextApiResponse>['res']
+) => unknown;
+
+const queryOf = (request: Request, params: Record<string, string | string[]>) => {
+	const query: NextQuery = {};
+	for (const [name, value] of new URL(request.url).searchParams) {
+		const existing = query[name];
+		if (existing === undefined) query[name] = value;
+		else query[name] = Array.isArray(existing) ? [...existing, value] : [existing, value];
+	}
+
+	return { ...query, ...params };
+};
+
+/** An Elysia handler that runs a Next API route. */
+export const nextApiRoute =
+	(handler: NextApiHandler, route: NextRouteInfo) =>
+	async ({ body, params, request }: Pick<Context, 'body' | 'params' | 'request'>) => {
+		const nextParams = toNextParams(params as Record<string, string | undefined> | undefined, route);
+		const { done, isSent, res } = createNextApiResponse();
+		const req = createNextRequest(request, queryOf(request, nextParams), body);
+		try {
+			await handler(req, res);
+		} catch (error) {
+			if (!isSent()) {
+				console.error(`[absolutejs] API route ${route.pattern} threw:`, error);
+
+				return new Response('Internal Server Error', { status: 500 });
+			}
+		}
+		// A handler may send after it returns (a callback, a stream): wait,
+		// as Next does, for it to end the response.
+		return done;
+	};
