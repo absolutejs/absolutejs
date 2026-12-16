@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { revalidatePath } from '../../../src/next/cache';
+import { cookies } from '../../../src/next/headers';
 import { redirect } from '../../../src/next/navigation';
 import { nextAction } from '../../../src/next/action';
 import {
@@ -19,7 +20,15 @@ const actions: Record<string, (...args: never[]) => Promise<unknown>> = {
 		return { added: true };
 	},
 	go: async () => redirect('/elsewhere'),
-	quiet: async (id: string) => `quiet ${id}`
+	quiet: async (id: string) => `quiet ${id}`,
+	signIn: async () => {
+		const jar = await cookies();
+		jar.set('session', 'abc', { httpOnly: true, sameSite: 'lax' });
+		jar.delete('old');
+		const seen = jar.get('session')?.value;
+		redirect(`/home?seen=${seen}`);
+	},
+	whoami: async () => (await cookies()).get('session')?.value ?? 'nobody'
 };
 
 const app = nextServerActions({ todos: actions });
@@ -141,5 +150,42 @@ describe('nextServerActions', () => {
 			{ 'content-type': 'application/x-www-form-urlencoded' }
 		);
 		expect(elsewhere.status).toBe(403);
+	});
+
+	test('cookies() sets and deletes in an action, through a redirect; reads there see the change', async () => {
+		const form = await post('/_next/action/todos/signIn', 'x=1', {
+			'content-type': 'application/x-www-form-urlencoded'
+		});
+		expect(form.status).toBe(303);
+		expect(form.headers.get('location')).toBe('/home?seen=abc');
+		const setCookies = form.headers.getSetCookie();
+		expect(setCookies).toContain(
+			'session=abc; Path=/; HttpOnly; SameSite=Lax'
+		);
+		expect(
+			setCookies.some(
+				(cookie) =>
+					cookie.startsWith('old=;') && cookie.includes('Max-Age=0')
+			)
+		).toBe(true);
+
+		const call = await post(
+			'/_next/action/todos/signIn/call',
+			JSON.stringify({ args: [] }),
+			{ 'content-type': 'application/json' }
+		);
+		expect(call.headers.getSetCookie()).toContain(
+			'session=abc; Path=/; HttpOnly; SameSite=Lax'
+		);
+		const read = await post(
+			'/_next/action/todos/whoami/call',
+			JSON.stringify({ args: [] }),
+			{ 'content-type': 'application/json', cookie: 'session=xyz' }
+		);
+		expect(await read.json()).toEqual({
+			refresh: false,
+			result: 'xyz',
+			status: 'ok'
+		});
 	});
 });

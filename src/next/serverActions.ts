@@ -19,9 +19,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Elysia, NotFound, status, t } from 'elysia';
 import { formActionMacro, isCrossOriginRequest } from '../core/formActions';
+import { absoluteRequestContext } from '../core/requestContext';
 import { isProductionRuntime } from '../utils/runtimeMode';
 import { signingSecret, signValue, verifyValue } from '../utils/signingSecret';
 import { type NextAction, nextAction } from './action';
+import { runWithCookieScope } from './cookieScope';
 import {
 	NEXT_ACTION_ARGS_FIELD,
 	NEXT_ACTION_BOUND_PARAM,
@@ -49,16 +51,37 @@ Reflect.set(globalThis, NEXT_ACTION_SCOPE, () => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null;
 
+/* What a route can put on its response: Elysia's `set`. */
+type ResponseSet = { headers: Record<string, unknown> };
+
+/* The action run, the cookies it set put on the response (also when it
+ * redirects or fails). */
 const runAction = async (
 	action: (...args: never[]) => unknown,
-	args: readonly unknown[]
+	args: readonly unknown[],
+	set: ResponseSet
 ) => {
 	const scope: ActionScope = { revalidated: false };
-	const result: unknown = await actionScope.run(scope, () =>
-		Reflect.apply(action, undefined, args)
-	);
+	const setCookies: string[] = [];
+	try {
+		const result = await runWithCookieScope(
+			() =>
+				actionScope.run(scope, () => {
+					const value: unknown = Reflect.apply(
+						action,
+						undefined,
+						args
+					);
 
-	return { result, revalidated: scope.revalidated };
+					return value;
+				}),
+			setCookies
+		);
+
+		return { result, revalidated: scope.revalidated };
+	} finally {
+		if (setCookies.length > 0) set.headers['set-cookie'] = setCookies;
+	}
 };
 
 /* ---- Captured values (inline actions). */
@@ -154,14 +177,15 @@ const runFormAction = async (
 	action: (...args: never[]) => unknown,
 	captured: readonly unknown[],
 	body: unknown,
-	query: Record<string, string | undefined>
+	query: Record<string, string | undefined>,
+	set: ResponseSet
 ) => {
 	try {
-		const { result } = await runAction(action, [
-			...captured,
-			...boundArgsOf(query),
-			formDataOf(body)
-		]);
+		const { result } = await runAction(
+			action,
+			[...captured, ...boundArgsOf(query), formDataOf(body)],
+			set
+		);
 
 		return { result: result ?? null };
 	} catch (error) {
@@ -237,13 +261,15 @@ const signalAnswer = (signal: NextNavigationSignal) => {
 const callAction = async (
 	action: (...args: never[]) => unknown,
 	captured: readonly unknown[],
-	body: unknown
+	body: unknown,
+	set: ResponseSet
 ) => {
 	try {
-		const { result, revalidated } = await runAction(action, [
-			...captured,
-			...callArgsOf(body)
-		]);
+		const { result, revalidated } = await runAction(
+			action,
+			[...captured, ...callArgsOf(body)],
+			set
+		);
 		const answer: NextActionAnswer = {
 			refresh: revalidated,
 			result: result ?? null,
@@ -266,9 +292,10 @@ const isAction = (value: unknown): value is (...args: never[]) => unknown =>
 export const nextServerActions = (
 	modules: Record<string, Record<string, unknown>>
 ) => {
-	const app = new Elysia({ name: 'absolutejs-next-server-actions' }).use(
-		formActionMacro()
-	);
+	// The request context: next/headers reads the request through it.
+	const app = new Elysia({ name: 'absolutejs-next-server-actions' })
+		.use(absoluteRequestContext)
+		.use(formActionMacro());
 	for (const [id, exports] of Object.entries(modules))
 		for (const [name, action] of Object.entries(exports).filter(
 			(entry): entry is [string, (...args: never[]) => unknown] =>
@@ -283,12 +310,13 @@ export const nextServerActions = (
 						redirect: redirectOf
 					}
 				},
-				({ body, query }) =>
+				({ body, query, set }) =>
 					runFormAction(
 						action,
 						capturedOf(query, `${id}/${name}`),
 						body,
-						query
+						query,
+						set
 					)
 			);
 			app.post(`${path}/call`, ({ body, query, request, set }) => {
@@ -296,7 +324,8 @@ export const nextServerActions = (
 					return callAction(
 						action,
 						capturedOf(query, `${id}/${name}`),
-						body
+						body,
+						set
 					);
 				set.status = HTTP_FORBIDDEN;
 
