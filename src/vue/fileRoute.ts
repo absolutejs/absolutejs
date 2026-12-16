@@ -28,11 +28,18 @@ export const vueFileRoute = <
 	defineFileRouteWith(
 		'vue',
 		route,
-		async ({ manifest, props, request, ssr }) =>
+		async ({ client, manifest, props, request, ssr }) =>
 			// `props` were checked against the page where the route was
 			// defined; this only forwards them.
 			handleVuePageRequest<VueComponent>({
-				indexPath: assetUnchecked(manifest, `${route.name}Index`),
+				...(client === 'none'
+					? { client }
+					: {
+							indexPath: assetUnchecked(
+								manifest,
+								`${route.name}Index`
+							)
+						}),
 				pagePath: assetUnchecked(manifest, route.name),
 				props,
 				request,

@@ -824,10 +824,11 @@ the page. See [docs/VUE_SERVER_DATA.md](docs/VUE_SERVER_DATA.md).
 
 ### File routes (opt-in)
 
-Routes are explicit Elysia calls by default. For React and Svelte pages you
-can opt into file routes instead: with `fileRoutes: true` in
-`absolute.config.ts`, every file under `<reactDirectory>/routes/` or
-`<svelteDirectory>/routes/` is a GET route.
+Routes are explicit Elysia calls by default. You can opt into file routes
+instead, for React, Svelte, Vue, Angular, HTML and HTMX pages: with
+`fileRoutes: true` in `absolute.config.ts`, every page file under a
+framework directory's `routes/` folder is a GET route. HTML and HTMX routes
+are static files, so they take static segments and `(group)` folders only.
 
 ```
 react/routes/index.tsx            → /
@@ -850,7 +851,21 @@ The build writes `src/routes.gen.ts` (`fileRoutes.output` to move it); serve
 it with `.use(fileRoutes(routeTree, manifest))`. It type-checks each `load`
 against its route's params and its page's props. Explicit routes win over a
 file route for the same path, and `absolute dev` picks up added or removed
-route files without a restart. See
+route files without a restart.
+
+A route's server module can also say how the page reaches the browser:
+
+```ts
+// react/routes/blog/[slug].server.ts
+export const client = 'none'; // rendered on the server, no page JavaScript
+// or
+export const ssr = false; // rendered in the browser only
+```
+
+`client = 'none'` is for pages that are content: the page is rendered on the
+server and sent with no JavaScript of its own, so no hydration and no page
+bundle is built, while its islands still hydrate and its forms still post. It
+is what a page handler's `client: 'none'` does, in every framework. See
 [docs/FILE_ROUTER_PLAN.md](docs/FILE_ROUTER_PLAN.md).
 
 ### Layouts and partials for HTML pages

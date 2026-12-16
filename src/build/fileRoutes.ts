@@ -45,6 +45,9 @@ export type ScannedFileRoute = {
 	guards?: string[];
 	/** `layout.<ext>` files wrapping this route, outermost first. */
 	layouts?: string[];
+	/** Whether the server module exports `client = 'none'`: the page is
+	 *  rendered on the server only, and its client bundle is not built. */
+	serverOnly?: true;
 	/** Whether the server module exports `action`: a form action the
 	 *  generated module registers as `POST` on this route's path. */
 	action?: true;
@@ -536,12 +539,16 @@ const routesFromFile = (
 	}
 	const server = findServerModule(root.framework, source);
 	const named = server ? namedActionsFor(server, mapped.paths, problems) : [];
+	const serverOnly = server
+		? clientNoneFor(root.framework, server, problems)
+		: false;
 	const shared: Omit<ScannedFileRoute, 'path'> = {
 		framework: root.framework,
 		name: fileRoutePageName(root.framework, relativePath),
 		server,
 		source,
 		...(server && exportsAction(server) ? { action: true } : {}),
+		...(serverOnly ? { serverOnly: true } : {}),
 		...(named.length > 0 ? { actions: named } : {}),
 		typePath: mapped.typePath,
 		...(mapped.catchAll === undefined ? {} : { catchAll: mapped.catchAll }),
@@ -640,6 +647,48 @@ const ACTION_EXPORT_RE = /^\s*export\s+const\s+action\b/m;
 
 const exportsAction = (server: string) =>
 	ACTION_EXPORT_RE.test(readFileSync(server, 'utf8'));
+
+/* `export const client = 'none'`: the page renders on the server only.
+ * Read from the source, as `action` is, because the build decides from it
+ * not to build the page's client bundle — so it is honoured only as the
+ * literal, the one form the build and the server are sure to read alike,
+ * and any other `client` export is said rather than half-applied. */
+const CLIENT_EXPORT_RE = /^\s*export\s+(?:const|let|var)\s+client\b/m;
+const CLIENT_NONE_EXPORT_RE =
+	/^\s*export\s+const\s+client\s*(?::\s*'none'\s*)?=\s*(['"])none\1\s*(?:as\s+const\s*)?;?\s*$/m;
+
+const clientNoneFor = (
+	framework: FileRouteFramework,
+	server: string,
+	problems: string[]
+) => {
+	const source = readFileSync(server, 'utf8');
+	if (!CLIENT_EXPORT_RE.test(source)) return false;
+	const where = toPosix(relative(process.cwd(), server));
+	if (STATIC_ONLY_FRAMEWORKS.has(framework)) {
+		problems.push(
+			`${where}: \`client\` does nothing for an HTML or HTMX route, which has no JavaScript of its own to leave out.`
+		);
+
+		return false;
+	}
+	if (!CLIENT_NONE_EXPORT_RE.test(source)) {
+		problems.push(
+			`${where}: write \`client\` as \`export const client = 'none'\` — the build reads it from the source to leave the page's client bundle out, so it has to be the literal.`
+		);
+
+		return false;
+	}
+	if (SSR_EXPORT_RE.test(source)) {
+		problems.push(
+			`${where}: \`client = 'none'\` renders the page on the server with no JavaScript, and \`ssr = false\` renders it in the browser only — together nothing renders it. Keep one.`
+		);
+
+		return false;
+	}
+
+	return true;
+};
 
 /* `export const actions = { publish, remove }` — a route's named
  * actions, each at the route's path with `/_name` after it. An

@@ -66,6 +66,22 @@ export const FILE_ROUTES_FIXTURE: Record<string, string> = {
 })
 export class NgRootLayout {}
 `,
+	/* `export const client = 'none'`, in every framework: rendered on
+	 * the server and sent with no JavaScript of its own, only the islands
+	 * bootstrap for the island it hosts. */
+	'angular/routes/read/brief.server.ts': `export const client = 'none';
+`,
+	'angular/routes/read/brief.ts': `import { Component } from '@angular/core';
+import { Island } from '@absolutejs/absolute/angular';
+
+@Component({
+	imports: [Island],
+	selector: 'abs-read-brief',
+	standalone: true,
+	template: \`<main><p id="read-angular">READ_ANGULAR</p><absolute-island component="Counter" framework="svelte" [props]="{}" /></main>\`
+})
+export class ReadBriefComponent {}
+`,
 	/* An Angular route. Its `load` returns the page's request CONTEXT —
 	 * Angular components take no props — which the component reads with
 	 * `usePageContext`. The `Context` export is what the generated module
@@ -400,6 +416,16 @@ export default function Board({ label }: { label: string; url?: string }) {
 	 * the ones under `/vault/deep` as well, so the deep route is reached
 	 * only through both, outer first. Keyed on the query string so a test
 	 * needs no cookie jar. */
+	'react/routes/read/article.server.ts': `export const client = 'none';
+`,
+	'react/routes/read/article.tsx': `import { Island } from '@absolutejs/absolute/react';
+
+export default function Article() {
+	return (
+		${reactDocument('Article', '<p id="read-react">READ_REACT</p><Island component="Counter" framework="svelte" props={{}} />')}
+	);
+}
+`,
 	'react/routes/vault/deep/box.tsx': `export default function Box() {
 	return (
 		${reactDocument('Box', '<p>FILE_VAULT_BOX</p>')}
@@ -520,6 +546,15 @@ export const load = () => ({ label: 'FEED_PROP' });
 	<button id="feed-clicks" onclick={() => (clicks += 1)}>clicks {clicks}</button>
 </main>
 `,
+	'svelte/routes/read/notes.server.ts': `export const client = 'none';
+`,
+	'svelte/routes/read/notes.svelte': `<script lang="ts">
+	import Island from '@absolutejs/absolute/svelte/Island.svelte';
+</script>
+
+<p id="read-svelte">READ_SVELTE</p>
+<Island component="Counter" framework="svelte" props={{}} />
+`,
 	'tsconfig.json': JSON.stringify(
 		{
 			compilerOptions: {
@@ -569,6 +604,17 @@ const where = window.location.pathname;
 		<p id="panel-label">{{ label }}</p>
 		<button id="panel-clicks" @click="clicks += 1">clicks {{ clicks }}</button>
 	</main>
+</template>
+`,
+	'vue/routes/read/memo.server.ts': `export const client = 'none';
+`,
+	'vue/routes/read/memo.vue': `<script setup lang="ts">
+import { Island } from '@absolutejs/absolute/vue';
+</script>
+
+<template>
+	<p id="read-vue">READ_VUE</p>
+	<Island component="Counter" framework="svelte" :props="{}" />
 </template>
 `,
 	'vue/routes/shop/_Tag.vue': `<script setup lang="ts">

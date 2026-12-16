@@ -71,12 +71,15 @@ export const serverHooksOf = <Path extends string>(
 	};
 	const hooks: Pick<
 		FileRouteDefinition,
-		'beforeHandle' | 'holes' | 'load' | 'ssr'
+		'beforeHandle' | 'client' | 'holes' | 'load' | 'ssr'
 	> = {
 		beforeHandle: (context) =>
 			withParams(context, (module, typed) =>
 				module.beforeHandle?.(typed)
 			),
+		// Only the literal `'none'` turns it off, as the build reads it.
+		client: async () =>
+			(await server())?.client === 'none' ? 'none' : 'auto',
 		// Typed against this route's params where it is written; the
 		// registry it goes into holds every route's, so the params are
 		// plain strings there (routeHoles.ts).

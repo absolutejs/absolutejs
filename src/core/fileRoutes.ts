@@ -305,12 +305,14 @@ const serveFileRoute = async (
 	 * way, and its redirect or 404 must still answer a route whose page
 	 * the server does not render. */
 	const rendersOnServer = route.ssr ? await route.ssr() : true;
+	const serverOnly = route.client ? (await route.client()) === 'none' : false;
 	const response = await route.render({
 		manifest,
 		params: withCatchAllParam(paramsOf(context), route.catchAll),
 		props,
 		request: context.request,
-		...(rendersOnServer ? {} : { ssr: false })
+		...(rendersOnServer ? {} : { ssr: false }),
+		...(serverOnly ? { client: 'none' } : {})
 	});
 
 	return head ? withRouteDataHead(response, head) : response;

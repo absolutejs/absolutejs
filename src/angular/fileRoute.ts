@@ -26,9 +26,16 @@ export const angularFileRoute = <
 	defineFileRouteWith(
 		'angular',
 		route,
-		async ({ manifest, props, request, ssr }) =>
+		async ({ client, manifest, props, request, ssr }) =>
 			handleAngularPageRequest<Record<string, unknown>>({
-				indexPath: assetUnchecked(manifest, `${route.name}Index`),
+				...(client === 'none'
+					? { client }
+					: {
+							indexPath: assetUnchecked(
+								manifest,
+								`${route.name}Index`
+							)
+						}),
 				pagePath: assetUnchecked(manifest, route.name),
 				request,
 				/* `handleAngularPageRequest` makes `requestContext`

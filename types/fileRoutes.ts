@@ -121,6 +121,14 @@ export type FileRouteServerModule<
 	// defined; any of them is a server module's `action`.
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	action?: PageAction<any, any>;
+	/** `'none'` renders the page on the server and sends it with no
+	 *  JavaScript of its own, as a page handler's `client: 'none'` does:
+	 *  no hydration, no page bundle built. Its islands still hydrate, and
+	 *  its forms still post. For a page that is content — the shape a
+	 *  React Server Component page has. Written as the literal
+	 *  `export const client = 'none'`: the build reads it from the source
+	 *  to leave the page's client bundle out. */
+	client?: 'auto' | 'none';
 	/** This route's named form actions, each made with `defineAction`
 	 *  and registered as `POST` on the route's path with `/_name` after
 	 *  it: `actions = { publish }` on `/blog/:slug` is `POST
@@ -229,6 +237,8 @@ export type FileRouteRenderInput = {
 	params?: Record<string, string | undefined>;
 	props: Record<string, unknown>;
 	request: Request;
+	/** `'none'` when the route's server module exports `client = 'none'`. */
+	client?: 'none';
 	/** `false` when the route's server module exports `ssr = false`. */
 	ssr?: boolean;
 };
@@ -262,6 +272,9 @@ export type FileRouteDefinition = {
 	/** The server module's `holes`, when the route has a server module. */
 	holes?: () => Promise<RouteHoles | undefined>;
 	load?: (context: FileRouteContext) => Promise<unknown>;
+	/** Whether the route's page ships its own JavaScript. Absent means
+	 *  it does. */
+	client?: () => Promise<'auto' | 'none'>;
 	/** Whether the route's page is rendered on the server. Absent means
 	 *  it is. */
 	ssr?: () => Promise<boolean>;

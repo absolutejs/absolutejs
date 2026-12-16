@@ -235,6 +235,36 @@ const expectRoutes = async (port: number) => {
 		expect(shell.body).not.toContain(`id="${marker}"`);
 	}
 
+	/* `export const client = 'none'`: the page, rendered, with no
+	 * JavaScript of its own — no hydration index, no props for one — and
+	 * the islands bootstrap for the island it hosts. */
+	for (const [path, marker] of [
+		['/read/article', 'READ_REACT'],
+		['/read/notes', 'READ_SVELTE'],
+		['/read/memo', 'READ_VUE'],
+		['/read/brief', 'READ_ANGULAR']
+	] as const) {
+		const served = (await get(port, path)).body;
+		// The dev HMR client's own source names the globals checked below.
+		const page = served.replace(
+			/<script[^>]*data-hmr-client[^>]*>[\s\S]*?<\/script>/,
+			''
+		);
+		const modules = [
+			...page.matchAll(/<script[^>]*type="module"[^>]*src="([^"]+)"/g)
+		].map((match) => match[1] ?? '');
+
+		expect(page).toContain(marker);
+		expect(page).toContain(
+			'<meta name="absolute-page" content="server-only">'
+		);
+		expect(page).toContain('data-island');
+		expect(modules.length).toBeGreaterThan(0);
+		expect(modules.every((src) => src.includes('/islands/'))).toBe(true);
+		expect(page).not.toMatch(/import\(["'][^"']*indexes/);
+		expect(page).not.toContain('__INITIAL_PROPS__');
+	}
+
 	// Explicit routes win, registered before or after fileRoutes().
 	expect((await get(port, '/about')).body).toBe('EXPLICIT_ABOUT');
 	expect((await get(port, '/explicit-first')).body).toBe('EXPLICIT_FIRST');
@@ -327,6 +357,29 @@ describe('file routes in production', () => {
 		expect((await get(PROD_PORT, '/blog/unlisted')).body).toContain(
 			'POST_UNLISTED'
 		);
+	});
+
+	/* The build reads `client = 'none'` from each route's server module
+	 * and builds no client entry for it: no hydration index in the
+	 * manifest, where every hydrated route has one. */
+	test("builds no client entry for a route with client = 'none'", async () => {
+		const keys = Object.keys(
+			JSON.parse(
+				await readFile(
+					join(root, 'start-build', 'manifest.json'),
+					'utf-8'
+				)
+			)
+		);
+		const indexes = keys.filter((key) => key.endsWith('Index'));
+
+		const forRoute = (prefix: string) =>
+			indexes.filter((key) => key.startsWith(prefix));
+
+		// Names carry a hash of the route file (fileRoutePageName).
+		expect(forRoute('RouteBlogSlug')).toHaveLength(1);
+		expect(forRoute('RouteReportsPeriod')).toHaveLength(1);
+		expect(forRoute('RouteRead')).toEqual([]);
 	});
 
 	test('serves the route pages client bundles', async () => {
