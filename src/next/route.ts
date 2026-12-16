@@ -18,6 +18,8 @@ export type NextParams = Record<string, string | string[]>;
 /** The props key the page wrapper reads the route from (withNextPage). */
 export const NEXT_ROUTE_PROP = '__nextRoute';
 export type NextRouteProp = {
+	/** next.config's `i18n`, for `useRouter().locale`. */
+	i18n?: NextRouteInfo['i18n'];
 	params: NextParams;
 	pattern: string;
 };

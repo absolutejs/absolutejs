@@ -271,6 +271,26 @@ describe('router hooks', () => {
 		);
 	});
 
+	test("useRouter's locale is next.config's default locale", () => {
+		const Page = () => {
+			const { defaultLocale, locale, locales } = useRouter();
+
+			return <p>{`${locale}|${defaultLocale}|${locales?.join(',')}`}</p>;
+		};
+		const Wrapped = withNextPage(Page, '/');
+		const html = renderToString(
+			<Wrapped
+				__nextRoute={{
+					i18n: { defaultLocale: 'en', locales: ['en', 'fr'] },
+					params: {},
+					pattern: '/'
+				}}
+				url="/"
+			/>
+		);
+		expect(html).toContain('en|en|en,fr');
+	});
+
 	test('_app wraps the page with its props as pageProps, Component being the page', () => {
 		const Page = ({ title }: { title?: string; url?: string }) => (
 			<h1>{title}</h1>

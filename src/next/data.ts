@@ -107,6 +107,15 @@ const localeContext = (route: NextRouteInfo) =>
 			}
 		: {};
 
+/* What the page wrapper reads for `useRouter()`. */
+const routePropOf = (route: NextRouteInfo, params: NextParams) => {
+	const routeProp: NextRouteProp = route.i18n
+		? { i18n: route.i18n, params, pattern: route.pattern }
+		: { params, pattern: route.pattern };
+
+	return routeProp;
+};
+
 const requestUrl = (context: FileRouteContext) => {
 	const url = new URL(context.request.url);
 
@@ -142,7 +151,7 @@ export const fromGetServerSideProps =
 		return readResult(
 			result,
 			context,
-			{ params, pattern: route.pattern },
+			routePropOf(route, params),
 			'getServerSideProps'
 		);
 	};
@@ -170,7 +179,7 @@ export const fromGetStaticProps =
 		return readResult(
 			result,
 			context,
-			{ params, pattern: route.pattern },
+			routePropOf(route, params),
 			'getStaticProps'
 		);
 	};
@@ -179,10 +188,10 @@ export const fromGetStaticProps =
  *  `useRouter().query`. */
 export const nextRouteLoad =
 	(route: NextRouteInfo) => (context: FileRouteContext) => ({
-		[NEXT_ROUTE_PROP]: {
-			params: toNextParams(context.params, route),
-			pattern: route.pattern
-		} satisfies NextRouteProp
+		[NEXT_ROUTE_PROP]: routePropOf(
+			route,
+			toNextParams(context.params, route)
+		)
 	});
 
 type GetStaticPaths = (context: {
