@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { effectScope } from 'vue';
 import type { ActionResult } from '../../../types/formAction';
+import { nextAction } from '../../../src/next/action';
 import { useFormAction } from '../../../src/vue/useFormAction';
 
 type Fields = 'email';
@@ -201,6 +202,43 @@ describe('Vue useFormAction', () => {
 
 		expect(signup.state.value.status).toBe('idle');
 		expect(signup.errors.value).toEqual({});
+		stop();
+	});
+});
+
+type Stamp = (form: FormData) => Promise<{ at: Date; tag: string }>;
+
+describe('Vue useFormAction given a Next server action', () => {
+	test("posts to the action's form route; data is its result, typed and with its Dates", async () => {
+		const posted: string[] = [];
+		const stub = (input: RequestInfo | URL) => {
+			posted.push(String(input));
+
+			return Promise.resolve(
+				new Response(
+					JSON.stringify({
+						data: {
+							at: { $t: 'Date', v: new Date(0).toISOString() },
+							tag: 'x'
+						},
+						status: 'success'
+					}),
+					{ headers: { 'content-type': 'application/json' } }
+				)
+			);
+		};
+		globalThis.fetch = Object.assign(stub, {
+			preconnect: originalFetch.preconnect
+		});
+		const { stop, value: binding } = inScope(() =>
+			useFormAction(nextAction<Stamp>('/_next/action/app/stamp'))
+		);
+		expect(binding.formProps.action).toBe('/_next/action/app/stamp');
+		await binding.submit(new FormData());
+		// Typed from the action: a Date, not a string.
+		const at: Date | undefined = binding.data.value?.at;
+		expect(at).toEqual(new Date(0));
+		expect(posted[0]).toEndWith('/_next/action/app/stamp');
 		stop();
 	});
 });

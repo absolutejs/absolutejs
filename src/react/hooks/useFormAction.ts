@@ -9,10 +9,13 @@ import type {
 	ActionFieldErrors,
 	ActionFormValues,
 	ActionIdleState,
-	ActionState
+	ActionState,
+	FormBindingData,
+	FormBindingTarget
 } from '../../../types/formAction';
 import { submitFormAction } from '../../client/formActions';
 import {
+	formBindingTarget,
 	isActionState,
 	optimisticValue,
 	shownActionData
@@ -79,19 +82,27 @@ const submitterOf = (event: FormEvent<HTMLFormElement>) => {
  * `data`, `errors` and `values` from the route. Called directly, the hook
  * takes them as type parameters (`useFormAction<Data, Fields>(path)`).
  */
-export const useFormAction = <Data = unknown, Fields extends string = string>(
-	path: string,
-	options: UseFormActionOptions<Data> = {}
+export const useFormAction = <
+	Data = unknown,
+	Fields extends string = string,
+	Target extends FormBindingTarget = string
+>(
+	target: Target,
+	options: UseFormActionOptions<FormBindingData<Target, Data>> = {}
 ) => {
-	const [state, setState] = useState<ActionState<Data, Fields>>(() => {
+	type Shown = FormBindingData<Target, Data>;
+	const { path, read } = formBindingTarget(target);
+	const [state, setState] = useState<ActionState<Shown, Fields>>(() => {
 		const initial = options.initialState;
 
-		return initial && isActionState<Data, Fields>(initial) ? initial : IDLE;
+		return initial && isActionState<Shown, Fields>(initial)
+			? read(initial)
+			: IDLE;
 	});
 	const [pending, setPending] = useState(false);
 	// Wrapped, so a provisional `undefined` is still distinguishable from
 	// "no submission in flight".
-	const [optimistic, setOptimistic] = useState<{ value: Data } | undefined>(
+	const [optimistic, setOptimistic] = useState<{ value: Shown } | undefined>(
 		undefined
 	);
 	const controllerRef = useRef<AbortController | null>(null);
@@ -121,13 +132,11 @@ export const useFormAction = <Data = unknown, Fields extends string = string>(
 			setPending(true);
 			setOptimistic(provisional);
 			try {
-				const result = await submitFormAction<Data, Fields>(
-					path,
-					body,
-					{
+				const result = read(
+					await submitFormAction<Shown, Fields>(path, body, {
 						invalidate: invalidateRef.current,
 						signal: controller.signal
-					}
+					})
 				);
 				setState(result);
 				if (result.status === 'success' && result.redirect)

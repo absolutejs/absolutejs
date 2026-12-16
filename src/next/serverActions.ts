@@ -256,7 +256,9 @@ const runFormAction = async (
 					],
 					result: result ?? null
 				}
-			: { result: result ?? null };
+			: /* The result, as a form binding given the action reads it
+				 * (`useFormAction(action)`: formBindingTarget). */
+				toWire(result);
 	} catch (error) {
 		if (!(error instanceof NextNavigationSignal)) throw error;
 		if (error.kind === 'not-found') throw new NotFound();

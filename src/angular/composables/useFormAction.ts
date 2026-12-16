@@ -5,10 +5,13 @@ import type {
 	ActionIdleState,
 	ActionResult,
 	ActionState,
-	FormActionBindingOptions
+	FormActionBindingOptions,
+	FormBindingData,
+	FormBindingTarget
 } from '../../../types/formAction';
 import { submitFormAction } from '../../client/formActions';
 import {
+	formBindingTarget,
 	isActionState,
 	optimisticValue,
 	shownActionData
@@ -79,25 +82,33 @@ export type FormAction<Data = unknown, Fields extends string = string> = {
  * created outside an injection context — in a test, or in a plain class.
  * The directive owns the DOM listener and aborts on destroy.
  */
-export const useFormAction = <Data = unknown, Fields extends string = string>(
-	path: string,
-	options: FormActionBindingOptions<Data> = {}
-): FormAction<Data, Fields> => {
+export const useFormAction = <
+	Data = unknown,
+	Fields extends string = string,
+	Target extends FormBindingTarget = string
+>(
+	target: Target,
+	options: FormActionBindingOptions<FormBindingData<Target, Data>> = {}
+): FormAction<FormBindingData<Target, Data>, Fields> => {
+	type Shown = FormBindingData<Target, Data>;
+	const { path, read } = formBindingTarget(target);
 	const restored = options.initialState;
 	const resetOnSuccess = options.resetOnSuccess !== false;
-	const state = signal<ActionState<Data, Fields>>(
-		restored && isActionState<Data, Fields>(restored) ? restored : IDLE
+	const state = signal<ActionState<Shown, Fields>>(
+		restored && isActionState<Shown, Fields>(restored)
+			? read(restored)
+			: IDLE
 	);
 	const pending = signal(false);
 	// Wrapped, so a provisional `undefined` is still distinguishable from
 	// "no submission in flight".
-	const optimistic = signal<{ value: Data } | undefined>(undefined);
+	const optimistic = signal<{ value: Shown } | undefined>(undefined);
 	let controller: AbortController | undefined;
 
 	/** Adopt a result, unless a newer submission already replaced this
 	 *  one — then its result is the one the form should show. */
 	const adopt = (
-		result: ActionResult<Data, Fields>,
+		result: ActionResult<Shown, Fields>,
 		own: AbortController
 	) => {
 		if (controller !== own) return result;
@@ -126,10 +137,12 @@ export const useFormAction = <Data = unknown, Fields extends string = string>(
 		optimistic.set(provisional);
 		try {
 			return adopt(
-				await submitFormAction<Data, Fields>(path, body, {
-					invalidate: options.invalidate,
-					signal: own.signal
-				}),
+				read(
+					await submitFormAction<Shown, Fields>(path, body, {
+						invalidate: options.invalidate,
+						signal: own.signal
+					})
+				),
 				own
 			);
 		} finally {

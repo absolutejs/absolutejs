@@ -24,6 +24,21 @@ export type ActionFormValues<Fields extends string = string> = Partial<
 
 export type ActionIdleState = { status: 'idle' };
 
+/** What a form binding (`useFormAction`, Svelte's `formAction`) posts
+ *  to: a `form` route's path, or a converted Next.js server action (the
+ *  stand-in a `.action` module exports), whose result is then the
+ *  binding's `data`. */
+export type FormBindingTarget =
+	string | (((...args: never[]) => unknown) & { readonly path: string });
+
+/** A binding's `data`: the server action's result for an action, else
+ *  the `Data` the caller named. */
+export type FormBindingData<Target, Data> = Target extends string
+	? Data
+	: Target extends (...args: never[]) => infer Result
+		? Awaited<Result>
+		: Data;
+
 /** Options every framework's form-action binding takes in the browser.
  *  Distinct from `FormActionOptions`, which is the server's `form` route
  *  option. */

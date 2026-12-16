@@ -5,10 +5,13 @@ import type {
 	ActionResult,
 	ActionState,
 	FormActionBindingOptions,
+	FormBindingData,
+	FormBindingTarget,
 	SvelteFormActionValue
 } from '../../types/formAction';
 import { submitFormAction } from '../client/formActions';
 import {
+	formBindingTarget,
 	isActionState,
 	optimisticValue,
 	shownActionData
@@ -85,19 +88,27 @@ const createFormActionStore = <Value>(initial: Value) => {
  * wipe what the user had just typed, and `defaultValue` is not rendered
  * server-side, which loses the no-JS refill.
  */
-export const formAction = <Data = unknown, Fields extends string = string>(
-	path: string,
-	options: FormActionBindingOptions<Data> = {}
+export const formAction = <
+	Data = unknown,
+	Fields extends string = string,
+	Target extends FormBindingTarget = string
+>(
+	target: Target,
+	options: FormActionBindingOptions<FormBindingData<Target, Data>> = {}
 ) => {
+	type Shown = FormBindingData<Target, Data>;
+	const { path, read } = formBindingTarget(target);
 	const resetOnSuccess = options.resetOnSuccess !== false;
 	const restored = options.initialState;
-	let state: ActionState<Data, Fields> =
-		restored && isActionState<Data, Fields>(restored) ? restored : IDLE;
+	let state: ActionState<Shown, Fields> =
+		restored && isActionState<Shown, Fields>(restored)
+			? read(restored)
+			: IDLE;
 	let pending = false;
-	let optimistic: { value: Data } | undefined;
+	let optimistic: { value: Shown } | undefined;
 	let controller: AbortController | undefined;
 
-	const snapshot = (): SvelteFormActionValue<Data, Fields> => {
+	const snapshot = (): SvelteFormActionValue<Shown, Fields> => {
 		const errors: ActionFieldErrors<Fields> =
 			state.status === 'error' ? state.errors : {};
 		const values: ActionFormValues<Fields> =
@@ -119,7 +130,7 @@ export const formAction = <Data = unknown, Fields extends string = string>(
 	/** Adopt a result, unless a newer submission has already replaced
 	 *  this one — then its result is the one the form should show. */
 	const adopt = (
-		result: ActionResult<Data, Fields>,
+		result: ActionResult<Shown, Fields>,
 		own: AbortController
 	) => {
 		if (controller !== own) return result;
@@ -150,10 +161,12 @@ export const formAction = <Data = unknown, Fields extends string = string>(
 		publish();
 		try {
 			return adopt(
-				await submitFormAction<Data, Fields>(path, body, {
-					invalidate: options.invalidate,
-					signal: own.signal
-				}),
+				read(
+					await submitFormAction<Shown, Fields>(path, body, {
+						invalidate: options.invalidate,
+						signal: own.signal
+					})
+				),
 				own
 			);
 		} finally {

@@ -4,6 +4,10 @@ import { cookies } from '../../../src/next/headers';
 import { redirect } from '../../../src/next/navigation';
 import { nextAction } from '../../../src/next/action';
 import {
+	formBindingTarget,
+	isActionResult
+} from '../../../src/utils/formActionProtocol';
+import {
 	nextCapture,
 	nextServerActions
 } from '../../../src/next/serverActions';
@@ -12,19 +16,25 @@ type Received = { args: unknown[] };
 
 const received: Received = { args: [] };
 
+const stamp = async (form: FormData) => ({
+	at: new Date(0),
+	tags: new Set([String(form.get('tag'))])
+});
+
 const actions: Record<string, (...args: never[]) => Promise<unknown>> = {
+	stamp,
 	addTodo: async (...args: unknown[]) => {
 		received.args = args;
 		revalidatePath('/');
 
 		return { added: true };
 	},
-	go: async () => redirect('/elsewhere'),
 	echo: async (...args: unknown[]) => {
 		received.args = args;
 
 		return args.filter((arg) => !(arg instanceof Blob));
 	},
+	go: async () => redirect('/elsewhere'),
 	quiet: async (id: string) => `quiet ${id}`,
 	signIn: async () => {
 		const jar = await cookies();
@@ -67,6 +77,29 @@ describe('nextServerActions', () => {
 			'a',
 			'b'
 		]);
+	});
+
+	test('a form binding given an action reads its result from the form route, Dates and Sets kept', async () => {
+		const body = new FormData();
+		body.append('tag', 'fresh');
+		const response = await post('/_next/action/todos/stamp', body, {
+			accept: 'application/json',
+			'x-absolute-action': '1'
+		});
+		const answer: unknown = await response.json();
+		expect(isActionResult(answer)).toBe(true);
+		if (!isActionResult(answer)) return;
+		const target = formBindingTarget(
+			nextAction<typeof stamp>('/_next/action/todos/stamp')
+		);
+		expect(target.path).toBe('/_next/action/todos/stamp');
+		const read = target.read(answer);
+		expect(read.status === 'success' ? read.data : undefined).toEqual({
+			at: new Date(0),
+			tags: new Set(['fresh'])
+		});
+		// A route's path reads as it is.
+		expect(formBindingTarget('/users').read(answer)).toBe(answer);
 	});
 
 	test('a form post whose action redirects goes there', async () => {
@@ -204,7 +237,7 @@ describe('nextServerActions', () => {
 	});
 
 	test('arguments and results keep what JSON cannot hold, files included', async () => {
-		const rich = [
+		const rich: unknown[] = [
 			new Date('2026-01-02T03:04:05.000Z'),
 			new Map([['a', 1]]),
 			new Set([1, 2]),

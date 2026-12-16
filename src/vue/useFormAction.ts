@@ -5,10 +5,13 @@ import type {
 	ActionIdleState,
 	ActionResult,
 	ActionState,
-	FormActionBindingOptions
+	FormActionBindingOptions,
+	FormBindingData,
+	FormBindingTarget
 } from '../../types/formAction';
 import { submitFormAction } from '../client/formActions';
 import {
+	formBindingTarget,
 	isActionState,
 	optimisticValue,
 	shownActionData
@@ -63,22 +66,30 @@ const submitterOf = (event: SubmitEvent, form: HTMLFormElement) => {
  * `:value` is re-applied on every re-render, so the re-render that shows
  * an error would wipe whatever the user had just typed.
  */
-export const useFormAction = <Data = unknown, Fields extends string = string>(
-	path: string,
-	options: FormActionBindingOptions<Data> = {}
+export const useFormAction = <
+	Data = unknown,
+	Fields extends string = string,
+	Target extends FormBindingTarget = string
+>(
+	target: Target,
+	options: FormActionBindingOptions<FormBindingData<Target, Data>> = {}
 ) => {
+	type Shown = FormBindingData<Target, Data>;
+	const { path, read } = formBindingTarget(target);
 	const restored = options.initialState;
 	const resetOnSuccess = options.resetOnSuccess !== false;
 	// `shallowRef`, not `ref`: the whole state object is replaced on each
 	// result, and it types as the union exactly, where `ref` would need a
 	// cast past its deep-unwrap type.
-	const state = shallowRef<ActionState<Data, Fields>>(
-		restored && isActionState<Data, Fields>(restored) ? restored : IDLE
+	const state = shallowRef<ActionState<Shown, Fields>>(
+		restored && isActionState<Shown, Fields>(restored)
+			? read(restored)
+			: IDLE
 	);
 	const pending = ref(false);
 	// Wrapped, so a provisional `undefined` is still distinguishable from
 	// "no submission in flight".
-	const optimistic = shallowRef<{ value: Data } | undefined>(undefined);
+	const optimistic = shallowRef<{ value: Shown } | undefined>(undefined);
 	let controller: AbortController | undefined;
 
 	onScopeDispose(() => controller?.abort());
@@ -86,7 +97,7 @@ export const useFormAction = <Data = unknown, Fields extends string = string>(
 	/** Adopt a result, unless a newer submission already replaced this
 	 *  one — then its result is the one the form should show. */
 	const adopt = (
-		result: ActionResult<Data, Fields>,
+		result: ActionResult<Shown, Fields>,
 		own: AbortController
 	) => {
 		if (controller !== own) return result;
@@ -115,10 +126,12 @@ export const useFormAction = <Data = unknown, Fields extends string = string>(
 		optimistic.value = provisional;
 		try {
 			return adopt(
-				await submitFormAction<Data, Fields>(path, body, {
-					invalidate: options.invalidate,
-					signal: own.signal
-				}),
+				read(
+					await submitFormAction<Shown, Fields>(path, body, {
+						invalidate: options.invalidate,
+						signal: own.signal
+					})
+				),
 				own
 			);
 		} finally {
