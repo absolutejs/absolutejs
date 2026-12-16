@@ -126,6 +126,16 @@ const pathWith = (base: string, sealed: string, bound: readonly unknown[]) => {
 	return encoded ? `${base}?${encoded}` : base;
 };
 
+/* What React renders a form or button with for an action. `data` is an
+ * empty FormData so React adds useActionState's key (`$ACTION_KEY`) to it
+ * as a hidden field. */
+const formFieldsOf = (path: string) => ({
+	action: path,
+	data: new FormData(),
+	encType: 'multipart/form-data',
+	method: 'POST'
+});
+
 const standIn = (base: string, sealed: string, bound: readonly unknown[]) => {
 	const path = pathWith(base, sealed, bound);
 	const call = (...args: unknown[]) => callAction(path, [...bound, ...args]);
@@ -135,6 +145,16 @@ const standIn = (base: string, sealed: string, bound: readonly unknown[]) => {
 	return Object.assign(call, {
 		bind,
 		path,
+		/* React's hook for a server reference in a form (react-dom/server):
+		 * the form renders posting to the action's form route, so it works
+		 * before hydration and without JavaScript, and after hydration React
+		 * still calls the stand-in as a function action (useFormStatus,
+		 * useActionState and the form reset all apply). */
+		$$FORM_ACTION: () => formFieldsOf(path),
+		/* useActionState's check that a postback's state is this action's
+		 * (the `formState` a page renders with). */
+		$$IS_SIGNATURE_EQUAL: (referenceId: unknown, boundCount: unknown) =>
+			referenceId === base && boundCount === bound.length,
 		toJSON: () => ({ [NEXT_ACTION_PROP]: path })
 	});
 };

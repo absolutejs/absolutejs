@@ -759,11 +759,20 @@ export const planAppRouterConversion = ({
 		pagePending.push(...projectImportsOf(path, sources));
 	}
 	const redirectImports = (path: string, text: string) => {
+		/* A form keeps its action function wherever React runs in the
+		 * browser: the stand-in renders it posting to the action's route
+		 * ($$FORM_ACTION) and React calls it once hydrated. Only code that
+		 * renders on the server alone (no React in the browser) gets
+		 * `nextForm`, which the form runtime enhances in place. */
+		const serverOnly = fallbackModules.has(path) && !isClientModule(text);
+		const formsRewritten = serverOnly
+			? rewriteFormActions(path, text, sources, actionModules)
+			: text;
 		const withActions =
 			pageSide.has(path) && actionModules.size > 0
 				? redirectClientImports(
 						path,
-						rewriteFormActions(path, text, sources, actionModules),
+						formsRewritten,
 						sources,
 						actionModules,
 						'action'

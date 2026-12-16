@@ -49,6 +49,47 @@ export async function addTodo(formData: FormData) {
 }
 
 export const like = async (count: number) => count + 1;
+
+export async function bump(previous: number) {
+	return previous + 1;
+}
+
+export async function slowAdd(formData: FormData) {
+	await new Promise((done) => setTimeout(done, 300));
+	addTodoItem(String(formData.get('title')));
+	revalidatePath('/');
+}
+`,
+	'src/app/bump.tsx': `'use client';
+import { useActionState } from 'react';
+import { bump } from './actions';
+
+export const Bump = () => {
+	const [count, bumpAction] = useActionState(bump, 0);
+
+	return (
+		<form action={bumpAction}>
+			<button id="bump" type="submit">bumped {count}</button>
+		</form>
+	);
+};
+`,
+	'src/app/client-form.tsx': `'use client';
+import { useFormStatus } from 'react-dom';
+import { slowAdd } from './actions';
+
+const Submit = () => {
+	const { pending } = useFormStatus();
+
+	return <button id="client-add" type="submit">{pending ? 'Saving' : 'Add here'}</button>;
+};
+
+export const ClientForm = () => (
+	<form id="client-form" action={slowAdd}>
+		<input id="client-title" name="title" />
+		<Submit />
+	</form>
+);
 `,
 	'src/app/counter.tsx': `'use client';
 import { useState } from 'react';
@@ -81,6 +122,8 @@ export const LikeButton = () => {
 `,
 	'src/app/page.tsx': `import Panel from '@/components/Panel';
 import { addTodo } from './actions';
+import { Bump } from './bump';
+import { ClientForm } from './client-form';
 import { Counter } from './counter';
 import { Feed } from './feed';
 import { LikeButton } from './like';
@@ -98,6 +141,8 @@ export default function Home() {
 				<button id="add" type="submit">Add</button>
 			</form>
 			<LikeButton />
+			<ClientForm />
+			<Bump />
 			<form action={reset}>
 				<input name="title" />
 			</form>
@@ -368,6 +413,67 @@ describe('a converted Next.js app, through the fallback', () => {
 		const refused = await submit(`${altered.pathname}${altered.search}`);
 		expect(refused.status).toBe(403);
 		expect((await get('/')).body).not.toContain('other:INLINE');
+	});
+
+	test("a client component's form renders posting to the action, so it works before hydration", async () => {
+		const home = await get('/');
+		const form =
+			/<form[^>]*id="client-form"[^>]*>/.exec(home.body)?.[0] ?? '';
+		expect(form).toContain('action="/_next/action/app-actions/slowAdd"');
+		expect(form).toContain('method="POST"');
+		// React writes encType; HTML reads attribute names in any case.
+		expect(form.toLowerCase()).toContain('enctype="multipart/form-data"');
+	});
+
+	test('in the browser a client form is React-driven: pending while it runs, reset after; useActionState keeps its state', async () => {
+		const { close, page } = await openPage(`http://localhost:${PORT}/`);
+		try {
+			const bumpButton = page.locator('#bump');
+			// Before the island hydrates a click posts the form: wait for React.
+			await page.waitForFunction(() =>
+				Object.keys(document.querySelector('#bump') ?? {}).some((key) =>
+					key.startsWith('__react')
+				)
+			);
+			await bumpButton.click();
+			await page.waitForFunction(
+				() =>
+					document.querySelector('#bump')?.textContent === 'bumped 1'
+			);
+			await bumpButton.click();
+			await page.waitForFunction(
+				() =>
+					document.querySelector('#bump')?.textContent === 'bumped 2'
+			);
+
+			await page.evaluate(() => {
+				const button = document.querySelector('#client-add');
+				const seen: string[] = [];
+				Reflect.set(window, '__seen', seen);
+				if (button)
+					new MutationObserver(() =>
+						seen.push(button.textContent ?? '')
+					).observe(button, {
+						characterData: true,
+						childList: true,
+						subtree: true
+					});
+			});
+			await page.locator('#client-title').fill('FROM_CLIENT_FORM');
+			await page.locator('#client-add').click();
+			await page.waitForFunction(() =>
+				[...document.querySelectorAll('#todos li')].some(
+					(item) => item.textContent === 'FROM_CLIENT_FORM'
+				)
+			);
+			const seen = await page.evaluate(() =>
+				Reflect.get(window, '__seen')
+			);
+			expect(seen).toContain('Saving');
+			expect(await page.locator('#client-title').inputValue()).toBe('');
+		} finally {
+			await close();
+		}
 	});
 
 	test('in the browser a server action submits in place, and an island calls one', async () => {

@@ -390,7 +390,8 @@ export default function Home() { return <main><Counter /></main>; }
 		);
 		const page = converted.writes['routes/index.tsx'];
 		expect(page).toContain("import reset from './_reset.action';");
-		expect(page).toContain('<form {...nextForm(reset)}>');
+		// A page that hydrates keeps its action function: React calls it.
+		expect(page).toContain('<form action={reset}>');
 		expect(
 			converted.findings.some((finding) => finding.severity === 'manual')
 		).toBe(false);
@@ -423,14 +424,14 @@ export default function Home() { return <main><Counter /></main>; }
 			].join('\n')
 		);
 		const page = converted.writes['routes/index.tsx'];
+		// The page hydrates, so its forms keep their action functions: the
+		// stand-in renders them posting to the route ($$FORM_ACTION).
+		expect(page).not.toContain('nextForm');
+		expect(page).toContain('<form action={addTodo}>');
 		expect(page).toContain(
-			"import { nextForm } from '@absolutejs/absolute/next/action';"
+			'<form action={actions.addTodo.bind(null, id)}>'
 		);
-		expect(page).toContain('<form {...nextForm(addTodo)}>');
-		expect(page).toContain(
-			'<form {...nextForm(actions.addTodo.bind(null, id))}>'
-		);
-		expect(page).toContain('formAction={(addTodo).path} formMethod="post"');
+		expect(page).toContain('formAction={addTodo}');
 		expect(page).toContain("from './_actions.action'");
 		expect(page).not.toContain("from './actions'");
 		expect(converted.writes['routes/_like.tsx']).toContain(
