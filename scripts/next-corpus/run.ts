@@ -45,6 +45,42 @@ if (!examplesDir || !workDir || !tarball)
 
 /* Output goes to files, not pipes: a grandchild that keeps a pipe open
    would leave a read waiting forever. */
+/* Every process under `pid`, deepest first. A server's children outlive a
+ * killed parent (`next start` forks `next-server`, which renames its own
+ * command line, so matching on the directory missed it and every example
+ * left a Next server running). */
+const descendantsOf = (pid: number): number[] => {
+	const listed = Bun.spawnSync([
+		'pgrep',
+		'-P',
+		String(pid)
+	]).stdout.toString();
+	const children = listed
+		.split('\n')
+		.map((line) => Number(line.trim()))
+		.filter((child) => child > 0);
+
+	return children.flatMap((child) => [...descendantsOf(child), child]);
+};
+type CorpusServer = {
+	pid: number;
+	kill: (signal: NodeJS.Signals) => void;
+	exited: Promise<number>;
+};
+const killQuietly = (pid: number) => {
+	try {
+		process.kill(pid, 'SIGKILL');
+	} catch {
+		// Already gone.
+	}
+};
+const stopServer = async (server: CorpusServer) => {
+	const tree = descendantsOf(server.pid);
+	server.kill('SIGKILL');
+	tree.forEach(killQuietly);
+	await Promise.race([server.exited, Bun.sleep(5_000)]);
+};
+
 const run = async (
 	command: string[],
 	cwd: string,
@@ -251,9 +287,7 @@ const timeDevStart = async (command: string[], cwd: string) => {
 	const origin = `http://127.0.0.1:${port}`;
 	const isUp = await waitForServer(origin, server, 0, DEV_REQUEST_TIMEOUT_MS);
 	const elapsed = isUp ? Math.round(performance.now() - started) : null;
-	server.kill('SIGKILL');
-	await Promise.race([server.exited, Bun.sleep(5_000)]);
-	Bun.spawnSync(['pkill', '-9', '-f', cwd]);
+	await stopServer(server);
 
 	return elapsed;
 };
@@ -283,10 +317,8 @@ const serveAndCrawl = async (
 	const texts = isUp
 		? await provePages(origin, answered(result.pages), result)
 		: {};
-	server.kill('SIGKILL');
-	await Promise.race([server.exited, Bun.sleep(5_000)]);
-	// `absolute start` runs the server as its own child: stop that too.
-	Bun.spawnSync(['pkill', '-9', '-f', `${outputDir}/build/`]);
+	// `absolute start` runs the server as its own child: stopped with it.
+	await stopServer(server);
 	const log = await Bun.file(serverLog)
 		.text()
 		.catch(() => '');
@@ -412,9 +444,7 @@ const measureNext = async (
 				.text()
 				.catch(() => '')
 		);
-	server.kill('SIGKILL');
-	await Promise.race([server.exited, Bun.sleep(5_000)]);
-	Bun.spawnSync(['pkill', '-9', '-f', nextDir]);
+	await stopServer(server);
 	side.devStartMs = await timeDevStart(
 		[nextBin, 'dev', '-p', String(port + 1)],
 		nextDir
