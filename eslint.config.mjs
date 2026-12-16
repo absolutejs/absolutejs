@@ -110,7 +110,9 @@ export default defineConfig([
 		// An app declares its island registry by merging into this
 		// interface (`declare module '@absolutejs/absolute'`); only an
 		// interface merges, so this one file cannot use a type alias.
-		files: ['types/islandRegistration.ts'],
+		// The same for `AbsoluteRegister`, which an app points at its
+		// Elysia app (types/routeRegistration.ts).
+		files: ['types/islandRegistration.ts', 'types/routeRegistration.ts'],
 		rules: {
 			'@typescript-eslint/consistent-type-definitions': 'off',
 			'@typescript-eslint/no-empty-object-type': 'off'
@@ -448,6 +450,21 @@ export default defineConfig([
 		files: ['src/core/dataCache.ts'],
 		rules: {
 			'@typescript-eslint/consistent-type-assertions': 'off'
+		}
+	},
+	{
+		// `route()` builds the URL for a path its caller's types checked
+		// against the app's routes, so the string it assembles is a
+		// `RouteHref` by construction, and has to be one for
+		// `<Link href={route(…)}>`. The compiler cannot see that, so the
+		// return is asserted. In this package's own program no app is
+		// registered and `RouteHref` is plain `string`, which is why the
+		// assertion reads as unnecessary here; it is not in a program that
+		// registers one (the fixtures, an app's monorepo checking this source).
+		files: ['src/utils/route.ts'],
+		rules: {
+			'@typescript-eslint/consistent-type-assertions': 'off',
+			'@typescript-eslint/no-unnecessary-type-assertion': 'off'
 		}
 	},
 	{

@@ -1,10 +1,13 @@
 import { defineComponent, getCurrentInstance, h } from 'vue';
 import type { PrefetchMode } from '../../../types/prefetch';
+import type { RouteHref } from '../../../types/routeMap';
 import { isPrefetchableHref } from '../../client/prefetch';
 import { usePrefetch } from '../usePrefetch';
 
 type LinkProps = {
-	href: string;
+	/** A route of the app (checked once an app is registered, see
+	 *  `AbsoluteRegister`), another site, or a `#hash`. */
+	href: RouteHref;
 	prefetch?: PrefetchMode;
 	prerender?: boolean;
 	replace?: boolean;
@@ -71,17 +74,15 @@ const routerMatches = (router: RouterLike, href: string) => {
  *   import { Link } from '@absolutejs/absolute/vue';
  *   <Link href="/pricing" prefetch="viewport">Pricing</Link>
  */
-export const Link = defineComponent({
-	name: 'AbsoluteLink',
-	props: {
-		download: { default: undefined, type: [String, Boolean] },
-		href: { required: true, type: String },
-		prefetch: { default: undefined, type: String },
-		prerender: { default: false, type: Boolean },
-		replace: { default: false, type: Boolean },
-		target: { default: undefined, type: String }
-	},
-	setup(props: LinkProps, { slots }) {
+/* The setup-function form, so the props are typed by `LinkProps` (and
+ * `href` by the route map) while the runtime options keep Vue's defaults
+ * and boolean casting. `href` and `prefetch` take `type: null`: a
+ * constructor (`String`) would type them as any string, which is what the
+ * route map is there to narrow. */
+const isString = (value: unknown) => typeof value === 'string';
+
+export const Link = defineComponent(
+	(props: LinkProps, { slots }) => {
 		const router = discoverRouter();
 		const {
 			element,
@@ -128,5 +129,16 @@ export const Link = defineComponent({
 				},
 				slots.default?.()
 			);
+	},
+	{
+		name: 'AbsoluteLink',
+		props: {
+			download: { default: undefined, type: [String, Boolean] },
+			href: { required: true, type: null, validator: isString },
+			prefetch: { default: undefined, type: null, validator: isString },
+			prerender: { default: false, type: Boolean },
+			replace: { default: false, type: Boolean },
+			target: { default: undefined, type: String }
+		}
 	}
-});
+);

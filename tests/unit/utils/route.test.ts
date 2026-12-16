@@ -73,3 +73,41 @@ describe('route', () => {
 		);
 	});
 });
+
+describe('route() options and wildcards', () => {
+	test('search params follow the path; a list repeats, undefined is left out', () => {
+		expect(
+			route('/search', {
+				query: {
+					missing: undefined,
+					page: 2,
+					q: 'red shoes',
+					tag: ['a', 'b']
+				}
+			})
+		).toBe('/search?page=2&q=red+shoes&tag=a&tag=b');
+	});
+
+	test('options come after the params for a path that has them', () => {
+		expect(
+			route(
+				'/blog/:slug',
+				{ slug: 'hello' },
+				{ hash: 'comments', query: { x: true } }
+			)
+		).toBe('/blog/hello?x=true#comments');
+	});
+
+	test('a hash given with its # is not doubled', () => {
+		expect(route('/pricing', { hash: '#faq' })).toBe('/pricing#faq');
+	});
+
+	test("Elysia's wildcard is the * param and keeps its slashes", () => {
+		expect(route('/docs/*', { '*': 'guide/routing' })).toBe(
+			'/docs/guide/routing'
+		);
+		// Through a `string` path, as above: a literal one requires `*`.
+		const dynamicPath: string = '/docs/*';
+		expect(() => route(dynamicPath, {})).toThrow('"*"');
+	});
+});

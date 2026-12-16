@@ -2,6 +2,7 @@ import {
 	DestroyRef,
 	Directive,
 	ElementRef,
+	type InputSignal,
 	type OnInit,
 	inject,
 	input
@@ -11,6 +12,7 @@ import {
 	requestSpeculation,
 	getPrefetchRuntime
 } from '../../utils/prefetchRef';
+import type { RouteHref } from '../../../types/routeMap';
 
 /* Imports only `../../utils/prefetchRef`, which has no imports of its own
  * and is copied into the Angular partial-compile workspace the way
@@ -61,7 +63,9 @@ export class AbsoluteLinkDirective implements OnInit {
 
 	/** Overrides the element's own `href`, for a link whose target is
 	 *  computed. */
-	readonly absLink = input<string>('');
+	/* Annotated so the published declaration names `RouteHref`, which
+	 * apps narrow; inferred, it would be printed as the resolved type. */
+	readonly absLink: InputSignal<RouteHref | ''> = input<RouteHref | ''>('');
 	readonly prefetch = input<AbsoluteLinkPrefetchMode | undefined>(undefined);
 	/** Ask the browser to pre-render the target, not just fetch it. */
 	readonly prerender = input(false);

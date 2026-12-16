@@ -35,6 +35,7 @@ export * from './routeMetadata';
 export * from './staticRoutes';
 export * from './routingRules';
 export * from './routeMap';
+export * from './routeRegistration';
 export * from './messages';
 export * from './telemetry';
 export * from './tracing';

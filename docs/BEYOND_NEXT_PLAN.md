@@ -82,6 +82,13 @@ four layers that interact.
 - Search params: a file route may declare a `query` schema; `route(path, params, { query })`
   and the route's `query` are typed from it.
 
+**Status.** Built: the route map is taken from the app's own Elysia type (`AbsoluteRegister`,
+written into `routes.d.ts` from the server entry's exported app or `type App = typeof app`), so
+plugin prefixes and groups are exact, not scanned. `RouteHref` types React's and Vue's `Link`
+`href`, Svelte's `to` and Angular's `absLink`; `route()` returns one and takes `{ query, hash }`,
+`query` typed from the route's Elysia `query` schema (not a new file-route schema). Proven per
+framework through `absolute typecheck` (tests/integration/cli/typecheck-typed-links.test.ts).
+
 ## 4. Route budgets
 
 **Goal.** Every route's JavaScript cost is a number you see and a limit you can set.

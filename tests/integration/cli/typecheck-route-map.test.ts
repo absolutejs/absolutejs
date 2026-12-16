@@ -139,8 +139,8 @@ describe('absolute typecheck: route() against the generated route map', () => {
 		expect(exitCode).not.toBe(0);
 	}, 180_000);
 
-	/* A param for a path that has none: caught, because the arg list for
-	 * such a path is empty rather than loosely typed. */
+	/* A param for a path that has none: caught, because such a path takes
+	 * only options (`query`, `hash`), so `slug` is an unknown property. */
 	test('params for a path that takes none is an error', async () => {
 		await writeCaller(
 			"export const link = route('/pricing', { slug: 'x' });"
@@ -148,6 +148,17 @@ describe('absolute typecheck: route() against the generated route map', () => {
 		const { exitCode, output } = await typecheck();
 
 		expect(exitCode).not.toBe(0);
-		expect(output).toContain('TS2554');
+		expect(output).toContain('slug');
+	}, 180_000);
+
+	test('search params and a hash pass, after the params', async () => {
+		await writeCaller(`export const links = [
+	route('/pricing', { query: { plan: 'pro', seats: 3 } }),
+	route('/blog/:slug', { slug: 'hello' }, { hash: 'comments' })
+];`);
+		const { exitCode, output } = await typecheck();
+
+		expect(output).not.toContain('TS2');
+		expect(exitCode).toBe(0);
 	}, 180_000);
 });
