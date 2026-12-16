@@ -9,6 +9,7 @@
  * the code's own TypeScript (typed against Next) won't flag, so the
  * migration report names API routes as needing a run-through. */
 
+import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import type { Context } from 'elysia';
 
@@ -61,11 +62,43 @@ export type NextApiResponseShim = {
 	) => NextApiResponseShim;
 	status: (code: number) => NextApiResponseShim;
 	statusCode: number;
-	write: (chunk: string) => boolean;
+	write: (chunk: string | Uint8Array) => boolean;
 	writeHead: (
 		code: number,
-		values?: Record<string, string>
+		reasonOrHeaders?: string | HeaderValues,
+		maybeHeaders?: HeaderValues
 	) => NextApiResponseShim;
+} & ResponseEvents;
+
+type HeaderValues = Record<string, string | number | readonly string[]>;
+type Listener = (...args: unknown[]) => void;
+/* ServerResponse is an EventEmitter, and libraries that write a response
+ * themselves (graphql-yoga, through whatwg-node) wait on its events. */
+type ResponseEvents = {
+	emit: (event: string, ...args: unknown[]) => boolean;
+	off: (event: string, listener: Listener) => NextApiResponseShim;
+	on: (event: string, listener: Listener) => NextApiResponseShim;
+	once: (event: string, listener: Listener) => NextApiResponseShim;
+	removeListener: (event: string, listener: Listener) => NextApiResponseShim;
+};
+
+const encoder = new TextEncoder();
+const bytesOf = (chunk: string | Uint8Array | ArrayBuffer) => {
+	if (typeof chunk === 'string') return encoder.encode(chunk);
+
+	return chunk instanceof ArrayBuffer ? new Uint8Array(chunk) : chunk;
+};
+const concatBytes = (chunks: Uint8Array[]) => {
+	const joined = new Uint8Array(
+		chunks.reduce((total, chunk) => total + chunk.byteLength, 0)
+	);
+	chunks.reduce((offset, chunk) => {
+		joined.set(chunk, offset);
+
+		return offset + chunk.byteLength;
+	}, 0);
+
+	return joined;
 };
 
 /** Next's `req`: method, url (path and query), headers (lower-cased), cookies, query, body. */
@@ -77,30 +110,32 @@ export const createNextApiResponse = () => {
 		finish = resolve;
 	});
 	let sent = false;
+	const events = new EventEmitter();
 	// What `write` buffered; `end` sends it ahead of its own body.
-	const written: string[] = [];
+	const written: Uint8Array[] = [];
 	const end = (body?: string | Uint8Array | ArrayBuffer | null) => {
 		if (sent) return;
 		sent = true;
-		if (typeof body === 'string' || body === undefined || body === null) {
-			const text = written.join('') + (body ?? '');
-			finish(
-				new Response(text === '' ? null : text, { headers, status })
-			);
-
-			return;
-		}
-		// A copy on its own ArrayBuffer, which is what Response takes.
+		if (body !== undefined && body !== null) written.push(bytesOf(body));
+		const bytes = concatBytes(written);
 		finish(
-			new Response(
-				Uint8Array.from(
-					body instanceof ArrayBuffer ? new Uint8Array(body) : body
-				),
-				{ headers, status }
-			)
+			new Response(bytes.byteLength === 0 ? null : bytes, {
+				headers,
+				status
+			})
 		);
+		events.emit('finish');
+		events.emit('close');
+	};
+	const setValues = (values: HeaderValues) => {
+		for (const [name, value] of Object.entries(values))
+			if (Array.isArray(value)) {
+				headers.delete(name);
+				for (const item of value) headers.append(name, String(item));
+			} else headers.set(name, String(value));
 	};
 	const res: NextApiResponseShim = {
+		emit: (event, ...args) => events.emit(event, ...args),
 		end(body?: string | Uint8Array) {
 			end(body ?? null);
 
@@ -114,6 +149,21 @@ export const createNextApiResponse = () => {
 			if (!headers.has('content-type'))
 				headers.set('content-type', 'application/json; charset=utf-8');
 			end(JSON.stringify(value));
+
+			return res;
+		},
+		off(event, listener) {
+			events.off(event, listener);
+
+			return res;
+		},
+		on(event, listener) {
+			events.on(event, listener);
+
+			return res;
+		},
+		once(event, listener) {
+			events.once(event, listener);
 
 			return res;
 		},
@@ -131,6 +181,11 @@ export const createNextApiResponse = () => {
 		removeHeader: (name: string) => {
 			headers.delete(name);
 		},
+		removeListener(event, listener) {
+			events.removeListener(event, listener);
+
+			return res;
+		},
 		send(body: unknown) {
 			if (body === undefined || body === null) end(null);
 			else if (typeof body === 'string') {
@@ -147,10 +202,7 @@ export const createNextApiResponse = () => {
 			return res;
 		},
 		setHeader(name: string, value: string | number | readonly string[]) {
-			if (Array.isArray(value)) {
-				headers.delete(name);
-				for (const item of value) headers.append(name, String(item));
-			} else headers.set(name, String(value));
+			setValues({ [name]: value });
 
 			return res;
 		},
@@ -165,15 +217,19 @@ export const createNextApiResponse = () => {
 		set statusCode(code: number) {
 			status = code;
 		},
-		write(chunk: string) {
-			written.push(chunk);
+		write(chunk: string | Uint8Array) {
+			written.push(bytesOf(chunk));
 
 			return true;
 		},
-		writeHead(code: number, values?: Record<string, string>) {
+		// `writeHead(status, [reason], [headers])`, as on ServerResponse.
+		writeHead(code, reasonOrHeaders, maybeHeaders) {
 			status = code;
-			for (const [name, value] of Object.entries(values ?? {}))
-				headers.set(name, value);
+			setValues(
+				typeof reasonOrHeaders === 'object'
+					? reasonOrHeaders
+					: (maybeHeaders ?? {})
+			);
 
 			return res;
 		}

@@ -193,6 +193,23 @@ describe('API routes', () => {
 		});
 	});
 
+	test('res writes like ServerResponse and emits its events', async () => {
+		const events: string[] = [];
+		const response = await call((_req, res) => {
+			res.once('finish', () => events.push('finish'));
+			res.once('close', () => events.push('close'));
+			// whatwg-node's form: status, reason, headers; then byte chunks.
+			res.writeHead(202, 'Accepted', { 'x-kind': ['a', 'b'] });
+			res.write(new TextEncoder().encode('he'));
+			res.write('l');
+			res.end(new TextEncoder().encode('lo'));
+		}, 'http://x/api/x');
+		expect(response.status).toBe(202);
+		expect(response.headers.get('x-kind')).toBe('a, b');
+		expect(await response.text()).toBe('hello');
+		expect(events).toEqual(['finish', 'close']);
+	});
+
 	test('status, json, headers and query', async () => {
 		const response = await call(
 			(req, res) => {
