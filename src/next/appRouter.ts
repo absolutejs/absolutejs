@@ -6,6 +6,7 @@
  * handlers are mounted with `nextRouteHandler`. Each runs the app's own
  * function with the arguments Next gives it. */
 
+import { runWithCookieScope, withSetCookies } from './cookieScope';
 import { NotFound } from 'elysia';
 import type { FileRouteContext } from '../../types/fileRoutes';
 import type { TwitterCard } from '../../types/metadata';
@@ -210,11 +211,19 @@ export const nextRouteHandler =
 			params: promiseAndValue(nextParams)
 		};
 		if (!isAppView<Context>(context)) throw viewError();
-		const response = await handler(new NextRequest(request), context);
+		// cookies() sets and deletes here, as in Next (cookieScope.ts).
+		const setCookies: string[] = [];
+		const response = await runWithCookieScope(
+			() => handler(new NextRequest(request), context),
+			setCookies
+		);
 
-		return response instanceof Response
-			? response
-			: new Response(null, { status: 204 });
+		return withSetCookies(
+			response instanceof Response
+				? response
+				: new Response(null, { status: 204 }),
+			setCookies
+		);
 	};
 export const toRouteMetadata = (metadata: Metadata | null | undefined) => {
 	const result: RouteMetadata = {};

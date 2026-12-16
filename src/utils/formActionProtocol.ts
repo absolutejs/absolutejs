@@ -1,4 +1,9 @@
-import type { ActionResult, ActionState } from '../../types/formAction';
+import type {
+	ActionResult,
+	ActionState,
+	FormBindingTarget
+} from '../../types/formAction';
+import { fromWire } from '../next/actionValues';
 
 /* The wire contract between `form` routes (server) and the browser
  * helpers (`submitFormAction`, `enhanceForms`, `useFormAction`). Browser
@@ -36,6 +41,35 @@ const isStringRecord = (value: unknown) =>
 
 const isOptionalString = (value: unknown) =>
 	value === undefined || typeof value === 'string';
+
+/* The decoded state is the state with its data read: the same kind. */
+const isSameState = <State extends ActionState>(
+	state: State,
+	decoded: unknown
+): decoded is State => isRecord(decoded) && decoded.status === state.status;
+
+/** A binding's target as the browser posts to it: its path, and how its
+ *  results read. A Next server action's form route answers with its
+ *  result in the action wire format (Date, Map, undefined…), read back
+ *  here; a `form` route's data is plain JSON. */
+export const formBindingTarget = (target: FormBindingTarget) => {
+	if (typeof target === 'string')
+		return {
+			path: target,
+			read: <State extends ActionState>(state: State) => state
+		};
+
+	return {
+		path: target.path,
+		read: <State extends ActionState>(state: State) => {
+			if (state.status !== 'success' || state.data === undefined)
+				return state;
+			const decoded: unknown = { ...state, data: fromWire(state.data) };
+
+			return isSameState(state, decoded) ? decoded : state;
+		}
+	};
+};
 
 /** True for a well-formed action result. The type parameters let callers
  *  name the action's data and fields; only the shape is checked. */

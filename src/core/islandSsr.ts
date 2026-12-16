@@ -1,3 +1,5 @@
+import { currentReactFormState } from '../utils/reactFormState';
+
 type ReactComponentType<Props extends Record<string, unknown>> =
 	import('react').ComponentType<Props>;
 
@@ -48,8 +50,11 @@ export const renderReactIslandToHtml = async <
 ) => {
 	const { createElement } = await import('react');
 	const { renderToReadableStream } = await import('react-dom/server');
+	// A form posted without JavaScript: useActionState shows its result.
+	const formState = currentReactFormState();
 	const stream = await renderToReadableStream(
-		createElement(component, props)
+		createElement(component, props),
+		formState ? { formState } : {}
 	);
 	await stream.allReady;
 	const html = await new Response(stream).text();

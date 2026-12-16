@@ -10,7 +10,7 @@
  *   (`page.actions.ts`), with what it captured from the component as its
  *   first parameters, typed as they were where the checker can say;
  * - where it was, `const remove = nextCapture(removeAction, id)`: the
- *   captured values bound, signed with `ABSOLUTE_SECRET` so the browser can
+ *   captured values bound, encrypted with a key from `ABSOLUTE_SECRET` so the browser can
  *   neither change them nor move them to another action.
  *
  * The generated module is then a `'use server'` module like any other:
@@ -1026,7 +1026,7 @@ const SECRET_EXAMPLE = [
 const SECRET_README = [
 	'## ABSOLUTE_SECRET',
 	'',
-	"The Next.js conversion moved this app's inline server actions to modules. What each one captured from its component travels to the browser with it, signed with `ABSOLUTE_SECRET` so it cannot be altered (it can be read). Set it in production to a long random string, the same on every instance (`openssl rand -hex 32`); without it, the pages that bind those actions fail to render. See `.env.example`.",
+	"The Next.js conversion moved this app's inline server actions to modules. What each one captured from its component travels to the browser with it, encrypted with a key from `ABSOLUTE_SECRET`, so it can be neither read nor altered. Set it in production to a long random string, the same on every instance (`openssl rand -hex 32`); without it, the pages that bind those actions fail to render. See `.env.example`.",
 	''
 ].join('\n');
 
@@ -1221,7 +1221,7 @@ export const extractInlineActions = (
 		);
 		result.findings.push({
 			file: path,
-			message: `Inline server actions ${extracted.map((entry) => `\`${entry.name}\``).join(', ')} moved to ${modulePath}; what they capture is bound with \`nextCapture\`, signed with ABSOLUTE_SECRET (set it in production).${anyTyped.length > 0 ? ` Typed \`any\` there, as the type is the component's: ${anyTyped.map((value) => `\`${value.name}\``).join(', ')}.` : ''}`,
+			message: `Inline server actions ${extracted.map((entry) => `\`${entry.name}\``).join(', ')} moved to ${modulePath}; what they capture is bound with \`nextCapture\`, encrypted with a key from ABSOLUTE_SECRET (set it in production).${anyTyped.length > 0 ? ` Typed \`any\` there, as the type is the component's: ${anyTyped.map((value) => `\`${value.name}\``).join(', ')}.` : ''}`,
 			severity: 'converted'
 		});
 	}

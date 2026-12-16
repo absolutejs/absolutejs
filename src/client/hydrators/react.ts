@@ -1,3 +1,4 @@
+import { browserReactFormState } from '../../utils/reactFormState';
 import { type ComponentType, createElement, type ReactNode } from 'react';
 import {
 	createRoot,
@@ -87,7 +88,10 @@ export const hydrateReactIsland = (
 	const hydrate = (elementToHydrate: ReactNode) => {
 		let root: ReactRoot | undefined;
 		const startHydration = () => {
-			root = hydrateRoot(element, elementToHydrate);
+			// A form posted without JavaScript: useActionState keeps its result.
+			root = hydrateRoot(element, elementToHydrate, {
+				formState: browserReactFormState()
+			});
 		};
 		try {
 			// An island with slots hydrates now: its slot content is
