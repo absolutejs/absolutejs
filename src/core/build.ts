@@ -171,6 +171,7 @@ import {
 import { createAngularLinkerPlugin } from '../build/angularLinkerPlugin';
 import { setAngularChangeDetection } from '../angular/zoneRuntime';
 import { createBunStringRawUnicodePlugin } from '../build/bunStringRawUnicodePlugin';
+import { createNextPackagesPlugin } from '../build/nextPackagesPlugin';
 import { createReactShimAliasPlugin } from '../build/reactShimAliasPlugin';
 import { createExternalAssetPlugin } from '../build/externalAssetPlugin';
 import { createIslandRegistryDefinitionPlugin } from '../build/islandRegistryTransform';
@@ -1284,6 +1285,7 @@ export const mergeBunBuildConfig = (
 		]),
 		plugins: [
 			createReactShimAliasPlugin(),
+			createNextPackagesPlugin(),
 			...(base.plugins ?? []),
 			...(sanitized.plugins ?? [])
 		]

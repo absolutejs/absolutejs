@@ -225,14 +225,26 @@
 			"types": "./dist/src/next/font.d.ts",
 			"import": "./dist/next/font.js"
 		},
+		"./next/head": {
+			"types": "./dist/src/next/head.d.ts",
+			"import": "./dist/next/head.js"
+		},
 		"./next/headers": {
 			"types": "./dist/src/next/headers.d.ts",
 			"import": "./dist/next/headers.js"
+		},
+		"./next/image": {
+			"types": "./dist/src/next/image.d.ts",
+			"import": "./dist/next/image.js"
 		},
 		"./next/island": {
 			"types": "./dist/src/next/island.d.ts",
 			"browser": "./dist/next/island.browser.js",
 			"import": "./dist/next/island.js"
+		},
+		"./next/link": {
+			"types": "./dist/src/next/link.d.ts",
+			"import": "./dist/next/link.js"
 		},
 		"./next/navigation": {
 			"types": "./dist/src/next/navigation.d.ts",
@@ -241,6 +253,10 @@
 		"./next/router": {
 			"types": "./dist/src/next/router.d.ts",
 			"import": "./dist/next/router.js"
+		},
+		"./next/script": {
+			"types": "./dist/src/next/script.d.ts",
+			"import": "./dist/next/script.js"
 		},
 		"./next/server": {
 			"types": "./dist/src/next/server.d.ts",
