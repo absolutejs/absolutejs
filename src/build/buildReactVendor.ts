@@ -158,7 +158,12 @@ export const buildReactVendor = async (
 			: {}),
 		entrypoints,
 		format: 'esm',
-		minify: production ? { whitespace: true } : false,
+		// Fully minified. Once only whitespace was (#73): renaming across the
+		// split chunks made Bun emit an export named `__INVALID__REF__`, and
+		// compiled executables stopped hydrating. That is fixed in the Bun we
+		// ship on (compile.test, test:packed-compile); minifying fully takes
+		// react-dom from 95 KB to 67 KB gzipped.
+		minify: production,
 		naming: '[name].[ext]',
 		outdir: vendorDir,
 		splitting: true,
