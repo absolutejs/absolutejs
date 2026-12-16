@@ -46,7 +46,7 @@ const headerRecord = (headers: Headers) => {
 
 /** Next's `res` for an API route: the part of ServerResponse Next code uses. */
 export type NextApiResponseShim = {
-	end: (body?: string | Uint8Array) => NextApiResponseShim;
+	end: (body?: string | Uint8Array | ArrayBuffer) => NextApiResponseShim;
 	getHeader: (name: string) => string | string[] | undefined;
 	readonly headersSent: boolean;
 	json: (value: unknown) => NextApiResponseShim;
@@ -134,9 +134,12 @@ export const createNextApiResponse = () => {
 				for (const item of value) headers.append(name, String(item));
 			} else headers.set(name, String(value));
 	};
+	// `json`, `send` and `redirect` end through `res.end`, as Next's do, so
+	// middleware that replaces `res.end` (a session committing its cookie)
+	// sees every response.
 	const res: NextApiResponseShim = {
 		emit: (event, ...args) => events.emit(event, ...args),
-		end(body?: string | Uint8Array) {
+		end(body?: string | Uint8Array | ArrayBuffer) {
 			end(body ?? null);
 
 			return res;
@@ -155,7 +158,7 @@ export const createNextApiResponse = () => {
 		json(value: unknown) {
 			if (!headers.has('content-type'))
 				headers.set('content-type', 'application/json; charset=utf-8');
-			end(JSON.stringify(value));
+			res.end(JSON.stringify(value));
 
 			return res;
 		},
@@ -181,7 +184,7 @@ export const createNextApiResponse = () => {
 					: (maybeUrl ?? '/');
 			status = typeof statusOrUrl === 'number' ? statusOrUrl : 307;
 			headers.set('location', url);
-			end(null);
+			res.end();
 
 			return res;
 		},
@@ -194,16 +197,16 @@ export const createNextApiResponse = () => {
 			return res;
 		},
 		send(body: unknown) {
-			if (body === undefined || body === null) end(null);
+			if (body === undefined || body === null) res.end();
 			else if (typeof body === 'string') {
 				if (!headers.has('content-type'))
 					headers.set('content-type', 'text/html; charset=utf-8');
-				end(body);
+				res.end(body);
 			} else if (
 				body instanceof Uint8Array ||
 				body instanceof ArrayBuffer
 			)
-				end(body);
+				res.end(body);
 			else res.json(body);
 
 			return res;

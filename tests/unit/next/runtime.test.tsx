@@ -193,6 +193,30 @@ describe('API routes', () => {
 		});
 	});
 
+	test('answers once the response is sent, though the handler never settles', async () => {
+		// next-connect's promise never settles when the handler sends
+		// without calling next().
+		const response = await call((_req, res) => {
+			res.json({ ok: true });
+
+			return new Promise(() => undefined);
+		}, 'http://x/api/x');
+		expect(await response.json()).toEqual({ ok: true });
+	});
+
+	test('json ends through a replaced res.end, as session middleware expects', async () => {
+		const response = await call((_req, res) => {
+			const original = res.end;
+			res.end = (...args) => {
+				res.setHeader('x-session', 'committed');
+
+				return original(...args);
+			};
+			res.json({ ok: true });
+		}, 'http://x/api/x');
+		expect(response.headers.get('x-session')).toBe('committed');
+	});
+
 	test('Set-Cookie reads back as a list, as from Next', async () => {
 		const response = await call((_req, res) => {
 			res.setHeader('Set-Cookie', 'a=1');
