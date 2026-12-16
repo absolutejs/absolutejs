@@ -608,6 +608,19 @@ const build = async () => {
 		join('src', 'utils', 'scriptAttributes.ts'),
 		join(DIST, 'utils', 'scriptAttributes.ts')
 	);
+	/* The Svelte router's Link.svelte, Router.svelte, navigation.ts and
+	 * pushState.ts import ../../utils/linkBasePath (the app's basePath on
+	 * links and routes). It has no imports of its own. */
+	await cp(
+		join('src', 'utils', 'linkBasePath.ts'),
+		join(DIST, 'utils', 'linkBasePath.ts')
+	);
+	/* The Svelte CsrfField.svelte imports ../../utils/csrfTokenRef, which
+	 * has no imports of its own either. */
+	await cp(
+		join('src', 'utils', 'csrfTokenRef.ts'),
+		join(DIST, 'utils', 'csrfTokenRef.ts')
+	);
 	await mkdir(join(DIST, 'client'), { recursive: true });
 	await cp(
 		join('src', 'client', 'refreshInPlace.ts'),
@@ -941,10 +954,6 @@ const copyPublishedDevClientSources = async () => {
 	);
 };
 
-// Static `from` imports, side-effect imports, and dynamic `import('./x')`
-// calls with a literal relative specifier.
-const RELATIVE_IMPORT_PATTERN =
-	/\b(?:import|export)\b[^'"]*?\bfrom\s*['"](\.[^'"]+)['"]|\bimport\s*\(?\s*['"](\.[^'"]+)['"]/g;
 const RAW_SOURCE_RESOLUTIONS = [
 	'',
 	'.ts',
@@ -962,7 +971,9 @@ const listRawSources = async (directory: string): Promise<string[]> => {
 			const entryPath = join(directory, entry.name);
 			if (entry.isDirectory()) return listRawSources(entryPath);
 
-			return entry.name.endsWith('.ts') ? [entryPath] : [];
+			return entry.name.endsWith('.ts') || entry.name.endsWith('.svelte')
+				? [entryPath]
+				: [];
 		})
 	);
 
@@ -982,19 +993,54 @@ const rawSourceResolves = async (base: string) => {
 };
 
 /**
- * The dev client ships as raw TypeScript that the user's app resolves at its
- * own build time, so every relative import must point at a file that is
- * also in `dist`. A missing one fails the user's client build (seen as
- * "Could not resolve" from `hmrClient.ts`), not ours — so check here.
+ * The dev client, the Svelte router and the Svelte components ship as raw
+ * source that the user's app resolves at its own build time, so every
+ * relative import must point at a file that is also in `dist`. A missing
+ * one fails the user's build (seen as "Could not resolve" from
+ * `hmrClient.ts`, and once from the router's `Link.svelte`), not ours — so
+ * check here.
  */
+/* Bun's own import scanner, not a pattern: a pattern also matched an
+ * `import('./Page.svelte')` written in a comment or an error message. A
+ * Svelte file's imports are in its <script> blocks. Type-only imports are
+ * left out, as they are erased before anything resolves them. */
+const importScanner = new Bun.Transpiler({ loader: 'ts' });
+/* A component's own <script> blocks open at the start of a line; one
+ * written inside its markup (JsonLd's `{@html '<script…>'}`) is content. */
+const SVELTE_SCRIPT_PATTERN = /^<script\b[^>]*>([\s\S]*?)^<\/script>/gm;
+
+const relativeImportsOf = (file: string, content: string) => {
+	// Declarations only describe types; nothing resolves their imports.
+	if (file.endsWith('.d.ts')) return [];
+	const code = file.endsWith('.svelte')
+		? [...content.matchAll(SVELTE_SCRIPT_PATTERN)]
+				.map((match) => match[1] ?? '')
+				.join('\n')
+		: content;
+
+	return importScanner
+		.scanImports(code)
+		.map((entry) => entry.path)
+		.filter((path) => path.startsWith('.'));
+};
+
+const PUBLISHED_RAW_SOURCE_DIRECTORIES = [
+	join('dev', 'client'),
+	join('svelte', 'router'),
+	join('svelte', 'components')
+];
+
 const verifyPublishedDevClientImports = async () => {
-	const sources = await listRawSources(join(DIST, 'dev', 'client'));
+	const sources = (
+		await Promise.all(
+			PUBLISHED_RAW_SOURCE_DIRECTORIES.map((directory) =>
+				listRawSources(join(DIST, directory))
+			)
+		)
+	).flat();
 	const missing: string[] = [];
 	await runSequentially(sources, async (file) => {
-		const content = await readFile(file, 'utf8');
-		const targets = [...content.matchAll(RELATIVE_IMPORT_PATTERN)]
-			.map((match) => match[1] ?? match[2])
-			.filter((target): target is string => typeof target === 'string');
+		const targets = relativeImportsOf(file, await readFile(file, 'utf8'));
 		await runSequentially(targets, async (target) => {
 			if (!(await rawSourceResolves(join(dirname(file), target))))
 				missing.push(`${file} → ${target}`);
@@ -1003,10 +1049,10 @@ const verifyPublishedDevClientImports = async () => {
 
 	if (missing.length > 0) {
 		console.error(
-			'\nPublished dev client verification failed! Unresolvable imports:'
+			'\nPublished raw source verification failed! Unresolvable imports:'
 		);
 		for (const msg of missing) console.error(`  ${msg}`);
-		throw new Error('Published dev client has unresolvable imports');
+		throw new Error('Published raw sources have unresolvable imports');
 	}
 };
 

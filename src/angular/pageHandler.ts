@@ -1,7 +1,7 @@
 import { documentRequestFor, regionsOfDocument } from '../core/hydrateRegion';
 import { answerPageSignal } from '../core/pageSignal';
 import { CLIENT_RENDER_MODE_SCRIPT } from '../core/clientOnlyPage';
-import { nonceAttr } from '../utils/cspNonceRef';
+import { nonceAttr, readCspNonce } from '../utils/cspNonceRef';
 import type {
 	PageSsrOption,
 	PageTypeRequired
@@ -33,6 +33,12 @@ import { getAngularDeps } from './angularDeps';
 import { buildServerAnimationProviders } from './animationProviders';
 import { buildRouterRedirectProviders } from './routerRedirectProviders';
 import { resolveRequestBaseHref } from './baseHref';
+import {
+	getBasePath,
+	withBasePath,
+	withBasePathHeadTags
+} from '../utils/basePath';
+import { withLinkBasePath } from '../utils/linkBasePath';
 import {
 	renderSpaNotFound,
 	renderSpaNotFoundResponse
@@ -433,6 +439,18 @@ const renderAngularPageRequest = async <Page = unknown>(
 		getCurrentAbsoluteRoute(request),
 		request
 	);
+	/* Under the app's `basePath` the router's base is the address the
+	 * browser is at: the prefix, then the mount (utils/linkBasePath.ts).
+	 * `routerLink` renders hrefs under it, and the server renders the
+	 * browser's address (`browserRenderUrl`) so the router takes the same
+	 * base off it that it will in the browser. Without a prefix this is
+	 * the mount alone, as before. */
+	const appBasePath = getBasePath();
+	const prefixedBaseHref = runtimeBaseHref
+		? withLinkBasePath(runtimeBaseHref, appBasePath)
+		: `${appBasePath}/`;
+	const routerBaseHref =
+		appBasePath === '' ? runtimeBaseHref : prefixedBaseHref;
 	// Dev on-demand pages: `asset()` returned `''` for a page that has not
 	// been built yet. Build it now and re-read the manifest; otherwise fall
 	// through to the manifest error so the overlay shows the real cause.
@@ -528,16 +546,25 @@ const renderAngularPageRequest = async <Page = unknown>(
 		if (spaNotFound) return withPageCacheHeaders(spaNotFound, request);
 		await ensureAngularCompiler();
 
-		const userHeadTag = withDeferredStylesheets(
-			input.headTag ?? '<head></head>',
-			deferredAssets
+		// The base path's tags first: its import map has to precede any
+		// module script in the head.
+		const userHeadTag = withBasePathHeadTags(
+			withDeferredStylesheets(
+				input.headTag ?? '<head></head>',
+				deferredAssets
+			),
+			readCspNonce()
 		);
-		const resolvedIndexPath = deferredIndexPath;
+		// The entry the browser loads, under the app's `basePath`.
+		const resolvedIndexPath = withBasePath(deferredIndexPath);
 		const options = input;
 		const resolvedPagePath = deferredPagePath;
 		const maybeRequestContext = input.requestContext;
 		const responseInit = input.responseInit ?? {};
-		const resolvedUrl = resolveRequestRenderUrl(request);
+		const resolvedUrl = withLinkBasePath(
+			resolveRequestRenderUrl(request),
+			appBasePath
+		);
 
 		// Inline per-page compiled CSS so scoped component styles ship in
 		// the SSR head instead of loading after client hydration. Bun's
@@ -566,7 +593,7 @@ const renderAngularPageRequest = async <Page = unknown>(
 				requestId,
 				resolvedIndexPath,
 				maybeRequestContext,
-				runtimeBaseHref
+				routerBaseHref
 			);
 
 			return withPageCacheHeaders(
@@ -679,11 +706,11 @@ const renderAngularPageRequest = async <Page = unknown>(
 				// The runtime base href sits after the page providers so it
 				// beats the build-time inferred one, and before the
 				// handler-call providers so an explicit override still wins.
-				const baseHrefProviders: Provider[] = runtimeBaseHref
+				const baseHrefProviders: Provider[] = routerBaseHref
 					? [
 							{
 								provide: deps.APP_BASE_HREF,
-								useValue: runtimeBaseHref
+								useValue: routerBaseHref
 							}
 						]
 					: [];
@@ -725,7 +752,7 @@ const renderAngularPageRequest = async <Page = unknown>(
 					requestId,
 					resolvedIndexPath,
 					clientNone ? undefined : maybeRequestContext,
-					clientNone ? null : runtimeBaseHref
+					clientNone ? null : routerBaseHref
 				);
 				const html = injectIslandPageContext(
 					clientNone

@@ -17,6 +17,11 @@ import type { Router } from 'vue-router';
 export type VueAutoRouter = Router;
 
 export type VueSetupAppContext = {
+	/** The app's `basePath` (`''` when it has none): the `base` to give
+	 *  vue-router's history, so routes stay written from the root while
+	 *  the router reads and writes the address the browser is at. The
+	 *  router AbsoluteJS creates from a `routes` export already uses it. */
+	basePath: string;
 	url: string;
 	isServer: boolean;
 	/** The vue-router instance AbsoluteJS auto-created from the page's

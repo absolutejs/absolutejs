@@ -4,7 +4,8 @@ import type { PageSsrOption } from '../../types/pageRendering';
 import { SVELTE_PAGE_ROOT_ID } from './renderToReadableStream';
 import { HTML_CONTENT_TYPE } from '../constants';
 import { requestRenderUrl } from '../utils/requestRenderUrl';
-import { nonceAttr } from '../utils/cspNonceRef';
+import { nonceAttr, readCspNonce } from '../utils/cspNonceRef';
+import { withBasePath, withBasePathHeadTags } from '../utils/basePath';
 import { withServerOnlyPageHead } from '../core/serverOnlyPageHmr';
 import { serializeInitialProps } from '../utils/initialProps';
 import type { Component as SvelteComponent } from 'svelte';
@@ -156,7 +157,10 @@ const clientOnlySveltePage = async ({
 
 	return clientOnlyResponse({
 		bootstrap: `window.__INITIAL_PROPS__=${serializeInitialProps(props, `The Svelte page ${label}`)};import(${JSON.stringify(indexPath)});`,
-		head: `<head>${cssBlock}${head}</head>`,
+		head: withBasePathHeadTags(
+			`<head>${cssBlock}${head}</head>`,
+			readCspNonce()
+		),
 		root: `<div id="${SVELTE_PAGE_ROOT_ID}"></div>`
 	});
 };
@@ -196,7 +200,8 @@ const renderSveltePageRequest = async <
 		deferredAssets && input.indexPath === ''
 			? deferredAssets.lookup(`${deferredAssets.name}Index`)
 			: (input.indexPath ?? '');
-	const resolvedIndexPath = clientNone ? '' : deferredIndexPath;
+	// The entry the browser loads, under the app's `basePath`.
+	const resolvedIndexPath = clientNone ? '' : withBasePath(deferredIndexPath);
 	const resolvedOptions = input;
 	const resolvedPagePath =
 		deferredAssets && input.pagePath === ''

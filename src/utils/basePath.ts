@@ -107,7 +107,8 @@ export const basePathHeadTags = (
 
 const HEAD_OPEN = /<head(\s[^>]*)?>/i;
 
-/** Inserts `html` right after the first `<head>` of a streamed document. */
+/** `head` (a `<head>…</head>` string) with the base path's tags first in
+ *  it, for the page handlers that assemble their head as a string. */
 export const insertAfterHeadOpen = (
 	body: ReadableStream<string | Uint8Array>,
 	html: string
@@ -152,4 +153,17 @@ export const insertAfterHeadOpen = (
 			}
 		})
 	);
+};
+export const withBasePathHeadTags = (
+	head: string,
+	nonce?: string,
+	base = getBasePath()
+) => {
+	const tags = basePathHeadTags(base, nonce);
+	if (tags === '') return head;
+	const open = HEAD_OPEN.exec(head);
+
+	return open
+		? `${head.slice(0, open.index + open[0].length)}${tags}${head.slice(open.index + open[0].length)}`
+		: `${tags}${head}`;
 };

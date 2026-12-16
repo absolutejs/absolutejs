@@ -1,3 +1,8 @@
+import {
+	getBasePath,
+	withBasePath,
+	withBasePathHeadTags
+} from '../utils/basePath';
 import { answerPageSignal } from '../core/pageSignal';
 import { insertBeforeMarker } from '../utils/insertBeforeMarker';
 import { clientOnlyResponse } from '../core/clientOnlyPage';
@@ -12,7 +17,7 @@ import {
 import { HTML_CONTENT_TYPE } from '../constants';
 import { requestRenderUrl } from '../utils/requestRenderUrl';
 import { escapeScriptContent } from '../utils/escapeScriptContent';
-import { nonceAttr } from '../utils/cspNonceRef';
+import { nonceAttr, readCspNonce } from '../utils/cspNonceRef';
 import {
 	insertIntoHead,
 	SERVER_ONLY_PAGE_MARKER,
@@ -252,10 +257,15 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 		deferredAssets && input.pagePath === ''
 			? deferredAssets.lookup(deferredAssets.name)
 			: input.pagePath;
-	const resolvedIndexPath =
+	const lookedUpIndexPath =
 		deferredAssets && input.indexPath === ''
 			? deferredAssets.lookup(`${deferredAssets.name}Index`)
 			: input.indexPath;
+	// The entry the browser loads, under the app's `basePath`.
+	const resolvedIndexPath =
+		lookedUpIndexPath === undefined
+			? undefined
+			: withBasePath(lookedUpIndexPath);
 	const resolvedOptions = input;
 	const pageName = deferredAssets?.name ?? derivePageName(resolvedPagePath);
 	/* Named on the span once it is known: the span opens before the
@@ -311,9 +321,14 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 		}
 	});
 	if (mobileResponse) return mobileResponse;
-	const userHeadTag = withDeferredStylesheets(
-		input.headTag ?? '<head></head>',
-		deferredAssets
+	// The base path's tags first: its import map has to precede any
+	// module script in the head.
+	const userHeadTag = withBasePathHeadTags(
+		withDeferredStylesheets(
+			input.headTag ?? '<head></head>',
+			deferredAssets
+		),
+		readCspNonce()
 	);
 	// Inline per-page compiled CSS so scoped styles ship in the SSR head
 	// instead of loading after client hydration. See utils/inlinePageCss.
@@ -437,6 +452,7 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 				// inlined in the page bundle, so a separate runtime instance
 				// would carry mismatched provide/inject symbols.
 				await resolvedPage.setupApp(app, {
+					basePath: getBasePath(),
 					isServer: true,
 					router: null,
 					url,
