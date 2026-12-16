@@ -659,10 +659,14 @@ export type ServiceVisibility = 'public' | 'internal';
 
 export type BaseBuildConfig = {
 	/**
-	 * The URL prefix the app is served under, behind a proxy that strips it
-	 * before the request reaches the app (`/studio/projects/abc`). Every URL
-	 * the framework hands the browser carries it, and an import map moves
-	 * root-absolute module specifiers under it. `ABSOLUTE_BASE_PATH` sets
+	 * The URL prefix the app is served under (`/studio/projects/abc`).
+	 * Every URL the framework hands the browser carries it, and an import
+	 * map moves root-absolute module specifiers under it. The app answers
+	 * both ways: behind a proxy that strips the prefix, and with it, when
+	 * started directly or behind a proxy that passes the path through (a
+	 * request under the prefix is served without it, once, so a route of
+	 * the app's own at `/docs/intro` under `basePath: '/docs'` is
+	 * `/docs/docs/intro`). `ABSOLUTE_BASE_PATH` sets
 	 * it per process and wins over this. See `withBasePath()` for URLs the
 	 * app renders itself (a stylesheet `<link>`).
 	 */
