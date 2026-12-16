@@ -5,6 +5,32 @@
 		{
 			"changes": [
 				{
+					"detail": "Every framework's link (`<Link>` in React, Vue and Svelte, Angular's `absLink`) renders its `href` under the app's `basePath` and prefetches that address: `<Link href=\"/about\">` in an app at `/docs` is `/docs/about`. Behind a proxy that strips the prefix, a link used to leave the app for the site at the origin's root. A router in the page still navigates by the route itself. The prefix goes on every root-absolute link, one already starting with it included, as Next.js does (a route of the app's own at `/docs/intro` is linked as `/docs/docs/intro`, which the server takes the prefix off once to reach); relative links, `#hash` links and other sites are left alone. In converted Next apps, `router.push`/`replace` (both routers) and `redirect` go under the prefix too, `useRouter().basePath` names it, and `Router.asPath`/`pathname` leave it off.",
+					"kind": "fixed",
+					"summary": "Links, and Next’s router and redirects, go under the app’s `basePath`",
+					"symbols": [
+						"AbsoluteLinkDirective"
+					]
+				},
+				{
+					"detail": "Under `basePath`, every framework's router reads and writes the address the browser is at, while routes stay written from the root (`/react/inner` is served at `/sub/react/inner`). React's `UniversalRouter` gives react-router the prefix as `basename`. The router AbsoluteJS creates from a Vue page's `routes` gives it to vue-router's history, on the server too, so `RouterLink` renders the same hrefs on both sides; a hand-written `setupApp` gets it as `ctx.basePath`. The Svelte router matches under it in history mode, and `goto`, `pushState` and a guard's `redirect` take routes as `Link` does. Angular's `APP_BASE_HREF` is the prefix plus the mount, and the server renders the browser's address. Before, a click inside a router shell left the app, and a page loaded at a sub-route rendered nothing. Vue, Svelte and Angular pages now also put the base path's import map in their head and load their entry under the prefix, as React pages did: behind a stripping proxy they loaded their entry from the site at the origin's root. The published Svelte router and `CsrfField` named helper files the package did not ship (`utils/linkBasePath`, `utils/csrfTokenRef`); both ship now, and the build checks every relative import of the published Svelte sources, as it does the dev client's.",
+					"kind": "fixed",
+					"summary": "Router shells in every framework, and Vue, Svelte and Angular pages, work under `basePath`",
+					"symbols": [
+						"VueSetupAppContext"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "Check Auth session wiring, verification providers and conditional OAuth keys with Doctor 0.13."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.20.0-beta.529"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`basePath` assumed a proxy in front that strips the prefix. Started directly, or behind a proxy that passes the path through, the app answered 404 for its own URLs: the page asked for `/docs/react/indexes/…` and only `/react/indexes/…` was served. A request under the prefix is now served without it, so the app works both ways, as a Next.js app with `basePath` does on its own. A stripping proxy sees no change. The prefix is stripped once (a route of the app's own at `/docs/intro` under `basePath: '/docs'` is reached as `/docs/docs/intro`), and before every other hook, so the request log and rate limit see each request once.",
 					"kind": "fixed",
 					"summary": "An app with `basePath` answers its own prefixed URLs, with or without a stripping proxy"
