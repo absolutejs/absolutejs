@@ -68,6 +68,24 @@ const isCommandService = (service: ServiceConfig) =>
 const resolveConfigPath = (configPath?: string) =>
 	resolve(configPath ?? process.env.ABSOLUTE_CONFIG ?? 'absolute.config.ts');
 
+/* A workspace service that names its own config file (`config`, read from
+ * its `cwd`, as `absolute workspace dev` reads it) is that app: its
+ * directories come from that file. */
+const serviceTarget = async (service: AbsoluteServiceConfig) => {
+	if (!service.config) return service;
+	const own = await loadRawConfig(
+		resolve(service.cwd ?? '.', service.config)
+	);
+	if (isWorkspaceConfig(own)) return service;
+
+	return { ...own, ...service };
+};
+
+/* A service's paths are relative to its `cwd`, where it runs; the checkers
+ * run from the workspace root. */
+const inService = (target: AbsoluteServiceConfig, path: string) =>
+	relative(process.cwd(), resolve(target.cwd ?? '.', path)) || '.';
+
 const getTypecheckTargets = async (configPath?: string) => {
 	// The config is optional for typechecking. A plain TypeScript library or
 	// published package is not an AbsoluteJS app — it has no frontend
@@ -87,9 +105,13 @@ const getTypecheckTargets = async (configPath?: string) => {
 		return [await loadConfig(configPath)];
 	}
 
-	return Object.values(getWorkspaceServices(rawConfig)).filter(
-		(service): service is AbsoluteServiceConfig =>
-			!isCommandService(service)
+	return Promise.all(
+		Object.values(getWorkspaceServices(rawConfig))
+			.filter(
+				(service): service is AbsoluteServiceConfig =>
+					!isCommandService(service)
+			)
+			.map(serviceTarget)
 	);
 };
 
@@ -181,7 +203,14 @@ const ABSOLUTE_INTERNAL_EXCLUDES = ['.absolutejs/**/*', '**/generated/**/*'];
 let buildOutputExcludes = buildOutputGlobs([{}]);
 
 const setBuildOutputExcludes = (targets: AbsoluteServiceConfig[]) => {
-	buildOutputExcludes = buildOutputGlobs(targets);
+	buildOutputExcludes = buildOutputGlobs(
+		targets.map((target) => ({
+			buildDirectory:
+				target.buildDirectory === undefined && target.cwd === undefined
+					? undefined
+					: inService(target, target.buildDirectory ?? 'build')
+		}))
+	);
 };
 
 const resolveAbsoluteTypeFile = (fileName: string) => {
@@ -1161,7 +1190,11 @@ export const typecheck = async (configPath?: string) => {
 	const configuredSvelteDirs = [
 		...new Set(
 			targets
-				.map((config) => config.svelteDirectory)
+				.map((config) =>
+					config.svelteDirectory
+						? inService(config, config.svelteDirectory)
+						: undefined
+				)
 				.filter(
 					(dir): dir is string =>
 						typeof dir === 'string' && dir.length > 0
@@ -1175,7 +1208,9 @@ export const typecheck = async (configPath?: string) => {
 		resolve('.'),
 		new Set([
 			...targets.flatMap((config) =>
-				config.buildDirectory ? [resolve(config.buildDirectory)] : []
+				config.buildDirectory
+					? [resolve(inService(config, config.buildDirectory))]
+					: []
 			),
 			...(outDir === null ? [] : [resolve(outDir)])
 		])
@@ -1194,7 +1229,11 @@ export const typecheck = async (configPath?: string) => {
 	const angularDirs = [
 		...new Set(
 			targets
-				.map((config) => config.angularDirectory)
+				.map((config) =>
+					config.angularDirectory
+						? inService(config, config.angularDirectory)
+						: undefined
+				)
 				.filter(
 					(dir): dir is string =>
 						typeof dir === 'string' && dir.length > 0
@@ -1207,7 +1246,8 @@ export const typecheck = async (configPath?: string) => {
 	await prepareManifestKeys(targets);
 	if (hasSvelte) await prepareSvelteDeclarations(svelteDirs);
 	// File routes: the route module carries the load/props checks.
-	for (const config of targets) ensureFileRouteModule(config);
+	for (const config of targets)
+		ensureFileRouteModule(config, resolve(inService(config, '.')));
 	const checks: Promise<CheckerResult>[] = [];
 
 	// bun check does tsc's job (Bun 1.4.4+), and runs in every project: it
@@ -1227,7 +1267,7 @@ export const typecheck = async (configPath?: string) => {
 		...new Set(
 			targets.flatMap((config) =>
 				config.islands?.registry
-					? [resolve(config.islands.registry)]
+					? [resolve(inService(config, config.islands.registry))]
 					: []
 			)
 		)
