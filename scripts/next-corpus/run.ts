@@ -355,10 +355,9 @@ const measureNext = async (
 	pkg.dependencies = { ...pkg.dependencies, next: version };
 	// `next build` type-checks, and many examples pin a TypeScript too old to
 	// parse today's @types: the original then fails for a reason that has
-	// nothing to do with Next. A current TypeScript changes no output.
-	if (pkg.devDependencies?.typescript)
-		pkg.devDependencies.typescript = 'latest';
-	if (pkg.dependencies.typescript) pkg.dependencies.typescript = 'latest';
+	// nothing to do with Next. A current TypeScript 5 changes no output (7 rejects old tsconfig options such as target ES5).
+	if (pkg.devDependencies?.typescript) pkg.devDependencies.typescript = '^5';
+	if (pkg.dependencies.typescript) pkg.dependencies.typescript = '^5';
 	writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
 	const install = await run(['bun', 'install'], nextDir, 240_000);
 	side.install = install.code === 0;
