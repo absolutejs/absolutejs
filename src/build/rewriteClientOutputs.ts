@@ -26,6 +26,11 @@
  *    build pipeline this makes the vendor family empty — it was a no-op. */
 
 import { basename } from 'node:path';
+import {
+	BUFFER_GLOBAL_URL,
+	referencesBufferGlobal,
+	withBufferGlobal
+} from './bufferGlobal';
 import { maskLiterals } from './maskLiterals';
 import { needsRefreshStubs, REFRESH_STUBS } from './rewriteReactImports';
 import {
@@ -36,6 +41,10 @@ import {
 } from './specifierRewriter';
 
 export type ClientRewriteOptions = {
+	/** Import the browser `Buffer` into an output that names the global
+	 *  (bufferGlobal.ts). The caller writes the shim when `stats.buffer` is
+	 *  above zero. */
+	bufferGlobal?: boolean;
 	/** React/vendor externals rewritten with the masked-comment sweep. */
 	reactPaths?: Record<string, string>;
 	/** Prepend the `$RefreshReg$`/`$RefreshSig$` stubs (dev builds only). */
@@ -47,6 +56,8 @@ export type ClientRewriteOptions = {
 };
 
 export type ClientRewriteStats = {
+	/** Outputs given the browser `Buffer`. */
+	buffer?: number;
 	/** Outputs that were read (an applicable family existed). */
 	files: number;
 	/** Outputs whose content changed and were written back. */
@@ -54,6 +65,7 @@ export type ClientRewriteStats = {
 };
 
 export type ClientRewriteFamilies = {
+	bufferGlobal: boolean;
 	react?: SpecifierRewriter;
 	refreshGlobals: boolean;
 	urlFileMap?: Map<string, string>;
@@ -90,6 +102,7 @@ export const compileClientRewriteFamilies = (
 		: undefined;
 
 	return {
+		bufferGlobal: options.bufferGlobal === true,
 		react,
 		refreshGlobals: options.refreshGlobals === true,
 		urlFileMap: options.urlFileMap,
@@ -98,6 +111,7 @@ export const compileClientRewriteFamilies = (
 };
 
 const hasAnyFamily = (families: ClientRewriteFamilies) =>
+	families.bufferGlobal ||
 	families.react !== undefined ||
 	families.vendor !== undefined ||
 	families.refreshGlobals ||
@@ -149,6 +163,12 @@ export const rewriteClientContent = (
 	if (refresh) content = REFRESH_STUBS + content;
 	if (families.urlFileMap)
 		content = rewriteUrlReferencesInContent(content, families.urlFileMap);
+	if (
+		isJavaScript &&
+		families.bufferGlobal &&
+		referencesBufferGlobal(content)
+	)
+		content = withBufferGlobal(content);
 
 	return content;
 };
@@ -191,6 +211,9 @@ const rewriteClientOutput = async (
 	const content = rewriteClientContent(original, families, isJavaScript);
 	if (content === original) return;
 	stats.rewritten += 1;
+	const importsBuffer = `import "${BUFFER_GLOBAL_URL}";`;
+	if (content.includes(importsBuffer) && !original.includes(importsBuffer))
+		stats.buffer = (stats.buffer ?? 0) + 1;
 	await writeOutput(outputPath, content);
 };
 

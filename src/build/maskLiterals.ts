@@ -313,6 +313,8 @@ type MaskState = {
 	/** Current scan position. */
 	pos: number;
 	src: string;
+	/** Mask every string literal, not only those that read like imports. */
+	allStrings: boolean;
 	/** src index just past the most recent token. */
 	tokenEnd: number;
 };
@@ -382,7 +384,10 @@ const maskTemplate = (state: MaskState) => {
 // visible and gets rewritten.
 const scanString = (state: MaskState) => {
 	const end = endOfString(state.src, state.pos);
-	if (RISKY_STRING_CONTENT.test(state.src.slice(state.pos, end)))
+	if (
+		state.allStrings ||
+		RISKY_STRING_CONTENT.test(state.src.slice(state.pos, end))
+	)
 		mask(state, state.pos, end);
 	noteToken(state, end);
 };
@@ -426,8 +431,14 @@ const scanToken = (state: MaskState) => {
 	else scanSlash(state);
 };
 
-export const maskLiterals = (src: string): MaskedSource => {
+/** `allStrings`: mask every string literal too, for a scan that must see
+ *  only code (bufferGlobal.ts looks for a free `Buffer` identifier). */
+export const maskLiterals = (
+	src: string,
+	options: { allStrings?: boolean } = {}
+): MaskedSource => {
 	const state: MaskState = {
+		allStrings: options.allStrings === true,
 		copiedUpTo: 0,
 		hasToken: false,
 		parts: [],
