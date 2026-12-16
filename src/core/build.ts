@@ -140,6 +140,7 @@ import {
 } from '../build/rewriteClientOutputs';
 import { writeBufferGlobal } from '../build/bufferGlobal';
 import { buildForgivingMissingExports } from '../build/missingExports';
+import { createAssetUrlPlugin } from '../build/assetUrlPlugin';
 import { maskLiterals } from '../build/maskLiterals';
 import { sendTelemetryEvent } from '../cli/telemetryEvent';
 import {
@@ -2619,6 +2620,7 @@ const buildUnlocked = async ({
 						naming: `${idx}-[name].[ext]`,
 						outdir: destDir,
 						plugins: [
+							createAssetUrlPlugin(buildPath),
 							conventionReactRuntime,
 							...devServerExternalsPlugins,
 							stylePreprocessorPlugin,
@@ -2718,6 +2720,7 @@ const buildUnlocked = async ({
 						naming: `${idx}-${name}.[ext]`,
 						outdir: destDir,
 						plugins: [
+							createAssetUrlPlugin(buildPath),
 							...devServerExternalsPlugins,
 							createBunStringRawUnicodePlugin()
 						],
@@ -3148,8 +3151,12 @@ const buildUnlocked = async ({
 		clientBoundary?.processEnv,
 		hmr
 	);
+	// An imported image, font or media file is its URL, the same in every
+	// pass (build/assetUrlPlugin.ts).
+	const assetUrlPlugin = createAssetUrlPlugin(buildPath);
 	const clientBoundaryPlugins = (define: Record<string, string>) => [
 		createServerOnlyPlugin(projectRoot),
+		assetUrlPlugin,
 		...(clientProcessEnvMode === 'off'
 			? []
 			: [
@@ -3301,6 +3308,7 @@ const buildUnlocked = async ({
 								naming: `[dir]/[name].[hash].[ext]`,
 								outdir: serverOutDir,
 								plugins: [
+									assetUrlPlugin,
 									...missingReactRouterPlugins,
 									...devServerExternalsPlugins,
 									stylePreprocessorPlugin,
