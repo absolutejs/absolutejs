@@ -262,6 +262,10 @@
 			"types": "./dist/src/next/server.d.ts",
 			"import": "./dist/next/server.js"
 		},
+		"./next/styled-jsx": {
+			"types": "./dist/src/next/styledJsx.d.ts",
+			"import": "./dist/next/styledJsx.js"
+		},
 		"./next/styled-jsx-css": {
 			"types": "./dist/src/next/styledJsxCss.d.ts",
 			"import": "./dist/next/styledJsxCss.js"

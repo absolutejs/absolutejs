@@ -431,6 +431,14 @@ describe('styled-jsx/css', () => {
 		);
 	});
 
+	test("styled-jsx's registry moves to the framework's counterpart", () => {
+		const { text } = rewriteNextSource(
+			'app/registry.tsx',
+			"'use client';\nimport { StyleRegistry, createStyleRegistry } from 'styled-jsx';\nexport default function R({ children }) { const [registry] = [createStyleRegistry()]; return <StyleRegistry registry={registry}>{children}</StyleRegistry>; }"
+		);
+		expect(text).toContain("from '@absolutejs/absolute/next/styled-jsx';");
+	});
+
 	test('a helper module that imports only styled-jsx/css is rewritten', () => {
 		const result = plan({
 			'pages/index.jsx':
