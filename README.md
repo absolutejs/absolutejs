@@ -147,6 +147,14 @@ package findings and returns a nonzero exit code on failures. Provider fixes
 are advisory. The existing framework `--fix` may reinstall dependencies.
 Standalone Bun projects can use [absolute-doctor](https://github.com/absolutejs/doctor).
 
+With Compute 0.12, run `bun run absolute doctor --compute` to inspect
+native tasks for this host. TypeScript-only tasks need no Rust toolchain.
+Add `--build` in a trusted project to compile offline in temporary storage
+and check generated bindings against Rust signatures. Cargo build scripts
+can run project code. Even `--all` skips compilation. See the
+[Compute guide](https://github.com/absolutejs/compute#diagnose-native-tasks)
+for manual signature checks.
+
 ### Compute tasks
 
 Start with `bun create absolutejs my-app --skip --plugin @absolutejs/compute`
@@ -213,7 +221,7 @@ still need separate packaging.
 
 #### Native Compute tasks
 
-Use `@absolutejs/compute@^0.11.1` and a dedicated
+Use `@absolutejs/compute@^0.12.0` and a dedicated
 `createPool({ isolation: 'process', maxWorkers: 1 })` to contain native
 crashes. To generate a Rust example, run `bun run absolute-compute init src/nativeSum`
 and import the task in your server. Starting with beta.506, `absolute prepare`

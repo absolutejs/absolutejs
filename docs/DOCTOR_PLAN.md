@@ -4,7 +4,7 @@ The first rollout will give AbsoluteJS and standalone Bun projects the same way 
 
 ## Implementation status
 
-[Doctor 0.1.0](https://github.com/absolutejs/doctor) implements the standalone metadata checks. Install it with `bun add -d @absolutejs/doctor` and run `bun run absolute-doctor --list`. With Queue installed, `bun run absolute-doctor --queue --json` checks the package contract and peer requirements. Doctor 0.2 adds executable providers. The framework adapter combines both sets of checks and retains the original command through `--framework-only`. Compute has no published manifest yet. Its specialized checks arrive in phase 3.
+[Doctor 0.1.0](https://github.com/absolutejs/doctor) implements the standalone metadata checks. Install it with `bun add -d @absolutejs/doctor` and run `bun run absolute-doctor --list`. With Queue installed, `bun run absolute-doctor --queue --json` checks the package contract and peer requirements. Doctor 0.2 adds executable providers. The framework adapter combines both sets of checks and retains the original command through `--framework-only`. Doctor 0.3 grants build access to a single selected provider. Compute 0.12 checks native tasks and compares signatures on request. Queue remains on manifest checks until phase 4.
 
 ## Target user experience
 
@@ -59,9 +59,9 @@ Provider runner in Doctor. Require its conformance tests to pass against the pac
 
 ### 3. Compute as the first specialized provider
 
-- [ ] Publish `@absolutejs/compute/diagnostics` from Compute. Reuse source selection, workspace metadata, generated ownership, native library header and binding checks from Compute. Keep its worker pool and FFI runtime out of the discovery path.
-- [ ] A TypeScript-only project has no Rust requirement. When a native task is present, check source conflicts, targets, toolchain availability and lockfiles. Include evidence for each task. Report custom bindings as manually maintained unless a verifiable contract is available. A matching library header alone cannot prove ABI compatibility.
-- [ ] Gate compilation behind `--build`. Use temporary output, offline locked builds and one Cargo job. No implicit fetching, regeneration or loading of native libraries. Test a stale binding, wrong target, edited binding, shared workspace, missing toolchain and a valid standalone Bun project. Verify the task source tree is unchanged.
+- [x] Publish `@absolutejs/compute/diagnostics` from Compute. Reuse source selection, workspace metadata, generated ownership, native library header and binding checks from Compute. Keep its worker pool and FFI runtime out of the discovery path.
+- [x] A TypeScript-only project has no Rust requirement. When a native task is present, check source conflicts, targets, toolchain availability and lockfiles. Include evidence for each task. Report custom bindings as manually maintained unless a verifiable contract is available. A matching library header alone cannot prove ABI compatibility.
+- [x] Gate compilation behind `--build`. Use temporary output, offline locked builds and one Cargo job. No implicit fetching, regeneration or loading of native libraries. Test a stale binding, wrong target, edited binding, shared workspace, missing toolchain and a valid standalone Bun project. Verify the task source tree is unchanged.
 
 ### 4. Queue proves reuse
 

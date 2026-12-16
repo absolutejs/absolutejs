@@ -112,11 +112,55 @@ test('package mode matches standalone Doctor and skips framework configuration',
 			'Provider execution skipped'
 		);
 		expect(run('--fix', ...args).exitCode).toBe(2);
+		expect(run('--build', ...args).exitCode).toBe(2);
+		expect(run('--all', '--build').exitCode).toBe(2);
 		expect(existsSync(join(root, 'loaded'))).toBe(false);
 		expect(
 			run('--framework-only', '--json').stdout.toString()
 		).not.toContain('provider/jobs');
 		expect(run('--json').stdout.toString()).toContain('provider/jobs');
+	} finally {
+		close();
+	}
+}, 30000);
+
+test('Doctor grants build access only on explicit Compute builds', () => {
+	const { close, root, run } = fixture();
+	try {
+		const name = '@absolutejs/compute';
+		const dir = join(root, 'node_modules', name);
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(
+			join(root, 'package.json'),
+			JSON.stringify({ dependencies: { [name]: '0.12.0' } })
+		);
+		writeFileSync(
+			join(dir, 'package.json'),
+			JSON.stringify({
+				absolutejs: {
+					doctorCapabilities: ['build'],
+					doctorContract: 1
+				},
+				exports: { './diagnostics': './checks.js' },
+				name,
+				version: '0.12.0'
+			})
+		);
+		writeFileSync(
+			join(dir, 'checks.js'),
+			"export default {contract:1,check:({capabilities})=>[{id:'native',label:'Task',status:'ok',detail:capabilities.join(',')}]}"
+		);
+		for (const build of [false, true]) {
+			const result = run(
+				'--compute',
+				'--json',
+				...(build ? ['--build'] : [])
+			);
+			expect(result.exitCode).toBe(0);
+			expect(JSON.parse(result.stdout.toString()).checks[0].detail).toBe(
+				build ? 'local,build' : 'local'
+			);
+		}
 	} finally {
 		close();
 	}

@@ -106,7 +106,7 @@ export const COMMAND_USAGE: readonly string[] = [
 	'mobile <init|sync|assets|inspect|ci|pair|remotes|doctor|test> Manage Capacitor apps and the experimental Expo hybrid shell',
 	'config [--port n] Open the unified config UI (ESLint, tsconfig, Prettier)',
 	'db <backup|restore|seed> Backup/restore (ORM-agnostic JSON, upsert by PK) PostgreSQL, CockroachDB, MySQL, MariaDB, SingleStore, SQLite, libSQL/Turso or SQL Server, or run the seed script',
-	'doctor [--fix] [--json] [--types] [--framework-only | --metadata-only | --list | --all | --package <name> | --queue] Diagnose the project and installed packages. --types measures type-checking costs. Use --metadata-only to skip config and provider execution',
+	'doctor [--fix] [--json] [--types] [--framework-only | --metadata-only | --list | --all | --package <name> | --queue | --compute [--build]] Diagnose the project and installed packages. --types measures type-checking costs. Use --metadata-only to skip config and provider execution',
 	'env [--check] [--json] Report env vars the app reads (getEnv) and which are missing',
 	'add <framework> [--no-install] Add a framework (deps, config, starter page)',
 	'analyze [--save] [--json] [--check] [--modules] [--treemap FILE] Bundle sizes, a diff against a saved baseline, the size budgets in your config as a gate, or which modules a bundle is made of',
