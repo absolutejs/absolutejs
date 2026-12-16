@@ -376,6 +376,26 @@ export default function Home() { return <main><Counter /></main>; }
 		);
 	});
 
+	test("a 'use server' module's default export: routed as default, its stand-in a default export", () => {
+		const converted = plan({
+			'app/page.tsx':
+				"import reset from './reset';\nexport default function P() { return <form action={reset}><button>Reset</button></form>; }",
+			'app/reset.ts':
+				"'use server';\nexport default async function reset(formData: FormData) { console.log(formData.get('x')); }",
+			'package.json': '{}',
+			'tsconfig.json': '{}'
+		});
+		expect(converted.writes['routes/_reset.action.ts']).toContain(
+			'export default nextAction<typeof Server.default>("/_next/action/app-reset/default");'
+		);
+		const page = converted.writes['routes/index.tsx'];
+		expect(page).toContain("import reset from './_reset.action';");
+		expect(page).toContain('<form {...nextForm(reset)}>');
+		expect(
+			converted.findings.some((finding) => finding.severity === 'manual')
+		).toBe(false);
+	});
+
 	test('server actions: form routes in the server entry, stand-ins where pages and components import them', () => {
 		const converted = plan({
 			'app/actions.ts':

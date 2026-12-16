@@ -84,6 +84,7 @@ import { addTodo } from './actions';
 import { Counter } from './counter';
 import { Feed } from './feed';
 import { LikeButton } from './like';
+import reset from './reset';
 import { Todos } from './todos';
 
 export default function Home() {
@@ -97,6 +98,9 @@ export default function Home() {
 				<button id="add" type="submit">Add</button>
 			</form>
 			<LikeButton />
+			<form action={reset}>
+				<input name="title" />
+			</form>
 		</main>
 	);
 }
@@ -131,6 +135,13 @@ export default async function Post({ params }: { params: Promise<{ slug: string 
 			</form>
 		</main>
 	);
+}
+`,
+	'src/app/reset.ts': `'use server';
+import { addTodoItem } from '../lib/todos';
+
+export default async function reset(formData: FormData) {
+	addTodoItem(\`RESET_\${String(formData.get('title'))}\`);
 }
 `,
 	'src/app/todos.tsx': `import { getTodos } from '../lib/todos';
@@ -301,6 +312,23 @@ describe('a converted Next.js app, through the fallback', () => {
 			'action="/_next/action/app-actions/addTodo"'
 		);
 		expect(home.body).toContain('data-absolute-action=""');
+
+		// A module's default export, routed as `default`.
+		expect(home.body).toContain('action="/_next/action/app-reset/default"');
+		const reset = await fetch(
+			`http://localhost:${PORT}/_next/action/app-reset/default`,
+			{
+				body: 'title=DEFAULT',
+				headers: {
+					'content-type': 'application/x-www-form-urlencoded',
+					referer: `http://localhost:${PORT}/`
+				},
+				method: 'POST',
+				redirect: 'manual'
+			}
+		);
+		expect(reset.status).toBe(303);
+		expect((await get('/')).body).toContain('<li>RESET_DEFAULT</li>');
 	});
 
 	test('an inline server action keeps what it captured, signed, and refuses it altered', async () => {

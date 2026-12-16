@@ -209,8 +209,11 @@ Built 2026-12-15. A `'use server'` module stays where it is and runs only on the
   Next's captures are encrypted as well as signed; here they are signed only, so they are
   readable in the page.
 
-Limits: an action's result reaches the browser as JSON; a module's default export has no name to
-route and is reported.
+- **Default exports.** A module's default export is the action named `default`, as it is keyed
+  on the module: routed at `/_next/action/<module>/default`, its stand-in the stand-in module's
+  default export, and `import save from './actions'` counts as an action in forms.
+
+Limits: an action's result reaches the browser as JSON.
 
 ## How we know it works
 

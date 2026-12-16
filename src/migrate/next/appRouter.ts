@@ -733,17 +733,7 @@ export const planAppRouterConversion = ({
 	const actionIds = new Map<string, string>();
 	const actionNames = new Map<string, string[]>();
 	for (const path of [...actionModules].sort()) {
-		const { hasDefault, names } = actionExportsOf(
-			path,
-			files.get(path) ?? ''
-		);
-		if (hasDefault)
-			findings.push({
-				file: path,
-				message:
-					"A `'use server'` module's default export has no name to route: export it by name.",
-				severity: 'manual'
-			});
+		const { names } = actionExportsOf(path, files.get(path) ?? '');
 		const wanted = actionModuleIdOf(base, path);
 		let id = wanted;
 		for (let suffix = 2; [...actionIds.values()].includes(id); suffix += 1)
