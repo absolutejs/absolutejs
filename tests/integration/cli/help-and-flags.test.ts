@@ -54,7 +54,9 @@ describe('absolute --help', () => {
 	test('a command’s --help prints usage without running it', async () => {
 		const { exitCode, stdout } = await run('build', '--help');
 
-		expect(stdout).toContain('Usage: absolute <command>');
+		// The command's own usage line (per-command help), not the list.
+		expect(stdout).toContain('absolute build [--outdir dir]');
+		expect(stdout).toContain('Global flags:');
 		expect(stdout).not.toContain('Build complete');
 		expect(exitCode).toBe(0);
 	}, 120_000);
