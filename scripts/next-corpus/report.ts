@@ -2,6 +2,7 @@
  * (docs/BEYOND_NEXT_PLAN.md, "Proof"):
  *
  *   bun scripts/next-corpus/report.ts <results.jsonl…> <out.md> <title>
+ *     [--notes <file>]
  *
  * Takes every results file given (a Pages Router run and an App Router
  * run), keeps the last line per example, and writes the numbers the
@@ -34,11 +35,22 @@ type Result = Side & {
 	ssrErrors?: string[];
 };
 
-const args = process.argv.slice(2);
+const given = process.argv.slice(2);
+// `--notes <file>`: written findings, appended after the numbers.
+const notesAt = given.indexOf('--notes');
+const notesPath = notesAt === -1 ? undefined : given[notesAt + 1];
+const args =
+	notesAt === -1
+		? given
+		: given.filter(
+				(_, index) => index !== notesAt && index !== notesAt + 1
+			);
 const title = args.pop();
 const out = args.pop();
 if (!title || !out || args.length === 0)
-	throw new Error('usage: report.ts <results.jsonl…> <out.md> <title>');
+	throw new Error(
+		'usage: report.ts <results.jsonl…> <out.md> <title> [--notes <file>]'
+	);
 
 const byName = new Map<string, Result>();
 args.flatMap((file) =>
@@ -250,7 +262,8 @@ const lines = [
 	'| Example | Left by hand | AbsoluteJS | Next.js | JS (ours) | JS (Next) | Text match |',
 	'| --- | --- | --- | --- | --- | --- | --- |',
 	...results.map(exampleRow),
-	''
+	'',
+	...(notesPath ? [readFileSync(notesPath, 'utf8').trim(), ''] : [])
 ];
 
 writeFileSync(out, lines.join('\n'));
