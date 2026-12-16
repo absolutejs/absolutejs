@@ -3,7 +3,7 @@ import { asset, networking, prepare } from '@absolutejs/absolute';
 import { handleSveltePageRequest } from '@absolutejs/absolute/svelte/server';
 
 const { absolutejs, manifest } = await prepare();
-const pageAssets = (key: string) => ({
+const pageAssets = (key: 'Boom' | 'Home') => ({
 	indexPath: asset(manifest, `${key}Index`),
 	pagePath: asset(manifest, key)
 });

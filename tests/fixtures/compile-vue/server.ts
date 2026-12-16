@@ -5,7 +5,7 @@ import type Boom from './vue/pages/Boom.vue';
 import type Home from './vue/pages/Home.vue';
 
 const { absolutejs, manifest } = await prepare();
-const pageAssets = (key: string) => ({
+const pageAssets = (key: 'Boom' | 'Home') => ({
 	indexPath: asset(manifest, `${key}Index`),
 	pagePath: asset(manifest, key)
 });

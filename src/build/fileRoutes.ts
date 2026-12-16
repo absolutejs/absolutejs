@@ -997,21 +997,24 @@ const writeIfChanged = (path: string, contents: string) => {
 
 /** Scan the route folders and (re)write the route module when its contents
  *  change. `undefined` when file routing is off. */
-export const ensureFileRouteModule = (config: BuildConfig) => {
+export const ensureFileRouteModule = (
+	config: BuildConfig,
+	root = process.cwd()
+) => {
 	try {
-		syncFileRoutes(config);
+		syncFileRoutes(config, root);
 	} catch {
 		/* the build reports it */
 	}
 };
-export const syncFileRoutes = (config: BuildConfig) => {
-	const resolved = resolveFileRoutes(config);
+export const syncFileRoutes = (config: BuildConfig, root = process.cwd()) => {
+	const resolved = resolveFileRoutes(config, root);
 	if (!resolved) {
 		remember([], []);
 
 		return undefined;
 	}
-	const scan = scanFileRoutes(config);
+	const scan = scanFileRoutes(config, root);
 	const written = writeIfChanged(
 		resolved.output,
 		renderFileRouteModule(scan.routes, resolved.output)

@@ -4,7 +4,7 @@ import type { NoRequestContext } from '@absolutejs/absolute/angular';
 import { handleAngularPageRequest } from '@absolutejs/absolute/angular/server';
 
 const { absolutejs, manifest } = await prepare();
-const pageAssets = (key: string) => ({
+const pageAssets = (key: 'Boom' | 'Home') => ({
 	indexPath: asset(manifest, `${key}Index`),
 	pagePath: asset(manifest, key)
 });

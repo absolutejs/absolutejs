@@ -11,7 +11,7 @@ const resolvedCjsProbe = cjsProbe as {
 };
 const store = createStore<{ count: number }>(() => ({ count: 7 }));
 const { absolutejs, manifest } = await prepare();
-const pageAssets = (key: string) => ({
+const pageAssets = (key: 'Boom' | 'Home') => ({
 	indexPath: asset(manifest, `${key}Index`),
 	pagePath: asset(manifest, key)
 });
