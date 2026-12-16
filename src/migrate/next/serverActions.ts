@@ -65,20 +65,23 @@ const exportedFunctionsOf = (statement: TypeScript.Statement) => {
 	return [];
 };
 
-/** The actions a `'use server'` module exports, by name. A default export
- *  has no name to route, so is left out (and reported). */
+/** The actions a `'use server'` module exports, by name; its default
+ *  export as `default`, the key it has on the module (and in its route). */
 export const actionExportsOf = (path: string, text: string) => {
 	const source = parseSource(path, text);
+	const hasDefault = source.statements.some(
+		(statement) =>
+			(ts.isExportAssignment(statement) && !statement.isExportEquals) ||
+			hasModifier(statement, ts.SyntaxKind.DefaultKeyword)
+	);
 
 	return {
-		hasDefault: source.statements.some(
-			(statement) =>
-				(ts.isExportAssignment(statement) &&
-					!statement.isExportEquals) ||
-				hasModifier(statement, ts.SyntaxKind.DefaultKeyword)
-		),
+		hasDefault,
 		names: [
-			...new Set(source.statements.flatMap(exportedFunctionsOf))
+			...new Set([
+				...source.statements.flatMap(exportedFunctionsOf),
+				...(hasDefault ? ['default'] : [])
+			])
 		].sort()
 	};
 };
@@ -121,10 +124,13 @@ export const actionStandInText = ({
 		`import { nextAction } from '${NEXT}/action';`,
 		...(typed ? [`import type * as Server from '${original}';`] : []),
 		'',
-		...names.map(
-			(name) =>
-				`export const ${name} = nextAction${typed ? `<typeof Server.${name}>` : ''}(${JSON.stringify(`/_next/action/${id}/${name}`)});`
-		),
+		...names.map((name) => {
+			const standIn = `nextAction${typed ? `<typeof Server.${name}>` : ''}(${JSON.stringify(`/_next/action/${id}/${name}`)})`;
+
+			return name === 'default'
+				? `export default ${standIn};`
+				: `export const ${name} = ${standIn};`;
+		}),
 		''
 	].join('\n');
 };
@@ -153,8 +159,12 @@ const actionBindingsOf = (
 			statement.moduleSpecifier.text,
 			project
 		);
+		if (!found || !actionModules.has(found.path)) continue;
+		// `import save from './actions'`: the module's default action.
+		const defaultName = statement.importClause?.name;
+		if (defaultName) named.add(defaultName.text);
 		const bindings = statement.importClause?.namedBindings;
-		if (!found || !actionModules.has(found.path) || !bindings) continue;
+		if (!bindings) continue;
 		if (ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
 		else
 			for (const element of bindings.elements.filter(
