@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Update Compute to 0.11.1 for opt-in Cargo downloads and workspace migration of custom native tasks."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.20.0-beta.513"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Angular islands are compiled the way Angular pages are: ahead of time in a production build, and in dev with signal inputs, models and outputs visible to Angular's JIT compiler. An island with a signal input() now renders and hydrates (before, its value was dropped on the server and the browser failed with NG0315), an @Input() island no longer needs experimentalDecorators in the project's tsconfig, and every input an island declares takes its prop, including one that first appears on a refresh. Angular pages in dev get the same signal-input support."
 				},

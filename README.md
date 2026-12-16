@@ -197,7 +197,7 @@ still need separate packaging.
 
 #### Native Compute tasks
 
-Use `@absolutejs/compute@^0.11.0` and a dedicated
+Use `@absolutejs/compute@^0.11.1` and a dedicated
 `createPool({ isolation: 'process', maxWorkers: 1 })` to contain native
 crashes. To generate a Rust example, run `bun run absolute-compute init src/nativeSum`
 and import the task in your server. Starting with beta.506, `absolute prepare`
@@ -246,6 +246,10 @@ Cargo because Compute includes the Rust macro crate. Use
 inspect an older generated task and omit `--check` to migrate it. Single
 files join the workspace and standalone Cargo projects keep their manifests.
 Rerun upgrade when the locked macro version changes.
+With Compute 0.11.1, add `--preserve` to adopt custom Rust or a manual
+binding. Edited generated bindings become manually maintained. Verify the
+FFI declarations yourself. Use `--fetch` to download missing locked Cargo
+dependencies during migration. Keep `--check` offline.
 
 For a task named `edges.ts`, place its trusted, prebuilt addon and linked
 libraries together in `edges.native/` next to that file. Load the addon inside

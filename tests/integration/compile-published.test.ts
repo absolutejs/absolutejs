@@ -419,7 +419,7 @@ const assertCompute = async (baseUrl: string) => {
 			ok: false
 		});
 	if (nativeFixture)
-		expect(await (await fetch(`${baseUrl}/api/images`)).json()).toBe(12);
+		expect(await (await fetch(`${baseUrl}/api/images`)).json()).toBe(13);
 	const exit = await fetch(`${baseUrl}/api/recover`);
 	expect(await exit.json()).toEqual({ code: 'EXIT' });
 	const task = await fetch(`${baseUrl}/api/square`);
@@ -675,18 +675,22 @@ describe('published beta compile acceptance', () => {
 				}
 			);
 			if (nativeFixture) {
-				for (const name of ['total', 'images'])
-					await runProcess(
-						[
-							'bun',
-							'run',
-							'absolute-compute',
-							'init',
-							`tasks/${name}`,
-							'--workspace'
-						],
-						{ cwd: appRoot }
-					);
+				const compute = (...args: string[]) =>
+					runProcess(['bun', 'run', 'absolute-compute', ...args], {
+						cwd: appRoot
+					});
+				await compute('init', 'tasks/total', '--workspace');
+				await compute('init', 'tasks/images');
+				const images = join(appRoot, 'tasks', 'images.ts');
+				const customized = (await readFile(images, 'utf8')).replace(
+					'return library.symbols.',
+					'return 1 + library.symbols.'
+				);
+				await writeFile(images, customized);
+				await compute('upgrade', 'tasks/images', '--preserve');
+				expect(
+					(await readFile(images, 'utf8')).endsWith(customized)
+				).toBe(true);
 				const rust = join(appRoot, 'tasks', 'total.rs');
 				const task = join(appRoot, 'tasks', 'total.ts');
 				const original = await readFile(task, 'utf8');
