@@ -307,7 +307,6 @@ export default function Home() { return <main><Counter /></main>; }
 
 	test("inline server actions: the file's code and constants copied, its state shared, the component's functions brought along", () => {
 		const converted = plan({
-			'README.md': '# Shop\n',
 			'app/page.tsx': [
 				"const PREFIX = 'p-';",
 				"const LABELS = { a: 'A' } as const;",
@@ -325,6 +324,7 @@ export default function Home() { return <main><Counter /></main>; }
 				'}'
 			].join('\n'),
 			'package.json': '{}',
+			'README.md': '# Shop\n',
 			'tsconfig.json': '{}'
 		});
 		expect(converted.writes['routes/page.shared.ts']).toBe(
