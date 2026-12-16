@@ -79,6 +79,49 @@ const resolveLocalImage = (url: string, buildDir: string) => {
 const notFound = (url: string) =>
 	new Response(`Image not found: ${url}`, { status: 404 });
 
+/* Set on the optimizer's own request for an image the app serves, and
+ * refused when it arrives back: no route can bounce the optimizer into
+ * fetching through itself. */
+const APP_IMAGE_HEADER = 'x-absolute-image-source';
+
+/** The image the app itself answers with, for a local URL that is no file
+ *  in the build directory: a route that serves images (`/image-api/frog.png`
+ *  from a handler), as Next's optimizer fetches one through the app.
+ *
+ *  Asked in-process (`server.fetch`), carrying only `Accept`: no cookie and
+ *  no authorization, because the optimized result is cached for everyone
+ *  who asks for that URL. An image behind a session is not one this can
+ *  serve. Only the app's own origin, and nothing the optimizer serves. */
+const fetchAppImage = async (
+	url: string,
+	request: Request,
+	server: AppServer,
+	endpointPath: string
+) => {
+	const { origin } = new URL(request.url);
+	const target = new URL(url, origin);
+	if (target.origin !== origin || target.pathname.startsWith(endpointPath))
+		return { error: notFound(url) };
+	const response = await server.fetch(
+		new Request(target, {
+			headers: new Headers([
+				['accept', 'image/*'],
+				[APP_IMAGE_HEADER, '1']
+			])
+		})
+	);
+	if (!response.ok) return { error: notFound(url) };
+	const cacheControl = response.headers.get('cache-control') ?? '';
+	const buffer = await readCappedBody(response);
+	if (buffer === null) return { error: notFound(url) };
+
+	return {
+		buffer,
+		cacheable: !/\b(?:no-store|private)\b/i.test(cacheControl),
+		upstreamEtag: response.headers.get('etag') ?? undefined
+	};
+};
+
 type BodyReader = ReadableStreamDefaultReader<Uint8Array>;
 
 /** Drain a body chunk by chunk, stopping once it passes the size limit */
@@ -235,20 +278,49 @@ const validateImageSecurity = (
 	}
 
 	const resolvedPath = resolveLocalImage(url, buildDir);
-	if (!resolvedPath) {
-		return { error: notFound(url), isRemote };
-	}
+	if (resolvedPath) return { isRemote, resolvedPath };
+	// Not a file: perhaps a route that serves images. A path of the
+	// site's own, never `//host` (another origin) or a dot-segment.
+	const isAppPath =
+		url.startsWith('/') &&
+		!url.startsWith('//') &&
+		!url.includes('\\') &&
+		!url
+			.split('?')[0]
+			?.split('/')
+			.some((segment) => segment.startsWith('.'));
 
-	return { isRemote, resolvedPath };
+	const fromApp: LocatedImage = {
+		fromApp: true,
+		isRemote,
+		resolvedPath: null
+	};
+
+	return isAppPath ? fromApp : { error: notFound(url), isRemote };
 };
 
-/** Fetch the source image buffer from remote URL or local file */
+type AppServer = { fetch: (request: Request) => Response | Promise<Response> };
+type LocatedImage = {
+	fromApp?: true;
+	isRemote: boolean;
+	resolvedPath: string | null;
+};
+type AppRequest = {
+	endpointPath: string;
+	request: Request;
+	server: AppServer | null;
+};
+
+/** Fetch the source image buffer from remote URL, local file, or the app */
 const fetchSourceImage = async (
 	url: string,
-	isRemote: boolean,
-	resolvedPath: string | null,
-	remotePatterns: ImageConfig['remotePatterns'] & object
+	source: LocatedImage,
+	remotePatterns: ImageConfig['remotePatterns'] & object,
+	app: AppRequest
 ) => {
+	const { isRemote, resolvedPath } = source;
+	if (source.fromApp && app.server)
+		return fetchAppImage(url, app.request, app.server, app.endpointPath);
 	if (isRemote) {
 		return fetchRemoteImage(
 			url,
@@ -355,7 +427,11 @@ export const imageOptimizer = (
 		cacheSize = pruneCache(cacheDir, maximumCacheSize);
 	};
 
-	return plugin.get(endpointPath, async ({ query, request }) => {
+	return plugin.get(endpointPath, async ({ query, request, server }) => {
+		// The optimizer asking the app for an image (fetchAppImage) never
+		// reaches the optimizer again.
+		if (request.headers.has(APP_IMAGE_HEADER))
+			return new Response('Not an image source', { status: 404 });
 		// ── Parse & Validate ────────────────────────────────
 		const parsed = parseQueryParams(query, allowedSizes, defaultQuality);
 		if ('error' in parsed) return parsed.error;
@@ -364,7 +440,8 @@ export const imageOptimizer = (
 		// ── Security ────────────────────────────────────────
 		const security = validateImageSecurity(url, remotePatterns, buildDir);
 		if ('error' in security) return security.error;
-		const { isRemote, resolvedPath } = security;
+		const { isRemote } = security;
+		let cacheable: boolean;
 
 		// ── Content Negotiation ─────────────────────────────
 		const acceptHeader = request.headers.get('Accept') ?? '';
@@ -411,13 +488,18 @@ export const imageOptimizer = (
 		try {
 			const source = await fetchSourceImage(
 				url,
-				isRemote,
-				resolvedPath ?? null,
-				remotePatterns
+				security,
+				remotePatterns,
+				{
+					endpointPath,
+					request,
+					server
+				}
 			);
 			if ('error' in source) return source.error;
 			sourceBuffer = source.buffer;
 			({ upstreamEtag } = source);
+			cacheable = !('cacheable' in source) || source.cacheable === true;
 		} catch (err) {
 			return new Response(
 				`Failed to load image: ${err instanceof Error ? err.message : 'unknown error'}`,
@@ -461,24 +543,28 @@ export const imageOptimizer = (
 		};
 
 		try {
-			store(cacheKey, optimizedBuffer, meta);
+			// An image the app marks private or no-store is optimized for
+			// this response only.
+			if (cacheable) store(cacheKey, optimizedBuffer, meta);
 		} catch {
 			// Cache write failure is non-fatal
 		}
 
 		// ── AVIF Async Pre-generation ───────────────────────
-		scheduleAvifPregen(
-			url,
-			width,
-			quality,
-			sourceBuffer,
-			configuredFormats,
-			format,
-			cacheDir,
-			minimumCacheTTL,
-			upstreamEtag,
-			store
-		);
+		// Into the cache, so not for an image that may not be cached.
+		if (cacheable)
+			scheduleAvifPregen(
+				url,
+				width,
+				quality,
+				sourceBuffer,
+				configuredFormats,
+				format,
+				cacheDir,
+				minimumCacheTTL,
+				upstreamEtag,
+				store
+			);
 
 		// ── Response ────────────────────────────────────────
 		return new Response(new Uint8Array(optimizedBuffer), {

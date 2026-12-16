@@ -1409,6 +1409,17 @@ Pass `fontAssets(manifest)` as the `fonts` option of `Head` or
 family gets a `--font-poppins` variable and a `.font-poppins` class. See
 [docs/FONTS.md](docs/FONTS.md).
 
+### Images a route serves
+
+`<Image src="/image-api/frog.png">` is optimized when a route serves that
+image, not only when it is a file in the build directory, as with Next's
+optimizer. A local URL that is no file is asked of the app itself,
+in-process, with `Accept` and nothing else: no cookie or authorization,
+because the optimized result is cached for everyone who asks for that URL.
+A response marked `private` or `no-store` is optimized for each request
+and not cached. Only the site's own paths qualify, never another origin
+or the optimizer's own endpoint, and the bytes have to be an image.
+
 ### Immutable production images
 
 Build production assets and the server bundle while constructing the image,
