@@ -301,6 +301,33 @@ const cacheRows = async () => {
 	}<p class="muted">Brought up to date by ${clears.map((call) => `<code>${escapeHtml(call)}</code>`).join(', ')}</p>`;
 };
 
+const kilobytes = (bytes: unknown) =>
+	typeof bytes === 'number' ? `${(bytes / 1024).toFixed(1)} KB` : '?';
+
+/* The page's JavaScript as the last `absolute build` measured it
+ * (build/pageCosts.ts). Dev serves modules unbundled, so what dev
+ * downloads says nothing about production; the build's number is the
+ * one that matters. */
+const pageCostLine = async () => {
+	const answer = await fetchJson(
+		`/__absolute/page-cost?path=${encodeURIComponent(window.location.pathname)}`
+	);
+	if (typeof answer !== 'object' || answer === null) return '';
+	const page: unknown = Reflect.get(answer, 'page');
+	const cost: unknown = Reflect.get(answer, 'cost');
+	if (typeof page !== 'string') return '';
+	if (typeof cost !== 'object' || cost === null)
+		return `JavaScript for ${escapeHtml(page)}: run <code>absolute build</code> to measure it.`;
+	const later: unknown = Reflect.get(cost, 'laterGzip');
+	const measuredAt: unknown = Reflect.get(answer, 'measuredAt');
+	const when =
+		typeof measuredAt === 'number'
+			? new Date(measuredAt).toLocaleString()
+			: 'the last build';
+
+	return `JavaScript for <span class="fw">${escapeHtml(page)}</span>: ${kilobytes(Reflect.get(cost, 'upFrontGzip'))} up front${typeof later === 'number' && later > 0 ? `, ${kilobytes(later)} later` : ''} (gzipped, from <code>absolute build</code> at ${escapeHtml(when)})`;
+};
+
 const host = () => {
 	const existing = document.getElementById(HOST_ID);
 	if (existing !== null) return existing;
@@ -434,7 +461,7 @@ export const installDevToolbar = (configuredPosition?: unknown) => {
 					)
 					.join('')}</div><div class="body" data-body>${
 					state.panel === 'page'
-						? `<p class="muted">rendered by <span class="fw">${escapeHtml(framework)}</span> · <kbd>shift</kbd>+<kbd>alt</kbd>+<kbd>${TOGGLE_KEY}</kbd> toggles</p><label>Toolbar position <select data-corner>${corners.map((corner) => `<option value="${corner}" ${corner === wrap.dataset.position ? 'selected' : ''}>${corner.replace('-', ' ')}</option>`).join('')}</select></label><p>${count.textContent}</p>${pageRows()}`
+						? `<p class="muted">rendered by <span class="fw">${escapeHtml(framework)}</span> · <kbd>shift</kbd>+<kbd>alt</kbd>+<kbd>${TOGGLE_KEY}</kbd> toggles</p><label>Toolbar position <select data-corner>${corners.map((corner) => `<option value="${corner}" ${corner === wrap.dataset.position ? 'selected' : ''}>${corner.replace('-', ' ')}</option>`).join('')}</select></label><p>${count.textContent}</p><p class="muted" data-page-cost></p>${pageRows()}`
 						: ''
 				}${state.panel === 'hmr' ? hmrRows() : ''}${
 					state.panel === 'network' || state.panel === 'cache'
@@ -447,6 +474,10 @@ export const installDevToolbar = (configuredPosition?: unknown) => {
 		const target = wrap.querySelector('[data-body]');
 		if (state.open && state.panel === 'network' && target) {
 			target.innerHTML = await networkRows();
+		}
+		const costLine = wrap.querySelector('[data-page-cost]');
+		if (state.open && state.panel === 'page' && costLine) {
+			costLine.innerHTML = await pageCostLine();
 		}
 		if (state.open && state.panel === 'cache' && target) {
 			target.innerHTML = await cacheRows();

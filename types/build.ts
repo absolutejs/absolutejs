@@ -898,9 +898,12 @@ export type BaseBuildConfig = {
 	bench?: BenchConfig;
 	/** Size budgets `absolute analyze --check` enforces, exiting 1 when
 	 *  something is over. Values are `'250kb'`, `'1.5 MB'` or raw bytes.
+	 *  `pages` is also enforced by `absolute build`: each page's gzipped
+	 *  up-front JavaScript, following its imports.
 	 *
 	 *      sizeBudgets: {
 	 *          categories: { 'Shared chunks': '600kb', Hydration: '150kb' },
+	 *          pages: { '*': '150kb', Home: '60kb' },
 	 *          perEntry: '500kb',
 	 *          total: '4mb'
 	 *      }

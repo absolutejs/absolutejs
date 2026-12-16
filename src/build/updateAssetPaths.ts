@@ -27,7 +27,13 @@ const replaceAssetRef = (
 	// — `tailwind.generated.css` is a tailwind output, not a manifest
 	// entry). The intended manifest-rewrite pattern is for *relative*
 	// paths like `../../styles/indexes/foo.css`.
-	if (dir.startsWith('/') || /^[a-z][a-z0-9+.-]*:\/\//i.test(dir)) {
+	//
+	// The exception is a TypeScript script. A browser cannot run
+	// `/html/scripts/foo.ts` as written, so it is always a reference to
+	// a source the build compiled, and leaving it alone shipped a page
+	// whose script 404s in production (the example's HTML page did).
+	const isFullUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(dir);
+	if (isFullUrl || (dir.startsWith('/') && ext !== '.ts')) {
 		return match;
 	}
 

@@ -1,5 +1,5 @@
 import { Elysia } from 'elysia';
-import { cacheTraceFor, recordCacheTrace } from './cacheInspector';
+import { cacheTraceFor, pageCostFor, recordCacheTrace } from './cacheInspector';
 import { noteDevRequestEnd, noteDevRequestStart } from './devActivity';
 
 // Dev-only request inspector. A named plugin whose request/afterResponse
@@ -68,6 +68,10 @@ export const requestInspector = new Elysia({
 	// The dev toolbar's Cache panel, for the page it is on.
 	.get('/__absolute/cache', ({ query }) =>
 		cacheTraceFor(typeof query.path === 'string' ? query.path : '/')
+	)
+	// The page's JavaScript from the last production build.
+	.get('/__absolute/page-cost', ({ query }) =>
+		pageCostFor(typeof query.path === 'string' ? query.path : '/')
 	)
 	.onRequest(({ request }) => {
 		// Also the dev server's "am I busy?" signal — background boot work

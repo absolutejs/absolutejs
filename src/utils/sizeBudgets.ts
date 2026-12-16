@@ -40,6 +40,14 @@ export const parseSize = (value: SizeValue) => {
 export type SizeBudgets = {
 	/** Per category, named as `absolute analyze` groups them. */
 	categories?: Record<string, SizeValue>;
+	/** Largest the JavaScript a page downloads up front may be, gzipped,
+	 *  following its imports (build/pageCosts.ts). Keyed by page name, as
+	 *  its manifest key without `Index`; `*` matches any run of
+	 *  characters, and the most specific key that matches wins:
+	 *
+	 *      pages: { '*': '120kb', Home: '60kb', 'Admin*': '250kb' }
+	 */
+	pages?: Record<string, SizeValue>;
 	/** Largest any single manifest entry may be. */
 	perEntry?: SizeValue;
 	/** Largest the whole build may be. */
@@ -53,7 +61,7 @@ export type BudgetViolation = {
 	subject: string;
 	/** Bytes measured. */
 	size: number;
-	what: 'category' | 'entry' | 'total';
+	what: 'category' | 'entry' | 'page' | 'total';
 };
 
 export type BudgetProblem = {
@@ -178,6 +186,62 @@ export const evaluateBudgets = ({
 			size: Math.max(0, ...Object.values(entrySizes)),
 			subject: 'largest entry'
 		});
+
+	return report;
+};
+
+const globPattern = (glob: string) =>
+	new RegExp(
+		`^${glob
+			.split('*')
+			.map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+			.join('.*')}$`,
+		'u'
+	);
+
+/* The most specific budget for a page: an exact name first, then the
+ * pattern with the most characters that are not `*`. */
+const budgetFor = (page: string, budgets: Record<string, SizeValue>) => {
+	const exact = budgets[page];
+	if (exact !== undefined) return exact;
+	const [match] = Object.entries(budgets)
+		.filter(([key]) => key.includes('*') && globPattern(key).test(page))
+		.sort(
+			([left], [right]) =>
+				right.replaceAll('*', '').length -
+				left.replaceAll('*', '').length
+		);
+
+	return match?.[1];
+};
+
+/** Each page's up-front JavaScript against `budgets.pages`: one verdict
+ *  per page a budget covers. A page no key matches is unbudgeted. */
+export const evaluatePageBudgets = (
+	budgets: Record<string, SizeValue> | undefined,
+	pages: readonly { page: string; upFrontGzip: number }[]
+) => {
+	const report: BudgetReport = { passed: [], problems: [], violations: [] };
+	if (budgets === undefined) return report;
+	const unreadable = Object.entries(budgets).filter(
+		([, limit]) => parseSize(limit) === null
+	);
+	unreadable.forEach(([key, limit]) =>
+		report.problems.push({ given: String(limit), subject: `pages.${key}` })
+	);
+	pages.forEach(({ page, upFrontGzip }) => {
+		const budget = budgetFor(page, budgets);
+		const limit = budget === undefined ? null : parseSize(budget);
+		if (limit === null) return;
+		if (upFrontGzip > limit)
+			report.violations.push({
+				limit,
+				size: upFrontGzip,
+				subject: page,
+				what: 'page'
+			});
+		else report.passed.push({ limit, size: upFrontGzip, subject: page });
+	});
 
 	return report;
 };

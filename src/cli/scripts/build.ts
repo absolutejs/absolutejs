@@ -4,6 +4,7 @@ import { getDurationString } from '../../utils/getDurationString';
 import { loadConfig } from '../../utils/loadConfig';
 import { formatTimestamp } from '../../utils/startupBanner';
 import { sendTelemetryEvent } from '../telemetryEvent';
+import { reportPageCosts } from './pageCostTable';
 
 type TraceEvent = { durationMs: number; name: string };
 
@@ -133,4 +134,13 @@ export const build = async (
 	);
 
 	if (profile) printProfile(resolvedOutdir);
+
+	/* What each page costs a browser, and the page budgets: a build over
+	 * one fails, so CI stops a page from quietly growing. */
+	if (!reportPageCosts(resolvedOutdir, buildConfig.sizeBudgets)) {
+		console.error(
+			cliTag('\x1b[31m', 'A page is over its budget (sizeBudgets.pages).')
+		);
+		process.exit(1);
+	}
 };

@@ -45,6 +45,7 @@ const COMMAND_FLAGS: Readonly<
 		'--json': 'boolean',
 		'--modules': 'boolean',
 		'--outdir': 'value',
+		'--pages': 'boolean',
 		'--save': 'boolean',
 		'--treemap': 'value'
 	},
@@ -109,7 +110,7 @@ export const COMMAND_USAGE: readonly string[] = [
 	'doctor [--fix] [--dry-run] [--install] [--json] [--types] [--framework-only | --metadata-only | --list | --all | --package <name> | --queue | --compute [--build]] Diagnose the project and installed packages. Recover interrupted installs with --fix. Preview local repairs with --fix --dry-run. Use --fix --install to stage dependency repairs without lifecycle scripts. --types measures type-checking costs. Use --metadata-only to skip config and provider execution',
 	'env [--check] [--json] Report env vars the app reads (getEnv) and which are missing',
 	'add <framework> [--no-install] Add a framework (deps, config, starter page)',
-	'analyze [--save] [--json] [--check] [--modules] [--treemap FILE] Bundle sizes, a diff against a saved baseline, the size budgets in your config as a gate, or which modules a bundle is made of',
+	"analyze [--save] [--json] [--check] [--pages] [--modules] [--treemap FILE] Bundle sizes, a diff against a saved baseline, the size budgets in your config as a gate, every page's JavaScript following its imports, or which modules a bundle is made of",
 	'bench [--save] [--json] [--check] Build time, bundle size and render throughput, against a committed baseline',
 	'api [--open] [--json] Show the API surface or open the OpenAPI UI (@elysia/openapi)',
 	'eslint        Run ESLint (cached)',

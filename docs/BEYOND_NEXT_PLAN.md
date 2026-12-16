@@ -92,6 +92,13 @@ four layers that interact.
   and fails over budget.
 - The dev toolbar shows the current route's cost.
 
+**Status.** Built: `src/build/pageCosts.ts` follows each page's static imports (up front) and
+`import()` (later) through the built files, raw and gzipped, for all six page kinds;
+`sizeBudgets.pages` (by page name, `*` patterns) fails `absolute build` and
+`absolute analyze --check`; `absolute analyze --pages` lists them all; the toolbar's Page panel
+reads the last build's report. Keyed by page rather than URL: the build knows pages, and only the
+server knows which path renders which page.
+
 ## 5. Proof
 
 **Goal.** Claims we can show.
