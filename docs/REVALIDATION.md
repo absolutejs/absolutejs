@@ -554,19 +554,42 @@ await revalidateTag('author:ada');
   revalidated is returned but not kept, since it may have read the data
   from before. A function that throws is not cached.
 - **Where it is kept.** In memory, at most 5000 values per process, least
-  recently used dropped first. The workers of a clustered server keep
-  their own copies and hear each other's revalidations. Machines that
-  share no memory register a shared store, which is then the only copy:
+  recently used dropped first. Revalidations reach every instance: the
+  workers of a clustered server without any setup, and other machines
+  over a channel bus the app already has (below). Each instance computes
+  its own copy the first time it is asked, unless they share a blob
+  store, which lets one instance compute a value and the others read it,
+  and keeps values across restarts:
 
   ```ts
-  import { redisDataCacheStore, registerDataCacheStore } from '@absolutejs/absolute';
+  import { s3BlobStore } from '@absolutejs/blob/s3';
+  import { registerDataCacheStore } from '@absolutejs/absolute';
 
-  registerDataCacheStore(redisDataCacheStore(new Bun.RedisClient()));
+  registerDataCacheStore(s3BlobStore({ bucket: 'my-app-cache' }));
   ```
 
-  Values in a store must be what a server action can return (JSON, dates,
-  maps, sets, big integers, typed arrays). Any `{ get, set,
-  invalidateTags }` object works as a store.
+  Any `@absolutejs/blob` store works (S3, R2, MinIO, a shared disk with
+  `localBlobStore`). Values in a store must be what a server action can
+  return (JSON, dates, maps, sets, big integers, typed arrays). A
+  revalidation gives each tag a new random id in the store, and a stored
+  value is used only while its tags' ids match the ones it was written
+  with, so no clocks are compared between machines.
+- **Several machines.** Join them with the channel bus from
+  `@absolutejs/sync-bus-pg` (Postgres `LISTEN/NOTIFY`, no extra service),
+  or any `{ publish, subscribe }`:
+
+  ```ts
+  import postgres from 'postgres';
+  import { connectInstanceBus } from '@absolutejs/absolute';
+  import { createPostgresChannelBus } from '@absolutejs/sync-bus-pg';
+
+  const sql = postgres(process.env.DATABASE_URL);
+  connectInstanceBus(createPostgresChannelBus({ channel: 'absolutejs', sql }));
+  ```
+
+  It carries revalidations for cached values and for live pages alike.
+  A blob store without a bus still works, more slowly: each read then
+  asks the store whether its tags were revalidated elsewhere.
 - **Name it** with `key: '…'` when two cached functions could have the
   same source (a factory that closes over different values), or when a
   store is shared between deployments whose code differs. By default a
@@ -637,24 +660,11 @@ const readTodos = () => {
   topics are signed, and the stream accepts only topics a page this server
   served carried: a browser cannot listen for `user:42` unless it was
   shown a page that read it.
-- **Several instances.** Events are published in-process, and the instance
-  a change is made on is rarely the one holding a given page's stream. An
-  app on more than one instance shares them through a channel bus, such as
-  Postgres `LISTEN/NOTIFY` or Redis:
-
-  ```ts
-  import postgres from 'postgres';
-  import { liveHubOver, setLiveHub } from '@absolutejs/absolute';
-  import { createPostgresChannelBus } from '@absolutejs/sync-bus-pg';
-
-  const sql = postgres(process.env.DATABASE_URL);
-  setLiveHub(liveHubOver(createPostgresChannelBus({ channel: 'absolutejs_live', sql })));
-  ```
-
-  Any `{ publish, subscribe }` bus works, and so does any hub with
-  `publish(topic)` and `subscribe(topics, listener)` given to `setLiveHub`
-  directly.
-
+- **Several instances.** The workers of a clustered server share events
+  without setup. Machines share them over the channel bus given to
+  `connectInstanceBus` (see "Several machines" above), the same one that
+  carries cached-value revalidations. An app with its own hub can still
+  give it to `setLiveHub`, or `setLiveHub(liveHubOver(bus))`.
 - **Without a page to re-render.** `publishLiveTags('todos')` and
   `publishLivePath('/todos')` publish without revalidating anything.
 - **Next.js apps.** In a converted app, `cacheTag`, `revalidateTag`,

@@ -256,7 +256,8 @@ const OUTCOME_LABELS: Record<string, string> = {
 	expired: 'computed (expired)',
 	hit: 'kept',
 	miss: 'computed',
-	shared: 'shared a computation'
+	shared: 'shared a computation',
+	stored: 'read from the store'
 };
 
 const listOf = (items: unknown) =>

@@ -17,7 +17,7 @@ export type QueuedCookie = {
 export type DataCacheRead = {
 	key: string;
 	ms: number;
-	outcome: 'expired' | 'hit' | 'miss' | 'shared';
+	outcome: 'expired' | 'hit' | 'miss' | 'shared' | 'stored';
 	tags: string[];
 };
 

@@ -4,10 +4,14 @@ import {
 	cached,
 	cacheLife,
 	clearDataCache,
-	type RedisDataCacheClient,
-	redisDataCacheStore,
+	type DataCacheBlobStore,
 	registerDataCacheStore
 } from '../../../src/core/dataCache';
+import {
+	connectInstanceBus,
+	type InstanceBus,
+	type WorkerBusMessage
+} from '../../../src/core/workerBus';
 import {
 	getAbsoluteRequestStore,
 	runWithAbsoluteRequest
@@ -163,27 +167,21 @@ describe('cached()', () => {
 		expect(read(() => undefined)).rejects.toThrow(/keyed on its arguments/);
 	});
 
-	test('a shared store holds the values, dates intact, and drops them by tag', async () => {
-		const data = new Map<string, string>();
-		const sets = new Map<string, Set<string>>();
-		const client: RedisDataCacheClient = {
-			send: async (command: string, args: string[]) => {
-				const [key = '', ...rest] = args;
-				if (command === 'GET') return data.get(key) ?? null;
-				if (command === 'SET') data.set(key, rest[0] ?? '');
-				if (command === 'SADD')
-					sets.set(key, new Set([...(sets.get(key) ?? []), ...rest]));
-				if (command === 'SMEMBERS') return [...(sets.get(key) ?? [])];
-				if (command === 'DEL')
-					args.forEach((name) => {
-						data.delete(name);
-						sets.delete(name);
-					});
+	test('a blob store shares values between instances, dates intact', async () => {
+		const blobs = new Map<string, string>();
+		const blob: DataCacheBlobStore = {
+			get: async (key) => {
+				const text = blobs.get(key);
 
-				return 'OK';
+				return text === undefined
+					? null
+					: new TextEncoder().encode(text);
+			},
+			put: async (key, body) => {
+				blobs.set(key, body);
 			}
 		};
-		registerDataCacheStore(redisDataCacheStore(client));
+		registerDataCacheStore(blob);
 		let calls = 0;
 		const read = cached(
 			async () => {
@@ -194,11 +192,72 @@ describe('cached()', () => {
 			{ key: 'store', tags: ['stored'] }
 		);
 		const first = await read();
+		// Another instance: nothing in memory, the store has it.
 		clearDataCache();
 		const second = await read();
 		expect(second.at).toBeInstanceOf(Date);
 		expect(second.calls).toBe(first.calls);
+		expect(calls).toBe(1);
+
+		// Another machine revalidated the tag, with no bus to say so: the
+		// tag's id in the store changed, and the stored value is not used.
+		const tagObject = [...blobs.keys()].find((key) => key.includes('/t/'));
+		const tagKeys = [...blobs.keys()].filter((key) => key.includes('/t/'));
+		expect(tagObject).toBeUndefined();
 		await revalidateTag('stored');
+		const written = [...blobs.keys()].filter((key) => key.includes('/t/'));
+		expect(written.length).toBe(tagKeys.length + 1);
+		const [tagKey = ''] = written;
+		clearDataCache();
 		expect((await read()).calls).toBe(2);
+		blobs.set(tagKey, 'changed-elsewhere');
+		expect((await read()).calls).toBe(3);
+	});
+
+	test('revalidations reach the other instances over the bus, and theirs reach this one', async () => {
+		const sent: WorkerBusMessage[] = [];
+		let deliver: (message: unknown) => void = () => undefined;
+		const bus: InstanceBus = {
+			publish: (message) => {
+				sent.push(message);
+			},
+			subscribe: (onMessage) => {
+				deliver = onMessage;
+
+				return () => undefined;
+			}
+		};
+		connectInstanceBus(bus);
+		try {
+			const { calls, load } = counter();
+			const read = cached(load, { key: 'bus', tags: ['bus-tag'] });
+			await read();
+			await revalidateTag('bus-tag');
+			expect(
+				sent.some(
+					(message) =>
+						message.channel === 'data-cache' &&
+						JSON.stringify(message.payload).includes('bus-tag')
+				)
+			).toBe(true);
+			await read();
+			expect(calls.length).toBe(2);
+			// Another machine's revalidation, heard over the bus.
+			deliver({
+				channel: 'data-cache',
+				mark: 'absolutejs:worker-bus',
+				origin: 'another-machine',
+				payload: { ids: {}, tags: ['bus-tag'] }
+			});
+			await read();
+			expect(calls.length).toBe(3);
+			// This instance's own message coming back is ignored.
+			const [own] = sent;
+			deliver(own);
+			await read();
+			expect(calls.length).toBe(3);
+		} finally {
+			connectInstanceBus(undefined);
+		}
 	});
 });
