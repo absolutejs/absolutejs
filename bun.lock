@@ -13,6 +13,7 @@
         "@absolutejs/deploy": "0.34.2",
         "@absolutejs/devices": "0.7.2",
         "@absolutejs/devices-capacitor": "0.8.2",
+        "@absolutejs/doctor": "0.2.0",
         "@absolutejs/http": "0.0.2",
         "@absolutejs/pwa": "^0.18.2",
         "@absolutejs/vue-check": ">=0.4.0 <0.5.0",
@@ -431,6 +432,8 @@
     "@absolutejs/devices-expo": ["@absolutejs/devices-expo@0.0.13", "", { "dependencies": { "@react-native-async-storage/async-storage": "2.2.0", "expo-application": "~57.0.2", "expo-device": "~57.0.1", "expo-linking": "~57.0.8", "expo-localization": "~57.0.1", "expo-network": "~57.0.1" }, "peerDependencies": { "@absolutejs/devices": "^0.7.0", "expo": ">=57 <58", "expo-clipboard": ">=57 <58", "expo-document-picker": ">=57 <58", "expo-file-system": ">=57 <58", "expo-haptics": ">=57 <58", "expo-image-manipulator": ">=57 <58", "expo-image-picker": ">=57 <58", "expo-location": ">=57 <58", "expo-navigation-bar": ">=57 <58", "expo-notifications": ">=57 <58", "expo-sharing": ">=57 <58", "expo-status-bar": ">=57 <58", "react-native": ">=0.86 <0.87" }, "optionalPeers": ["expo-clipboard", "expo-document-picker", "expo-file-system", "expo-haptics", "expo-image-manipulator", "expo-image-picker", "expo-location", "expo-navigation-bar", "expo-notifications", "expo-sharing", "expo-status-bar"] }, "sha512-Q743g2e71I2Y1BM4XkcUIIKg0D+KjyQaKSGlEKjcQ7gYn4YSW3RsOU5w0ODNNDDj/2CviLdYq5QqHKkFDaMryw=="],
 
     "@absolutejs/dispatch": ["@absolutejs/dispatch@0.9.5", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@absolutejs/reliability": "^0.1.2", "@absolutejs/telemetry": "^0.4.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/audit": ">=0.0.1 <0.3.0" }, "optionalPeers": ["@absolutejs/audit"] }, "sha512-C6L5wgf5+yYE4tMYBsTIG6wp7vDZhpljMf0udltcoOFR89gZ+/70MEcpB+RkqjWTmbhflUMld177fDz+8HsfBw=="],
+
+    "@absolutejs/doctor": ["@absolutejs/doctor@0.2.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "semver": "^7", "typebox": "^1.4.8" }, "bin": { "absolute-doctor": "dist/cli.js" } }, "sha512-PWVBPbITSDJaqWj1RL87cYvYFzJ2la6XHw0kTKBTxIB3ZDVqhIwO90km4+84xPpkto+X3WTITDOoJzdizv9MJg=="],
 
     "@absolutejs/fixture-capacitor-android-authenticated-release": ["@absolutejs/fixture-capacitor-android-authenticated-release@workspace:tests/fixtures/capacitor-android-authenticated-release"],
 
@@ -2829,6 +2832,8 @@
     "zustand": ["zustand@5.0.12", "", { "peerDependencies": { "@types/react": ">=18.0.0", "immer": ">=9.0.6", "react": ">=18.0.0", "use-sync-external-store": ">=1.2.0" }, "optionalPeers": ["@types/react", "immer", "react", "use-sync-external-store"] }, "sha512-i77ae3aZq4dhMlRhJVCYgMLKuSiZAaUPAct2AksxQ+gOtimhGMdXljRT21P5BNpeT4kXlLIckvkPM029OljD7g=="],
 
     "@absolutejs/auth/typebox": ["typebox@1.4.3", "", {}, "sha512-u3nyf7ZciAv1GOijVpI0TDt9At5wmEi7lSHSlRrnjuThv1DcB7fgGBqqrz+fGZ54jAfTpOOX0JXwxSIg3pnxQA=="],
+
+    "@absolutejs/doctor/semver": ["semver@7.8.5", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA=="],
 
     "@absolutejs/fixture-capacitor-android-authenticated-release/@absolutejs/devices": ["@absolutejs/devices@0.7.0", "", {}, "sha512-yRMk/Fvyiv/n7btoDmS2YNos3uZ4URxpV6zsJ71bZaFVCR/rqwma1rhonluj15yBMWUhhwWF3jb2avfEZynzWw=="],
 

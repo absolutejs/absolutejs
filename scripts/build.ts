@@ -215,6 +215,7 @@ const SERVER_ENTRY_POINTS = [
 
 const EXTERNALS = [
 	'@absolutejs/compute/*',
+	'@absolutejs/doctor',
 	'react',
 	'react-dom',
 	'react-router',

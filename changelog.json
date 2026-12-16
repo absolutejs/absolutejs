@@ -5,6 +5,85 @@
 		{
 			"changes": [
 				{
+					"kind": "breaking",
+					"migration": {
+						"instruction": "Replace `createTypedIsland(islandRegistry)` with the framework's own `Island`, and declare the registry once beside it so `Island` is checked against it: `declare module '@absolutejs/absolute/islands' { interface IslandRegistration { registry: typeof islandRegistry } }`.",
+						"manual": true
+					},
+					"summary": "`createTypedIsland` is removed from every framework: `<Island>` itself is typed once the registry is declared",
+					"symbols": [
+						"createTypedIsland",
+						"IslandRegistration"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Every `@absolutejs/absolute` export lists its types first. With `browser` or `import` ahead of them, a checker that resolves with that condition and allows JavaScript (`allowJs`, or svelte-check's `browser` condition) read the built bundle in place of the declarations: types it inferred from JavaScript, and none of the type-only exports.",
+					"symbols": [
+						"ImageComponent"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "A file route's server module can `export const client = 'none'`, in React, Svelte, Vue and Angular: the page is rendered on the server and sent with no JavaScript of its own, as a page handler's `client: 'none'` does — no hydration, no page bundle built — while its islands still hydrate and its forms still post. For pages that are content, the shape a React Server Component page has. The build reads it from the source, so it is written as the literal; another form of `client`, `client` on an HTML or HTMX route, and `client = 'none'` beside `ssr = false` are each reported.",
+					"symbols": [
+						"FileRouteDefinition",
+						"FileRouteRenderInput",
+						"FileRouteServerModule"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Inspect direct package manifests and run trusted providers with absolute doctor. Use --metadata-only to skip config and provider execution, --framework-only for existing checks and --package for focused reports."
+				},
+				{
+					"kind": "added",
+					"summary": "`<Island>` is checked against your island registry in React, Svelte, Vue and Angular pages: an island that is not registered, a prop of the wrong type, an extra prop or a missing one is a type error, reported by `absolute typecheck` and in the editor. Declare the registry once, beside it: `declare module '@absolutejs/absolute/islands' { interface IslandRegistration { registry: typeof islandRegistry } }`. The type comes from the registry's source, so it is current the moment the file is saved, with no build. Until it is declared, `<Island>` takes anything, as before. An Angular island's props are its inputs — signal `input()`s and `model()`s, or the data fields of a component that uses `@Input()` — all optional, since an input's type does not say whether it is required.",
+					"symbols": [
+						"AngularIslandProps",
+						"Island",
+						"IslandComponentName",
+						"IslandFrameworkName",
+						"IslandPropsOf",
+						"IslandRegistration",
+						"IslandRenderProps",
+						"RegisteredIslandRegistry",
+						"UnregisteredIslandRenderProps"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Svelte's published `Island.svelte` declaration imported its props type from a module that does not export it, so its props were `any`; it imports them from the types that do. The `@absolutejs/absolute/islands` export lists its types first, so a checker that resolves with the `browser` condition (svelte-check) sees its type-only exports, which the browser bundle does not carry. `absolute typecheck` adds the island registry named in absolute.config.ts to its svelte-check and Angular checks, which read only their framework's folders and so never saw it. An Angular build error now names its file, line and column, where it gave only the message."
+				},
+				{
+					"kind": "added",
+					"summary": "In development, a Vue or Angular island given a prop it does not declare says so in the server log, once, naming the prop and what happens to it (an Angular island ignores it; a Vue island passes it on as an attribute). Production ignores it at no cost. An Angular island's undeclared props are now dropped on the server, as the browser already did, instead of Angular's NG0303 message."
+				},
+				{
+					"kind": "breaking",
+					"migration": {
+						"instruction": "Give each `handleVuePageRequest` the page — `handleVuePageRequest<typeof Page>({ … })` with `import type Page from './pages/Page.vue'`, or pass `Page` — and each `handleAngularPageRequest` its request context type — `handleAngularPageRequest<Page.Context>({ … })`, or `handleAngularPageRequest<NoRequestContext>({ … })` for a page that reads none. A call without one is a type error that says so.",
+						"manual": true
+					},
+					"summary": "`handleVuePageRequest` and `handleAngularPageRequest` need the page's type, as `handleSveltePageRequest` does: without one there was nothing to check `props` or `requestContext` against, and any value passed",
+					"symbols": [
+						"handleAngularPageRequest",
+						"handleVuePageRequest",
+						"NoRequestContext",
+						"PageTypeRequired"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "`absolute typecheck` in a workspace reads each service as `absolute workspace dev` runs it: a service's own config file (`config`) is loaded, and its directories and island registry are found in its folder (`cwd`), not the workspace root. Before, a service kept in its own folder had no pages for the check — `asset(manifest, …)` accepted any key — and its Svelte and Angular directories were looked for in the wrong place."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.20.0-beta.514"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Update Compute to 0.11.1 for opt-in Cargo downloads and workspace migration of custom native tasks."
 				}

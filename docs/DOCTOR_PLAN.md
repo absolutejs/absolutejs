@@ -4,7 +4,7 @@ The first rollout will give AbsoluteJS and standalone Bun projects the same way 
 
 ## Implementation status
 
-[Doctor 0.1.0](https://github.com/absolutejs/doctor) implements the standalone metadata checks. Install it with `bun add -d @absolutejs/doctor` and run `bun run absolute-doctor --list`. With Queue installed, `bun run absolute-doctor --queue --json` checks the package contract and peer requirements. The existing framework binary still uses its original checks. Compute has no published manifest yet. Its specialized checks arrive in phase 3.
+[Doctor 0.1.0](https://github.com/absolutejs/doctor) implements the standalone metadata checks. Install it with `bun add -d @absolutejs/doctor` and run `bun run absolute-doctor --list`. With Queue installed, `bun run absolute-doctor --queue --json` checks the package contract and peer requirements. Doctor 0.2 adds executable providers. The framework adapter combines both sets of checks and retains the original command through `--framework-only`. Compute has no published manifest yet. Its specialized checks arrive in phase 3.
 
 ## Target user experience
 
@@ -46,16 +46,16 @@ Evidence from the first build is available in [the cross-platform CI run](https:
 
 ### 2. Framework adapter and executable providers
 
-Start with a compatibility PR in AbsoluteJS. Add tests around the existing `runDoctor` output before touching the runner. Extract a framework adapter returning findings, then let the command compose them with Doctor's `diagnose` output. Move selector parsing and text rendering from the standalone CLI into reusable functions in Doctor. Compare the same temporary app under both binaries, with JSON output, one broken peer and no changes to the working tree. Ship the metadata adapter independently of executable providers. Preserve a framework-only fallback.
+Compatibility work in AbsoluteJS. Add tests around the existing `runDoctor` output before touching the runner. Extract a framework adapter returning findings, then let the command compose them with Doctor's `diagnose` output. Move selector parsing and text rendering from the standalone CLI into reusable functions in Doctor. Compare the same temporary app under both binaries, with JSON output, one broken peer and no changes to the working tree. Keep metadata checks usable independently of executable providers. Preserve a framework-only fallback.
 
-In a second PR, add the provider runner in Doctor. Require its conformance tests to pass against the packed library with a fake third-party package before adding Compute. The diagnostic host must support separate providers without a framework dependency or a hard-coded switch on package names.
+Provider runner in Doctor. Require its conformance tests to pass against the packed library with a fake third-party package before adding Compute. The diagnostic host must support separate providers without a framework dependency or a hard-coded switch on package names.
 
 
-- [ ] Freeze fixtures for `src/cli/scripts/doctor.ts`, `src/cli/usage.ts` and the Doctor docs. Add a built-in framework adapter. Preserve existing `checks`, `fixes`, `absoluteDuplicates` and optional `types` fields, labels and failure exits. Add provider details separately. Preserve existing flags, including `--types`. Run parity tests before switching the binary.
-- [ ] Define a typed provider helper and a conformance fixture. Proposed metadata is `absolutejs.doctorContract: 1` with a dedicated `./diagnostics` export. Validate versions and resolve within the declared package. Support automatic participation by any compatible direct dependency. Use type-only imports for providers where possible.
-- [ ] Run detailed package code only when applicable. Default to bounded local checks. Pass a small context containing project root, selected capabilities, cancellation and requested scope. Return structured findings and declarative fix proposals. Deduplicate by package and stable check ID. Start with sequential execution, per-provider deadlines and bounded output.
-- [ ] Treat executable providers as trusted project code, including third-party code. Use a subprocess for crash isolation, keep stdout under host control, minimize inherited secrets and terminate timed-out child trees. This alone does not enforce filesystem or network isolation. Keep a metadata-only mode for untrusted projects that bypasses config and providers. Never call manifest tools during discovery.
-- [ ] Test one provider throwing, hanging, printing secrets, returning malformed data or attempting to claim another package's identity. The rest of the report must survive and JSON must remain parseable. Block unsupported provider versions with an actionable finding.
+- [x] Freeze fixtures for `src/cli/scripts/doctor.ts`, `src/cli/usage.ts` and the Doctor docs. Add a built-in framework adapter. Preserve existing `checks`, `fixes`, `absoluteDuplicates` and optional `types` fields, labels and failure exits. Add provider details separately. Preserve existing flags, including `--types`. Run parity tests before switching the binary.
+- [x] Define a typed provider helper and a conformance fixture. Provider metadata is `absolutejs.doctorContract: 1` with a dedicated `./diagnostics` export. Validate versions and resolve within the declared package. Support automatic participation by any compatible direct dependency. Use type-only imports for providers where possible.
+- [x] Run detailed package code only when applicable. Default to bounded local checks. Pass a small context containing project root, selected capabilities, cancellation and requested scope. Return structured findings and declarative fix proposals. Deduplicate by package and stable check ID. Start with sequential execution, per-provider deadlines and bounded output.
+- [x] Treat executable providers as trusted project code, including third-party code. Use a subprocess for crash isolation, keep stdout under host control, minimize inherited secrets and terminate timed-out child trees. This alone does not enforce filesystem or network isolation. Keep a metadata-only mode for untrusted projects that bypasses config and providers. Never call manifest tools during discovery.
+- [x] Test one provider throwing, hanging, printing secrets, returning malformed data or attempting to claim another package's identity. The rest of the report must survive and JSON must remain parseable. Block unsupported provider versions with an actionable finding.
 
 ### 3. Compute as the first specialized provider
 

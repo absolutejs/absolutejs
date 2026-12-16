@@ -1,0 +1,123 @@
+import { expect, test } from 'bun:test';
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+const cli = join(import.meta.dir, '../../../src/cli/index.ts');
+const fixture = () => {
+	const root = mkdtempSync(join(tmpdir(), 'absolute-doctor-'));
+	writeFileSync(join(root, 'package.json'), '{}');
+	const run = (...args: string[]) =>
+		Bun.spawnSync([process.execPath, cli, 'doctor', ...args], {
+			cwd: root,
+			env: { ...process.env, TELEMETRY_OFF: '1' }
+		});
+	const close = () => rmSync(root, { force: true, recursive: true });
+
+	return { close, root, run };
+};
+
+test('doctor keeps framework labels, failure exit and JSON fields', () => {
+	const { close, run } = fixture();
+	try {
+		const result = run('--json');
+		if (!result.stdout.length) throw Error(result.stderr.toString());
+		expect(result.exitCode).toBe(1);
+		expect(JSON.parse(result.stdout.toString())).toMatchObject({
+			absoluteDuplicates: [],
+			checks: expect.arrayContaining([
+				expect.objectContaining({ label: 'Bun runtime', status: 'ok' }),
+				expect.objectContaining({ label: 'Config', status: 'fail' }),
+				expect.objectContaining({ label: 'Env vars' }),
+				expect.objectContaining({ label: 'Dev port' })
+			]),
+			fixes: null
+		});
+		expect(run('--help').stdout.toString()).toContain(
+			'absolute doctor [--fix]'
+		);
+	} finally {
+		close();
+	}
+});
+
+test('package mode matches standalone Doctor and skips framework configuration', () => {
+	const { close, root, run } = fixture();
+	try {
+		const dir = join(root, 'node_modules', '@vendor', 'jobs');
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(
+			join(root, 'package.json'),
+			JSON.stringify({ dependencies: { '@vendor/jobs': '1.0.0' } })
+		);
+		writeFileSync(
+			join(root, 'absolute.config.ts'),
+			"await Bun.write('loaded','1');export default {}"
+		);
+		writeFileSync(
+			join(dir, 'package.json'),
+			JSON.stringify({
+				absolutejs: { doctorContract: 1, manifestContract: 2 },
+				exports: {
+					'./diagnostics': './checks.js',
+					'./manifest.json': './manifest.json'
+				},
+				name: '@vendor/jobs',
+				version: '1.0.0'
+			})
+		);
+		writeFileSync(
+			join(dir, 'manifest.json'),
+			JSON.stringify({
+				contract: 2,
+				identity: {
+					category: 'jobs',
+					name: '@vendor/jobs',
+					tagline: 'Jobs'
+				},
+				requires: {
+					peers: [{ name: 'missing-peer-fixture', range: '^1' }]
+				},
+				settings: { type: 'object' },
+				wiring: []
+			})
+		);
+		writeFileSync(
+			join(dir, 'checks.js'),
+			"export default {contract:1,check:({scope})=>[{id:'jobs',label:'Jobs',detail:scope,status:'ok'}]}"
+		);
+		const args = ['--package', '@vendor/jobs', '--json'];
+		const standalone = join(
+			dirname(Bun.resolveSync('@absolutejs/doctor', import.meta.dir)),
+			'cli.js'
+		);
+		const reference = Bun.spawnSync(
+			[process.execPath, standalone, ...args],
+			{ cwd: root }
+		);
+		const result = run(...args);
+		expect(result.exitCode).toBe(1);
+		expect(JSON.parse(result.stdout.toString())).toEqual(
+			JSON.parse(reference.stdout.toString())
+		);
+		expect(result.stdout.toString()).toContain('focused');
+		expect(run('--list', '--json').exitCode).toBe(0);
+		expect(run('--metadata-only', '--json').stdout.toString()).toContain(
+			'Provider execution skipped'
+		);
+		expect(run('--fix', ...args).exitCode).toBe(2);
+		expect(existsSync(join(root, 'loaded'))).toBe(false);
+		expect(
+			run('--framework-only', '--json').stdout.toString()
+		).not.toContain('provider/jobs');
+		expect(run('--json').stdout.toString()).toContain('provider/jobs');
+	} finally {
+		close();
+	}
+}, 30000);
