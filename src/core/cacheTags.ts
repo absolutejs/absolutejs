@@ -2,7 +2,8 @@ import { existsSync, readdirSync, readFileSync, type Dirent } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Elysia } from 'elysia';
-import { isPrerendering } from '../utils/isPrerendering';
+import { PRERENDER_GUARDED_HEADER } from './guardProbe';
+import { isPrerenderProcess } from './prerenderProcess';
 import { isDevelopmentRuntime } from '../utils/runtimeMode';
 import { currentCacheScope } from './cacheScope';
 import { withLiveTopics } from './livePages';
@@ -131,6 +132,7 @@ const capturePrerenderResponse = async (
 	const read = encodeCacheTags(store.requestReads ?? []);
 	if (declared !== '') headers.set(CACHE_TAGS_HEADER, declared);
 	if (read !== '') headers.set(REQUEST_READS_HEADER, read);
+	if (store.prerenderGuarded) headers.set(PRERENDER_GUARDED_HEADER, '1');
 
 	return new Response(body, {
 		headers,
@@ -150,6 +152,8 @@ export const cacheTagEmitter = () =>
 				const read = encodeCacheTags(store.requestReads ?? []);
 				if (declared !== '') set.headers[CACHE_TAGS_HEADER] = declared;
 				if (read !== '') set.headers[REQUEST_READS_HEADER] = read;
+				if (store.prerenderGuarded)
+					set.headers[PRERENDER_GUARDED_HEADER] = '1';
 
 				return undefined;
 			}
@@ -249,7 +253,7 @@ export const routesTagged = (prerenderDir: string, tags: readonly string[]) => {
  * back for its tags. */
 export const wantsCacheTags = (request: Request) => {
 	if (request.headers.get(SHELL_HEADER) === null) return false;
-	if (isPrerendering()) return true;
+	if (isPrerenderProcess()) return true;
 	const token: unknown = Reflect.get(globalThis, BYPASS_TOKEN_KEY);
 
 	return (

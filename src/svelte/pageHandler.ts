@@ -1,3 +1,4 @@
+import { guardProbeAnswer } from '../core/guardProbe';
 import { answerPageSignal } from '../core/pageSignal';
 import { clientOnlyResponse } from '../core/clientOnlyPage';
 import type { PageSsrOption } from '../../types/pageRendering';
@@ -170,6 +171,8 @@ export const handleSveltePageRequest = async <
 >(
 	input: SveltePageRequestInput<Component>
 ) =>
+	// A guard probe stops here: every guard let it through (guardProbe.ts).
+	guardProbeAnswer() ??
 	withRenderSpan(
 		'render.page',
 		{ framework: 'svelte', phase: 'page' },

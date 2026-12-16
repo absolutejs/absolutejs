@@ -1,3 +1,5 @@
+import { guardProbeAnswer } from './guardProbe';
+import { isPrerendering } from '../utils/isPrerendering';
 import { recordRouteSource } from './routeSources';
 import { HTML_CONTENT_TYPE } from '../constants';
 import { Elysia, NotFound, type AnyElysia } from 'elysia';
@@ -277,6 +279,10 @@ const serveFileRoute = async (
 	// So that whatever renders an error or a 404 for this request can
 	// find this route's own, in its route folder (fileRouteRef.ts).
 	markCurrentFileRoute(route.name);
+	// A guard probe stops before `load`: the guards ran, and the page is
+	// already on disk (guardProbe.ts).
+	const probed = guardProbeAnswer();
+	if (probed) return probed;
 	let loaded: unknown;
 	try {
 		loaded = await loadProps(route, context);
@@ -365,8 +371,14 @@ const registerRoute = (
 	plugin.get(
 		route.path,
 		{
+			/* The pre-renderer captures the page past its guards: what a
+			 * page shows a signed-in visitor belongs in its dynamic slots,
+			 * and the stored page is sent only after these guards let a
+			 * visitor through (guardProbe.ts). Asking marks it guarded. */
 			beforeHandle: (context: RouteRequestContext) =>
-				beforeHandle(toFileRouteContext(context, route.catchAll))
+				isPrerendering()
+					? undefined
+					: beforeHandle(toFileRouteContext(context, route.catchAll))
 		},
 		handle
 	);

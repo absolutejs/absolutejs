@@ -1,3 +1,4 @@
+import { guardProbeAnswer } from '../core/guardProbe';
 import {
 	getBasePath,
 	withBasePath,
@@ -231,6 +232,8 @@ export const handleVuePageRequest = async <
 >(
 	input: VuePageRequestInput<Component>
 ) =>
+	// A guard probe stops here: every guard let it through (guardProbe.ts).
+	guardProbeAnswer() ??
 	withRenderSpan('render.page', { framework: 'vue', phase: 'page' }, (span) =>
 		renderVuePageRequest(input, span)
 	);

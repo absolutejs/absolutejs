@@ -1,3 +1,4 @@
+import { guardProbeAnswer } from './guardProbe';
 import { HTML_CONTENT_TYPE } from '../constants';
 import { file } from 'bun';
 import { transformCurrentStaticPageHtml } from '../build/staticIslandPages';
@@ -164,6 +165,9 @@ export const handleHTMLPageRequest = async (
 		options?.__absoluteMobile
 	);
 	if (mobileResponse) return mobileResponse;
+	// A guard probe stops here: every guard let it through (guardProbe.ts).
+	const probed = guardProbeAnswer();
+	if (probed) return probed;
 
 	return withRenderSpan(
 		'render.page',
@@ -209,6 +213,9 @@ export const handleHTMXPageRequest = async (
 		options.__absoluteMobile
 	);
 	if (mobileResponse) return mobileResponse;
+	// A guard probe stops here: every guard let it through (guardProbe.ts).
+	const probed = guardProbeAnswer();
+	if (probed) return probed;
 
 	return withRenderSpan(
 		'render.page',
