@@ -27,7 +27,9 @@ export const getIslandMarkerAttributes = (
 	props: RuntimeIslandRenderProps,
 	islandId?: string
 ): IslandMarkerAttributes => ({
-	...(props.persist === undefined
+	...(props.persist === undefined ||
+	props.persist === false ||
+	props.persist === ''
 		? {}
 		: { 'data-absolute-persist': props.persist }),
 	'data-component': props.component,

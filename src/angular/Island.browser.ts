@@ -74,7 +74,7 @@ export class Island<
 	@Input({ required: true }) component!: Name;
 	@Input({ required: true }) framework!: Framework;
 	@Input() hydrate: IslandHydrate | undefined = 'load';
-	@Input() persist: string | undefined = undefined;
+	@Input() persist: string | false | undefined = undefined;
 	/* Optional, unlike the other frameworks': an island with no props
 	 * has always been written without `[props]`, and Angular's compiler
 	 * fails the page build for a required input left out. */

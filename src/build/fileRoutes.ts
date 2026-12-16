@@ -45,6 +45,9 @@ export type ScannedFileRoute = {
 	guards?: string[];
 	/** `layout.<ext>` files wrapping this route, outermost first. */
 	layouts?: string[];
+	/** The URL each of `layouts` wraps (`/`, `/blog`), in the same order:
+	 *  what a layout's islands derive their `persist` key from. */
+	layoutScopes?: string[];
 	/** Whether the server module exports `client = 'none'`: the page is
 	 *  rendered on the server only, and its client bundle is not built. */
 	serverOnly?: true;
@@ -241,6 +244,19 @@ const isRouteCandidate = (relativePath: string) => {
  * A `(group)` folder participates like any other, which is most of why
  * groups are useful: `(marketing)/layout.tsx` wraps every page in the
  * group without adding a path segment. */
+/** The URL a layout wraps: its folder below the route root, without
+ *  `(group)` folders, which add no path segment (`(shop)/cart/layout.tsx`
+ *  wraps `/cart`). The island persist key derived from it is the same in
+ *  every framework, so the React and Svelte root layouts (`/`) rendering
+ *  the same island keep one instance across a navigation between them. */
+export const layoutScopeFor = (root: FileRouteRoot, layoutPath: string) => {
+	const segments = toPosix(relative(root.dir, dirname(layoutPath)))
+		.split('/')
+		.filter((segment) => segment !== '' && !/^\(.*\)$/.test(segment));
+
+	return `/${segments.join('/')}`;
+};
+
 export const layoutsFor = (root: FileRouteRoot, relativePath: string) => {
 	const segments = relativePath.split('/').slice(0, -1);
 	const extensions = PAGE_EXTENSIONS[root.framework];
@@ -554,7 +570,12 @@ const routesFromFile = (
 		...(mapped.catchAll === undefined ? {} : { catchAll: mapped.catchAll }),
 		...(guards.length > 0 ? { guards } : {}),
 		...(layouts.length > 0 && LAYOUT_FRAMEWORKS.has(root.framework)
-			? { layouts }
+			? {
+					layouts,
+					layoutScopes: layouts.map((layout) =>
+						layoutScopeFor(root, layout)
+					)
+				}
 			: {})
 	};
 
@@ -884,7 +905,8 @@ const renderRoute = (route: ScannedFileRoute, outputDir: string) => {
 						(layout) =>
 							`\t\t\t() => import(${quote(importSpecifier(outputDir, layout))}),`
 					),
-					`\t\t],`
+					`\t\t],`,
+					`\t\tlayoutScopes: ${JSON.stringify(route.layoutScopes ?? [])},`
 				]
 			: []),
 		`\t\tname: ${quote(route.name)},`,
@@ -1092,6 +1114,19 @@ export const fileRouteFor = (source: string) => {
 	 * module, which is all a caller here asks for — the dev server wants to
 	 * know which page a changed file is. */
 	return routesFromFile(root, relativePath, [])[0];
+};
+/** The URL a file-route layout wraps, when `source` is one (`/` for
+ *  `routes/layout.tsx`): what its islands derive a `persist` key from
+ *  (build/layoutIslandPersist.ts). */
+export const fileRouteLayoutScope = (source: string) => {
+	const absolute = isAbsolute(source) ? source : resolve(source);
+	const root = rootFor(absolute);
+	if (!root || !LAYOUT_FRAMEWORKS.has(root.framework)) return undefined;
+	const fileName = absolute.slice(absolute.lastIndexOf(sep) + 1);
+	if (!LAYOUT_RE.test(fileName)) return undefined;
+	if (!pageExtensionOf(root.framework, fileName)) return undefined;
+
+	return layoutScopeFor(root, absolute);
 };
 export const fileRouteNamed = (name: string) =>
 	[...registry().bySource.values()].find((route) => route.name === name);

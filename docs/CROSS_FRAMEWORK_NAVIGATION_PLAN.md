@@ -246,7 +246,7 @@ every navigation.
 | 2 | Teardown completeness | ~~Island dispose registry (islands unmounted with the old body)~~ **done, 0.20.0-beta.234**; ~~`__ABSOLUTE_PAGE_DISPOSE__` for HTML/HTMX pages (no-op) so they can participate~~ **done, 0.20.0-beta.235**; ~~prefetch cache on `globalThis` so a Svelte `<Link>` hover warms the React-installed layer~~ **done, 0.20.0-beta.236**; ~~dev HMR follows the swapped page (`__HMR_FRAMEWORK__`, per-page manifest)~~ **verified, 0.20.0-beta.237 — it already did**; a framework-supplied index boot function instead of `?absolute-nav=` re-imports. Exit: React ↔ Svelte ↔ HTML ↔ HTMX with islands **(rows done, 0.20.0-beta.240 — see 4f for what of "with islands" and "heap snapshot" is not)**, no leaked roots (heap snapshot), HMR edit after a soft navigation applies **(done)**. |
 | 3 | Vue + Angular | ~~Vue `<Link>` / vue-router hands off unmatched URLs~~ **verified, 0.20.0-beta.238 — it already did**; ~~Angular `routerLink` hands off unmatched URLs~~ **done, 0.20.0-beta.247 — it did not; it was a dead link, see 4e**; ~~Angular zone and platform teardown verified~~ **verified, 0.20.0-beta.239**. Exit: the Phase 1 suite for every framework pair (5×5 matrix in Playwright, prod + dev). |
 | 4 | Navigation API interception | ~~`navigate` event `intercept()` where supported (forms, `location.assign`, programmatic), click/popstate fallback elsewhere~~ **done, 0.20.0-beta.249 — see 4h**; ~~`config.navigation: true` injects `enableNavigation()` into every hydration index~~ **done, 0.20.0-beta.245**. Exit: suite passes in Chromium (Navigation API) and WebKit/Firefox (fallback) — Chromium both ways (the API removed in-browser); no WebKit/Firefox runner in CI yet. |
-| 5 | Persistent layouts | `data-absolute-persist` (2.4) plus layout-route emission. **Designed against a prototype, not yet implemented — see 4i**, which has the mechanism, the two constraints that block it and the live double-mount defect to fix first. Exit: a React navbar island keeps state (input value, open menu) across React → Svelte → Vue. |
+| 5 | Persistent layouts | `data-absolute-persist` (2.4) plus layout-route emission. ~~Designed against a prototype~~ **done**: `persist` on an island (0.20.0-beta.254, see 4i), and layout islands derive their key automatically (FILE_ROUTER_PLAN.md, layouts). Exit: a React navbar island keeps state (input value, open menu) across React → Svelte → Vue. |
 
 ## 4a. Island teardown (phase 2, shipped)
 
@@ -1038,8 +1038,8 @@ navigation matrix now goes away and back twice and counts live instances
 (mounts minus destroys) rather than mounts alone — an orphan is detached,
 so no DOM assertion can see it.
 
-Layout-route conventions emitting `persist` automatically (step 5) are
-also still open.
+Layout-route conventions emitting `persist` automatically (step 5): done,
+see step 5 below.
 
 ### Order of work for phase 5
 
@@ -1051,8 +1051,10 @@ also still open.
    an island is the region (see above).** What remains of this step is
    verification rather than design — a Vue page and an Angular page as the
    destination of a persisted island.
-5. Layout-route conventions emitting `persist` automatically, which is
-   what makes this ergonomic rather than a hand-written attribute.
+5. ~~Layout-route conventions emitting `persist` automatically~~ **done**:
+   an island in a file-route layout gets a key derived from the URL the
+   layout wraps (FILE_ROUTER_PLAN.md, layouts), the same in every
+   framework.
 
 The prototype is not in the repository. It was ~70 lines in
 `src/client/navigation.ts` plus the `keep` predicate, and the browser test

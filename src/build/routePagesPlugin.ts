@@ -1,7 +1,7 @@
 import type { BunPlugin } from 'bun';
 import { relative } from 'node:path';
 import { annotateJsxSources } from '../dev/jsxSourceLocations';
-import { splitRoutePages } from './splitRoutePages';
+import { transformReactRouteSource } from './reactRouteSource';
 import { stripHydrateRegions } from './stripHydrateRegions';
 
 /* The app's own React files (not a package's). */
@@ -39,7 +39,7 @@ export const createRoutePagesPlugin = (
 								args.path
 							).replace(/\\/g, '/')
 						);
-			const split = splitRoutePages(located, args.path);
+			const split = transformReactRouteSource(located, args.path);
 			if (split === null && located === read) return undefined;
 
 			return {

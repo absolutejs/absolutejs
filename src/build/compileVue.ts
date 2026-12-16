@@ -5,6 +5,7 @@ import { dedupeCssBlocks } from './dedupeCssBlocks';
 import { withNavigationAutoEnable } from './navigationAutoEnable';
 import { fileRouteFor } from './fileRoutes';
 import { vueModuleOutputPath } from './vueModuleOutputPath';
+import { withLayoutIslandPersist } from './layoutIslandPersist';
 import { wrapVueRouteLayouts } from './vueRouteLayouts';
 import { BASE_36_RADIX } from '../constants';
 import { existsSync } from 'node:fs';
@@ -604,8 +605,12 @@ const compileVueFileUncached = async (
 	const componentId = toKebab(fileBaseName);
 
 	vueCompileProfile.files += 1;
-	const rawSourceContent = await timed('readMs', () =>
-		file(sourceFilePath).text()
+	/* A layout's own islands get a derived `persist` key, so they keep
+	 * running across the routes under it (build/layoutIslandPersist.ts). */
+	const rawSourceContent = withLayoutIslandPersist(
+		await timed('readMs', () => file(sourceFilePath).text()),
+		sourceFilePath,
+		'vue'
 	);
 	/* A file route's layouts wrap its template in the SOURCE, before
 	 * anything else reads it: one compiled module carries the whole tree,

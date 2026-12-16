@@ -47,7 +47,9 @@
 
 	const buildFallbackMarkup = (runtimeProps: RuntimeIslandRenderProps) => {
 		const attributes: [string, string][] = [
-			...(runtimeProps.persist === undefined
+			...(runtimeProps.persist === undefined ||
+			runtimeProps.persist === false ||
+			runtimeProps.persist === ''
 				? []
 				: ([['data-absolute-persist', runtimeProps.persist]] as [
 						string,
