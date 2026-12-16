@@ -40,6 +40,7 @@ import { build as bunBuild, type BuildArtifact, Glob } from 'bun';
 import { buildFonts } from '../build/fonts/buildFonts';
 import { injectFontTags } from '../build/fonts/injectFontTags';
 import { generateManifest } from '../build/generateManifest';
+import { sharedEntryStyles } from '../build/sharedEntryStyles';
 import { writeManifestKeysDeclaration } from '../build/manifestKeys';
 import { writeRouteMapDeclaration } from '../build/routeMap';
 import { verifyAngularCoreUniqueness } from '../build/verifyAngularCoreUniqueness';
@@ -3211,6 +3212,8 @@ const buildUnlocked = async ({
 							])
 						],
 						format: 'esm',
+						// Read by sharedEntryStyles: which stylesheet each page uses.
+						metafile: true,
 						minify: !isDev,
 						naming: `[dir]/[name].[hash].[ext]`,
 						outdir: buildPath,
@@ -3930,6 +3933,7 @@ const buildUnlocked = async ({
 
 	const manifest: Record<string, string> = {
 		...(options?.baseManifest || {}),
+		...sharedEntryStyles(reactClientResult?.metafile),
 		...generateManifest(
 			[
 				...serverOutputs,
