@@ -43,11 +43,11 @@ describe('the capture header', () => {
 
 	test('is honoured on the server’s own signed capture', () => {
 		const request = new Request('http://localhost/about', {
-			headers: {
-				[PRERENDER_LOCALE_HEADER]: 'fr',
-				'X-Absolute-Partial-Shell': '1',
-				[PRERENDER_BYPASS_HEADER]: PRERENDER_BYPASS_TOKEN
-			}
+			headers: new Headers([
+				[PRERENDER_LOCALE_HEADER, 'fr'],
+				[PRERENDER_BYPASS_HEADER, PRERENDER_BYPASS_TOKEN],
+				['X-Absolute-Partial-Shell', '1']
+			])
 		});
 
 		expect(capturedLocale(request)).toBe('fr');
