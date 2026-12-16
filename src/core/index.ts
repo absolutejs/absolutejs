@@ -9,6 +9,18 @@ export { cookies, headers } from './requestHelpers';
 export { revalidateAll, revalidatePath, revalidateTag } from './revalidate';
 export { cacheTag } from './cacheTags';
 export {
+	cached,
+	cacheLife,
+	redisDataCacheStore,
+	registerDataCacheStore
+} from './dataCache';
+export type {
+	CachedOptions,
+	CacheLifeProfile,
+	DataCacheStore,
+	RedisDataCacheClient
+} from './dataCache';
+export {
 	liveHubOver,
 	publishLivePath,
 	publishLiveTags,

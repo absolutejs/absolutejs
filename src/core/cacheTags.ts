@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Elysia } from 'elysia';
 import { isPrerendering } from '../utils/isPrerendering';
+import { currentCacheScope } from './cacheScope';
 import { withLiveTopics } from './livePages';
 import { filenameToRoute } from './prerenderPaths';
 import {
@@ -91,11 +92,17 @@ const tagFilesIn = (directory: string, prefix = ''): string[] => {
  *      });
  *
  *  Call it beside the read, from a loader, a route's `load`, a handler
- *  or anything they call. It matters only for a page that is
- *  pre-rendered; anywhere else, and outside a request, it does nothing,
- *  so a loader can declare its tags unconditionally. */
+ *  or anything they call. The tag reaches whatever holds the data: a
+ *  pre-rendered page is re-rendered, an open page refreshes (live
+ *  pages), and inside `cached()` the cached value is dropped. Outside a
+ *  request and a cached function it does nothing, so a loader can
+ *  declare its tags unconditionally. */
 export const cacheTag = (...tags: string[]) => {
 	tags.forEach(assertTag);
+	// Inside `cached()`, the tags are the cached value's as well
+	// (dataCache.ts).
+	const scope = currentCacheScope();
+	tags.forEach((tag) => scope?.tags.add(tag));
 	const store = getAbsoluteRequestStore();
 	if (!store) return;
 	const declared = store.cacheTags ?? new Set<string>();

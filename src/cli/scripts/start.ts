@@ -4,6 +4,7 @@ import { withStaticLocales } from '../../utils/staticLocales';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { resolveClusterPlan } from '../../core/clusterPlan';
+import { isWorkerBusMessage } from '../../core/workerBus';
 import type { ClusterConfig } from '../../../types/cluster';
 import type { StaticConfig } from '../../../types/build';
 import type { DbScripts } from '../../../types/cli';
@@ -358,13 +359,29 @@ const runPreparedServer = async ({
 					: {}),
 				...(configPath ? { ABSOLUTE_CONFIG: configPath } : {})
 			},
+			/* Workers share nothing in memory, so what one of them changes
+			 * (a cached value cleared, a live page told to refresh) is
+			 * passed to the others (core/workerBus.ts). */
+			...(clusterPlan.workers > 1
+				? {
+						ipc: (message: unknown, from: Bun.Subprocess) => {
+							if (!isWorkerBusMessage(message)) return;
+							workers
+								.filter((worker) => worker !== from)
+								.forEach((worker) => worker.send(message));
+						}
+					}
+				: {}),
 			stderr: 'inherit',
 			stdin: 'inherit',
 			stdout: 'inherit'
 		});
 
-	const workers = Array.from({ length: clusterPlan.workers }, (_, index) =>
-		spawnWorker(index)
+	const workers: Bun.Subprocess[] = [];
+	workers.push(
+		...Array.from({ length: clusterPlan.workers }, (_, index) =>
+			spawnWorker(index)
+		)
 	);
 	/* The registry, the telemetry and the cleanup below all predate
 	 * clustering and speak of one child. The first worker stands for the
