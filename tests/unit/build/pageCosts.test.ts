@@ -2,7 +2,6 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { gzipSync } from 'node:zlib';
 import { measurePageCosts } from '../../../src/build/pageCosts';
 import { evaluatePageBudgets } from '../../../src/utils/sizeBudgets';
 
@@ -39,7 +38,7 @@ write(
 	})
 );
 
-const gz = (text: string) => gzipSync(text).byteLength;
+const gz = (text: string) => Bun.gzipSync(text).byteLength;
 
 describe('measurePageCosts', () => {
 	const report = measurePageCosts(root);

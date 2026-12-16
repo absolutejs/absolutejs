@@ -1,6 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { gzipSync } from 'node:zlib';
 
 /* What each page costs a browser in JavaScript, measured on a production
  * build.
@@ -72,7 +71,7 @@ const readFile = (buildDir: string, file: string) => {
 					statSync(path).isFile()
 			);
 	const size: FileSize = {
-		gzip: gzipSync(code).byteLength,
+		gzip: Bun.gzipSync(code).byteLength,
 		imports: onDisk('import-statement'),
 		lazy: onDisk('dynamic-import'),
 		raw: Buffer.byteLength(code)
