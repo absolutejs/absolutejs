@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { splitRoutePages } from '../build/splitRoutePages';
+import { transformReactRouteSource } from '../build/reactRouteSource';
 
 const REACT_SOURCE = /\.[jt]sx$/;
 
@@ -13,5 +13,5 @@ export const readServerSource = (path: string) => {
 	if (!REACT_SOURCE.test(path) || path.includes('node_modules'))
 		return source;
 
-	return splitRoutePages(source, path) ?? source;
+	return transformReactRouteSource(source, path) ?? source;
 };

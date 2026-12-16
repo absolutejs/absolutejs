@@ -1,3 +1,4 @@
+import { withLayoutIslandPersist } from './layoutIslandPersist';
 import { existsSync, readFileSync, promises as fs } from 'fs';
 import { splitAngularRoutePages } from '../angular/splitRoutePages';
 import {
@@ -711,6 +712,14 @@ const precomputeAotResourceTransforms = async (
 		transformedSource =
 			splitAngularRoutePages(transformedSource, resolvedPath) ??
 			transformedSource;
+		/* A layout's own islands get a derived `persist` key, so they keep
+		 * running across the routes under it (build/layoutIslandPersist.ts).
+		 * After `inlineResources`, so a `templateUrl` layout is keyed too. */
+		transformedSource = withLayoutIslandPersist(
+			transformedSource,
+			resolvedPath,
+			'angular'
+		);
 		/* A file route's layouts, wrapped around its template here rather
 		 * than at render time — after `inlineResources`, because a page
 		 * written with `templateUrl` has an inline `template` only once
@@ -2030,6 +2039,8 @@ export const compileAngularFileJIT = async (
 		// (angular/splitRoutePages.ts).
 		sourceCode =
 			splitAngularRoutePages(sourceCode, actualPath) ?? sourceCode;
+		// A layout's islands, keyed to persist as in the AOT build.
+		sourceCode = withLayoutIslandPersist(sourceCode, actualPath, 'angular');
 		/* A file route's layouts, as in the AOT build. Nothing has to
 		 * visit the layouts here: the import scan below reads the source
 		 * AFTER this transform, so the injected import is followed like

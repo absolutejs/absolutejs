@@ -2,7 +2,7 @@ import { isAbsoluteCustomElement } from '../utils/vueCustomElements';
 import { CLIENT_MODULE_PREFIX, clientModuleBootstrap } from './clientModuleHmr';
 import { BASE_36_RADIX, UNFOUND_INDEX } from '../constants';
 import { lowerSvelteRoutePages } from '../svelte/lowerRoutePages';
-import { splitRoutePages } from '../build/splitRoutePages';
+import { transformReactRouteSource } from '../build/reactRouteSource';
 import {
 	annotateJsxSources,
 	sourceLocationsEnabled
@@ -799,7 +799,7 @@ const transformReactFile = (
 			? annotateJsxSources(written, relPath)
 			: written;
 	const raw = ownFile
-		? (splitRoutePages(original, filePath) ?? original)
+		? (transformReactRouteSource(original, filePath) ?? original)
 		: original;
 	const valueExports = tsxTranspiler.scan(raw).exports;
 	let transpiled = reactTranspiler.transformSync(raw);

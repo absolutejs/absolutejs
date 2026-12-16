@@ -26,7 +26,7 @@ type RawIslandProps = {
 	hydrate?: unknown;
 	/** `persist` key, carried through so it reaches the island's marker
 	 *  attributes — the navigation layer reads it off the element. */
-	persist?: string | undefined;
+	persist?: string | false | undefined;
 	props: unknown;
 };
 

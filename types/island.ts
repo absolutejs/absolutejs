@@ -230,8 +230,12 @@ export type RuntimeIslandRenderProps = {
 	 *  running — it is never unmounted and never hydrated twice — so a
 	 *  navbar keeps its open menu, a player keeps playing and a form keeps
 	 *  what was typed into it. A page that renders no island with the key
-	 *  tears it down like any other. */
-	persist?: string;
+	 *  tears it down like any other.
+	 *
+	 *  An island written in a file-route layout persists without one: the
+	 *  build derives its key from the URL the layout wraps. `false` opts
+	 *  such an island out. */
+	persist?: string | false;
 	props: Record<string, unknown>;
 };
 
@@ -242,7 +246,7 @@ export type TypedIslandRenderProps<T extends IslandRegistryInput> = {
 			framework: Framework;
 			hydrate?: IslandHydrate;
 			/** See `RuntimeIslandRenderProps['persist']`. */
-			persist?: string;
+			persist?: string | false;
 			props: IslandRegistryProps<T, Framework, Component>;
 		};
 	}[IslandRegistryComponent<T, Framework>];
@@ -255,7 +259,7 @@ export type UnregisteredIslandRenderProps = {
 	framework: IslandFramework;
 	hydrate?: IslandHydrate;
 	/** See `RuntimeIslandRenderProps['persist']`. */
-	persist?: string;
+	persist?: string | false;
 	props: Record<string, unknown>;
 };
 

@@ -138,8 +138,20 @@ export const server = new Elysia()
   4.3 compose to, and `tests/integration/server/react-route-layouts-browser`
   is the evidence (mount count, destroy flag and carried DOM state, not
   "the island is still on the page", which a re-created one satisfies).
-  An automatically derived key is still open: the key is written once, in
-  the layout, but it is written.
+  **The key is derived (built, every framework).** An island written in a
+  layout file with no `persist` gets `layout:<scope>:<framework>:<component>`
+  from the build (`build/layoutIslandPersist.ts`), `<scope>` being the URL
+  the layout wraps without `(group)` folders, and `#2`, `#3`… for repeats of
+  one component in one layout. The key leaves out the layout's own
+  framework, so the React and Svelte root layouts (both `/`) rendering the
+  same island hand ONE instance across. Only static tags are keyed
+  (`framework` and `component` as plain strings); an explicit key wins and
+  `persist={false}` / `:persist="false"` / `[persist]="false"` opts out. A
+  kept island still gets the incoming page's props, so a layout island that
+  shows per-route data stays current. Evidence:
+  `tests/integration/server/layout-island-persist-browser.test.ts` (one
+  instance across React → Svelte → Vue → Angular root layouts, a nested
+  layout's island torn down on leaving it, an opted-out island re-created).
 - **Nested layouts (built: every framework with a component model).**
   Angular wraps them in the page's source, where Svelte and Vue do, and
   for the same reason — one compiled module serves both the server render

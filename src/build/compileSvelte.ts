@@ -17,6 +17,7 @@ import { env } from 'node:process';
 import { write, file, Transpiler } from 'bun';
 import { resolvePackageImport } from './resolvePackageImport';
 import { fileRouteFor } from './fileRoutes';
+import { withLayoutIslandPersist } from './layoutIslandPersist';
 import { wrapSvelteRouteLayouts } from './svelteRouteLayouts';
 
 /* The specifier the page uses to import a layout: a relative path from the
@@ -314,18 +315,21 @@ export const compileSvelte = async (
 		 * The injected imports are also what make the layouts compile —
 		 * children are discovered from a route's imports below. */
 		const layouts = fileRouteFor(src)?.layouts ?? [];
+		/* A layout's own islands get a derived `persist` key, so they keep
+		 * running across the routes under it (build/layoutIslandPersist.ts). */
+		const source = withLayoutIslandPersist(onDisk, src, 'svelte');
 		const raw =
 			layouts.length > 0
 				? (wrapSvelteRouteLayouts(
-						onDisk,
+						source,
 						{
 							specifiers: layouts.map((layout) =>
 								layoutSpecifier(src, layout)
 							)
 						},
 						parse
-					) ?? onDisk)
-				: onDisk;
+					) ?? source)
+				: source;
 		const islandMetadataExports = buildIslandMetadataExports(raw);
 
 		// Check if source is unchanged since last compilation. Disk-check
