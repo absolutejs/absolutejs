@@ -63,6 +63,13 @@ const currentEntry = () => {
 	return isObject(entry) ? entry : undefined;
 };
 
+/** Adds to the head tags the current request's route asked for, after
+ *  its metadata's. Does nothing outside a request. */
+export const appendCurrentRouteHead = (tags: readonly NotedHeadTag[]) => {
+	const entry = currentEntry();
+	if (entry) heads().set(entry, [...(heads().get(entry) ?? []), ...tags]);
+};
+
 /** The page name of the file route this request is being served by,
  *  when it is one. */
 export const currentFileRoute = () => {
