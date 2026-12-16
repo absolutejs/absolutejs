@@ -6,7 +6,6 @@ export { usePrefetch } from './prefetch';
 export type { UsePrefetchOptions } from './prefetch';
 export { useResource } from './resource';
 export type { SvelteResource } from './resource';
-export { createTypedIsland } from './createIsland';
 export { useIslandStore } from './islandStore';
 export { renderIsland } from './renderIsland';
 export {

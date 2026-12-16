@@ -107,6 +107,16 @@ export default defineConfig([
 		}
 	},
 	{
+		// An app declares its island registry by merging into this
+		// interface (`declare module '@absolutejs/absolute'`); only an
+		// interface merges, so this one file cannot use a type alias.
+		files: ['types/islandRegistration.ts'],
+		rules: {
+			'@typescript-eslint/consistent-type-definitions': 'off',
+			'@typescript-eslint/no-empty-object-type': 'off'
+		}
+	},
+	{
 		files: ['**/*.{js,mjs,cjs,json,ts,tsx,jsx}'],
 		ignores: ['node_modules/**'],
 		languageOptions: {
@@ -298,6 +308,17 @@ export default defineConfig([
 		files: ['src/constants.ts'],
 		rules: {
 			'absolute/sort-exports': 'off'
+		}
+	},
+	{
+		// Node and TypeScript take the first matching condition of an
+		// `exports` entry in the order written, and TypeScript requires
+		// `types` first: sorted, `browser` came first and a checker resolving
+		// with it (svelte-check) got the browser bundle in place of the
+		// declarations. Key order in package.json carries meaning.
+		files: ['package.json'],
+		rules: {
+			'absolute/sort-keys-fixable': 'off'
 		}
 	},
 	{

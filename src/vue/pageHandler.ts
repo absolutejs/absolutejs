@@ -1,6 +1,9 @@
 import { insertBeforeMarker } from '../utils/insertBeforeMarker';
 import { clientOnlyResponse } from '../core/clientOnlyPage';
-import type { PageSsrOption } from '../../types/pageRendering';
+import type {
+	PageSsrOption,
+	PageTypeRequired
+} from '../../types/pageRendering';
 import {
 	clearingSetupStateOnFailure,
 	clearLeakedVueSetupState
@@ -124,7 +127,11 @@ type VuePageClientMode =
 	| { client?: 'auto'; indexPath: string };
 
 export type VuePageRequestInput<Component extends VueComponent> =
-	VuePageRenderOptions &
+	/* Neither `Page` nor a type argument: nothing to check props against. */
+	([Component] extends [never]
+		? PageTypeRequired<'Give handleVuePageRequest the page: handleVuePageRequest<typeof Page>({ … }), or pass `Page`.'>
+		: unknown) &
+		VuePageRenderOptions &
 		VuePageClientMode & {
 			/** @internal Build-generated mobile identity. Application code must not set this. */
 			__absoluteMobile?: AbsoluteMobileBuildPageMetadata;
@@ -140,9 +147,11 @@ export type VuePageRequestInput<Component extends VueComponent> =
 			 *  handler source at registration time, so only literal-object
 			 *  values are honoured. */
 			sitemap?: import('../../types/sitemap').PageHandlerSitemapMetadata;
-		} & (keyof VuePropsOf<Component> extends never
-			? { props?: NoInfer<VuePropsOf<Component>> }
-			: { props: NoInfer<VuePropsOf<Component>> });
+		} & ([Component] extends [never]
+			? { props?: unknown }
+			: keyof VuePropsOf<Component> extends never
+				? { props?: NoInfer<VuePropsOf<Component>> }
+				: { props: NoInfer<VuePropsOf<Component>> });
 type GenericVueComponent = VueComponent;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null;
@@ -211,7 +220,9 @@ const clientOnlyVuePage = ({
 	});
 };
 
-export const handleVuePageRequest = async <Component extends VueComponent>(
+export const handleVuePageRequest = async <
+	Component extends VueComponent = never
+>(
 	input: VuePageRequestInput<Component>
 ) =>
 	withRenderSpan('render.page', { framework: 'vue', phase: 'page' }, (span) =>
@@ -325,7 +336,7 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 		? (insertBeforeMarker(cssHeadTag, '</head>', pageCss.runtimeCss) ??
 			cssHeadTag)
 		: cssHeadTag;
-	const maybeProps = input.props;
+	const maybeProps = isRecord(input.props) ? input.props : undefined;
 	if (resolvedPagePath === '') {
 		throw new Error(`Asset "${pageName || 'Page'}" not found in manifest.`);
 	}

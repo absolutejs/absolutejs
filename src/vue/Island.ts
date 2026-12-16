@@ -21,6 +21,11 @@ import {
 } from '../core/islandSlotSources';
 import { readCspNonce } from '../utils/cspNonceRef';
 import {
+	VUE_ISLAND_PROPS,
+	type VueIslandComponent,
+	type VueIslandProps
+} from './islandComponentType';
+import {
 	claimInlineIslandStyleLink,
 	hydratedIslandStyleLink,
 	withIslandStyleLink
@@ -34,45 +39,17 @@ const defineRuntimeIslandComponent = (
 		slots: IslandSlots
 	) => () => VNode | VNode[]
 ) =>
-	defineComponent({
-		name: 'AbsoluteIsland',
-		props: {
-			component: {
-				required: true,
-				type: String
-			},
-			framework: {
-				required: true,
-				type: String
-			},
-			/* A mode word, or `{ media: '…' }`. */
-			hydrate: {
-				required: false,
-				type: [String, Object]
-			},
-			/* The `persist` key the navigation layer matches on. Declared
-			   here as well as in the shared marker attributes: an undeclared
-			   prop never reaches `setup`, so Vue's own island markup would
-			   drop the key and a persisted island arriving on a Vue page
-			   would have nothing to be matched against. */
-			persist: {
-				required: false,
-				type: String
-			},
-			/* Accept either an object (the Vue-idiomatic
-			   `:props="{ ... }"` form) or a JSON-serialized string
-			   (mirrors the HTML `<absolute-island>` surface, so the
-			   same template fragment is portable across hosts).
-			   `normalizeRuntimeIslandRenderProps` validates the
-			   shape at runtime. */
-			props: {
-				required: false,
-				type: [Object, String]
-			}
-		},
-		setup: (rawProps, { slots }) =>
-			setup(normalizeRuntimeIslandRenderProps(rawProps), slots)
-	});
+	/* `props` arrives as an object (the Vue-idiomatic `:props="{ … }"`)
+	   or as JSON (as `<absolute-island>` takes it, so one template
+	   fragment works in either host); `normalizeRuntimeIslandRenderProps`
+	   checks it. `persist` has to be declared: an undeclared prop never
+	   reaches `setup`, so Vue's own island markup would drop the key the
+	   navigation layer matches on. */
+	defineComponent(
+		(rawProps: VueIslandProps, { slots }) =>
+			setup(normalizeRuntimeIslandRenderProps(rawProps), slots),
+		{ name: 'AbsoluteIsland', props: VUE_ISLAND_PROPS }
+	);
 
 /* Slot content (`<template #first>…</template>`) is rendered in the page's
  * own render, so every `provide` above the `<Island>` reaches it: right
@@ -99,36 +76,38 @@ const slotSources = (key: string, slots: IslandSlots) => [
 	})
 ];
 
-export const Island = defineRuntimeIslandComponent((props, slots) => {
-	const isBrowser = typeof window !== 'undefined';
-	const ssrContext = isBrowser ? undefined : useSSRContext();
-	let markerAttributes = getIslandMarkerAttributes(props);
-	let html = '';
-	let styleLink = isBrowser ? hydratedIslandStyleLink(props) : null;
-	const hasSlots = Object.keys(slots).length > 0;
-	const key = hasSlots && !isBrowser ? nextIslandSlotKey() : undefined;
+export const Island: VueIslandComponent = defineRuntimeIslandComponent(
+	(props, slots) => {
+		const isBrowser = typeof window !== 'undefined';
+		const ssrContext = isBrowser ? undefined : useSSRContext();
+		let markerAttributes = getIslandMarkerAttributes(props);
+		let html = '';
+		let styleLink = isBrowser ? hydratedIslandStyleLink(props) : null;
+		const hasSlots = Object.keys(slots).length > 0;
+		const key = hasSlots && !isBrowser ? nextIslandSlotKey() : undefined;
 
-	onServerPrefetch(async () => {
-		const result = await renderIslandResult(
-			requireCurrentIslandRegistry(),
-			props
-		);
-		({ attributes: markerAttributes, html } = result);
-		styleLink = claimInlineIslandStyleLink(ssrContext, props);
-	});
-
-	return () => {
-		const preserved = isBrowser ? preserveIslandMarkup(props) : null;
-		const marker = h('div', {
-			...(preserved?.attributes ?? markerAttributes),
-			...(key ? { [ISLAND_SLOT_OWNER_ATTRIBUTE]: key } : {}),
-			'data-allow-mismatch': '',
-			innerHTML: isBrowser ? preserved?.innerHTML : html
+		onServerPrefetch(async () => {
+			const result = await renderIslandResult(
+				requireCurrentIslandRegistry(),
+				props
+			);
+			({ attributes: markerAttributes, html } = result);
+			styleLink = claimInlineIslandStyleLink(ssrContext, props);
 		});
-		const island = withIslandStyleLink(styleLink, marker);
-		if (!hasSlots) return island;
-		const nodes = Array.isArray(island) ? island : [island];
 
-		return key ? [...nodes, ...slotSources(key, slots)] : nodes;
-	};
-});
+		return () => {
+			const preserved = isBrowser ? preserveIslandMarkup(props) : null;
+			const marker = h('div', {
+				...(preserved?.attributes ?? markerAttributes),
+				...(key ? { [ISLAND_SLOT_OWNER_ATTRIBUTE]: key } : {}),
+				'data-allow-mismatch': '',
+				innerHTML: isBrowser ? preserved?.innerHTML : html
+			});
+			const island = withIslandStyleLink(styleLink, marker);
+			if (!hasSlots) return island;
+			const nodes = Array.isArray(island) ? island : [island];
+
+			return key ? [...nodes, ...slotSources(key, slots)] : nodes;
+		};
+	}
+);

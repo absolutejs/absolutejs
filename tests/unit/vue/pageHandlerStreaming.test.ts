@@ -2,7 +2,12 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defineAsyncComponent, defineComponent, h } from 'vue';
+import {
+	type Component as VueComponent,
+	defineAsyncComponent,
+	defineComponent,
+	h
+} from 'vue';
 import { handleVuePageRequest } from '../../../src/vue';
 import { StreamSlot, SuspenseSlot } from '../../../src/vue/components';
 
@@ -79,7 +84,7 @@ export const setupApp = async (_app, context) => context.setNotFound();`
 		);
 
 		try {
-			const response = await handleVuePageRequest({
+			const response = await handleVuePageRequest<VueComponent>({
 				client: 'none',
 				pagePath,
 				props: {},

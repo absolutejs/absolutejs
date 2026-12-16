@@ -4,6 +4,12 @@ import type {
 	RuntimeIslandRenderProps
 } from '../../types/island';
 import {
+	declaredVueProps,
+	isVuePassthrough,
+	vuePropName,
+	warnUndeclaredIslandProps
+} from './undeclaredIslandProps';
+import {
 	renderAngularIslandToHtml,
 	renderReactIslandToHtml,
 	renderSvelteIslandToHtml,
@@ -283,6 +289,21 @@ export const renderIslandResult = async <T extends IslandRegistryInput>(
 			);
 		}
 		const component = await resolveVueServerIslandComponent(entry);
+		const declared = declaredVueProps(component);
+		if (declared)
+			warnUndeclaredIslandProps({
+				component: props.component,
+				declared,
+				framework: 'vue',
+				ignored: isVuePassthrough,
+				// Matched the way Vue matches them: `user-id` is `userId`.
+				props: Object.fromEntries(
+					Object.entries(props.props).map(([name, value]) => [
+						vuePropName(name),
+						value
+					])
+				)
+			});
 		/* One collector per request, shared by every Vue island on the
 		 * page: they land in a single payload, keyed the same way a Vue
 		 * page's own `useServerData` results are. */
@@ -309,7 +330,8 @@ export const renderIslandResult = async <T extends IslandRegistryInput>(
 		const html = await renderAngularIslandToHtml(
 			component,
 			props.props,
-			islandId
+			islandId,
+			props.component
 		);
 
 		return {

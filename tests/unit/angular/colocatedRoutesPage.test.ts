@@ -1,3 +1,4 @@
+import type { NoRequestContext } from '../../../types/pageRendering';
 import {
 	copyFile,
 	mkdir,
@@ -241,7 +242,7 @@ describe('SSR of a compiled co-located router page', () => {
 	 * `.get('/path/*', …)` scan can't see through. The base href now comes
 	 * from the route Elysia matched at request time. */
 	const renderPortal = () =>
-		handleAngularPageRequest({
+		handleAngularPageRequest<NoRequestContext>({
 			headTag: '<head><title>Portal</title></head>',
 			indexPath: '/angular/indexes/portal.js',
 			pagePath: aot?.serverPath ?? ''

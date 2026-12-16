@@ -1,6 +1,9 @@
 import { CLIENT_RENDER_MODE_SCRIPT } from '../core/clientOnlyPage';
 import { nonceAttr } from '../utils/cspNonceRef';
-import type { PageSsrOption } from '../../types/pageRendering';
+import type {
+	PageSsrOption,
+	PageTypeRequired
+} from '../../types/pageRendering';
 import { requestRenderUrl } from '../utils/requestRenderUrl';
 import { htmlLangAttributes } from '../utils/localeRef';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -100,42 +103,49 @@ type AngularPageClientMode =
 	| { client: 'none'; indexPath?: string }
 	| { client?: 'auto'; indexPath: string };
 
-export type AngularPageRequestInput<Ctx = unknown> = AngularPageRenderOptions &
-	AngularPageClientMode & {
-		/** @internal Build-generated mobile identity. Application code must not set this. */
-		__absoluteMobile?: AbsoluteMobileBuildPageMetadata;
-		headTag?: `<head>${string}</head>`;
-		pagePath: string;
-		/** The incoming request. When provided, its URL is forwarded to
-		 *  Angular's `renderApplication`, so `LocationStrategy.path()` and
-		 *  Angular Router both see the real URL instead of `/`. Without it,
-		 *  Router-based pages can't match anything but the root route. */
-		request?: Request;
-		/** Mutable response init made available through Angular's RESPONSE_INIT token. */
-		responseInit?: ResponseInit;
-		/** Extra per-request providers merged in on top of the page
-		 *  module's bundled providers (`appProviders` + `provideRouter` +
-		 *  `APP_BASE_HREF`) at SSR bootstrap. Use for handler-scoped DI
-		 *  values that depend on the request — e.g. a tenant-specific
-		 *  feature-flag service, a per-request HTTP interceptor token,
-		 *  or test-only overrides. The same Angular module instance is
-		 *  shared (the backend resolves `@angular/core` through the same
-		 *  `node_modules` Bun cache key as the rebuilt page bundle), so
-		 *  tokens declared here interop with the bundled providers.
-		 *
-		 *  **SSR-only.** The browser bundle doesn't see these — the
-		 *  client picks up only the providers baked into the page
-		 *  module. If the same provider must run on both sides, add it
-		 *  to `absolute.config.ts > angular.providers` instead. */
-		providers?: ReadonlyArray<Provider | EnvironmentProviders>;
-		/** Sitemap metadata for this route. Statically read from the handler
-		 *  source at registration time, so only literal-object values are
-		 *  honoured. For finer control use `Route.data.sitemap` in the
-		 *  page's `Routes` config, or `sitemap.overrides` in `absolute.config.ts`. */
-		sitemap?: import('../../types/sitemap').PageHandlerSitemapMetadata;
-	} & (HasNoRequiredContextKeys<Ctx> extends true
-		? { requestContext?: NoInfer<Ctx> }
-		: { requestContext: NoInfer<Ctx> });
+export type AngularPageRequestInput<Ctx = unknown> =
+	/* No type argument: nothing to check `requestContext` against. */
+	([Ctx] extends [never]
+		? PageTypeRequired<"Give handleAngularPageRequest the page's request context type: handleAngularPageRequest<Page.Context>({ … }), or handleAngularPageRequest<NoRequestContext>({ … }) for a page that reads none.">
+		: unknown) &
+		AngularPageRenderOptions &
+		AngularPageClientMode & {
+			/** @internal Build-generated mobile identity. Application code must not set this. */
+			__absoluteMobile?: AbsoluteMobileBuildPageMetadata;
+			headTag?: `<head>${string}</head>`;
+			pagePath: string;
+			/** The incoming request. When provided, its URL is forwarded to
+			 *  Angular's `renderApplication`, so `LocationStrategy.path()` and
+			 *  Angular Router both see the real URL instead of `/`. Without it,
+			 *  Router-based pages can't match anything but the root route. */
+			request?: Request;
+			/** Mutable response init made available through Angular's RESPONSE_INIT token. */
+			responseInit?: ResponseInit;
+			/** Extra per-request providers merged in on top of the page
+			 *  module's bundled providers (`appProviders` + `provideRouter` +
+			 *  `APP_BASE_HREF`) at SSR bootstrap. Use for handler-scoped DI
+			 *  values that depend on the request — e.g. a tenant-specific
+			 *  feature-flag service, a per-request HTTP interceptor token,
+			 *  or test-only overrides. The same Angular module instance is
+			 *  shared (the backend resolves `@angular/core` through the same
+			 *  `node_modules` Bun cache key as the rebuilt page bundle), so
+			 *  tokens declared here interop with the bundled providers.
+			 *
+			 *  **SSR-only.** The browser bundle doesn't see these — the
+			 *  client picks up only the providers baked into the page
+			 *  module. If the same provider must run on both sides, add it
+			 *  to `absolute.config.ts > angular.providers` instead. */
+			providers?: ReadonlyArray<Provider | EnvironmentProviders>;
+			/** Sitemap metadata for this route. Statically read from the handler
+			 *  source at registration time, so only literal-object values are
+			 *  honoured. For finer control use `Route.data.sitemap` in the
+			 *  page's `Routes` config, or `sitemap.overrides` in `absolute.config.ts`. */
+			sitemap?: import('../../types/sitemap').PageHandlerSitemapMetadata;
+		} & ([Ctx] extends [never]
+			? { requestContext?: unknown }
+			: HasNoRequiredContextKeys<Ctx> extends true
+				? { requestContext?: NoInfer<Ctx> }
+				: { requestContext: NoInfer<Ctx> });
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null;
 
@@ -389,8 +399,8 @@ const resolveRequestRenderUrl = (request: Request | undefined) =>
 const angularSsrContext = new AsyncLocalStorage<string>();
 setSsrContextGetter(() => angularSsrContext.getStore());
 
-export const handleAngularPageRequest = async <Page = unknown>(
-	input: AngularPageRequestInput<Page>
+export const handleAngularPageRequest = async <Ctx = never>(
+	input: AngularPageRequestInput<Ctx>
 ) =>
 	withRenderSpan(
 		'render.page',

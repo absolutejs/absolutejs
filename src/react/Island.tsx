@@ -1,6 +1,7 @@
 import type {
 	IslandRegistry,
 	IslandRegistryInput,
+	IslandRenderProps,
 	IslandSlotsProp,
 	RuntimeIslandRenderProps
 } from '../../types/island';
@@ -26,7 +27,7 @@ type ServerIslandProps = {
 export const Island = ({
 	slots,
 	...props
-}: RuntimeIslandRenderProps & IslandSlotsProp<ReactNode>) => {
+}: IslandRenderProps & IslandSlotsProp<ReactNode>) => {
 	if (typeof window !== 'undefined') {
 		return (
 			<IslandWithStylesheet

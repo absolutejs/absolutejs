@@ -1,3 +1,5 @@
+import type { Component as VueComponent } from 'vue';
+import type { NoRequestContext } from '../../../types/pageRendering';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { handleAngularPageRequest } from '../../../src/angular/pageHandler';
 import { handleReactPageRequest } from '../../../src/react/pageHandler';
@@ -39,7 +41,7 @@ describe('SPA page handlers', () => {
 		const Portal = () => null;
 
 		const responses = await Promise.all([
-			handleAngularPageRequest({
+			handleAngularPageRequest<NoRequestContext>({
 				indexPath: '/PortalIndex.js',
 				pagePath: '/tmp/Portal.js',
 				request
@@ -54,7 +56,7 @@ describe('SPA page handlers', () => {
 				pagePath: '/tmp/Portal.js',
 				request
 			}),
-			handleVuePageRequest({
+			handleVuePageRequest<VueComponent>({
 				client: 'none',
 				pagePath: '/tmp/Portal.js',
 				props: {},

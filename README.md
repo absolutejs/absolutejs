@@ -621,7 +621,25 @@ read and no request.
 Calling `build()` yourself, from `@absolutejs/absolute/build`, is still
 supported and is what the CLI does internally — but a project does not need to.
 
-### Type-checked Svelte page props
+### Type-checked page props
+
+Every page handler checks what the page is given. `handleReactPageRequest`
+reads it from `Page`; the others take the page's type:
+
+```ts
+handleSveltePageRequest<typeof Pricing>({ indexPath, pagePath, props });
+handleVuePageRequest<typeof About>({ indexPath, pagePath, props }); // or pass `Page`
+handleAngularPageRequest<Dashboard.Context>({
+	indexPath,
+	pagePath,
+	requestContext
+});
+handleAngularPageRequest<NoRequestContext>({ indexPath, pagePath }); // reads none
+```
+
+A missing, extra or wrongly typed prop is an error, and so is leaving the
+type out of a Vue or Angular call: without it there is nothing to check
+against.
 
 `handleSveltePageRequest<typeof Page>({ props })` checks `props` against the
 component's `$props()` type, like `handleReactPageRequest`. `absolute typecheck`
@@ -881,6 +899,28 @@ export default defineConfig({
 	svelteDirectory: 'src/svelte' // needed to compile Svelte islands; same for Vue
 });
 ```
+
+Declare the registry beside it, once, and `<Island>` is checked against it
+in React, Svelte, Vue and Angular pages — an island that is not registered,
+or a prop that is missing, extra or of the wrong type, is a type error in
+the editor and in `absolute typecheck`:
+
+```ts
+// src/islands/registry.ts, below the registry
+declare module '@absolutejs/absolute/islands' {
+	interface IslandRegistration {
+		registry: typeof islandRegistry;
+	}
+}
+```
+
+The type is read from the registry itself, not from build output, so it is
+current as soon as the file is saved. An Angular island's props are its
+inputs (signal `input()`s and `model()`s, or the fields of a component that
+uses `@Input()`), all optional, since an input's type does not say whether
+it is required; Angular reports a missing one when the island renders. In
+development, a Vue or Angular island given a prop it does not declare says
+so in the server log.
 
 Then place islands in a page with `<absolute-island>` (or the `<island>` alias):
 

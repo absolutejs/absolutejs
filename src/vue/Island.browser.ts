@@ -3,41 +3,17 @@ import { preserveIslandMarkup } from '../client/preserveIslandMarkup';
 import { getIslandMarkerAttributes } from '../core/islandMarkupAttributes';
 import { normalizeRuntimeIslandRenderProps } from '../core/normalizeIslandProps';
 import {
+	VUE_ISLAND_PROPS,
+	type VueIslandComponent,
+	type VueIslandProps
+} from './islandComponentType';
+import {
 	hydratedIslandStyleLink,
 	withIslandStyleLink
 } from './islandStyleLink';
 
-export const Island = defineComponent({
-	name: 'AbsoluteIsland',
-	props: {
-		component: {
-			required: true,
-			type: String
-		},
-		framework: {
-			required: true,
-			type: String
-		},
-		/* A strategy name, or `{ media: '…' }`. */
-		hydrate: {
-			required: false,
-			type: [String, Object]
-		},
-		/* The `persist` key the navigation layer matches on. An undeclared
-		   prop never reaches `setup`, so without this Vue's own island
-		   markup drops the key. */
-		persist: {
-			required: false,
-			type: String
-		},
-		/* Accept either an object or a JSON-serialized string — see
-		   the SSR `Island.ts` for the rationale. */
-		props: {
-			required: false,
-			type: [Object, String]
-		}
-	},
-	setup(rawProps, { slots }) {
+export const Island: VueIslandComponent = defineComponent(
+	(rawProps: VueIslandProps, { slots }) => {
 		const props = normalizeRuntimeIslandRenderProps(rawProps);
 		const styleLink = hydratedIslandStyleLink(props);
 		// Slot content was rendered on the server and moved into the
@@ -69,5 +45,6 @@ export const Island = defineComponent({
 
 			return [island];
 		};
-	}
-});
+	},
+	{ name: 'AbsoluteIsland', props: VUE_ISLAND_PROPS }
+);

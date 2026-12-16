@@ -1,4 +1,5 @@
 import { getAngularDeps } from './angularDeps';
+import { warnUndeclaredIslandProps } from '../core/undeclaredIslandProps';
 import { renderAngularApp } from './ssrRender';
 import { getSsrContextId } from '../utils/registerClientScript';
 import { readPageNonce } from '../dev/client/cspNonce';
@@ -303,9 +304,28 @@ export const renderAngularIslandToHtml = async <
 	Props extends Record<string, unknown>
 >(
 	component: import('@angular/core').Type<object>,
-	props: Props,
-	islandId: string
+	allProps: Props,
+	islandId: string,
+	/** The island's registry name, for the undeclared-input warning. */
+	name = component.name
 ) => {
+	/* Only the inputs the component declares, as the browser mount gives
+	 * it; any other name is reported in development and dropped. */
+	const { reflectComponentType } = await getAngularDeps();
+	const declared = new Set(
+		(reflectComponentType(component)?.inputs ?? []).map(
+			({ templateName }) => templateName
+		)
+	);
+	warnUndeclaredIslandProps({
+		component: name,
+		declared,
+		framework: 'angular',
+		props: allProps
+	});
+	const props = Object.fromEntries(
+		Object.entries(allProps).filter(([key]) => declared.has(key))
+	);
 	const requestCache = getRequestRenderCache();
 	const renderCacheKey = getIslandRenderCacheKey(component, props);
 	const cachedHtml = requestCache?.get(renderCacheKey);

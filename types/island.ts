@@ -1,3 +1,6 @@
+import type { InputSignalWithTransform } from '@angular/core';
+import type { RegisteredIslandRegistry } from './islandRegistration';
+
 export type IslandFramework = 'react' | 'svelte' | 'vue' | 'angular' | 'ember';
 
 /** When an island hydrates.
@@ -98,11 +101,49 @@ type ExtractVueProps<Component> = Component extends abstract new () => {
 	? NormalizeProps<Omit<Props, ReservedVueProps>>
 	: ExtractCallableProps<Component>;
 
+/* An Angular island's props are its inputs. A signal input or model is
+ * recognisable by type, and takes the type it accepts (a transform's input
+ * type, where it has one). An `@Input()` is not — a decorator leaves no
+ * trace in the type — so a component with no signal inputs takes its data
+ * fields. Every one is optional: `input.required()` and an input with a
+ * default have the same type; Angular itself reports a required input left
+ * unset (NG0950). */
+type AngularInstance<Component> = Component extends abstract new (
+	...args: never[]
+) => infer Instance
+	? Instance
+	: never;
+
+type AngularSignalInputs<Instance> = {
+	// Matched with `infer`: the type is invariant in both parameters, so
+	// no fixed pair would match every input.
+	[
+		Key in keyof Instance as Instance[Key] extends InputSignalWithTransform<
+			infer _Read,
+			infer _Write
+		>
+			? Key
+			: never
+	]?: Instance[Key] extends InputSignalWithTransform<infer _Read, infer Write>
+		? Write
+		: never;
+};
+
+type AngularDataFields<Instance> = {
+	[
+		Key in keyof Instance as Instance[Key] extends (
+			...args: never[]
+		) => unknown
+			? never
+			: Key
+	]?: Instance[Key];
+};
+
 type ExtractAngularProps<Component> =
-	UnwrapIslandComponent<Component> extends {
-		__absoluteProps?: infer Props;
-	}
-		? NormalizeProps<Props>
+	AngularInstance<UnwrapIslandComponent<Component>> extends infer Instance
+		? keyof AngularSignalInputs<Instance> extends never
+			? AngularDataFields<Instance>
+			: AngularSignalInputs<Instance>
 		: Record<string, never>;
 
 // Glimmer components carry their args through `Args` on the constructor
@@ -206,3 +247,64 @@ export type TypedIslandRenderProps<T extends IslandRegistryInput> = {
 		};
 	}[IslandRegistryComponent<T, Framework>];
 }[IslandRegistryFramework<T>];
+
+/** What `<Island>` takes before an app declares its registry
+ *  (`IslandRegistration`): any component, any props. */
+export type UnregisteredIslandRenderProps = {
+	component: string;
+	framework: IslandFramework;
+	hydrate?: IslandHydrate;
+	/** See `RuntimeIslandRenderProps['persist']`. */
+	persist?: string;
+	props: Record<string, unknown>;
+};
+
+/** What `<Island>` takes, in every framework: checked against the app's
+ *  registry once it is declared (`IslandRegistration`) — an unknown
+ *  component, a missing or extra prop, or a prop of the wrong type is a
+ *  type error — and anything until then. */
+export type IslandRenderProps =
+	RegisteredIslandRegistry extends infer Registry extends IslandRegistryInput
+		? TypedIslandRenderProps<Registry>
+		: UnregisteredIslandRenderProps;
+
+/* The same check, taken apart for Angular: its template checker sees one
+ * input at a time, so `<absolute-island>` is a generic component whose
+ * type parameters Angular infers from the bound `framework` and
+ * `component`, and `props` is checked against what they name. */
+
+/** A framework the registered registry has islands for (any, before one
+ *  is declared). */
+export type IslandFrameworkName =
+	RegisteredIslandRegistry extends infer Registry extends IslandRegistryInput
+		? IslandRegistryFramework<Registry>
+		: IslandFramework;
+
+/** An island `Framework` has in the registered registry (any name, before
+ *  one is declared). */
+export type IslandComponentName<Framework> =
+	RegisteredIslandRegistry extends infer Registry extends IslandRegistryInput
+		? Framework extends IslandRegistryFramework<Registry>
+			? IslandRegistryComponent<Registry, Framework>
+			: never
+		: string;
+
+/** What `<absolute-island [props]>` takes. Angular's strict template
+ *  check infers `Framework` from the bound value; its basic check (a
+ *  project without `strictTemplates`) does not, and there the props came
+ *  out as `never` and failed the page build. Without a framework to check
+ *  against, any props. */
+export type AngularIslandProps<Framework, Name> = [Framework] extends [never]
+	? Record<string, unknown>
+	: IslandPropsOf<Framework, Name>;
+
+/** The props of the island `Name` of `Framework` in the registered
+ *  registry (any props, before one is declared). */
+export type IslandPropsOf<Framework, Name> =
+	RegisteredIslandRegistry extends infer Registry extends IslandRegistryInput
+		? Framework extends IslandRegistryFramework<Registry>
+			? Name extends IslandRegistryComponent<Registry, Framework>
+				? IslandRegistryProps<Registry, Framework, Name>
+				: never
+			: never
+		: Record<string, unknown>;

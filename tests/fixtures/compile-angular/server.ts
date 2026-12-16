@@ -1,5 +1,6 @@
 import { Elysia } from 'elysia';
 import { asset, networking, prepare } from '@absolutejs/absolute';
+import type { NoRequestContext } from '@absolutejs/absolute/angular';
 import { handleAngularPageRequest } from '@absolutejs/absolute/angular/server';
 
 const { absolutejs, manifest } = await prepare();
@@ -11,7 +12,7 @@ const pageAssets = (key: string) => ({
 export const server = new Elysia()
 	.use(absolutejs)
 	.get('/', ({ request }) =>
-		handleAngularPageRequest({
+		handleAngularPageRequest<NoRequestContext>({
 			headTag:
 				'<head><title>Compile Angular</title><link rel="stylesheet" href="/angular.css"></head>',
 			request,
@@ -19,7 +20,7 @@ export const server = new Elysia()
 		})
 	)
 	.get('/boom', ({ request }) =>
-		handleAngularPageRequest({
+		handleAngularPageRequest<NoRequestContext>({
 			headTag: '<head><title>Compile Angular Boom</title></head>',
 			request,
 			...pageAssets('Boom')

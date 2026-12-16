@@ -1,5 +1,6 @@
 import { Elysia } from 'elysia';
 import { asset, networking, prepare } from '@absolutejs/absolute';
+import type { NoRequestContext } from '@absolutejs/absolute/angular';
 import { handleAngularPageRequest } from '@absolutejs/absolute/angular/server';
 import { createStore } from 'zustand/vanilla';
 import { packageImportValue } from '#runtime/package-import';
@@ -18,7 +19,7 @@ const pageAssets = (key: string) => ({
 export const server = new Elysia()
 	.use(absolutejs)
 	.get('/', ({ request }) =>
-		handleAngularPageRequest({
+		handleAngularPageRequest<NoRequestContext>({
 			headTag:
 				'<head><title>Dependency Stress</title><link rel="stylesheet" href="/dependency.css"></head>',
 			request,
@@ -26,7 +27,7 @@ export const server = new Elysia()
 		})
 	)
 	.get('/boom', ({ request }) =>
-		handleAngularPageRequest({
+		handleAngularPageRequest<NoRequestContext>({
 			headTag: '<head><title>Dependency Stress Boom</title></head>',
 			request,
 			...pageAssets('Boom')

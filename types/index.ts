@@ -14,6 +14,7 @@ export * from './errorReport';
 export * from './health';
 export * from './image';
 export * from './island';
+export * from './islandRegistration';
 export * from './links';
 export * from './logging';
 export * from './manifest';

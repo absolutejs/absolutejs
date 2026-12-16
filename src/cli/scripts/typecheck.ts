@@ -573,7 +573,8 @@ const buildVueCheck = async (cacheDir: string) => {
 const buildAngularCheck = async (
 	cacheDir: string,
 	angularDirs: string[],
-	useBunCheck: boolean
+	useBunCheck: boolean,
+	registryFiles: readonly string[]
 ) => {
 	const ngcBin = findBin('ngc');
 	if (!ngcBin) {
@@ -597,6 +598,20 @@ const buildAngularCheck = async (
 				},
 				exclude: getProjectTypecheckExcludes(),
 				extends: resolve('tsconfig.json'),
+				/* The island registry, so its `IslandRegistration` types
+				 * `<absolute-island>` here too: no Angular page imports it.
+				 * It imports components of every framework; a `.vue` or
+				 * `.svelte` one only has to resolve (the shims), as its
+				 * props are checked by its own checker. */
+				files: [
+					...registryFiles,
+					...(registryFiles.length > 0 && vueShimPath !== null
+						? [vueShimPath]
+						: []),
+					...(registryFiles.length > 0 && svelteShimPath !== null
+						? [svelteShimPath]
+						: [])
+				],
 				include: [
 					...getProjectDeclarationIncludes(),
 					...angularDirs.map((angularDir) => `../${angularDir}/**/*`)
@@ -860,7 +875,8 @@ const SVELTE_COMPLETED = / COMPLETED \d+ FILES /;
 const buildSvelteCheck = async (
 	cacheDir: string,
 	includes: string[],
-	useBunCheck: boolean
+	useBunCheck: boolean,
+	registryFiles: readonly string[]
 ) => {
 	const svelteBin = findBin('svelte-check');
 	if (!svelteBin) {
@@ -888,9 +904,12 @@ const buildSvelteCheck = async (
 				extends: resolve('tsconfig.json'),
 				// The Vue shim lets a `.vue` import beside a Svelte file (an
 				// island registry importing both kinds) resolve here too.
+				// The island registry too, so its `IslandRegistration`
+				// types `<Island>` here: no Svelte page imports it.
 				files: [
 					...ABSOLUTE_TYPECHECK_FILES,
-					...(vueShimPath === null ? [] : [vueShimPath])
+					...(vueShimPath === null ? [] : [vueShimPath]),
+					...registryFiles
 				],
 				include: [...getProjectDeclarationIncludes(), ...includes]
 			},
@@ -1202,8 +1221,21 @@ export const typecheck = async (configPath?: string) => {
 	const plainCheck = useBunCheck ? buildBunCheck : buildTscCheck;
 	const vueCheck = useBunCheck ? buildVueCheck : buildVueTscCheck;
 	if (hasVue) await prepareVueShim(cacheDir, componentFiles.vue);
-	if (hasVue && useBunCheck)
+	// The island registries: added to the checkers that see only part of
+	// the project, so the registry they declare reaches them.
+	const registryFiles = [
+		...new Set(
+			targets.flatMap((config) =>
+				config.islands?.registry
+					? [resolve(config.islands.registry)]
+					: []
+			)
+		)
+	].filter((file) => existsSync(file));
+	if ((hasVue && useBunCheck) || (hasAngular && registryFiles.length > 0))
 		await prepareSvelteShim(cacheDir, componentFiles.svelte);
+	if (!hasVue && hasAngular && registryFiles.length > 0)
+		await prepareVueShim(cacheDir, componentFiles.vue);
 	checks.push(plainCheck(cacheDir));
 	if (hasVue) checks.push(vueCheck(cacheDir));
 
@@ -1217,13 +1249,16 @@ export const typecheck = async (configPath?: string) => {
 					configuredSvelteDirs,
 					svelteDirs
 				),
-				useBunCheck
+				useBunCheck,
+				registryFiles
 			)
 		);
 
 	// ngc or angular-check, once, over every Angular directory
 	if (hasAngular && angularDirs.length > 0)
-		checks.push(buildAngularCheck(cacheDir, angularDirs, useBunCheck));
+		checks.push(
+			buildAngularCheck(cacheDir, angularDirs, useBunCheck, registryFiles)
+		);
 
 	const results = dedupeAngularResult(
 		dedupeSvelteResult(dedupeVueResult(await Promise.all(checks))),
