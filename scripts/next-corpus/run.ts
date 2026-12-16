@@ -52,6 +52,9 @@ const run = async (
 	env: Record<string, string> = { NODE_ENV: 'production' }
 ) => {
 	const log = join(cwd, '.corpus-command.log');
+	// Bun.file() as an output writes over the file without truncating it, so
+	// a short build log would end in the tail of the longer install log.
+	rmSync(log, { force: true });
 	const started = performance.now();
 	const child = Bun.spawn(command, {
 		cwd,
@@ -224,6 +227,7 @@ const provePages = async (
 const timeDevStart = async (command: string[], cwd: string) => {
 	port += 1;
 	const log = join(cwd, '.corpus-dev.log');
+	rmSync(log, { force: true });
 	const started = performance.now();
 	const server = Bun.spawn(command, {
 		cwd,
@@ -253,6 +257,7 @@ const serveAndCrawl = async (
 ) => {
 	port += 1;
 	const serverLog = join(outputDir, '.corpus-server.log');
+	rmSync(serverLog, { force: true });
 	const server = Bun.spawn(
 		[join(outputDir, 'node_modules/.bin/absolute'), 'start'],
 		{
@@ -367,6 +372,7 @@ const measureNext = async (
 	}
 	port += 1;
 	const serverLog = join(nextDir, '.corpus-server.log');
+	rmSync(serverLog, { force: true });
 	const server = Bun.spawn([nextBin, 'start', '-p', String(port)], {
 		cwd: nextDir,
 		env: {
