@@ -1,0 +1,45 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Temporary local signing key. No CI trust granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAN/z0R9N+IGejQVskqILEpOSe9ZAhgsjznAVOCJWBTWw=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "467d5d116b4192e2cf77a079581b01e69926d1cb",
+    "tree": "e31e2d6a6b59ee7af80eb12e04bfff039cdaa6c3",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.5+absolute.2",
+    "scope": "Local package. npm publisher builds separately.",
+    "environment": {
+      "ABSOLUTE_BUILD_WORKERS": 2,
+      "TELEMETRY_OFF": 1,
+      "BUN_RUNTIME_TRANSPILER_CACHE_PATH": 0,
+      "LINT_CONCURRENCY": 1,
+      "NODE_OPTIONS": "--max-old-space-size=2830",
+      "ABSOLUTE_TEST_PUBLISHED_BROWSER": 1
+    },
+    "checkReceipt": {
+      "bun": "1.4.5+absolute.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail; unset PORT; umask 022; git archive HEAD | tar -xC \"$BUILD_TEMP\"; cd \"$BUILD_TEMP\"; bun install --frozen-lockfile; bash .github/scripts/link-self.sh; for step in format:check lint build verify:client-bundle check:package typecheck test:packed-compile test:unit; do echo \"RUN $step\"; bun run \"$step\"; done; bun pm pack --ignore-scripts --filename \"$BUILD_TEMP.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-16T18:05:03.432Z",
+      "sourceTree": "e31e2d6a6b59ee7af80eb12e04bfff039cdaa6c3",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "d8ef3dc0a0b2ecf6e0419513b0c584e1ab7251e89a67fb9d42668d25681e67bd",
+        "signature": "dvaLLsMVr3HhMM2gpZxjmrt9TZ7xPyaVVIraCoV7FJd1jAaob/2DV2zAXxlmdCxdTnId41ZdBm/V8yZ1OdCnBA=="
+      }
+    },
+    "logsSha256": "2666a5e7bd1b37e1fab11c1520ddc6ea7feca76b2df052b2b4d4053f44eaf299",
+    "artifact": {
+      "name": "absolutejs-absolute-0.20.0-beta.529.tgz",
+      "sha256": "d7481cedb3e454da485c19693add8e409f397bc47c890a21b5148c5ed626a0ea",
+      "bytes": 14900587,
+      "signature": "HyWqvUv82C0faxemG0KiQj00jfljvt+sJrmvrAbBLCtWn5SimjWKGX0ljl6b4cg0myvvVtsJce4kZ7u2kjHMDQ=="
+    }
+  },
+  "signatureOfCompactJson": "4bGzc+oxSFh5H1jB14Z/X8AlXj+DQ8cZFSuwpu9tZ7rgB1YgDY1iDdo8mriJtJ9fU0bMstFcGntqU90Jp5uQBQ=="
+}
