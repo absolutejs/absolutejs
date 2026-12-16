@@ -595,7 +595,7 @@ const resolveResourceTransformCachePath = async (
 		})
 	);
 	const cacheInput = [
-		'v1',
+		'v2',
 		filePath,
 		source,
 		...resourceContents,
@@ -702,7 +702,8 @@ const precomputeAotResourceTransforms = async (
 			const transformed = await inlineResources(
 				source,
 				dirname(resolvedPath),
-				stylePreprocessors
+				stylePreprocessors,
+				resolvedPath
 			);
 			transformedSource = transformed.source;
 			await writeResourceCacheFile(cachePath, transformedSource);
@@ -1482,7 +1483,11 @@ const readAndEscapeFile = async (
 	return escapeTemplateContent(content);
 };
 
-const inlineTemplateAndLowerDefer = async (source: string, fileDir: string) => {
+const inlineTemplateAndLowerDefer = async (
+	source: string,
+	fileDir: string,
+	filePath?: string
+) => {
 	const templateUrlMatch = findUncommentedMatch(
 		source,
 		/templateUrl\s*:\s*['"]([^'"]+)['"]/
@@ -1495,7 +1500,7 @@ const inlineTemplateAndLowerDefer = async (source: string, fileDir: string) => {
 			);
 		}
 		const templateRaw = await fs.readFile(templatePath, 'utf-8');
-		const lowered = lowerAngularDeferSyntax(templateRaw);
+		const lowered = lowerAngularDeferSyntax(templateRaw, { filePath });
 		const escaped = escapeTemplateContent(lowered.template);
 		const replacedSource = `${source.slice(
 			0,
@@ -1528,7 +1533,7 @@ const inlineTemplateAndLowerDefer = async (source: string, fileDir: string) => {
 		inlineTemplateMatch[3] ??
 		inlineTemplateMatch[4] ??
 		'';
-	const lowered = lowerAngularDeferSyntax(templateRaw);
+	const lowered = lowerAngularDeferSyntax(templateRaw, { filePath });
 	if (lowered.slots.length === 0 && lowered.template === templateRaw) {
 		return { deferSlots: lowered.slots, source };
 	}
@@ -1550,7 +1555,11 @@ const inlineTemplateAndLowerDefer = async (source: string, fileDir: string) => {
 	};
 };
 
-const inlineTemplateAndLowerDeferSync = (source: string, fileDir: string) => {
+const inlineTemplateAndLowerDeferSync = (
+	source: string,
+	fileDir: string,
+	filePath?: string
+) => {
 	const templateUrlMatch = findUncommentedMatch(
 		source,
 		/templateUrl\s*:\s*['"]([^'"]+)['"]/
@@ -1563,7 +1572,7 @@ const inlineTemplateAndLowerDeferSync = (source: string, fileDir: string) => {
 			);
 		}
 		const templateRaw = readFileSync(templatePath, 'utf-8');
-		const lowered = lowerAngularDeferSyntax(templateRaw);
+		const lowered = lowerAngularDeferSyntax(templateRaw, { filePath });
 		const escaped = escapeTemplateContent(lowered.template);
 		const replacedSource = `${source.slice(
 			0,
@@ -1596,7 +1605,7 @@ const inlineTemplateAndLowerDeferSync = (source: string, fileDir: string) => {
 		inlineTemplateMatch[3] ??
 		inlineTemplateMatch[4] ??
 		'';
-	const lowered = lowerAngularDeferSyntax(templateRaw);
+	const lowered = lowerAngularDeferSyntax(templateRaw, { filePath });
 	if (lowered.slots.length === 0 && lowered.template === templateRaw) {
 		return { deferSlots: lowered.slots, source };
 	}
@@ -1680,9 +1689,14 @@ const inlineSingleStyleUrl = async (
 const inlineResources = async (
 	source: string,
 	fileDir: string,
-	stylePreprocessors?: StylePreprocessorConfig
+	stylePreprocessors?: StylePreprocessorConfig,
+	filePath?: string
 ) => {
-	const inlinedTemplate = await inlineTemplateAndLowerDefer(source, fileDir);
+	const inlinedTemplate = await inlineTemplateAndLowerDefer(
+		source,
+		fileDir,
+		filePath
+	);
 	let result = inlinedTemplate.source;
 	result = await inlineStyleUrls(result, fileDir, stylePreprocessors);
 	result = await inlineSingleStyleUrl(result, fileDir, stylePreprocessors);
@@ -2029,11 +2043,13 @@ export const compileAngularFileJIT = async (
 		const inlined = await inlineResources(
 			diskSource,
 			dirname(actualPath),
-			stylePreprocessors
+			stylePreprocessors,
+			actualPath
 		);
 		let sourceCode = inlineTemplateAndLowerDeferSync(
 			inlined.source,
-			dirname(actualPath)
+			dirname(actualPath),
+			actualPath
 		).source;
 		// The router's pages load when first shown, as in the AOT build
 		// (angular/splitRoutePages.ts).

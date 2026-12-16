@@ -208,7 +208,7 @@ thing in each framework.
 | React | `StreamSlot`/`SuspenseSlot` `dynamic` | 1 (done) |
 | Svelte | `StreamSlot`/`AwaitSlot` `dynamic`, `<!-- absolute:stream dynamic -->` | 1 (done) |
 | Vue | `StreamSlot`/`SuspenseSlot` `dynamic` | 2 ✅ |
-| Angular | `StreamSlot`/`DeferSlot` `dynamic` ✅; `@defer` lowering with a `dynamic` marker, still 2 |
+| Angular | `StreamSlot`/`DeferSlot` `dynamic`, `<!-- absolute:stream dynamic -->` before a native `@defer` | 2 ✅ |
 | HTML | islands only; a dynamic island is Phase 4 | 4 |
 | HTMX | deferred fragment fetch (below) | 3 |
 
@@ -318,6 +318,28 @@ the HTMX model.
 	<p>{cart.items.length} items</p>
 {/await}
 ```
+
+```ts
+// Angular: the component form, or a comment before a native @defer.
+// `<abs-defer-slot dynamic [id]="'cart'" [resolve]="loadCart">…</abs-defer-slot>`
+//
+// <!-- absolute:stream dynamic -->
+// @defer (on timer(0ms)) {
+//   <p>{{ cart.items.length }} items</p>
+// } @placeholder {
+//   <p>Loading…</p>
+// }
+```
+
+The Angular marker is a comment, not a word inside `@defer ( … )`, because
+Angular's template parser rejects any trigger it does not know
+("Unrecognized trigger"): a `dynamic` trigger would be an error in every
+editor running the Angular Language Service and in Angular's own type check.
+A `@defer (hydrate …)` block cannot be a hole, since Angular renders and
+hydrates it itself; marking one is a build error. Lowered `@defer` slot ids
+now carry a hash of their file (`absolute-angular-defer-<hash>-<n>`), as
+Svelte's `{#await}` ids do, so two components on one page cannot share a
+hole.
 
 ```ts
 // absolute.config.ts — unchanged; a listed route with a dynamic slot is partial.
