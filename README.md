@@ -583,8 +583,44 @@ single page that has quietly become enormous, where a total would absorb
 it. Budgets that are met are printed too, so a passing gate is
 distinguishable from one that never ran.
 
+### JavaScript per page
+
+`absolute build` ends with what each page costs a browser in JavaScript,
+following the page's imports. "Up front" is the page's entry plus every
+shared chunk, vendor module and framework runtime it imports, which is
+what the browser downloads before the page is interactive. "Later" is
+code reached only through `import()`. Sizes are gzipped, as they travel
+over the network. React, Svelte, Vue and Angular pages are measured from
+their client entry; HTML and HTMX pages from the scripts their built HTML
+links.
+
+```
+  JavaScript per page             up front         raw       later       files
+  AngularExample                    428 KB      1.8 MB           -          15
+  ReactExample                      100 KB      451 KB           -          10
+  VueExample                         90 KB      366 KB           -           5
+  SvelteExample                      75 KB      316 KB           -          11
+  HTMXExample                        17 KB       51 KB           -           1
+```
+
+Give pages a budget and the build fails when one goes over it:
+
+```ts
+sizeBudgets: {
+	pages: { '*': '150kb', Home: '60kb', 'Admin*': '300kb' }
+}
+```
+
+Keys are page names (the manifest key without `Index`); `*` matches any
+run of characters, and an exact name beats a pattern, a longer pattern a
+shorter one. `absolute analyze --check` checks them too, and
+`absolute analyze --pages` prints every page rather than the largest 20.
+In dev, the toolbar's Page panel shows the current page's cost from the
+last `absolute build`. Dev serves modules unbundled, so only a production
+build's number means anything.
+
 `absolute ls --sizes --budget 50kb` remains the quick interactive check of
-one number against every page.
+one number against every page's own files.
 
 ### The dev error overlay
 

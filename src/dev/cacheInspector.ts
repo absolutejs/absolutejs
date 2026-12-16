@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { pageCostReportPath } from '../build/pageCosts';
 import { pathTopic } from '../core/livePages';
 import {
 	type DataCacheRead,
@@ -16,6 +18,8 @@ export type CacheTrace = {
 	/** The calls that bring this page up to date. */
 	clears: string[];
 	data: DataCacheRead[];
+	/** The page this path rendered, when a page handler rendered it. */
+	page: string | null;
 	path: string;
 	/** What production does with the page, and why. */
 	rendering: string;
@@ -38,6 +42,16 @@ const traces = () => {
 	return created;
 };
 
+const renderedPageName = (store: object) => {
+	const page: unknown = Reflect.get(store, 'renderedPage');
+	const name: unknown =
+		typeof page === 'object' && page !== null
+			? Reflect.get(page, 'name')
+			: undefined;
+
+	return typeof name === 'string' ? name : null;
+};
+
 const normalPath = (path: string) => pathTopic(path).slice('path:'.length);
 
 const renderingOf = (reads: string[]) =>
@@ -48,6 +62,32 @@ const renderingOf = (reads: string[]) =>
 /** @internal The last trace for `path`, for `/__absolute/cache`. */
 export const cacheTraceFor = (path: string) =>
 	traces().get(normalPath(path)) ?? null;
+/** @internal What the page at `path` cost in the last `absolute build`
+ *  (build/pageCosts.ts), for the toolbar's Page panel. */
+export const pageCostFor = (path: string) => {
+	const page = cacheTraceFor(path)?.page ?? null;
+	const reportPath = pageCostReportPath(process.cwd());
+	if (page === null || !existsSync(reportPath)) return { cost: null, page };
+	const report: unknown = JSON.parse(readFileSync(reportPath, 'utf-8'));
+	const pages: unknown =
+		typeof report === 'object' && report !== null
+			? Reflect.get(report, 'pages')
+			: undefined;
+	const cost = Array.isArray(pages)
+		? pages.find(
+				(entry: unknown) =>
+					typeof entry === 'object' &&
+					entry !== null &&
+					Reflect.get(entry, 'page') === page
+			)
+		: undefined;
+	const measuredAt: unknown =
+		typeof report === 'object' && report !== null
+			? Reflect.get(report, 'measuredAt')
+			: undefined;
+
+	return { cost: cost ?? null, measuredAt, page };
+};
 /** @internal Notes what the page at `path` was made of. */
 export const recordCacheTrace = (request: Request, path: string) => {
 	const store = getAbsoluteRequestStoreFor(request);
@@ -62,6 +102,7 @@ export const recordCacheTrace = (request: Request, path: string) => {
 			`revalidatePath('${key}')`
 		],
 		data: store.dataCacheReads ?? [],
+		page: renderedPageName(store),
 		path: key,
 		reads,
 		rendering: renderingOf(reads),

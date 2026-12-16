@@ -5,6 +5,7 @@ import { formatBytes } from '../../utils/formatBytes';
 import { colors, padLine } from '../tuiPrimitives';
 import { evaluateBudgets, type SizeBudgets } from '../../utils/sizeBudgets';
 import { groupModules } from './moduleSizes';
+import { reportPageCosts } from './pageCostTable';
 import {
 	printModuleReport,
 	readBundleReports,
@@ -332,6 +333,22 @@ export const runAnalyze = async (args: string[]) => {
 
 	if (args.includes('--check')) {
 		runCheck(sizes, config.sizeBudgets ?? {});
+		if (
+			!reportPageCosts(
+				resolve(cwd, outdir ?? 'build'),
+				config.sizeBudgets
+			)
+		)
+			process.exitCode = 1;
+
+		return;
+	}
+
+	// Every page's JavaScript, following its imports (build/pageCosts.ts).
+	if (args.includes('--pages')) {
+		reportPageCosts(resolve(cwd, outdir ?? 'build'), config.sizeBudgets, {
+			all: true
+		});
 
 		return;
 	}
