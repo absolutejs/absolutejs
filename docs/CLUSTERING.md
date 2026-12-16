@@ -58,6 +58,14 @@ sees roughly a quarter of the traffic:
 - **Health checks** run per worker, which is usually what you want: a probe
   reports the process that answered it.
 
+Two things are kept per worker but kept in step: **cached values**
+(`cached()`) and **live pages**. `absolute start` gives the workers a
+channel and passes each one's revalidations to the others, so
+`revalidateTag` through any worker drops every worker's copy of the
+data and refreshes the open pages whichever worker holds their stream.
+Each worker still computes its own copy of a cached value the first time
+it is asked for it.
+
 None of this is new with clustering — it is already true of two instances
 behind a load balancer — but clustering makes it true on one machine,
 where it is easy not to expect.

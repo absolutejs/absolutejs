@@ -45,7 +45,13 @@ const HOST_ID = 'absolute-dev-toolbar';
 const MAX_ROWS = 40;
 const REQUEST_LIMIT = 12;
 
-type Panel = 'hmr' | 'network' | 'page';
+type Panel = 'cache' | 'hmr' | 'network' | 'page';
+
+const isPanel = (value: unknown): value is Panel =>
+	value === 'cache' ||
+	value === 'hmr' ||
+	value === 'network' ||
+	value === 'page';
 
 export type IslandFact = {
 	component: string;
@@ -79,7 +85,7 @@ const readState = () => {
 		const position: unknown = Reflect.get(Object(parsed), 'position');
 		const stored: ToolbarState = {
 			open,
-			panel: panel === 'hmr' || panel === 'network' ? panel : 'page',
+			panel: isPanel(panel) ? panel : 'page',
 			position: isCorner(position) ? position : undefined
 		};
 
@@ -239,6 +245,62 @@ const networkRows = async () => {
 	}`;
 };
 
+type CacheRead = {
+	key?: string;
+	ms?: number;
+	outcome?: string;
+	tags?: string[];
+};
+
+const OUTCOME_LABELS: Record<string, string> = {
+	expired: 'computed (expired)',
+	hit: 'kept',
+	miss: 'computed',
+	shared: 'shared a computation',
+	stored: 'read from the store'
+};
+
+const listOf = (items: unknown) =>
+	Array.isArray(items)
+		? items.filter((item): item is string => typeof item === 'string')
+		: [];
+
+/* What this page was made of, from the server's note of the last time it
+ * served this path (dev/cacheInspector.ts): the tags it declared, the
+ * cached values it read, what it read from the request, and the calls
+ * that bring it up to date. */
+const cacheRows = async () => {
+	const trace = await fetchJson(
+		`/__absolute/cache?path=${encodeURIComponent(window.location.pathname)}`
+	);
+	if (typeof trace !== 'object' || trace === null)
+		return '<p class="empty">Nothing recorded for this page yet. Reload it.</p>';
+	const tags = listOf(Reflect.get(trace, 'tags'));
+	const clears = listOf(Reflect.get(trace, 'clears'));
+	const rendering = String(Reflect.get(trace, 'rendering') ?? '');
+	const data: unknown = Reflect.get(trace, 'data');
+	const reads = Array.isArray(data) ? data : [];
+	const dataRows = reads
+		.map((entry: unknown) => {
+			const read: CacheRead = Object(entry);
+
+			return `<tr><td>${escapeHtml(read.key ?? '')}</td><td class="fw">${escapeHtml(OUTCOME_LABELS[read.outcome ?? ''] ?? read.outcome ?? '')}</td><td class="muted">${escapeHtml((read.tags ?? []).join(', '))}</td><td class="muted">${String(read.ms ?? '')}</td></tr>`;
+		})
+		.join('');
+
+	return `<p>${escapeHtml(rendering)}</p><p class="muted">tags: ${
+		tags.length === 0
+			? 'none. Call cacheTag() beside a read, or read through cached().'
+			: tags
+					.map((tag) => `<span class="fw">${escapeHtml(tag)}</span>`)
+					.join(', ')
+	}</p>${
+		dataRows === ''
+			? '<p class="empty">No cached() values read.</p>'
+			: `<table><tr><th>cached()</th><th>this time</th><th>tags</th><th>ms</th></tr>${dataRows}</table>`
+	}<p class="muted">Brought up to date by ${clears.map((call) => `<code>${escapeHtml(call)}</code>`).join(', ')}</p>`;
+};
+
 const host = () => {
 	const existing = document.getElementById(HOST_ID);
 	if (existing !== null) return existing;
@@ -361,6 +423,7 @@ export const installDevToolbar = (configuredPosition?: unknown) => {
 			? `<div class="panel"><div class="tabs">${(
 					[
 						['page', 'Page'],
+						['cache', 'Cache'],
 						['hmr', 'HMR'],
 						['network', 'Network']
 					] as const
@@ -374,7 +437,7 @@ export const installDevToolbar = (configuredPosition?: unknown) => {
 						? `<p class="muted">rendered by <span class="fw">${escapeHtml(framework)}</span> · <kbd>shift</kbd>+<kbd>alt</kbd>+<kbd>${TOGGLE_KEY}</kbd> toggles</p><label>Toolbar position <select data-corner>${corners.map((corner) => `<option value="${corner}" ${corner === wrap.dataset.position ? 'selected' : ''}>${corner.replace('-', ' ')}</option>`).join('')}</select></label><p>${count.textContent}</p>${pageRows()}`
 						: ''
 				}${state.panel === 'hmr' ? hmrRows() : ''}${
-					state.panel === 'network'
+					state.panel === 'network' || state.panel === 'cache'
 						? '<p class="empty">Loading…</p>'
 						: ''
 				}</div></div>`
@@ -384,6 +447,9 @@ export const installDevToolbar = (configuredPosition?: unknown) => {
 		const target = wrap.querySelector('[data-body]');
 		if (state.open && state.panel === 'network' && target) {
 			target.innerHTML = await networkRows();
+		}
+		if (state.open && state.panel === 'cache' && target) {
+			target.innerHTML = await cacheRows();
 		}
 	};
 
@@ -412,8 +478,7 @@ export const installDevToolbar = (configuredPosition?: unknown) => {
 		}
 		const tab = target.closest('[data-panel]');
 		const panel = tab?.getAttribute('data-panel');
-		if (panel === 'page' || panel === 'hmr' || panel === 'network')
-			update({ open: true, panel });
+		if (isPanel(panel)) update({ open: true, panel });
 	});
 
 	window.addEventListener('keydown', (event) => {

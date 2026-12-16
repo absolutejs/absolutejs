@@ -13,6 +13,14 @@ export type QueuedCookie = {
 	value: string | undefined;
 };
 
+/** One `cached()` read during a request. */
+export type DataCacheRead = {
+	key: string;
+	ms: number;
+	outcome: 'expired' | 'hit' | 'miss' | 'shared' | 'stored';
+	tags: string[];
+};
+
 export type AbsoluteRequestStore = {
 	request: Request;
 	/** This request's correlation id, computed on first use. Nothing
@@ -54,6 +62,9 @@ export type AbsoluteRequestStore = {
 	/** Whether this request's page was given its live topics
 	 *  (livePages.ts), so it is given them once. */
 	liveTopicsSent?: boolean;
+	/** The `cached()` values this request read (dataCache.ts), for the
+	 *  dev toolbar's Cache panel. */
+	dataCacheReads?: DataCacheRead[];
 	/** Tags `cacheTag()` declared while this request was rendered. */
 	cacheTags?: Set<string>;
 	/** What `headers()` and `cookies()` read while this request was

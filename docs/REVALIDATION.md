@@ -517,6 +517,97 @@ old file:
 await api.post('/api/todos', { body, invalidate: true });
 ```
 
+## Cached data: `cached()`
+
+The data a page shows can be kept across requests, with the same tags:
+
+```ts
+import { cached, cacheTag, revalidateTag } from '@absolutejs/absolute';
+
+const getPosts = cached(async (author: string) => {
+	cacheTag('posts', `author:${author}`);
+	return db.posts.by(author);
+});
+
+// a page, a loader, a handler: anything
+const posts = await getPosts('ada');
+
+// after a change
+await revalidateTag('author:ada');
+```
+
+- **Keyed on the arguments.** `getPosts('ada')` and `getPosts('bob')` are
+  kept apart; objects are compared by content, not by key order.
+  Arguments must be values (strings, numbers, plain objects, arrays,
+  dates, maps, sets), not functions.
+- **Kept until a tag is revalidated.** Tags come from the `tags` option
+  and from `cacheTag()` calls inside the function. Give `revalidate:
+  seconds`, or call `cacheLife(seconds)` (or `'minutes'`, `'hours'`,
+  `'days'` …) inside the function, to also drop it after a time.
+- **One invalidation for everything.** A page that reads a cached value
+  carries its tags as if it had called `cacheTag()` itself, so
+  `revalidateTag('author:ada')` drops the value, re-renders the
+  pre-rendered pages that showed it, and with live pages on refreshes the
+  open ones.
+- **Safe under concurrency.** Calls with the same arguments while one is
+  being computed share it. A value computed while one of its tags was
+  revalidated is returned but not kept, since it may have read the data
+  from before. A function that throws is not cached.
+- **Where it is kept.** In memory, at most 5000 values per process, least
+  recently used dropped first. Revalidations reach every instance: the
+  workers of a clustered server without any setup, and other machines
+  over a channel bus the app already has (below). Each instance computes
+  its own copy the first time it is asked, unless they share a blob
+  store, which lets one instance compute a value and the others read it,
+  and keeps values across restarts:
+
+  ```ts
+  import { s3BlobStore } from '@absolutejs/blob/s3';
+  import { registerDataCacheStore } from '@absolutejs/absolute';
+
+  registerDataCacheStore(s3BlobStore({ bucket: 'my-app-cache' }));
+  ```
+
+  Any `@absolutejs/blob` store works (S3, R2, MinIO, a shared disk with
+  `localBlobStore`). Values in a store must be what a server action can
+  return (JSON, dates, maps, sets, big integers, typed arrays). A
+  revalidation gives each tag a new random id in the store, and a stored
+  value is used only while its tags' ids match the ones it was written
+  with, so no clocks are compared between machines.
+- **Several machines.** Join them with the channel bus from
+  `@absolutejs/sync-bus-pg` (Postgres `LISTEN/NOTIFY`, no extra service),
+  or any `{ publish, subscribe }`:
+
+  ```ts
+  import postgres from 'postgres';
+  import { connectInstanceBus } from '@absolutejs/absolute';
+  import { createPostgresChannelBus } from '@absolutejs/sync-bus-pg';
+
+  const sql = postgres(process.env.DATABASE_URL);
+  connectInstanceBus(createPostgresChannelBus({ channel: 'absolutejs', sql }));
+  ```
+
+  It carries revalidations for cached values and for live pages alike.
+  A blob store without a bus still works, more slowly: each read then
+  asks the store whether its tags were revalidated elsewhere.
+- **Name it** with `key: '…'` when two cached functions could have the
+  same source (a factory that closes over different values), or when a
+  store is shared between deployments whose code differs. By default a
+  cached function is named by a hash of its source.
+- **Next.js apps.** In a converted app, `unstable_cache` from
+  `next/cache` is `cached()` (keyed on its key parts and the function's
+  source), and `cacheTag`/`cacheLife` inside it describe the cached
+  value, as in Next.
+
+### Seeing it: the dev toolbar's Cache panel
+
+In dev, the toolbar's **Cache** tab shows, for the page it is on: the
+tags the page declared, each `cached()` value it read and whether it was
+kept or computed this time, what it read from the request (`cookies()`,
+`headers()`), what production does with the page because of that (a page
+that reads a cookie is rendered per request even if listed in
+`static.routes`), and the calls that bring it up to date.
+
 ## Live pages: every open page, not only the one that asked
 
 `invalidate()` refreshes the page that made the change. Turn on live pages
@@ -569,24 +660,11 @@ const readTodos = () => {
   topics are signed, and the stream accepts only topics a page this server
   served carried: a browser cannot listen for `user:42` unless it was
   shown a page that read it.
-- **Several instances.** Events are published in-process, and the instance
-  a change is made on is rarely the one holding a given page's stream. An
-  app on more than one instance shares them through a channel bus, such as
-  Postgres `LISTEN/NOTIFY` or Redis:
-
-  ```ts
-  import postgres from 'postgres';
-  import { liveHubOver, setLiveHub } from '@absolutejs/absolute';
-  import { createPostgresChannelBus } from '@absolutejs/sync-bus-pg';
-
-  const sql = postgres(process.env.DATABASE_URL);
-  setLiveHub(liveHubOver(createPostgresChannelBus({ channel: 'absolutejs_live', sql })));
-  ```
-
-  Any `{ publish, subscribe }` bus works, and so does any hub with
-  `publish(topic)` and `subscribe(topics, listener)` given to `setLiveHub`
-  directly.
-
+- **Several instances.** The workers of a clustered server share events
+  without setup. Machines share them over the channel bus given to
+  `connectInstanceBus` (see "Several machines" above), the same one that
+  carries cached-value revalidations. An app with its own hub can still
+  give it to `setLiveHub`, or `setLiveHub(liveHubOver(bus))`.
 - **Without a page to re-render.** `publishLiveTags('todos')` and
   `publishLivePath('/todos')` publish without revalidating anything.
 - **Next.js apps.** In a converted app, `cacheTag`, `revalidateTag`,

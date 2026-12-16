@@ -15,6 +15,7 @@
  * or an app with no `static` config — there is nothing to refresh and
  * they say so by resolving to "nothing done". */
 
+import { invalidateCachedTags } from './dataCache';
 import { publishLivePath, publishLiveTags } from './livePages';
 import type {
 	RevalidateAllResult,
@@ -226,6 +227,7 @@ type Requested = {
 
 /** @internal The revalidation endpoint's work (revalidateEndpoint.ts). */
 export const revalidateRequested = async ({ all, paths, tags }: Requested) => {
+	await invalidateCachedTags(tags);
 	publishLiveTags(...tags);
 	paths.forEach(publishLivePath);
 	const revalidator = currentRevalidator();
@@ -249,8 +251,10 @@ export const revalidateRequested = async ({ all, paths, tags }: Requested) => {
 	return result;
 };
 
-/** Re-render every pre-rendered page that declared one of these tags
- *  with `cacheTag()`.
+/** The data carrying any of these tags changed: drop the `cached()`
+ *  values carrying them, re-render every pre-rendered page that declared
+ *  one with `cacheTag()` (or read a cached value carrying one), and, with
+ *  live pages on, refresh the open pages showing them.
  *
  *      await db.posts.update(id, changes);
  *      await revalidateTag('posts');
@@ -260,7 +264,10 @@ export const revalidateRequested = async ({ all, paths, tags }: Requested) => {
  *  whose render failed and keep their previous page. A tag no page
  *  carries resolves to three empty lists; it is not an error, since a
  *  change to data nothing pre-rendered shows has nothing to refresh. */
-export const revalidateTag = (...tags: string[]) => {
+export const revalidateTag = async (...tags: string[]) => {
+	// Cached values first: the pages re-rendered or refreshed below read
+	// them (dataCache.ts).
+	await invalidateCachedTags(tags);
 	// Open pages that read a tag refresh whether or not they are
 	// pre-rendered (livePages.ts).
 	publishLiveTags(...tags);

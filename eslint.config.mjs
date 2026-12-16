@@ -440,6 +440,17 @@ export default defineConfig([
 		}
 	},
 	{
+		// `cached()` hands back a value it kept: in memory, or written to a
+		// shared store as JSON and read back by any machine. Either way it
+		// is the value the wrapped function resolved to, but held as
+		// `unknown` between requests, so returning it as the function's own
+		// result type is the one assertion here, as in usePageContext.
+		files: ['src/core/dataCache.ts'],
+		rules: {
+			'@typescript-eslint/consistent-type-assertions': 'off'
+		}
+	},
+	{
 		// Sass, Less, Stylus, PostCSS and autoprefixer are optional peers,
 		// loaded by name at run time and only when a project uses them, so
 		// their types cannot be imported and what `import()` returns has to

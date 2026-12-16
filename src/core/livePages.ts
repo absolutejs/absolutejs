@@ -1,3 +1,4 @@
+import { onWorkerMessage, publishToWorkers } from './workerBus';
 import { Elysia } from 'elysia';
 import { withBasePath } from '../utils/basePath';
 import { nonceAttr } from '../utils/cspNonceRef';
@@ -112,10 +113,29 @@ const isHub = (value: unknown): value is LiveHub =>
 	typeof Reflect.get(value, 'publish') === 'function' &&
 	typeof Reflect.get(value, 'subscribe') === 'function';
 
+/* Events reach the other instances (cluster workers, and machines joined
+ * by `connectInstanceBus`) and theirs reach this one (workerBus.ts). With
+ * no other instance, publishing to them does nothing. */
+const createDefaultHub = () => {
+	const local = createLocalHub();
+	onWorkerMessage('live', (topic) => {
+		if (typeof topic === 'string') local.publish(topic);
+	});
+	const hub: LiveHub = {
+		subscribe: local.subscribe,
+		publish: (topic) => {
+			local.publish(topic);
+			publishToWorkers('live', topic);
+		}
+	};
+
+	return hub;
+};
+
 const currentHub = () => {
 	const existing: unknown = Reflect.get(globalThis, HUB_KEY);
 	if (isHub(existing)) return existing;
-	const created = createLocalHub();
+	const created = createDefaultHub();
 	Reflect.set(globalThis, HUB_KEY, created);
 
 	return created;

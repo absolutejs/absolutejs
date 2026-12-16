@@ -29,6 +29,7 @@ import type {
 	RequestCookies
 } from '../../types/requestHelpers';
 import { isHttpsRequest } from '../utils/isHttpsRequest';
+import { isDevelopmentRuntime } from '../utils/runtimeMode';
 import { recordRequestRead, wantsCacheTags } from './cacheTags';
 import {
 	type AbsoluteRequestStore,
@@ -105,7 +106,9 @@ const isPrerenderCapture = (store: AbsoluteRequestStore) => {
 /** The current request's headers. */
 export const headers = () => {
 	const store = storeFor('headers');
-	if (isPrerenderCapture(store)) return notingReads(store);
+	// Noted for a pre-render, and in dev for the toolbar's Cache panel.
+	if (isPrerenderCapture(store) || isDevelopmentRuntime())
+		return notingReads(store);
 	const readable: ReadonlyRequestHeaders = store.request.headers;
 
 	return readable;

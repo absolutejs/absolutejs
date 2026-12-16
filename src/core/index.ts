@@ -8,6 +8,15 @@ export { defineLoader, loadAll, LoaderError } from './loaders';
 export { cookies, headers } from './requestHelpers';
 export { revalidateAll, revalidatePath, revalidateTag } from './revalidate';
 export { cacheTag } from './cacheTags';
+export { cached, cacheLife, registerDataCacheStore } from './dataCache';
+export type {
+	CachedOptions,
+	CacheLifeProfile,
+	DataCacheBlobStore,
+	DataCacheStoreOptions
+} from './dataCache';
+export { connectInstanceBus } from './workerBus';
+export type { InstanceBus, WorkerBusMessage } from './workerBus';
 export {
 	liveHubOver,
 	publishLivePath,

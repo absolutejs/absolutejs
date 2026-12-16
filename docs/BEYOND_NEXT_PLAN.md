@@ -51,6 +51,14 @@ Angular, HTML pages and islands). A tag the page did not read does nothing.
 
 ## 2. One cache, visible
 
+**Status 2026-12-16: built** (core/dataCache.ts, core/workerBus.ts, dev/cacheInspector.ts;
+docs/REVALIDATION.md "Cached data"). `cached()` in memory, with an optional `@absolutejs/blob` store (S3, R2, disk) shared by
+instances, and `connectInstanceBus(bus)` over sync-adapters' channel buses (Postgres LISTEN/NOTIFY)
+carrying revalidations between machines; `revalidateTag` clears it; a page reading a cached value carries its tags; `absolute start` relays revalidations
+between cluster workers (which also fixed live pages on clustered servers); `next/cache`'s
+`unstable_cache`/`cacheLife`/`cacheTag` are real; the dev toolbar has a Cache tab. Not done: "partial"
+rendering in the panel.
+
 **Goal.** One caching model with one invalidation call, and a dev panel that shows it.
 Next's caching is its most complained-about part: defaults that changed between versions,
 four layers that interact.
