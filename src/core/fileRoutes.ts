@@ -306,14 +306,23 @@ const serveFileRoute = async (
 	 * the server does not render. */
 	const rendersOnServer = route.ssr ? await route.ssr() : true;
 	const serverOnly = route.client ? (await route.client()) === 'none' : false;
-	const response = await route.render({
-		manifest,
-		params: withCatchAllParam(paramsOf(context), route.catchAll),
-		props,
-		request: context.request,
-		...(rendersOnServer ? {} : { ssr: false }),
-		...(serverOnly ? { client: 'none' } : {})
-	});
+	let response: Response;
+	try {
+		response = await route.render({
+			manifest,
+			params: withCatchAllParam(paramsOf(context), route.catchAll),
+			props,
+			request: context.request,
+			...(rendersOnServer ? {} : { ssr: false }),
+			...(serverOnly ? { client: 'none' } : {})
+		});
+	} catch (error) {
+		// A 404 the page threw while it rendered (core/pageSignal.ts):
+		// the same not-found page as one `load` threw.
+		if (error instanceof NotFound)
+			return answerLoadFailure(route, context.request, error);
+		throw error;
+	}
 
 	return head ? withRouteDataHead(response, head) : response;
 };

@@ -1,3 +1,4 @@
+import { answerPageSignal } from '../core/pageSignal';
 import { clientOnlyResponse } from '../core/clientOnlyPage';
 import type { PageSsrOption } from '../../types/pageRendering';
 import { SVELTE_PAGE_ROOT_ID } from './renderToReadableStream';
@@ -425,6 +426,9 @@ const renderSveltePageRequest = async <
 			bufferStreamForEtag: input.bufferStreamForEtag
 		});
 	} catch (error) {
+		// A 404 or redirect the page threw while it rendered (core/pageSignal.ts).
+		const signalled = answerPageSignal(error);
+		if (signalled) return signalled;
 		console.error('[SSR] Svelte render error:', error);
 		reportServerError({ error, framework: 'svelte', kind: 'page' });
 

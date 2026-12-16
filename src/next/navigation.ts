@@ -3,6 +3,7 @@
  * `redirect` / `notFound`, over the same route context as router.tsx. */
 
 import { useMemo } from 'react';
+import { PAGE_SIGNAL, type PageSignal } from '../utils/pageSignalKey';
 import type { NextParams } from './route';
 import { formatNextUrl, useNextRoute } from './router';
 
@@ -79,6 +80,22 @@ export class NextNavigationSignal extends Error {
 		super(
 			kind === 'redirect' ? `NEXT_REDIRECT ${location}` : 'NEXT_NOT_FOUND'
 		);
+	}
+
+	/* Thrown from a page's render (a route that does not hydrate, whose
+	 * async components call `notFound()` or `redirect()`): the page
+	 * handler answers with it (core/pageSignal.ts). */
+	get [PAGE_SIGNAL]() {
+		const signal: PageSignal =
+			this.kind === 'not-found'
+				? { kind: 'not-found' }
+				: {
+						kind: 'redirect',
+						location: this.location ?? '/',
+						status: this.status ?? 307
+					};
+
+		return signal;
 	}
 }
 /* Typed as `() => never` so the caller's code after the call narrows. */

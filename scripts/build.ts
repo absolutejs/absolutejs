@@ -191,6 +191,10 @@ const SERVER_ENTRY_POINTS = [
 	'src/next/env.ts',
 	'src/next/cache.ts',
 	'src/next/thirdParties.tsx',
+	// `/next/island`: a converted `'use client'` component as an island,
+	// with its browser half for pages that hydrate.
+	'src/next/island.tsx',
+	'src/next/island.browser.tsx',
 	'src/react/index.ts',
 	'src/react/browser.ts',
 	'src/react/server.ts',

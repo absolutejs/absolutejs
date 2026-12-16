@@ -1,3 +1,4 @@
+import { answerPageSignal } from '../core/pageSignal';
 import { CLIENT_RENDER_MODE_SCRIPT } from '../core/clientOnlyPage';
 import { nonceAttr } from '../utils/cspNonceRef';
 import type {
@@ -727,6 +728,9 @@ const renderAngularPageRequest = async <Page = unknown>(
 
 			return withPageCacheHeaders(pageResponse, request);
 		} catch (error) {
+			// A 404 or redirect the page threw while it rendered (core/pageSignal.ts).
+			const signalled = answerPageSignal(error);
+			if (signalled) return signalled;
 			console.error('[SSR] Angular render error:', error);
 			reportServerError({ error, framework: 'angular', kind: 'page' });
 

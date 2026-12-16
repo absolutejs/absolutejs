@@ -224,6 +224,11 @@
 			"types": "./dist/src/next/headers.d.ts",
 			"import": "./dist/next/headers.js"
 		},
+		"./next/island": {
+			"types": "./dist/src/next/island.d.ts",
+			"browser": "./dist/next/island.browser.js",
+			"import": "./dist/next/island.js"
+		},
 		"./next/navigation": {
 			"types": "./dist/src/next/navigation.d.ts",
 			"import": "./dist/next/navigation.js"

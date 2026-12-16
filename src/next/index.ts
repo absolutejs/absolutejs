@@ -23,6 +23,7 @@ export {
 	fromNextMetadata,
 	nextAppLoad,
 	nextRouteHandler,
+	nextServerOnlyLoad,
 	toRouteMetadata,
 	type NextAppPageProps,
 	type NextLoadedProps
