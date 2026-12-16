@@ -47,14 +47,17 @@ const GENERATED =
 const ABSOLUTE_ROOT = resolve(import.meta.dir, '..', '..', '..');
 
 const TS_LOADER: Loader = 'ts';
+/* Bun's own loaders: `.js` is parsed as JSX, as the production build and
+ * Next both accept (`components/Pixel.js` returning `<div>`); `js` here
+ * failed such a module in dev only, with "Unexpected <". */
 const LOADERS: Record<string, Loader> = {
 	'.cjs': 'js',
-	'.js': 'js',
+	'.js': 'jsx',
 	'.jsx': 'jsx',
 	'.mjs': 'js',
 	'.tsx': 'tsx'
 };
-const loaderFor = (path: string) => LOADERS[extname(path)] ?? TS_LOADER;
+export const loaderFor = (path: string) => LOADERS[extname(path)] ?? TS_LOADER;
 
 const realPath = (path: string) => {
 	try {
