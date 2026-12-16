@@ -311,6 +311,17 @@ export default defineConfig([
 		}
 	},
 	{
+		// Node and TypeScript take the first matching condition of an
+		// `exports` entry in the order written, and TypeScript requires
+		// `types` first: sorted, `browser` came first and a checker resolving
+		// with it (svelte-check) got the browser bundle in place of the
+		// declarations. Key order in package.json carries meaning.
+		files: ['package.json'],
+		rules: {
+			'absolute/sort-keys-fixable': 'off'
+		}
+	},
+	{
 		// JSON is parsed as an expression by ESLint's default parser. Requiring
 		// a side effect from that expression is not meaningful for data files.
 		files: ['**/*.json'],
