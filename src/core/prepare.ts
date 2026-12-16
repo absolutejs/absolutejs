@@ -16,6 +16,7 @@ import { filenameToRoute } from './prerenderPaths';
 import { join, relative, resolve as resolvePath, sep } from 'node:path';
 import { encodeSrcPath } from '../dev/srcPath';
 import { Elysia, ElysiaError, InternalServerError, NotFound } from 'elysia';
+import { basePathPrefix } from '../plugins/basePathPrefix';
 import type { staticPlugin } from '@elysia/static';
 import type { BuildConfig, MobileConfig } from '../../types/build';
 import type { ConventionsMap } from '../../types/conventions';
@@ -568,6 +569,11 @@ const prepareDev = async (
 		name: 'absolutejs-runtime'
 	}).use(formActionMacro());
 	absolutejs
+		// A request still under `basePath`, sent through again without it
+		// (plugins/basePathPrefix.ts). Ahead of everything, so every hook
+		// after it sees the request once. It adds no routes, so it does not
+		// disturb the inspector's place below.
+		.use(basePathPrefix())
 		// Must be first: the inspector's global request/afterResponse hooks
 		// only reach routes compiled after them, so it has to precede the
 		// page/static/user routes (which mount after `.use(absolutejs)`).
@@ -1327,6 +1333,9 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			name: 'absolutejs-runtime'
 		}).use(formActionMacro());
 		absolutejs
+			// Under `basePath`: sent through again without it, ahead of
+			// every hook (plugins/basePathPrefix.ts).
+			.use(basePathPrefix())
 			.use(absoluteRequestContext)
 			.use(cacheTagEmitter())
 			.use(requestLog(config.logging))
@@ -1387,6 +1396,9 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		name: 'absolutejs-runtime'
 	}).use(formActionMacro());
 	absolutejs
+		// Under `basePath`: sent through again without it, ahead of every
+		// hook (plugins/basePathPrefix.ts).
+		.use(basePathPrefix())
 		.use(absoluteRequestContext)
 		.use(cacheTagEmitter())
 		.use(requestLog(config.logging))
