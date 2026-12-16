@@ -120,4 +120,66 @@ describe('incremental hydration blocks stay native', () => {
 			'@defer (on idle; hydrate on viewport) {<heavy-article />}'
 		);
 	});
+
+	test('a comment before @defer marks the slot dynamic and is removed', () => {
+		const lowered = lowerAngularDeferSyntax(`
+<section>
+  <!-- absolute:stream dynamic -->
+  @defer {
+    <p>per visitor</p>
+  } @placeholder {
+    <p>loading</p>
+  }
+  @defer {
+    <p>static</p>
+  }
+</section>
+`);
+
+		expect(lowered.slots.map((slot) => slot.dynamic)).toEqual([
+			true,
+			false
+		]);
+		expect(lowered.template).not.toContain('absolute:stream');
+		expect(lowered.template.match(/\[dynamic\]="true"/g)?.length).toBe(1);
+		expect(lowered.template).toMatch(
+			/<abs-defer-slot \[id\]="'absolute-angular-defer-0'" \[dynamic\]="true"/
+		);
+	});
+
+	test('an ordinary comment before @defer leaves the slot static', () => {
+		const lowered = lowerAngularDeferSyntax(
+			'<!-- absolute:stream -->@defer { <p>x</p> }'
+		);
+
+		expect(lowered.slots[0]?.dynamic).toBe(false);
+	});
+
+	test('a hydrate block cannot be marked dynamic', () => {
+		expect(() =>
+			lowerAngularDeferSyntax(
+				'<!-- absolute:stream dynamic -->@defer (hydrate on idle) { <p>x</p> }'
+			)
+		).toThrow('rendered by Angular itself');
+	});
+
+	test('slot ids carry the file, so two components cannot share one', () => {
+		const template = '@defer { <p>x</p> }';
+		const first = lowerAngularDeferSyntax(template, {
+			filePath: '/app/a.component.ts'
+		});
+		const second = lowerAngularDeferSyntax(template, {
+			filePath: '/app/b.component.ts'
+		});
+
+		expect(first.slots[0]?.id).toMatch(
+			/^absolute-angular-defer-[0-9a-f]{6}-0$/
+		);
+		expect(first.slots[0]?.id).not.toBe(second.slots[0]?.id);
+		expect(
+			lowerAngularDeferSyntax(template, {
+				filePath: '/app/a.component.ts'
+			}).slots[0]?.id
+		).toBe(first.slots[0]?.id);
+	});
 });

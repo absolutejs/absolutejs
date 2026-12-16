@@ -86,12 +86,46 @@ const SVELTE_PAGE = `<script lang="ts">
 </main>
 `;
 
+/* A native `@defer` marked with the comment is a hole; the unmarked one is
+ * static and resolved into the shell. The visitor comes from Angular's
+ * own `REQUEST` token, which is null in the browser. */
+const ANGULAR_PAGE = `import { Component, inject, REQUEST } from '@angular/core';
+
+@Component({
+	selector: 'angular-partial',
+	standalone: true,
+	template: \`
+		<main>
+			<h1>angular shell</h1>
+			@defer (on timer(10ms)) {
+				<p>angular static resolved</p>
+			} @placeholder {
+				<p>angular static loading</p>
+			}
+			<!-- absolute:stream dynamic -->
+			@defer (on timer(${SLOW_HOLE_MS}ms)) {
+				<p>angular hello {{ user }}</p>
+			} @placeholder {
+				<p>angular user loading</p>
+			}
+		</main>
+	\`
+})
+export class AngularPartialComponent {
+	private request = inject(REQUEST, { optional: true });
+	user =
+		this.request?.headers.get('cookie')?.match(/user=(\\w+)/)?.[1] ??
+		'guest';
+}
+`;
+
 const CONFIG = `import { defineConfig } from '@absolutejs/absolute';
 
 export default defineConfig({
+	angularDirectory: './angular',
 	buildDirectory: './build',
 	reactDirectory: './react',
-	static: { revalidate: 2, routes: ['/react', '/svelte', '/docs/guide'] },
+	static: { revalidate: 2, routes: ['/react', '/svelte', '/angular', '/docs/guide'] },
 	svelteDirectory: './svelte'
 });
 `;
@@ -100,6 +134,7 @@ const SERVER_TS = `import { Elysia } from 'elysia';
 import { asset, networking, prepare, secureHeaders } from '@absolutejs/absolute';
 import { handleReactPageRequest } from '@absolutejs/absolute/react/server';
 import { handleSveltePageRequest } from '@absolutejs/absolute/svelte/server';
+import { handleAngularPageRequest } from '@absolutejs/absolute/angular';
 import { ReactPartial } from './react/pages/ReactPartial';
 
 const { absolutejs, manifest } = await prepare();
@@ -136,6 +171,14 @@ export const server = new Elysia()
 			indexPath: asset(manifest, 'SveltePartialIndex'),
 			pagePath: asset(manifest, 'SveltePartial'),
 			props: { user: userFrom(request) }
+		})
+	)
+	.get('/angular', ({ request }) =>
+		handleAngularPageRequest({
+			collectStreamingSlots: true,
+			indexPath: asset(manifest, 'AngularPartialIndex'),
+			pagePath: asset(manifest, 'AngularPartial'),
+			request
 		})
 	)
 	.use(networking);
@@ -240,6 +283,11 @@ beforeAll(async () => {
 	root = await mkdtemp(join(tmpdir(), 'absolute-partial-prerender-'));
 	await mkdir(join(root, 'react', 'pages'), { recursive: true });
 	await mkdir(join(root, 'svelte', 'pages'), { recursive: true });
+	await mkdir(join(root, 'angular', 'pages'), { recursive: true });
+	await writeFile(
+		join(root, 'angular', 'pages', 'angular-partial.ts'),
+		ANGULAR_PAGE
+	);
 	await writeFile(
 		join(root, 'react', 'pages', 'ReactPartial.tsx'),
 		REACT_PAGE
@@ -275,8 +323,15 @@ beforeAll(async () => {
 	});
 	await waitForServer();
 
-	results.reactAda = await getTimed('/react', { cookie: 'user=ada' });
-	results.reactBob = await getTimed('/react', { cookie: 'user=bob' });
+	/* Together, so both read one shell. One after the other, a shell that
+	 * had gone stale (revalidate: 2) by the first request is re-captured
+	 * while that request streams its slow hole, and the second gets the
+	 * new capture: a different "built at" for a reason this test is not
+	 * about. */
+	[results.reactAda, results.reactBob] = await Promise.all([
+		getTimed('/react', { cookie: 'user=ada' }),
+		getTimed('/react', { cookie: 'user=bob' })
+	]);
 	results.reactBypass = await getTimed('/react', {
 		cookie: 'user=cy',
 		'X-Absolute-Prerender-Bypass': BYPASS_TOKEN
@@ -286,6 +341,10 @@ beforeAll(async () => {
 		'X-Absolute-Prerender-Bypass': '1'
 	});
 	results.svelteAda = await getTimed('/svelte', { cookie: 'user=ada' });
+	[results.angularAda, results.angularBob] = await Promise.all([
+		getTimed('/angular', { cookie: 'user=ada' }),
+		getTimed('/angular', { cookie: 'user=bob' })
+	]);
 }, 600_000);
 
 afterAll(async () => {
@@ -400,6 +459,29 @@ describe('partial prerendering under absolute start', () => {
 		expect(ada.firstChunk).not.toContain('svelte await ada');
 		expect(ada.text).toContain('svelte await ada');
 		expect(ada.totalMs).toBeGreaterThanOrEqual(SLOW_HOLE_MS - 50);
+	});
+
+	/* A native Angular `@defer` marked `<!-- absolute:stream dynamic -->`:
+	 * the shell keeps its placeholder, its id is listed as a hole, and each
+	 * visitor's request fills it, while the unmarked block was resolved
+	 * once into the shell. */
+	test('a marked Angular @defer is a hole filled per request', async () => {
+		const shell = await readFile(prerendered('angular.html'), 'utf-8');
+		const holes = await readFile(prerendered('angular.holes'), 'utf-8');
+		const ada = results.angularAda;
+		const bob = results.angularBob;
+		if (!ada || !bob) throw new Error('missing responses');
+
+		expect(shell).toContain('angular static resolved');
+		expect(shell).toContain('angular user loading');
+		expect(shell).not.toContain('angular hello');
+		expect(holes).toMatch(/^absolute-angular-defer-[0-9a-f]{6}-1\n$/);
+		expect(ada.firstByteMs).toBeLessThan(FIRST_BYTE_BUDGET_MS);
+		expect(ada.firstChunk).toContain('angular shell');
+		expect(ada.firstChunk).not.toContain('angular hello ada');
+		expect(ada.text).toContain('angular hello ada');
+		expect(bob.text).toContain('angular hello bob');
+		expect(bob.text).not.toContain('angular hello ada');
 	});
 
 	test('revalidation re-captures the shell and keeps its holes', async () => {
