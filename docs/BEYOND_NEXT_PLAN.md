@@ -6,6 +6,9 @@ HTML/HTMX alike. Order below; each is its own PR.
 
 ## 1. Live pages
 
+**Status 2026-12-16: built** (core/livePages.ts, client/livePages.ts; docs/REVALIDATION.md "Live
+pages"). Still open from this section: Angular `<Hydrate never>` regions.
+
 **Goal.** A change on the server shows up on every open page that shows that data, in every
 tab and for every user, without the app writing any client code, polling, or a third-party
 service. RSC cannot do this: its pages only pull.
@@ -18,16 +21,16 @@ there is no second concept to learn, and Next's `revalidateTag`/`updateTag` in c
 (src/next/cache.ts) get it for free.
 
 **How.**
-- *Server.* `cacheTag()` already records a request's tags in the request store. A page answer
-  carries them to the browser (a small inline script, beside the page's props) when the app
-  turns live pages on (`live: true` in the config, or `live: { path, hub }`). `revalidateTag`
-  publishes each tag on a reactive hub (`@absolutejs/sync`'s `createReactiveHub`), and its SSE
-  plugin streams events to subscribers. `@absolutejs/sync` is already an optional dependency;
-  multi-instance deployments give it a shared bus (sync-adapters' `bus-pg`), as sync does
-  today.
-- *Browser.* A page that carries tags opens one shared subscription (sync's shared subscriber:
-  one connection per browser, not per tab, with reconnect backoff and heartbeat), loaded only
-  on such pages. An event for one of its tags runs `invalidateKeepingPage()`, which refreshes
+- *Server.* `cacheTag()` already records a request's tags in the request store. With
+  `live: true`, a page answer carries them (and its path) to the browser in a JSON script
+  written at the end of the document, before the ETag and compression
+  (`withPageCacheHeaders`), so tags a streamed render declares late are included.
+  `revalidateTag`/`revalidatePath` publish on a hub; `/__absolute/updates` streams events (SSE).
+  The hub is in-process; `setLiveHub(liveHubOver(bus))` shares it between instances over a
+  Postgres or Redis channel bus from sync-adapters.
+- *Browser.* A page that carries topics loads `startLivePages` (built as the
+  `AbsoluteLivePages` entry). One tab per browser holds a Web Lock and the one EventSource,
+  for every open tab's topics, and passes events on a BroadcastChannel. An event for one of its tags runs `invalidateKeepingPage()`, which refreshes
   in place: new props for the mounted page, `<Hydrate never>` regions re-rendered on the
   server, island props updated, HTML/HTMX pages morphed. Events within a short window
   coalesce into one refresh; a hidden tab refreshes when it is shown again; a navigation

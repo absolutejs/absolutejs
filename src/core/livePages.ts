@@ -29,9 +29,9 @@ import {
  *
  * The hub is in-process by default. An app on several instances gives
  * every instance a hub that shares events between them
- * (`setLiveHub(createReactiveHub())` from `@absolutejs/sync`, with its
- * Postgres bus), since the instance a change is made on is rarely the one
- * holding a given page's stream. State sits on `globalThis` under
+ * (`setLiveHub(liveHubOver(bus))`, over a Postgres or Redis channel bus),
+ * since the instance a change is made on is rarely the one holding a
+ * given page's stream. State sits on `globalThis` under
  * `Symbol.for` keys: the server entry and the framework's own modules may
  * be separate bundles, and a publish in one must reach streams opened by
  * another. */
@@ -53,14 +53,26 @@ const HTTP_FORBIDDEN = 403;
 /** What a topic event looks like on the wire. */
 export type LiveEvent = { topic: string };
 
-/** A publish/subscribe hub for topic events. `@absolutejs/sync`'s
- *  `createReactiveHub()` is one. */
+/** A publish/subscribe hub for topic events. `liveHubOver(bus)` makes
+ *  one shared between instances; `@absolutejs/sync`'s `createReactiveHub()`
+ *  is an in-process one. */
 export type LiveHub = {
 	publish: (topic: string, payload?: unknown) => void;
 	subscribe: (
 		topics: string[],
 		listener: (event: LiveEvent) => void
 	) => () => void;
+};
+
+/** What instances send each other through a shared bus. */
+export type LiveBusMessage = { origin: string; topic: string };
+
+/** A channel every instance publishes to and hears from, such as
+ *  `createPostgresChannelBus()` from `@absolutejs/sync-bus-pg` or
+ *  `createRedisChannelBus()` from `@absolutejs/sync-redis`. */
+export type LiveChannelBus = {
+	publish: (message: LiveBusMessage) => unknown;
+	subscribe: (onMessage: (message: unknown) => void) => unknown;
 };
 
 /** One page's topics and the server's signature over them. */
@@ -107,6 +119,41 @@ const currentHub = () => {
 	Reflect.set(globalThis, HUB_KEY, created);
 
 	return created;
+};
+
+const isBusMessage = (value: unknown): value is LiveBusMessage =>
+	typeof value === 'object' &&
+	value !== null &&
+	typeof Reflect.get(value, 'origin') === 'string' &&
+	typeof Reflect.get(value, 'topic') === 'string';
+
+/** A hub whose events reach every instance listening on `bus`, for an app
+ *  on several instances:
+ *
+ *      setLiveHub(liveHubOver(createPostgresChannelBus({ sql, channel: 'absolutejs_live' })));
+ *
+ *  An event reaches this instance's pages at once and the others' through
+ *  the bus; this instance ignores its own events coming back. */
+export const liveHubOver = (bus: LiveChannelBus) => {
+	const local = createLocalHub();
+	const origin = crypto.randomUUID();
+	void Promise.resolve(
+		bus.subscribe((message) => {
+			if (isBusMessage(message) && message.origin !== origin)
+				local.publish(message.topic);
+		})
+	).catch(() => undefined);
+	const hub: LiveHub = {
+		subscribe: local.subscribe,
+		publish: (topic) => {
+			local.publish(topic);
+			void Promise.resolve(bus.publish({ origin, topic })).catch(
+				() => undefined
+			);
+		}
+	};
+
+	return hub;
 };
 
 /** @internal Whether this server answers pages with their topics. */
