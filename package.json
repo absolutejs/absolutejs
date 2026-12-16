@@ -357,6 +357,14 @@
 			"types": "./dist/svelte/components/JsonLd.svelte.d.ts",
 			"import": "./dist/svelte/components/JsonLd.svelte"
 		},
+		"./svelte/components/Script.js": {
+			"types": "./dist/svelte/components/Script.svelte.d.ts",
+			"import": "./dist/svelte/components/Script.svelte"
+		},
+		"./svelte/components/Script.svelte": {
+			"types": "./dist/svelte/components/Script.svelte.d.ts",
+			"import": "./dist/svelte/components/Script.svelte"
+		},
 		"./svelte/components/StreamSlot.svelte": {
 			"types": "./dist/svelte/components/StreamSlot.svelte.d.ts",
 			"import": "./dist/svelte/components/StreamSlot.svelte"

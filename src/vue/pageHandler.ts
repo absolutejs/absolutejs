@@ -1,3 +1,4 @@
+import { markPageHydrates } from '../utils/scriptHydrationRef';
 import { guardProbeAnswer } from '../core/guardProbe';
 import {
 	getBasePath,
@@ -245,6 +246,9 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 	const passedPageComponent = input.Page;
 	const request = input.request ?? getCurrentAbsoluteRequest();
 	const clientMode: 'auto' | 'none' = input.client ?? 'auto';
+	// A page that hydrates runs its `<Script>`s in the browser
+	// (client/scriptLoader.ts); one that does not is sent them live.
+	if (clientMode !== 'none') markPageHydrates();
 	// Dev on-demand pages: `asset()` returned `''` for a page that has not
 	// been built yet. Build it now and re-read the manifest; if that is
 	// not possible (eager mode, production, build failure) fall through to

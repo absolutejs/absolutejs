@@ -22,3 +22,4 @@ export {
 export { ABSOLUTE_I18N, type AngularI18n } from './i18n.token';
 export { TPipe } from './t.pipe';
 export { StreamSlotComponent } from './stream-slot.component';
+export { ScriptComponent } from './script.component';
