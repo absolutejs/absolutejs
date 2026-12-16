@@ -133,6 +133,16 @@ export const blurPlaceholderFor = (src: string | undefined) => {
 	return undefined;
 };
 
+/** Whether an image is served as written rather than through the
+ *  optimizer: `unoptimized`, an SVG (vector, nothing to resize, and the
+ *  optimizer accepts only raster formats, so it answered 404), or a
+ *  `data:`/`blob:` URL. The same rule as Next.js's `<Image>`. */
+export const servedAsIs = (src: string, unoptimized: boolean | undefined) =>
+	Boolean(unoptimized) ||
+	src.startsWith('data:') ||
+	src.startsWith('blob:') ||
+	/\.svg$/i.test(src.split(/[?#]/u, 1)[0] ?? '');
+
 export const setBlurPlaceholders = (placeholders: Record<string, string>) => {
 	Reflect.set(globalThis, BLUR_PLACEHOLDERS_KEY, placeholders);
 };

@@ -4,7 +4,8 @@ import {
 	DEFAULT_QUALITY,
 	buildOptimizedUrl,
 	generateBlurSvg,
-	generateSrcSet
+	generateSrcSet,
+	servedAsIs
 } from '../../utils/imageClient';
 
 type ImageLoader = (params: {
@@ -86,7 +87,7 @@ export const Image = defineComponent({
 
 		const resolvedSrc = computed(() => {
 			if (props.overrideSrc) return props.overrideSrc;
-			if (props.unoptimized) return props.src;
+			if (servedAsIs(props.src, props.unoptimized)) return props.src;
 			if (props.loader) {
 				return props.loader({
 					quality: props.quality ?? DEFAULT_QUALITY,
@@ -110,7 +111,7 @@ export const Image = defineComponent({
 		});
 
 		const srcSet = computed(() =>
-			props.unoptimized
+			servedAsIs(props.src, props.unoptimized)
 				? undefined
 				: generateSrcSet(
 						props.src,

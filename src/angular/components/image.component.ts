@@ -5,7 +5,8 @@ import {
 	blurPlaceholderFor,
 	buildOptimizedUrl,
 	generateBlurSvg,
-	generateSrcSet
+	generateSrcSet,
+	servedAsIs
 } from '../../utils/imageProcessing';
 
 /** Resolve the blur background CSS value from placeholder config */
@@ -114,7 +115,7 @@ export class ImageComponent {
 
 		if (override) return override;
 
-		if (this.unoptimized()) return this.src();
+		if (servedAsIs(this.src(), this.unoptimized())) return this.src();
 
 		const loaderFn = this.loader();
 
@@ -134,7 +135,7 @@ export class ImageComponent {
 	});
 
 	readonly srcSet = computed(() =>
-		this.unoptimized()
+		servedAsIs(this.src(), this.unoptimized())
 			? null
 			: (generateSrcSet(
 					this.src(),

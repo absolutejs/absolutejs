@@ -4,7 +4,8 @@ import {
 	DEFAULT_QUALITY,
 	buildOptimizedUrl,
 	generateBlurSvg,
-	generateSrcSet
+	generateSrcSet,
+	servedAsIs
 } from '../../utils/imageClient';
 
 const resolveSource = (
@@ -16,7 +17,7 @@ const resolveSource = (
 	quality: number
 ) => {
 	if (overrideSrc) return overrideSrc;
-	if (unoptimized) return src;
+	if (servedAsIs(src, unoptimized)) return src;
 	if (loader) return loader({ quality, src, width: width ?? 0 });
 	if (!width) return buildOptimizedUrl(src, 0, quality);
 
@@ -83,7 +84,7 @@ export const Image = ({
 	);
 
 	// ── srcSet ──────────────────────────────────────────────────
-	const srcSet = unoptimized
+	const srcSet = servedAsIs(src, unoptimized)
 		? undefined
 		: generateSrcSet(src, width, sizes, { quality }, loader);
 
