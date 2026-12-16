@@ -72,6 +72,9 @@ export type AbsoluteRequestStore = {
 	requestReads?: Set<string>;
 	/** Whether this request is a pre-render, worked out once. */
 	isPrerenderCapture?: boolean;
+	/** A guard asked `isPrerendering()` while this request captured a
+	 *  page: the page is stored as guarded (core/guardProbe.ts). */
+	prerenderGuarded?: boolean;
 };
 type AbsoluteRequestStorage = AsyncLocalStorage<AbsoluteRequestStore>;
 

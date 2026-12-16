@@ -12,7 +12,7 @@ import {
 	type Dirent
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { isPrerendering } from '../utils/isPrerendering';
+import { isPrerenderProcess } from './prerenderProcess';
 
 /* Where the pre-rendered pages a server serves live, when that is not
  * inside the build.
@@ -156,7 +156,7 @@ export const resolvePrerenderDirectory = (
 	if (configured === undefined || configured === '') return built;
 	// The build's own pre-render server is what WRITES the build's
 	// pages; it has no finished build to name a folder after yet.
-	if (isPrerendering()) return built;
+	if (isPrerenderProcess()) return built;
 	const root = resolve(configured);
 	const id = prerenderBuildId(buildDir);
 	const live = join(root, id);

@@ -46,7 +46,7 @@ import {
 	usablePrerenderDirectory
 } from './prerenderDirectory';
 import { startPageSync } from './pageSync';
-import { isPrerendering } from '../utils/isPrerendering';
+import { isPrerenderProcess } from './prerenderProcess';
 import { health, resolveHealthConfig } from '../plugins/health';
 import { rateLimit } from '../plugins/rateLimit';
 import { askedPathOf, routingRules } from '../plugins/routingRules';
@@ -1126,7 +1126,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		/* Machines that share no disk are kept in step through a store
 		 * the app registered (pageSync.ts). Not for the build's own
 		 * pre-render server, which is making the pages, not serving them. */
-		const pageSync = isPrerendering()
+		const pageSync = isPrerenderProcess()
 			? undefined
 			: startPageSync({
 					build: prerenderBuildId(buildDir),
@@ -1200,10 +1200,104 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		const edgeSetting = config.static?.partial?.edge;
 		const { asksForSharedCaching, serveValidated, warnCacheUnderNonces } =
 			await import('./prerenderValidators');
+		const { isGuardedPrerender, probeGuards } =
+			await import('./guardProbe');
 		const { compressedPrerendered, compressedShell } =
 			await import('./prerenderCompression');
 		const cachePolicy = config.static?.cache;
 		let appHandle: ((request: Request) => Promise<Response>) | undefined;
+
+		/* The stored page for this request. A guarded one is never
+		 * offered to a shared cache: a CDN keeping it would hand it to
+		 * the next visitor without the guards. */
+		const serveStored = (
+			request: Request,
+			set: { headers: Record<string, unknown> },
+			filePath: string,
+			guarded: boolean
+		) => {
+			// Under secureHeaders(), swap the nonce the page was rendered
+			// with for this request's (prerenderNonce.ts).
+			const securityHeaders = activeSecurityHeadersFor(request);
+			const nonce = securityHeaders ? getCspNonce(request) : undefined;
+
+			// Partial prerendering: a shell with dynamic holes streams them
+			// in per request. Without the app's handler (never started, as
+			// in app.handle() tests) the route renders fully instead.
+			const holes =
+				request.method === 'GET' ? readPartialHoles(filePath) : [];
+			if (holes.length > 0 && !appHandle) return undefined;
+			if (holes.length > 0 && appHandle) {
+				const partial: ServePartialPrerenderInput = {
+					bypassHeader: PRERENDER_BYPASS_HEADER,
+					bypassValue: PRERENDER_BYPASS_TOKEN,
+					filePath,
+					handle: appHandle,
+					holes,
+					nonce,
+					request,
+					securityHeaders: securityHeaders ?? undefined
+				};
+				// Edge mode: the shell alone, for a CDN to keep, and
+				// the holes in a request of their own
+				// (partialPrerenderEdge.ts).
+				const edge = guarded
+					? undefined
+					: edgeResponseFor(partial, edgeSetting);
+				if (edge) return edge;
+
+				return servePartialPrerender(partial).then(
+					({ dropHeaders, response }) => {
+						for (const name of dropHeaders)
+							delete set.headers[name];
+
+						// Compressed as it streams, like a page
+						// rendered for the request.
+						return compressedShell(response, request);
+					}
+				);
+			}
+
+			if (securityHeaders && nonce) {
+				// Rewritten for this request, so not a page to store.
+				warnCacheUnderNonces(cachePolicy);
+
+				return servePrerenderedPage(
+					filePath,
+					nonce,
+					securityHeaders
+				).then(({ dropHeaders, response }) => {
+					for (const name of dropHeaders) delete set.headers[name];
+
+					return response;
+				});
+			}
+
+			// With validators and a public policy, when asked for
+			// (prerenderValidators.ts).
+			if (
+				!guarded &&
+				asksForSharedCaching(cachePolicy) &&
+				request.method === 'GET'
+			)
+				return serveValidated({
+					filePath,
+					kind: 'page',
+					policy: cachePolicy,
+					request
+				});
+
+			// Serve the cached page immediately (even if stale):
+			// compressed, from a copy kept since it was first asked
+			// for (prerenderCompression.ts), or as the file.
+			return compressedPrerendered(filePath, request).then(
+				(compressed) =>
+					compressed ??
+					new Response(Bun.file(filePath), {
+						headers: { 'content-type': 'text/html; charset=utf-8' }
+					})
+			);
+		};
 
 		const prerenderPlugin = new Elysia({
 			name: 'prerendered-pages'
@@ -1245,81 +1339,28 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			if (revalidateMs > 0 && renderedAt > 0 && age > revalidateMs)
 				void revalidation.revalidate(url.pathname);
 
-			// Under secureHeaders(), swap the nonce the page was rendered
-			// with for this request's (prerenderNonce.ts).
-			const securityHeaders = activeSecurityHeadersFor(request);
-			const nonce = securityHeaders ? getCspNonce(request) : undefined;
+			/* A page captured past its guards is sent only once they let
+			 * this visitor through: the request runs through the app as
+			 * far as its page handler, and whatever a guard answers on the
+			 * way is the response (guardProbe.ts). Without the app's
+			 * handler the route renders in full, guards and all. */
+			if (!isGuardedPrerender(filePath))
+				return serveStored(request, set, filePath, false);
+			if (!appHandle) return undefined;
 
-			// Partial prerendering: a shell with dynamic holes streams them
-			// in per request. Without the app's handler (never started, as
-			// in app.handle() tests) the route renders fully instead.
-			const holes =
-				request.method === 'GET' ? readPartialHoles(filePath) : [];
-			if (holes.length > 0 && !appHandle) return undefined;
-			if (holes.length > 0 && appHandle) {
-				const partial: ServePartialPrerenderInput = {
-					bypassHeader: PRERENDER_BYPASS_HEADER,
-					bypassValue: PRERENDER_BYPASS_TOKEN,
-					filePath,
-					handle: appHandle,
-					holes,
-					nonce,
-					request,
-					securityHeaders: securityHeaders ?? undefined
-				};
-				// Edge mode: the shell alone, for a CDN to keep, and
-				// the holes in a request of their own
-				// (partialPrerenderEdge.ts).
-				const edge = edgeResponseFor(partial, edgeSetting);
-				if (edge) return edge;
+			return probeGuards({
+				bypassHeader: PRERENDER_BYPASS_HEADER,
+				bypassValue: PRERENDER_BYPASS_TOKEN,
+				handle: appHandle,
+				request
+			}).then(async (refused) => {
+				if (refused) return refused;
+				const stored = await serveStored(request, set, filePath, true);
+				// Per visitor: what a guard let through is theirs alone.
+				stored?.headers.set('cache-control', 'private, no-cache');
 
-				return servePartialPrerender(partial).then(
-					({ dropHeaders, response }) => {
-						for (const name of dropHeaders)
-							delete set.headers[name];
-
-						// Compressed as it streams, like a page
-						// rendered for the request.
-						return compressedShell(response, request);
-					}
-				);
-			}
-
-			if (securityHeaders && nonce) {
-				// Rewritten for this request, so not a page to store.
-				warnCacheUnderNonces(cachePolicy);
-
-				return servePrerenderedPage(
-					filePath,
-					nonce,
-					securityHeaders
-				).then(({ dropHeaders, response }) => {
-					for (const name of dropHeaders) delete set.headers[name];
-
-					return response;
-				});
-			}
-
-			// With validators and a public policy, when asked for
-			// (prerenderValidators.ts).
-			if (asksForSharedCaching(cachePolicy) && request.method === 'GET')
-				return serveValidated({
-					filePath,
-					kind: 'page',
-					policy: cachePolicy,
-					request
-				});
-
-			// Serve the cached page immediately (even if stale):
-			// compressed, from a copy kept since it was first asked
-			// for (prerenderCompression.ts), or as the file.
-			return compressedPrerendered(filePath, request).then(
-				(compressed) =>
-					compressed ??
-					new Response(Bun.file(filePath), {
-						headers: { 'content-type': 'text/html; charset=utf-8' }
-					})
-			);
+				return stored;
+			});
 		});
 		prerenderPlugin.onStart((app) => {
 			appHandle = (request) => app.handle(request);

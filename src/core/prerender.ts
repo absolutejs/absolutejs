@@ -5,6 +5,7 @@ import {
 	renameSync,
 	rmSync
 } from 'node:fs';
+import { writeGuardedMarker } from './guardProbe';
 import { dirname, join } from 'node:path';
 import type { StaticConfig } from '../../types/build';
 import type {
@@ -237,7 +238,7 @@ const crawlRoutes = async (baseUrl: string) => {
  * Beside the pre-render directory rather than inside it: everything in
  * there is read as a page when the server starts, and a staging file a
  * crash left behind would become a route. */
-const SIDECAR_EXTENSIONS = ['.nonce', '.holes', '.tags', '.meta'];
+const SIDECAR_EXTENSIONS = ['.nonce', '.holes', '.tags', '.meta', '.guarded'];
 
 const stagingDirFor = (prerenderDir: string) =>
 	join(
@@ -339,6 +340,8 @@ const writeRendered = async (
 		await writeRenderedNonce(staged, renderedNonce(res));
 		await writePartialHoles(staged, res);
 		await writeCacheTags(staged, res);
+		// Guards stood aside for this capture: visitors pass them first.
+		writeGuardedMarker(staged, res);
 		await writeTimestamp(staged);
 		publishStaged(staged, join(prerenderDir, fileName));
 	} finally {
@@ -453,6 +456,25 @@ export const rerenderRoute = async (
 	}
 };
 
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+const HTTP_REDIRECT_CEILING = 400;
+
+/* A route that answered the pre-renderer with a redirect, a 401 or a 403
+ * was almost always stopped by a guard: the pre-renderer is an anonymous
+ * visitor. The page can still be pre-rendered, with the guard run for
+ * every visitor instead (guardProbe.ts), once the guard lets the capture
+ * through. */
+const refusedReason = (status: number) => {
+	const guardLike =
+		(status >= HTTP_REDIRECT_FLOOR && status < HTTP_REDIRECT_CEILING) ||
+		status === HTTP_UNAUTHORIZED ||
+		status === HTTP_FORBIDDEN;
+	if (!guardLike) return `the route responded with HTTP ${status}`;
+
+	return `the route responded with HTTP ${status}, as a guard does for an anonymous visitor. To pre-render it with its guards run for every visitor instead, let the capture through: return early from the guard when isPrerendering() (from @absolutejs/absolute) is true. A file route's layout.server.ts and beforeHandle do this already`;
+};
+
 const describeError = (error: unknown) =>
 	error instanceof Error ? error.message : String(error);
 
@@ -487,7 +509,7 @@ const prerenderRoute = async (
 	if (!res.ok) {
 		await res.body?.cancel().catch(() => undefined);
 
-		return `the route responded with HTTP ${res.status}`;
+		return refusedReason(res.status);
 	}
 
 	const contentType = res.headers.get('content-type') ?? '';
@@ -512,6 +534,9 @@ const prerenderRoute = async (
 	const holes = await writePartialHoles(filePath, res);
 	// What the page said it shows, for `revalidateTag` (cacheTags.ts).
 	await writeCacheTags(filePath, res);
+	// Guards stood aside for this capture: visitors pass them first
+	// (guardProbe.ts).
+	const guarded = writeGuardedMarker(filePath, res);
 	await writeTimestamp(filePath);
 	result.routes.set(route, filePath);
 	const reads = readRequestReads(res);
@@ -522,7 +547,7 @@ const prerenderRoute = async (
 			? `, partial: ${holes.length} dynamic slot${holes.length === 1 ? '' : 's'}`
 			: '';
 	log?.(
-		`  Pre-rendered ${route} → ${fileName} (${html.length} bytes${partial})`
+		`  Pre-rendered ${route} → ${fileName} (${html.length} bytes${partial}${guarded ? ', guarded' : ''})`
 	);
 
 	return undefined;

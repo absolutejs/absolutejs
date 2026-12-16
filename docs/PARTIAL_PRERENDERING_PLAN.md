@@ -161,9 +161,8 @@ Failure modes:
 
 - If the holes render throws or redirects, the shell is already sent and
   keeps its fallbacks, and the error is logged.
-- Partial pages can't redirect or set a status after the shell. Auth
-  redirects belong in a client-side check or on routes that aren't
-  pre-rendered. This is documented.
+- A page can't redirect or set a status once the shell is sent, so a
+  route's guards run BEFORE it is sent (see "Guards", below).
 - If the plugin has no app handle (the app was never started, as with
   `app.handle()` in tests), the route renders fully.
 
@@ -373,9 +372,9 @@ have a Svelte hole. The markup arrives as HTML and is not hydrated.
 
 What to know:
 
-- **Guards do not run.** `beforeHandle`, and a file route's folder guards,
-  belong to the route, and the route is what is skipped. The shell is
-  public either way; a hole that shows something private must check the
+- **Guards run before the shell, not before each hole.** A guarded page's
+  guards run first (see "Guards"); a resolver is not given the route's
+  context, so a hole that shows something private still checks the
   request itself.
 - **All or nothing per page.** One dynamic slot the route did not declare
   means the page is rendered to reach it, as before, and every slot is then
@@ -469,6 +468,59 @@ run, and capture already stores the fallback.
 To let a CDN keep such a page, which for an HTMX page is the whole of edge
 mode, turn on `static.cache` (below).
 
+## Guards
+
+A pre-rendered page is answered from disk before any route runs, so before
+this, a route's guards never saw the visitor — and a guard that redirects an
+anonymous visitor refused the pre-renderer too, so the page was never stored
+and rendered on every request instead.
+
+Now a guard lets the capture through, and runs for every visitor:
+
+```ts
+import { isPrerendering } from '@absolutejs/absolute';
+
+app.get(
+	'/account',
+	{
+		beforeHandle: ({ cookie, redirect }) =>
+			isPrerendering() || cookie.session.value ? undefined : redirect('/login')
+	},
+	() => handleReactPageRequest({ … })
+);
+```
+
+A file route's `layout.server.ts` guards and its own `beforeHandle` do this
+without being asked.
+
+- **How the page is marked.** `isPrerendering()` asked while a page is
+  captured (in the temporary pre-render server, or by the running server's
+  own signed re-capture) marks it: it is stored with `<route>.guarded`
+  beside it. The capture is the server's own request; a visitor cannot make
+  `isPrerendering()` true.
+- **What a visitor's request does.** For a marked page, the request first
+  runs through the app — every hook: `beforeHandle`, `.guard()`, a `derive`
+  that refuses, folder guards — and stops at the first page handler it
+  reaches (React, Svelte, Vue, Angular, HTML, HTMX), or before a file
+  route's `load`. Reaching it means the guards let the visitor through, and
+  the stored page (or partial shell) is sent. Anything a guard answers on
+  the way — a redirect, a 401 — is the response. A route that answers
+  without a page handler runs in full; a 2xx from it counts as through.
+- **Cost.** The hooks, plus whatever the handler does before it calls the
+  page handler; not the render. Pages that are not marked are served from
+  disk exactly as before.
+- **Caching.** A marked page is sent `private, no-cache` and never through
+  `static.cache` or `partial.edge`: a shared cache keeping it would hand it
+  to the next visitor without the guards.
+- **A guard that does not ask** still refuses the pre-renderer, so its page
+  is rendered per request, as before. The build log names the route and the
+  fix when a capture is answered with a redirect, a 401 or a 403.
+- The stored page is the one rendered for the pre-renderer. What differs
+  per visitor belongs in dynamic slots, as on any partial page.
+
+Internal: `probeGuards`, `guardProbeAnswer`, `PRERENDER_GUARDED_HEADER`
+(`src/core/guardProbe.ts`).
+
 ## Caching pre-rendered pages: `static.cache`
 
 ```ts
@@ -499,7 +551,7 @@ Internal: `PARTIAL_SHELL_HEADER`, `PARTIAL_HOLES_HEADER`,
 
 - Unless the route declares its holes (above), the holes render runs the
   route handler and page render each request (off the first-byte path).
-- No status or redirect after the shell is sent.
+- No status or redirect after the shell is sent; guards run before it.
 - The shell's hydration props are captured at build time.
 - Svelte lowered await-slot ids are numbered per component file. Two
   components that each stream an `{#await}` on one page share an id. This

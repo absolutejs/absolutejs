@@ -1,3 +1,4 @@
+import { guardProbeAnswer } from '../core/guardProbe';
 import {
 	currentReactFormState,
 	reactFormStateScript
@@ -149,6 +150,8 @@ export const handleReactPageRequest = async <
 >(
 	input: ReactPageRequestInput<Props>
 ) =>
+	// A guard probe stops here: every guard let it through (guardProbe.ts).
+	guardProbeAnswer() ??
 	withRenderSpan(
 		'render.page',
 		{ framework: 'react', phase: 'page' },

@@ -1,3 +1,4 @@
+import { guardProbeAnswer } from '../core/guardProbe';
 import { documentRequestFor, regionsOfDocument } from '../core/hydrateRegion';
 import { answerPageSignal } from '../core/pageSignal';
 import { CLIENT_RENDER_MODE_SCRIPT } from '../core/clientOnlyPage';
@@ -410,6 +411,8 @@ setSsrContextGetter(() => angularSsrContext.getStore());
 export const handleAngularPageRequest = async <Ctx = never>(
 	input: AngularPageRequestInput<Ctx>
 ) =>
+	// A guard probe stops here: every guard let it through (guardProbe.ts).
+	guardProbeAnswer() ??
 	withRenderSpan(
 		'render.page',
 		{ framework: 'angular', phase: 'page' },

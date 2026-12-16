@@ -1541,6 +1541,11 @@ if (!isPrerendering()) {
 This is a lifecycle signal, not a sandbox: unguarded application side effects
 can still run. Do not set this flag in the deployed server's environment.
 
+It is also true inside the running server's own request re-capturing a page
+(ISR or `revalidatePath`). A route guard returns early when it is true to let
+the pre-renderer through; the page is then stored and its guards run for
+every visitor before it is sent (docs/PARTIAL_PRERENDERING_PLAN.md, "Guards").
+
 ### Compiled browser asset retention
 
 Compiled servers archive namespaced browser asset graphs so tabs opened before a
