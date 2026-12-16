@@ -25,6 +25,7 @@ import {
 	duplicatedAbsolutePackages,
 	findAbsolutePackageCopies
 } from '../absolutePackageCopies';
+import { recoverInstall } from '../doctorJournal';
 import { repairTypeGraph } from '../doctorInstall';
 import { colors } from '../tuiPrimitives';
 import { measureTypeCost, type TypeCostReport } from '../typeCost';
@@ -512,6 +513,43 @@ const doctor = async (args: string[]) => {
 				? JSON.stringify({ packages, schemaVersion: 1 })
 				: formatList(packages)
 		);
+
+		return;
+	}
+	const pending = recoverInstall(process.cwd(), {
+		dryRun: options.dryRun,
+		fix: options.includeFramework && options.fix
+	});
+	if (pending) {
+		const { root, action, applied } = pending;
+		const detail = applied
+			? 'Recovery complete. Run Doctor again for diagnostics.'
+			: 'Interrupted install. Run absolute doctor --fix --dry-run to preview or absolute doctor --fix to recover.';
+		const pendingStatus =
+			options.fix && options.includeFramework ? 'planned' : 'skipped';
+		const repairs: Repair[] = [
+			{
+				action,
+				status: applied ? 'applied' : pendingStatus,
+				target: root
+			}
+		];
+		const checks = [
+			check(applied ? 'ok' : 'fail', 'Dependency recovery', detail)
+		];
+		if (options.json)
+			console.log(
+				JSON.stringify({
+					absoluteDuplicates: [],
+					checks,
+					exitCode: applied ? 0 : 1,
+					fixes: applied ? [action] : null,
+					repairs,
+					schemaVersion: 1
+				})
+			);
+		else console.log(formatRepairs(repairs), detail);
+		if (!applied) process.exitCode = 1;
 
 		return;
 	}

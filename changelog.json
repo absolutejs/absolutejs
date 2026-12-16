@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Doctor detects interrupted dependency repairs and can restore them with --fix. It chooses a staging location and checks estimated disk space before installing."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.20.0-beta.519"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Doctor now stages dependency repairs and checks the result before replacing project lockfiles and dependency directories. A failed Bun install leaves the live installation in place."
 				},
 				{

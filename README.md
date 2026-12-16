@@ -167,11 +167,24 @@ so keep custom files outside `node_modules`. If a swap fails, Doctor attempts
 to restore the previous paths and reports the backup location if recovery
 is incomplete.
 
-Allow space for a fresh install. The temporary directory must be outside the
-project on the same filesystem. Doctor stops for unsupported layouts such
-as linked dependency directories, negated workspace globs or local packages
-outside the install root. Close other installers before running a repair.
-The multi-path swap cannot guarantee recovery from a power loss or forced exit.
+From beta.519 Doctor chooses a private staging directory beside the project
+or in your home directory on the same filesystem. It estimates space from
+the current installation and copied inputs plus 16 MiB. Actual usage can
+vary. Close other installers. Linked dependency directories, negated
+workspace globs and local packages outside the install root are unsupported.
+
+If a repair stops unexpectedly, run `absolute doctor` from the project or a
+workspace. Preview recovery with `absolute doctor --fix --dry-run` and apply
+it with `absolute doctor --fix`. Recovery runs alone, without downloads or
+providers. Run Doctor again for diagnostics. If the local CLI is unavailable,
+use a separate installation of the same AbsoluteJS version from the affected
+project directory.
+
+Keep the hidden `.absolute-doctor-*` directory until recovery finishes.
+Doctor checks the journal and file metadata before restoring backups.
+If paths conflict, preserve both copies and inspect the reported location.
+The swap spans multiple paths. Storage failure, lost writes or concurrent
+changes can still require manual recovery.
 
 Standalone Bun projects can use [absolute-doctor](https://github.com/absolutejs/doctor).
 
