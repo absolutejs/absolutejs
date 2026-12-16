@@ -1,5 +1,5 @@
 {
-  "algorithm": "Ed25520",
+  "algorithm": "Ed25519",
   "trust": "One-time local key. No CI trust is granted.",
   "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAkq6FzwN0MBSAfezfx2GND6z2D3u7uoFE4LmbSwGbnZk=\n-----END PUBLIC KEY-----\n",
   "signed": {
