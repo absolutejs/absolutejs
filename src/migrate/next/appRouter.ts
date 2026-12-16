@@ -11,12 +11,33 @@
  * - `route.ts` handlers → Elysia routes in the server entry.
  * - Other components in route folders get a `_` prefix (private to the
  *   file router: in Next only `page` is a route).
- * - What needs real server components (async components below the page,
- *   async layouts, server actions) is reported. */
+ * - A route whose server components cannot all be plain components (an
+ *   async component below the page, an async layout, an async page whose
+ *   awaits cannot move) renders on the server with no page JavaScript
+ *   (`client = 'none'`), keeping them as they are, and the `'use client'`
+ *   components it renders become islands (fallback.ts). */
 
 import type TypeScript from 'typescript';
 import { ts } from '../../utils/lazyTypescript';
-import { pathAliasesOf, type RebaseEntry, rebaseImports } from './imports';
+import {
+	clientExportsOf,
+	type ClientExports,
+	isClientModule,
+	type ProjectSources,
+	islandModuleText,
+	islandNameOf,
+	islandPathOf,
+	islandRegistryText,
+	redirectClientImports,
+	type RegisteredIsland,
+	routeGraphOf
+} from './fallback';
+import {
+	dirOf,
+	pathAliasesOf,
+	type RebaseEntry,
+	rebaseImports
+} from './imports';
 import { rewriteNextSource } from './jsx';
 import {
 	catchAllOf,
@@ -179,7 +200,12 @@ const classify = (
 
 /* ---- The async page: its awaits move to `load`. ---- */
 
-type Hoist = { page: string; hoisted: boolean };
+type Hoist = {
+	/** Why the page's awaits could not move to `load`. */
+	blocker?: string;
+	page: string;
+	hoisted: boolean;
+};
 
 type FunctionLike =
 	| TypeScript.ArrowFunction
@@ -313,35 +339,23 @@ const isAsync = (node: TypeScript.FunctionLikeDeclaration) =>
 		(modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword
 	);
 
-const hoistAsyncPage = (
-	path: string,
-	text: string,
-	findings: NextFinding[]
-): Hoist => {
+const hoistAsyncPage = (path: string, text: string): Hoist => {
 	const source = parseSource(path, text);
 	const page = findDefaultFunction(source);
 	if (!page || !isAsync(page)) return { hoisted: false, page: text };
 	const { body } = page;
-	const fail = (why: string) => {
-		findings.push({
-			file: path,
-			message: `This async page can't become a plain component (${why}); it needs a React Server Components route.`,
-			severity: 'manual'
-		});
-
-		return { hoisted: false, page: text };
-	};
-	if (!body || !ts.isBlock(body)) return fail('an expression body');
+	const fail = (blocker: string) => ({ blocker, hoisted: false, page: text });
+	if (!body || !ts.isBlock(body)) return fail('has an expression body');
 	const statements = [...body.statements];
 	const last = statements.pop();
 	if (!last || !ts.isReturnStatement(last) || !last.expression)
-		return fail('it does not end in a return');
+		return fail('does not end in a return');
 	const scanned = scan(body);
-	if (scanned.returns !== 1) return fail('it returns early');
-	if (scanned.hooks) return fail('it calls hooks');
-	if (scanned.serverActions) return fail('it defines inline server actions');
+	if (scanned.returns !== 1) return fail('returns early');
+	if (scanned.hooks) return fail('calls hooks');
+	if (scanned.serverActions) return fail('defines inline server actions');
 	if (statements.some(containsJsx))
-		return fail('it builds JSX before its return');
+		return fail('builds JSX before its return');
 
 	const [param] = page.parameters;
 	// Kept whole, its type included: `params` is a promise and a value, as each Next version reads it.
@@ -414,6 +428,24 @@ const hoistAsyncPage = (
 	return { hoisted: true, page: result };
 };
 
+/* A component that awaits: an async function that returns JSX. */
+const hasAsyncComponent = (path: string, text: string) => {
+	if (!/\.[jt]sx$/.test(path)) return false;
+	let found = false;
+	visit(parseSource(path, text), (node) => {
+		if (
+			(ts.isFunctionDeclaration(node) ||
+				ts.isArrowFunction(node) ||
+				ts.isFunctionExpression(node)) &&
+			isAsync(node) &&
+			containsJsx(node)
+		)
+			found = true;
+	});
+
+	return found;
+};
+
 /* `export const metadata` → `nextMetadata`, so the server module's own
    `metadata` export can be the converted one. */
 const renameMetadata = (path: string, text: string) => {
@@ -456,12 +488,21 @@ const serverModule = (
 	pattern: string,
 	dataFunctions: string[],
 	server: string | undefined,
-	layout: boolean
+	kind: 'layout' | 'page' | 'server-only page'
 ) => {
 	const has = (name: string) => dataFunctions.includes(name);
+	const layout = kind === 'layout';
 	const adapters = new Set<string>();
 	const exports: string[] = [];
-	if (!layout) {
+	if (kind === 'server-only page') {
+		adapters.add('nextServerOnlyLoad');
+		exports.push(
+			"// Rendered on the server with no page JavaScript; its 'use client' components are islands.",
+			"export const client = 'none';",
+			'export const load = nextServerOnlyLoad(ROUTE);'
+		);
+	}
+	if (kind === 'page') {
 		adapters.add('nextAppLoad');
 		exports.push(
 			`export const load = nextAppLoad(${has('__nextLoad') ? '__nextLoad' : 'undefined'}, ROUTE);`
@@ -489,6 +530,12 @@ const serverModule = (
 		...exports,
 		''
 	].join('\n');
+};
+
+const moduleKindOf = (kind: AppFile['kind'], serverOnly: boolean) => {
+	if (kind === 'layout') return 'layout';
+
+	return serverOnly ? 'server-only page' : 'page';
 };
 
 const exportedMethods = (path: string, text: string) => {
@@ -547,16 +594,129 @@ export const planAppRouterConversion = ({
 	const serverOf = new Map<string, string>();
 	let dataFunctions = 0;
 	const routes: { methods: string[]; pattern: string; target: string }[] = [];
+	const routesDir = join(base, 'routes');
+	const sources: ProjectSources = {
+		aliases: pathAliasesOf(
+			files.get('tsconfig.json') ?? files.get('jsconfig.json')
+		),
+		files
+	};
+
+	/* ---- The fallback: which routes render on the server only. */
+	const layoutsOver = (page: AppFile) =>
+		appFiles.filter(
+			(file) =>
+				file.kind === 'layout' &&
+				(dirOf(page.source) === dirOf(file.source) ||
+					dirOf(page.source).startsWith(`${dirOf(file.source)}/`))
+		);
+	const isAsyncLayout = (layout: AppFile) => {
+		const component = findDefaultFunction(
+			parseSource(layout.source, files.get(layout.source) ?? '')
+		);
+
+		return component !== undefined && isAsync(component);
+	};
+	const serverOnlyRoutes = new Map<string, string[]>();
+	const islandSources = new Set<string>();
+	const fallbackModules = new Set<string>();
+	for (const page of appFiles.filter((file) => file.kind === 'page')) {
+		const pageText = files.get(page.source) ?? '';
+		// A 'use client' page hydrates, as every page here did before.
+		if (isClientModule(pageText)) continue;
+		const layouts = layoutsOver(page);
+		const roots = [page.source, ...layouts.map((layout) => layout.source)];
+		const graph = routeGraphOf(roots, sources);
+		const { blocker } = hoistAsyncPage(page.source, pageText);
+		const reasons = [
+			...(blocker ? [`the async page ${blocker}`] : []),
+			...layouts
+				.filter((layout) => isAsyncLayout(layout))
+				.map((layout) => `the layout ${layout.source} is async`),
+			...[...graph.modules]
+				.filter(
+					(path) =>
+						!roots.includes(path) &&
+						hasAsyncComponent(path, files.get(path) ?? '')
+				)
+				.map((path) => `${path} has an async component`)
+		];
+		if (blocker === 'defines inline server actions')
+			findings.push({
+				file: page.source,
+				message:
+					"Inline `'use server'` functions: not converted yet. Move each to a form action (an Elysia route with a `form` schema).",
+				severity: 'manual'
+			});
+		if (reasons.length === 0) continue;
+		serverOnlyRoutes.set(page.source, reasons);
+		for (const path of graph.modules) fallbackModules.add(path);
+		for (const path of [...graph.boundaries].filter(
+			(boundary) => !roots.includes(boundary)
+		))
+			islandSources.add(path);
+		for (const layout of roots.filter(
+			(path) => path !== page.source && graph.boundaries.has(path)
+		))
+			findings.push({
+				file: layout,
+				message: `A \`'use client'\` layout over ${page.source}, which renders on the server only: it renders there without JavaScript.`,
+				severity: 'manual'
+			});
+	}
+
+	/* Each client module's components, named for the registry. */
+	const islandExports = new Map<string, ClientExports>();
+	const islandNames = new Map<string, Map<string, string>>();
+	const takenNames = new Set<string>();
+	const uniqueIslandName = (wanted: string) => {
+		let suffix = 1;
+		while (takenNames.has(suffix === 1 ? wanted : `${wanted}${suffix}`))
+			suffix += 1;
+		const unique = suffix === 1 ? wanted : `${wanted}${suffix}`;
+		takenNames.add(unique);
+
+		return unique;
+	};
+	for (const path of [...islandSources].sort()) {
+		const text = files.get(path) ?? '';
+		const exports = clientExportsOf(path, text);
+		if (exports.star)
+			findings.push({
+				file: path,
+				message:
+					'`export * from …` in a client module: the components it re-exports are not islands, and render without JavaScript.',
+				severity: 'manual'
+			});
+		if (exports.components.length === 0) continue;
+		if (/createContext|\.Provider\b/.test(text))
+			findings.push({
+				file: path,
+				message:
+					"A context provider as an island: its context doesn't reach the islands inside it. Give those islands what they read as props, or provide it inside each.",
+				severity: 'manual'
+			});
+		const names = new Map(
+			exports.components.map((exported) => [
+				exported,
+				uniqueIslandName(
+					islandNameOf(base, moved.get(path) ?? path, exported)
+				)
+			])
+		);
+		islandExports.set(path, exports);
+		islandNames.set(path, names);
+	}
+	// A client module with no component to make an island of stays as it is.
+	for (const path of islandSources)
+		if (!islandExports.has(path)) islandSources.delete(path);
+	const redirectIslands = (path: string, text: string) =>
+		fallbackModules.has(path)
+			? redirectClientImports(path, text, sources, islandSources)
+			: text;
 
 	const reportLayout = (file: AppFile, text: string) => {
 		const component = findDefaultFunction(parseSource(file.source, text));
-		if (component && isAsync(component))
-			findings.push({
-				file: file.source,
-				message:
-					"An async layout: layouts render without data here. Move what it awaits into the pages' `load`, or keep the route as a React Server Components route.",
-				severity: 'manual'
-			});
 		if (
 			component?.parameters[0] &&
 			identifiersIn(component.parameters[0]).has('params')
@@ -591,8 +751,15 @@ export const planAppRouterConversion = ({
 	const convertRouteComponent = (file: AppFile, rewrittenText: string) => {
 		let text = rewrittenText;
 		if (file.kind === 'layout') reportLayout(file, text);
-		if (file.kind === 'page')
-			text = hoistAsyncPage(file.source, text, findings).page;
+		const serverOnly = serverOnlyRoutes.get(file.source);
+		if (serverOnly)
+			findings.push({
+				file: file.source,
+				message: `Renders on the server with no page JavaScript (\`client = 'none'\`): ${serverOnly.join('; ')}. Its \`'use client'\` components are islands.`,
+				severity: 'converted'
+			});
+		if (file.kind === 'page' && !serverOnly)
+			text = hoistAsyncPage(file.source, text).page;
 		text = renameMetadata(file.source, text);
 		const split = splitDataFunctions(
 			file.source,
@@ -619,7 +786,7 @@ export const planAppRouterConversion = ({
 			file.pattern,
 			split.dataFunctions,
 			split.server,
-			file.kind === 'layout'
+			moduleKindOf(file.kind, serverOnly !== undefined)
 		);
 		if (serverText) {
 			writes[serverPath] = serverText;
@@ -653,28 +820,6 @@ export const planAppRouterConversion = ({
 		routes.push({ methods, pattern: file.pattern, target: file.target });
 	};
 
-	const reportAsyncComponents = (file: AppFile, text: string) => {
-		if (!/\.[jt]sx$/.test(file.source)) return;
-		let asyncComponent = false;
-		visit(parseSource(file.source, text), (node) => {
-			if (
-				(ts.isFunctionDeclaration(node) ||
-					ts.isArrowFunction(node) ||
-					ts.isFunctionExpression(node)) &&
-				isAsync(node) &&
-				containsJsx(node)
-			)
-				asyncComponent = true;
-		});
-		if (asyncComponent && !/^\s*(['"])use client\1/.test(text))
-			findings.push({
-				file: file.source,
-				message:
-					"An async server component below a page: it can't render as a plain component. Load its data in the page's `load` and pass it down, or keep the route as a React Server Components route.",
-				severity: 'manual'
-			});
-	};
-
 	const copyAsset = (file: AppFile) => {
 		// favicon.ico is served from the public directory.
 		const target = /\/favicon\.ico$/.test(file.source)
@@ -699,14 +844,13 @@ export const planAppRouterConversion = ({
 			findings.push({
 				file: file.source,
 				message:
-					"A `'use server'` module (server actions): call it from a route or an Eden endpoint instead, or keep this page as a React Server Components route.",
+					"A `'use server'` module (server actions): not converted yet. Call its functions from a form action (an Elysia route with a `form` schema) instead.",
 				severity: 'manual'
 			});
 		if (file.kind === 'page' || file.kind === 'layout')
 			text = convertRouteComponent(file, text);
 		if (file.kind === 'route') addRouteHandler(file, text);
-		if (file.kind === 'other') reportAsyncComponents(file, text);
-		writes[file.target] = text;
+		writes[file.target] = redirectIslands(file.source, text);
 	};
 
 	for (const file of appFiles) {
@@ -774,6 +918,48 @@ export const planAppRouterConversion = ({
 		if (rewritten.changed) writes[path] = rewritten.text;
 	}
 
+	// Server modules outside app/ that a server-only route renders.
+	for (const path of fallbackModules) {
+		if (moved.has(path)) continue;
+		const text = writes[path] ?? files.get(path) ?? '';
+		const redirected = redirectIslands(path, text);
+		if (redirected !== text) writes[path] = redirected;
+	}
+
+	/* The island modules, beside their client modules, and the registry.
+	 * The redirected imports name each island module where its client
+	 * module was; the rebase follows it to where it is going. */
+	const islandMoves = new Map<string, string>();
+	const registered: RegisteredIsland[] = [];
+	for (const [path, exports] of islandExports) {
+		const target = islandPathOf(moved.get(path) ?? path, routesDir);
+		const names = islandNames.get(path) ?? new Map<string, string>();
+		islandMoves.set(islandPathOf(path), target);
+		writes[target] = islandModuleText({
+			clientPath: moved.get(path) ?? path,
+			exports,
+			names,
+			typed: /\.tsx?$/.test(path)
+		});
+		for (const [exported, name] of names)
+			registered.push({ exported, module: target, name });
+	}
+	const typedProject = files.has('tsconfig.json');
+	const registryPath = join(
+		base,
+		`islandRegistry.${typedProject ? 'ts' : 'js'}`
+	);
+	const writesRegistry = registered.length > 0 && !files.has(registryPath);
+	if (registered.length > 0 && !writesRegistry)
+		findings.push({
+			file: registryPath,
+			message:
+				'The project already has this file: the island registry was not written. Register the islands in each `.island` module yourself.',
+			severity: 'manual'
+		});
+	if (writesRegistry)
+		writes[registryPath] = islandRegistryText(registryPath, registered);
+
 	const entries: RebaseEntry[] = [];
 	for (const [source, target] of moved)
 		if (SCRIPT_RE.test(source))
@@ -803,9 +989,9 @@ export const planAppRouterConversion = ({
 	}
 	for (const [path, text] of rebaseImports(
 		entries,
-		new Set(files.keys()),
-		moved,
-		pathAliasesOf(files.get('tsconfig.json') ?? files.get('jsconfig.json'))
+		new Set([...files.keys(), ...islandMoves.keys()]),
+		new Map([...moved, ...islandMoves]),
+		sources.aliases
 	))
 		writes[path] = text;
 	for (const source of moved.keys()) deletes.push(source);
@@ -818,6 +1004,9 @@ export const planAppRouterConversion = ({
 		files,
 		findings,
 		frameworkVersion,
+		...(writesRegistry
+			? { islandRegistry: `./${registryPath.replace(/^\.\//, '')}` }
+			: {}),
 		hasPublic:
 			Object.keys(fontFiles).length > 0 ||
 			Object.values(copies).some((path) => path.startsWith('public/'))

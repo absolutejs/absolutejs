@@ -118,6 +118,24 @@ export const nextAppLoad =
 		}
 	};
 
+/** The `load` of a route that renders on the server only
+ *  (`client = 'none'`): the page keeps its own awaits, and gets `params`
+ *  and `searchParams` as Next gives them, promises that are also the
+ *  values. Never serialized, so they need not be plain. */
+export const nextServerOnlyLoad =
+	(route: NextRouteInfo) => (context: FileRouteContext) => {
+		const params = toNextParams(context.params, route);
+		const routeProp: { [NEXT_ROUTE_PROP]: NextRouteProp } = {
+			[NEXT_ROUTE_PROP]: { params, pattern: route.pattern }
+		};
+
+		return {
+			params: promiseAndValue(params),
+			searchParams: promiseAndValue(searchParamsOf(context.request)),
+			...routeProp
+		};
+	};
+
 /** The page's props once `load` ran: what the hoisted body returned. */
 export type NextLoadedProps<Load extends (...args: never[]) => unknown> =
 	Exclude<Awaited<ReturnType<Load>>, Response>;

@@ -1,3 +1,4 @@
+import { answerPageSignal, pageSignalOf } from '../core/pageSignal';
 import {
 	basePathHeadTags,
 	getBasePath,
@@ -315,6 +316,9 @@ const renderReactPageRequest = async <
 				nonce: readCspNonce(),
 				...(abort === undefined ? {} : { signal: abort.signal }),
 				onError(error: unknown) {
+					// A 404 or redirect: answered by the catch below when it
+					// came before the first byte (core/pageSignal.ts).
+					if (pageSignalOf(error)) return;
 					console.error('[SSR] React streaming error:', error);
 					/* `stream`, not `page`: the first byte is already sent,
 					 * so the visitor has a partial page and the status code
@@ -377,6 +381,9 @@ const renderReactPageRequest = async <
 			bufferStreamForEtag: input.bufferStreamForEtag
 		});
 	} catch (error) {
+		// A 404 or redirect the page threw while it rendered (core/pageSignal.ts).
+		const signalled = answerPageSignal(error);
+		if (signalled) return signalled;
 		console.error('[SSR] React render error:', error);
 		reportServerError({ error, framework: 'react', kind: 'page' });
 

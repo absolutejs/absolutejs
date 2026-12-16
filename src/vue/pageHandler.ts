@@ -1,3 +1,4 @@
+import { answerPageSignal } from '../core/pageSignal';
 import { insertBeforeMarker } from '../utils/insertBeforeMarker';
 import { clientOnlyResponse } from '../core/clientOnlyPage';
 import type {
@@ -672,6 +673,9 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 		// own constructor when the root's setup does — Vue is left marked
 		// as mid-setup. Clear that before anything else renders.
 		await clearLeakedVueSetupState();
+		// A 404 or redirect the page threw while it rendered (core/pageSignal.ts).
+		const signalled = answerPageSignal(error);
+		if (signalled) return signalled;
 		console.error('[SSR] Vue render error:', error);
 		reportServerError({ error, framework: 'vue', kind: 'page' });
 

@@ -122,7 +122,7 @@ actions. Never React Server Components — see `docs/WHY_NO_RSC.md`.
 | `(group)`, `[...rest]` | same; `[[...x]]` → `[...x]` + an index re-export |
 | async page body | the statements before its `return` become `__nextLoad` in `index.server.ts`, `load = nextAppLoad(__nextLoad, ROUTE)`; the page takes what they declared that its JSX uses (`NextLoadedProps<typeof load>`) |
 | `params` / `searchParams` | a promise and a value at once: Next 15+ `await params` and Next 13–14 `params.slug` both work |
-| `notFound()`, `redirect()` in the body | 404 / 307-308 from `load` |
+| `notFound()`, `redirect()` in the body | 404 / 307-308 from `load`, or from the render on a route that renders on the server only (before its first byte) |
 | `export const metadata`, `generateMetadata` | the route's `metadata` through `fromNextMetadata` (a layout's in `layout.server.ts`) |
 | `generateStaticParams` | `entries = fromGenerateStaticParams(…)` |
 | `route.ts` (`GET(request, { params })` …) | Elysia routes per method through `nextRouteHandler` |
@@ -130,11 +130,38 @@ actions. Never React Server Components — see `docs/WHY_NO_RSC.md`.
 | `next/font/google`, `next/font/local` | `googleFontFamily(…)`, `localFont(…)` (files copied to `public/next-fonts/`); same `className`/`variable` |
 | `loading.tsx` | dropped and noted (a route renders once `load` is done) |
 | `revalidate`, `dynamic`, `runtime`, … | dropped; `revalidate` noted |
-| async page that returns early, calls hooks, or defines `'use server'` actions | reported |
-| async component below a page, async layout, layout reading `params` | reported |
-| `'use server'` modules | reported (a route or Eden endpoint instead) |
+| async component below a page, async layout, async page that returns early or calls hooks | the route renders on the server only (`client = 'none'`, `load = nextServerOnlyLoad(ROUTE)`), its server components as they were — see "The fallback" |
+| layout reading `params` | reported (layouts get only `children`) |
+| `'use server'` modules, inline `'use server'` functions | reported (form actions next) |
 | parallel `@slot`, intercepting `(.)`, `template.tsx`, `global-error` | reported |
 | `revalidatePath`/`revalidateTag`, `'use cache'` | reported (no counterpart yet) |
+
+### The fallback
+
+Built 2026-12-15. A route whose server components cannot all be plain components keeps them:
+React renders async components on the server, deep ones included, without React Server
+Components. The route's `index.server.ts` gets `export const client = 'none'`, so the page ships no
+JavaScript of its own, and the conversion's finding names why.
+
+- **`'use client'` components it renders become islands.** Beside each client module the
+  conversion writes `Counter.island.tsx`: each component export as
+  `nextIsland<ComponentProps<typeof Client.Counter>>('Counter')` (typed as the original, so its
+  callers are checked as before), and the entry the registry imports. The route's server modules
+  import the `.island` module instead; client modules, and routes that hydrate, keep importing
+  the original. `islandRegistry.ts` registers them all and `absolute.config.ts` names it.
+- **JSX passed to a client component becomes slots.** An element-valued prop (`children`, or any
+  other) is rendered by the page and placed in the island's `<absolute-slot>` of the same name,
+  so a `'use client'` panel wrapping server content keeps both.
+- **`notFound()` and `redirect()` thrown while the page renders** answer with a 404 or a
+  redirect: `NextNavigationSignal` carries a page signal (`core/pageSignal.ts`) that every
+  framework's page handler reads when the render fails before its first byte.
+
+Limits, reported or documented: a context provider made an island does not provide to the
+islands inside it (reported when a client module creates or provides context); island props are
+JSON (a `Date` arrives as a string); a `notFound()` inside a `<Suspense>` that streams after the
+first byte cannot change the status; a `'use client'` layout over such a route renders without
+JavaScript (reported); components re-exported with `export *` from a client module are not
+islands (reported).
 
 ## How we know it works
 

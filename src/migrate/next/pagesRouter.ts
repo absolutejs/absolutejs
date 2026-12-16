@@ -1003,9 +1003,12 @@ export const projectFiles = ({
 	files,
 	findings,
 	frameworkVersion,
-	hasPublic: needsPublic = false
+	hasPublic: needsPublic = false,
+	islandRegistry
 }: {
 	hasPublic?: boolean;
+	/** The island registry the App Router fallback wrote. */
+	islandRegistry?: string;
 	base: string;
 	elysiaVersion: string;
 	files: ReadonlyMap<string, string>;
@@ -1081,6 +1084,9 @@ export const projectFiles = ({
 		"buildDirectory: 'build'",
 		'fileRoutes: true',
 		...config.entries,
+		...(islandRegistry
+			? [`islands: { registry: '${islandRegistry}' }`]
+			: []),
 		...(postcssPath ? [`postcss: { config: './${postcssPath}' }`] : []),
 		...(hasPublic ? ["publicDirectory: 'public'"] : []),
 		// Next inlines NEXT_PUBLIC_* into browser code; other variables read as undefined there.

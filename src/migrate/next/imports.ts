@@ -6,6 +6,9 @@ const EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json'];
 const SPECIFIER_RE =
 	/(\bfrom\s*|\bimport\s*|\bimport\(\s*|\brequire\(\s*|\bvi\.mock\(\s*|\bjest\.mock\(\s*)(['"])([^'"\n]+)\2/g;
 
+export const dirOf = (path: string) =>
+	path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+
 /** A tsconfig `paths` entry with one `*`: `@/*` → `./src/*` is `{ prefix: '@/', dir: 'src/' }`. */
 export type PathAlias = { dir: string; prefix: string };
 
@@ -45,9 +48,6 @@ export const pathAliasesOf = (configText: string | undefined) => {
 	);
 };
 
-const dirOf = (path: string) =>
-	path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
-
 const normalize = (path: string) => {
 	const parts: string[] = [];
 	for (const part of path.split('/')) {
@@ -59,7 +59,26 @@ const normalize = (path: string) => {
 	return parts.join('/');
 };
 
-const resolve = (
+export const relativeImport = (fromFile: string, toPath: string) => {
+	const from = dirOf(fromFile).split('/').filter(Boolean);
+	const to = toPath.split('/').filter(Boolean);
+	let common = 0;
+	while (
+		common < from.length &&
+		common < to.length &&
+		from[common] === to[common]
+	)
+		common += 1;
+	const levelsUp = from.length - common;
+	const rest = to.slice(common).join('/');
+	if (levelsUp === 0) return rest ? `./${rest}` : '.';
+
+	return `${'../'.repeat(levelsUp)}${rest}`.replace(/\/$/, '');
+};
+
+/** Where `specifier`, written in `from`, points among the files `exists`
+ *  knows: the file, and whether it was a folder's index. */
+export const resolveImport = (
 	from: string,
 	specifier: string,
 	exists: (path: string) => boolean,
@@ -76,23 +95,6 @@ const resolve = (
 			return { index: true, path: `${base}/index${extension}` };
 
 	return undefined;
-};
-
-const relative = (fromFile: string, toPath: string) => {
-	const from = dirOf(fromFile).split('/').filter(Boolean);
-	const to = toPath.split('/').filter(Boolean);
-	let common = 0;
-	while (
-		common < from.length &&
-		common < to.length &&
-		from[common] === to[common]
-	)
-		common += 1;
-	const levelsUp = from.length - common;
-	const rest = to.slice(common).join('/');
-	if (levelsUp === 0) return rest ? `./${rest}` : '.';
-
-	return `${'../'.repeat(levelsUp)}${rest}`.replace(/\/$/, '');
 };
 
 export type RebaseEntry = {
@@ -127,14 +129,14 @@ export const rebaseImports = (
 							specifier.startsWith(candidate.prefix)
 						);
 				if (!isRelative && !alias) return match;
-				const found = resolve(oldPath, specifier, exists, alias);
+				const found = resolveImport(oldPath, specifier, exists, alias);
 				if (!found) return match;
 				const target = moved.get(found.path) ?? found.path;
 				// An alias stays an alias while its target is still under the alias's folder.
 				const write = (path: string) =>
 					alias && path.startsWith(alias.dir)
 						? `${alias.prefix}${path.slice(alias.dir.length)}`
-						: relative(newPath, path);
+						: relativeImport(newPath, path);
 				if (alias && target === found.path) return match;
 				let next: string;
 				if (found.index && /\/index\.[^/]+$/.test(target))

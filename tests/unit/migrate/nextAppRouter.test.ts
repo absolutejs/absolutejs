@@ -138,34 +138,117 @@ export default function Home() { return <main><Counter /></main>; }
 		);
 	});
 
-	test('an async component below a page is reported', () => {
+	test('an async component below a page: the route renders on the server only, its client components as islands', () => {
 		const deep = plan({
+			'app/about/page.tsx':
+				"import { Counter } from '../counter';\nexport default function About() { return <Counter start={2} />; }",
+			'app/counter.tsx':
+				"'use client';\nimport { useState } from 'react';\nexport const Counter = ({ start }: { start: number }) => { const [n, setN] = useState(start); return <button onClick={() => setN(n + 1)}>{n}</button>; };\nexport const STEP = 1;",
 			'app/feed.tsx':
-				'export async function Feed() { const items = await fetch("x").then((r) => r.json()); return <ul>{items.map((i: string) => <li key={i}>{i}</li>)}</ul>; }',
+				'export async function Feed() { const items: string[] = await fetch("x").then((r) => r.json()); return <ul>{items.map((i) => <li key={i}>{i}</li>)}</ul>; }',
 			'app/page.tsx':
-				"import { Feed } from './feed';\nexport default function P() { return <Feed />; }",
-			'package.json': '{}'
+				"import { Counter } from './counter';\nimport { Feed } from './feed';\nimport Panel from '@/components/Panel';\nexport default function P() { return <main><Panel title=\"Feed\"><Feed /></Panel><Counter start={1} /></main>; }",
+			'components/Panel.tsx':
+				"'use client';\nimport { useState } from 'react';\nimport { Counter } from '../app/counter';\nexport default function Panel({ children, title }: { children: React.ReactNode; title: string }) { const [open, setOpen] = useState(true); return <section><h2 onClick={() => setOpen(!open)}>{title}</h2>{open ? children : null}<Counter start={0} /></section>; }",
+			'package.json': '{}',
+			'tsconfig.json':
+				'{ "compilerOptions": { "paths": { "@/*": ["./*"] } } }'
 		});
+		const finding = deep.findings.find(
+			(entry) => entry.file === 'app/page.tsx'
+		);
+		expect(finding?.severity).toBe('converted');
+		expect(finding?.message).toContain(
+			'app/feed.tsx has an async component'
+		);
 		expect(
-			deep.findings.some(
-				(finding) =>
-					finding.severity === 'manual' &&
-					finding.file === 'app/feed.tsx'
+			deep.findings.some((entry) =>
+				entry.message.includes('Server Components')
 			)
-		).toBe(true);
+		).toBe(false);
+
+		// The route: no page JavaScript, its async component kept.
+		expect(deep.writes['routes/index.server.ts']).toContain(
+			"export const client = 'none';"
+		);
+		expect(deep.writes['routes/index.server.ts']).toContain(
+			'export const load = nextServerOnlyLoad(ROUTE);'
+		);
+		expect(deep.writes['routes/_feed.tsx']).toContain(
+			'export async function Feed()'
+		);
+
+		// Its server modules render the islands; the alias stays an alias.
+		const page = deep.writes['routes/index.tsx'];
+		expect(page).toContain("from './_counter.island'");
+		expect(page).toContain("from '@/components/Panel.island'");
+
+		// The island modules: typed as the originals, with the registry's entries.
+		const counter = deep.writes['routes/_counter.island.tsx'];
+		expect(counter).toContain("import * as Client from './_counter';");
+		expect(counter).toContain(
+			'export const Counter = nextIsland<ComponentProps<typeof Client.Counter>>("Counter");'
+		);
+		expect(counter).toContain("export { STEP } from './_counter';");
+		expect(counter).toContain(
+			'export const islandCounter = nextIslandComponent(Client.Counter);'
+		);
+		expect(deep.writes['components/Panel.island.tsx']).toContain(
+			'export default nextIsland<ComponentProps<typeof Client.default>>("ComponentsPanel");'
+		);
+		expect(deep.writes['islandRegistry.ts']).toBe(
+			[
+				"import { defineIslandRegistry } from '@absolutejs/absolute/islands';",
+				"import { islandDefault as ComponentsPanel } from './components/Panel.island';",
+				"import { islandCounter as Counter } from './routes/_counter.island';",
+				'',
+				'export const islandRegistry = defineIslandRegistry({',
+				'\treact: { ComponentsPanel, Counter }',
+				'});',
+				''
+			].join('\n')
+		);
+		expect(deep.writes['absolute.config.ts']).toContain(
+			"islands: { registry: './islandRegistry.ts' }"
+		);
+
+		// Client modules and pages that hydrate import the originals.
+		expect(deep.writes['components/Panel.tsx']).toContain(
+			"from '../routes/_counter'"
+		);
+		expect(deep.writes['routes/about/index.tsx']).toContain(
+			"from '../_counter'"
+		);
+		expect(deep.writes['routes/about/index.server.ts']).not.toContain(
+			'client'
+		);
 	});
 
-	test('an async page that returns early or uses server actions is reported, not rewritten', () => {
+	test('an async layout, or an async page that cannot hoist, renders on the server only', () => {
+		const layout = plan({
+			'app/layout.tsx':
+				'export default async function L({ children }: { children: React.ReactNode }) { const nav = await fetch("x").then((r) => r.text()); return <html><body><nav>{nav}</nav>{children}</body></html>; }',
+			'app/page.tsx':
+				'export default function P() { return <p>home</p>; }',
+			'package.json': '{}'
+		});
+		expect(layout.writes['routes/index.server.ts']).toContain(
+			"export const client = 'none';"
+		);
+		expect(layout.writes['routes/layout.tsx']).toContain(
+			'export default async function L'
+		);
+
 		const early = plan({
 			'app/page.tsx':
 				'export default async function P() { const x = await f(); if (!x) return null; return <p>{x}</p>; }',
 			'package.json': '{}'
 		});
-		expect(
-			early.findings.some((finding) =>
-				finding.message.includes('returns early')
-			)
-		).toBe(true);
+		expect(early.writes['routes/index.server.ts']).toContain(
+			"export const client = 'none';"
+		);
 		expect(early.writes['routes/index.tsx']).toContain('async function P');
+		// Nothing to make an island of: no registry.
+		expect(early.writes['absolute.config.ts']).not.toContain('islands');
 	});
 });
