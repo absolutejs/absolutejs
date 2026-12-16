@@ -435,22 +435,14 @@ const reassignedIn = (
 
 /* File state that can move to a shared module: variables nothing assigns
  * again. */
-const isShareable = (
-	statement: TypeScript.Statement,
-	reassigned: ReadonlySet<TypeScript.Symbol>,
-	checker: TypeScript.TypeChecker
-) =>
-	ts.isVariableStatement(statement) &&
-	bindingIdentifiersOf(statement).every((name) => {
-		const symbol = checker.getSymbolAtLocation(name);
-
-		return symbol === undefined || !reassigned.has(symbol);
-	});
+/* File state moves to a shared module; what the file assigns again
+ * moves with a setter (setters below). */
+const isShareable = (statement: TypeScript.Statement) =>
+	ts.isVariableStatement(statement);
 
 const usesOf = (
 	roots: readonly TypeScript.Node[],
-	checker: TypeScript.TypeChecker,
-	reassigned: ReadonlySet<TypeScript.Symbol>
+	checker: TypeScript.TypeChecker
 ) => {
 	const uses: Uses = {
 		captured: [],
@@ -508,14 +500,14 @@ const usesOf = (
 		else if (
 			isModuleScoped(declaration) &&
 			statement &&
-			isShareable(statement, reassigned, checker)
+			isShareable(statement)
 		) {
 			// Not read here: the shared module carries what it needs.
 			uses.shared.push(statement);
 			inside.push(statement);
 		} else if (isModuleScoped(declaration))
 			uses.problems.push(
-				`\`${node.text}\`, which the file assigns again at the top, so another module cannot share it`
+				`\`${node.text}\`, declared at the top of the file`
 			);
 		else if (
 			statement &&
@@ -554,14 +546,12 @@ const usesOf = (
  * its module. */
 const sharedClosureOf = (
 	statements: readonly TypeScript.Statement[],
-	checker: TypeScript.TypeChecker,
-	reassigned: ReadonlySet<TypeScript.Symbol>
+	checker: TypeScript.TypeChecker
 ): Uses => {
 	const shared = [...new Set(statements)];
-	const uses = usesOf(shared, checker, reassigned);
+	const uses = usesOf(shared, checker);
 	const more = uses.shared.filter((statement) => !shared.includes(statement));
-	if (more.length > 0)
-		return sharedClosureOf([...shared, ...more], checker, reassigned);
+	if (more.length > 0) return sharedClosureOf([...shared, ...more], checker);
 
 	return {
 		...uses,
@@ -569,16 +559,144 @@ const sharedClosureOf = (
 	};
 };
 
+/* ---- Shared variables the file assigns again.
+ *
+ * Another module can read an imported binding but never assign it. The
+ * module that declares it can, so the shared module exports a setter
+ * beside it (`setHits`), every importer still reads the live value, and
+ * each write outside the shared module becomes a call to the setter. */
+
+type Setters = {
+	checker: TypeScript.TypeChecker;
+	/** The setter's name for each shared variable the file assigns again. */
+	names: ReadonlyMap<TypeScript.Symbol, string>;
+};
+
+const setterOf = (expression: TypeScript.Expression, setters: Setters) => {
+	const symbol = ts.isIdentifier(expression)
+		? setters.checker.getSymbolAtLocation(expression)
+		: undefined;
+
+	return symbol ? setters.names.get(symbol) : undefined;
+};
+
+const isUpdate = (
+	node: TypeScript.Node
+): node is
+	TypeScript.PostfixUnaryExpression | TypeScript.PrefixUnaryExpression =>
+	(ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+	(node.operator === ts.SyntaxKind.PlusPlusToken ||
+		node.operator === ts.SyntaxKind.MinusMinusToken);
+
+/* `x++` whose value nothing reads: a statement, or a loop's step. */
+const isValueUnused = (node: TypeScript.Node) =>
+	ts.isExpressionStatement(node.parent) ||
+	(ts.isForStatement(node.parent) && node.parent.incrementor === node);
+
+const updateText = (
+	node: TypeScript.PostfixUnaryExpression | TypeScript.PrefixUnaryExpression,
+	setter: string
+) => {
+	const name = node.operand.getText();
+	const step = node.operator === ts.SyntaxKind.PlusPlusToken ? '+' : '-';
+	const back = step === '+' ? '-' : '+';
+	const update = `${setter}(${name} ${step} 1)`;
+
+	// The setter returns the new value: `x++` read as a value wants the old.
+	return ts.isPostfixUnaryExpression(node) && !isValueUnused(node)
+		? `(${update} ${back} 1)`
+		: update;
+};
+
+/* An operand that needs no parentheses after an operator. */
+const isSimple = (expression: TypeScript.Expression) =>
+	ts.isIdentifier(expression) ||
+	ts.isLiteralExpression(expression) ||
+	ts.isPropertyAccessExpression(expression) ||
+	ts.isCallExpression(expression) ||
+	ts.isParenthesizedExpression(expression);
+
+const writeEdit = (
+	node: TypeScript.Node,
+	source: TypeScript.SourceFile,
+	setters: Setters
+): TextEdit | undefined => {
+	if (ts.isBinaryExpression(node) && isAssignment(node.operatorToken.kind)) {
+		const setter = setterOf(node.left, setters);
+		if (!setter) return undefined;
+		const right = textWithSetters(node.right, source, setters);
+		const operator = node.operatorToken.getText(source).slice(0, -1);
+
+		return {
+			end: node.getEnd(),
+			start: node.getStart(source),
+			text: operator
+				? `${setter}(${node.left.getText(source)} ${operator} ${isSimple(node.right) ? right : `(${right})`})`
+				: `${setter}(${right})`
+		};
+	}
+	const setter = isUpdate(node) ? setterOf(node.operand, setters) : undefined;
+	if (!setter || !isUpdate(node)) return undefined;
+
+	return {
+		end: node.getEnd(),
+		start: node.getStart(source),
+		text: updateText(node, setter)
+	};
+};
+
+/* The writes within `node` (outside `skip`), each a call to its setter. */
+const writeEditsIn = (
+	node: TypeScript.Node,
+	source: TypeScript.SourceFile,
+	setters: Setters,
+	skip: ReadonlySet<TypeScript.Node> = new Set()
+) => {
+	const edits: TextEdit[] = [];
+	if (setters.names.size === 0) return edits;
+	const visitNode = (current: TypeScript.Node) => {
+		if (skip.has(current)) return;
+		const edit = writeEdit(current, source, setters);
+		if (edit) edits.push(edit);
+		else current.forEachChild(visitNode);
+	};
+	visitNode(node);
+
+	return edits;
+};
+
+/* A node's text from `start`, its writes through the setters. */
+const textWithSetters = (
+	node: TypeScript.Node,
+	source: TypeScript.SourceFile,
+	setters: Setters,
+	start = node.getStart(source)
+) => {
+	const edits = writeEditsIn(node, source, setters).map((edit) => ({
+		...edit,
+		end: edit.end - start,
+		start: edit.start - start
+	}));
+
+	return applyEdits(source.text.slice(start, node.getEnd()), edits);
+};
+
 /* A copied top-level declaration, no longer exported: a 'use server'
  * module exports its actions alone. */
 const topLevelText = (
 	statement: TypeScript.Statement,
-	source: TypeScript.SourceFile
-) => statement.getText(source).replace(/^export\s+(?:default\s+)?/, '');
+	source: TypeScript.SourceFile,
+	setters?: Setters
+) =>
+	(setters
+		? textWithSetters(statement, source, setters)
+		: statement.getText(source)
+	).replace(/^export\s+(?:default\s+)?/, '');
 
 /* ---- One file's actions. */
 
 type Extracted = {
+	action: FunctionLike;
 	captured: Uses['captured'];
 	imports: Set<string>;
 	importName: string;
@@ -618,9 +736,10 @@ const functionText = (
 	name: string,
 	{ captured, local }: Pick<Uses, 'captured' | 'local'>,
 	source: TypeScript.SourceFile,
-	checker: TypeScript.TypeChecker,
+	setters: Setters,
 	typed: boolean
 ) => {
+	const { checker } = setters;
 	const params = [
 		...captured.map((value) =>
 			typed ? `${value.name}: ${value.type}` : value.name
@@ -633,8 +752,12 @@ const functionText = (
 		action.body && ts.isBlock(action.body) ? action.body : undefined;
 	const statements = [...local, ...(body?.statements ?? []).slice(1)].flatMap(
 		(statement) => {
-			const lines = statement
-				.getFullText(source)
+			const lines = textWithSetters(
+				statement,
+				source,
+				setters,
+				statement.getFullStart()
+			)
 				.replace(/^\n+/, '')
 				.split('\n');
 			const cut = Math.min(
@@ -790,15 +913,60 @@ const specifierOf = (path: string) =>
 
 /* The file's state its actions use, moved to one module the file and the
  * actions both import: one instance still, as before. */
+/* A setter for each shared variable the file assigns again. */
+const settersFor = (
+	shared: readonly TypeScript.Statement[],
+	source: TypeScript.SourceFile,
+	checker: TypeScript.TypeChecker,
+	text: string
+): Setters => {
+	const reassigned = reassignedIn(source, checker);
+	const names = new Map<TypeScript.Symbol, string>();
+	let taken = text;
+	for (const name of shared.flatMap(bindingIdentifiersOf)) {
+		const symbol = checker.getSymbolAtLocation(name);
+		if (!symbol || !reassigned.has(symbol)) continue;
+		const setter = uniqueName(
+			`set${name.text.charAt(0).toUpperCase()}${name.text.slice(1)}`,
+			taken
+		);
+		names.set(symbol, setter);
+		taken = `${taken}\n${setter}`;
+	}
+
+	return { checker, names };
+};
+
+const setterLines = (
+	statement: TypeScript.Statement,
+	setters: Setters,
+	typed: boolean
+) =>
+	bindingIdentifiersOf(statement).flatMap((name) => {
+		const symbol = setters.checker.getSymbolAtLocation(name);
+		const setter = symbol ? setters.names.get(symbol) : undefined;
+
+		return setter
+			? [
+					`export const ${setter} = (value${typed ? `: typeof ${name.text}` : ''}) => (${name.text} = value);\n`
+				]
+			: [];
+	});
+
 const sharedModuleOf = (
 	path: string,
 	source: TypeScript.SourceFile,
 	closure: Uses,
-	files: ReadonlyMap<string, string>
+	files: ReadonlyMap<string, string>,
+	setters: Setters
 ) => {
 	if (closure.shared.length === 0) return undefined;
 	const modulePath = siblingPathOf(path, 'shared', files);
-	const names = closure.shared.flatMap(declaredNames);
+	const typed = /\.[cm]?tsx?$/.test(path);
+	const names = [
+		...closure.shared.flatMap(declaredNames),
+		...setters.names.values()
+	];
 	const exported = closure.shared.filter(isExported).flatMap(declaredNames);
 	const imports = source.statements
 		.filter(ts.isImportDeclaration)
@@ -812,11 +980,23 @@ const sharedModuleOf = (
 		...closure.topLevel.map(
 			(statement) => `${topLevelText(statement, source)}\n`
 		),
-		...closure.shared.map(
-			(statement) => `export ${topLevelText(statement, source)}\n`
-		)
+		...closure.shared.flatMap((statement) => [
+			`export ${topLevelText(statement, source)}\n`,
+			...setterLines(statement, setters, typed)
+		])
 	].join('\n');
-	const importLine = `import { ${names.join(', ')} } from '${specifierOf(modulePath)}';`;
+	// What a file importing it uses of it.
+	const importLine = (body: string) => {
+		const used = names.filter((name) =>
+			new RegExp(`\\b${name}\\b`).test(body)
+		);
+
+		return used.length > 0
+			? [
+					`import { ${used.join(', ')} } from '${specifierOf(modulePath)}';`
+				]
+			: [];
+	};
 
 	return {
 		edits: closure.shared.map((statement) => ({
@@ -829,7 +1009,7 @@ const sharedModuleOf = (
 		importLine,
 		pageExports:
 			exported.length > 0 ? [`export { ${exported.join(', ')} };`] : [],
-		pageLines: [importLine],
+
 		path: modulePath,
 		text
 	};
@@ -926,56 +1106,80 @@ export const extractInlineActions = (
 		};
 		source.forEachChild(collect);
 		const typed = /\.[cm]?tsx?$/.test(path);
-		const reassigned = reassignedIn(source, checker);
-		const edits: TextEdit[] = [];
-		const sharedStatements: TypeScript.Statement[] = [];
-		const extracted: Extracted[] = [];
-		actions.forEach((action, index) => {
+		/* First what moves, and the state it shares; then the text, once
+		 * the setters for that state are known. */
+		const moving = actions.flatMap((action, index) => {
 			const name = nameOf(action, index);
-			const uses = usesOf([action], checker, reassigned);
-			const sharing = sharedClosureOf(uses.shared, checker, reassigned);
-			uses.problems.push(...sharing.problems);
-			if (uses.problems.length > 0) {
-				result.findings.push({
-					file: path,
-					message: `The inline server action \`${name}\` uses ${uses.problems.join(', ')}: it cannot move to a module as it is. Move it to a \`'use server'\` module yourself.`,
-					severity: 'manual'
-				});
-
-				return;
-			}
-			const entry: Extracted = {
-				captured: uses.captured,
-				importName: uniqueName(`${name}Action`, text),
-				imports: uses.imports,
-				name,
-				text: functionText(action, name, uses, source, checker, typed),
-				topLevel: uses.topLevel
-			};
-			extracted.push(entry);
-			sharedStatements.push(...sharing.shared);
-			edits.push({
-				end: action.getEnd(),
-				start: action.getStart(source),
-				text: replacementOf(action, entry)
+			const uses = usesOf([action], checker);
+			const sharing = sharedClosureOf(uses.shared, checker);
+			const problems = [...uses.problems, ...sharing.problems];
+			if (problems.length === 0) return [{ action, name, sharing, uses }];
+			result.findings.push({
+				file: path,
+				message: `The inline server action \`${name}\` uses ${problems.join(', ')}: it cannot move to a module as it is. Move it to a \`'use server'\` module yourself.`,
+				severity: 'manual'
 			});
+
+			return [];
 		});
-		if (extracted.length === 0) continue;
+		if (moving.length === 0) continue;
+		const closure = sharedClosureOf(
+			moving.flatMap((entry) => entry.sharing.shared),
+			checker
+		);
+		const setters = settersFor(closure.shared, source, checker, text);
+		const extracted: Extracted[] = moving.map(({ action, name, uses }) => ({
+			action,
+			captured: uses.captured,
+			importName: uniqueName(`${name}Action`, text),
+			imports: uses.imports,
+			name,
+			text: functionText(action, name, uses, source, setters, typed),
+			topLevel: uses.topLevel
+		}));
 		const modulePath = actionsPathOf(path, result.files);
 		const sharedModule = sharedModuleOf(
 			path,
 			source,
-			sharedClosureOf(sharedStatements, checker, reassigned),
-			result.files
+			closure,
+			result.files,
+			setters
 		);
 		if (sharedModule)
 			result.files.set(sharedModule.path, sharedModule.text);
 		if (sharedModule) result.generated.add(sharedModule.path);
-		edits.push(...(sharedModule?.edits ?? []));
+		const edits: TextEdit[] = [
+			...extracted.map((entry) => ({
+				end: entry.action.getEnd(),
+				start: entry.action.getStart(source),
+				text: replacementOf(entry.action, entry)
+			})),
+			...(sharedModule?.edits ?? []),
+			// The page's own writes to what moved, through the setters.
+			...writeEditsIn(
+				source,
+				source,
+				setters,
+				new Set<TypeScript.Node>([
+					...extracted.map((entry) => entry.action),
+					...closure.shared
+				])
+			)
+		];
 		const used = new Set(extracted.flatMap((entry) => [...entry.imports]));
 		const imports = source.statements
 			.filter(ts.isImportDeclaration)
 			.flatMap((statement) => importText(statement, source, used) ?? []);
+		const moduleBody = [
+			...[...new Set(extracted.flatMap((entry) => entry.topLevel))]
+				.sort((one, other) => one.getStart() - other.getStart())
+				.map(
+					(statement) =>
+						`${topLevelText(statement, source, setters)}\n`
+				),
+			extracted.map((entry) => entry.text).join('\n\n'),
+			''
+		].join('\n');
 		result.files.set(
 			modulePath,
 			[
@@ -983,18 +1187,23 @@ export const extractInlineActions = (
 				'',
 				`// Moved by the Next.js conversion from ${path.slice(path.lastIndexOf('/') + 1)}: its inline server actions, with what they captured first.`,
 				...imports,
-				...(sharedModule ? [sharedModule.importLine] : []),
+				...(sharedModule ? sharedModule.importLine(moduleBody) : []),
 				'',
-				...[...new Set(extracted.flatMap((entry) => entry.topLevel))]
-					.sort((one, other) => one.getStart() - other.getStart())
-					.map((statement) => `${topLevelText(statement, source)}\n`),
-				extracted.map((entry) => entry.text).join('\n\n'),
-				''
+				moduleBody
 			].join('\n')
 		);
 		const specifier = `./${modulePath.slice(modulePath.lastIndexOf('/') + 1).replace(/\.[cm]?[jt]s$/, '')}`;
+		const page = withoutUnusedImports(
+			path,
+			applyEdits(text, edits),
+			new Set(extracted.flatMap((entry) => [...entry.imports]))
+		);
 		const bindings = [
-			...(sharedModule ? sharedModule.pageLines : []),
+			...(sharedModule
+				? sharedModule.importLine(
+						`${page}\n${sharedModule.pageExports.join('\n')}`
+					)
+				: []),
 			`import { ${extracted.map((entry) => `${entry.name} as ${entry.importName}`).join(', ')} } from '${specifier}';`,
 			...(extracted.some((entry) => entry.captured.length > 0)
 				? [`import { nextCapture } from '${NEXT}';`]
@@ -1003,15 +1212,7 @@ export const extractInlineActions = (
 		];
 		result.files.set(
 			path,
-			insertAfterImports(
-				path,
-				withoutUnusedImports(
-					path,
-					applyEdits(text, edits),
-					new Set(extracted.flatMap((entry) => [...entry.imports]))
-				),
-				bindings.join('\n')
-			)
+			insertAfterImports(path, page, bindings.join('\n'))
 		);
 		result.generated.add(modulePath);
 		result.modules.add(path);

@@ -280,10 +280,15 @@ export default function Home() { return <main><Counter /></main>; }
 				'// Moved by the Next.js conversion from page.tsx: its inline server actions, with what they captured first.',
 				"import { revalidatePath } from '@absolutejs/absolute/next/cache';",
 				"import { removeTodo } from '../../lib/todos';",
+				"import { hits, setHits } from './page.shared';",
 				'',
 				'export async function remove(id: string, formData: FormData) {',
 				"\tawait removeTodo(id, String(formData.get('why')));",
 				"\trevalidatePath('/');",
+				'}',
+				'',
+				'export async function inlineAction2() {',
+				'\tsetHits(hits + 1);',
 				'}',
 				''
 			].join('\n')
@@ -296,13 +301,13 @@ export default function Home() { return <main><Counter /></main>; }
 		expect(converted.writes['routes/[id]/index.server.ts']).toContain(
 			"export const client = 'none';"
 		);
+		// A variable the file assigns again moves with a setter.
+		expect(converted.writes['routes/[id]/page.shared.ts']).toContain(
+			'export let hits = 0;\n\nexport const setHits = (value: typeof hits) => (hits = value);'
+		);
 		expect(
-			converted.findings.some(
-				(finding) =>
-					finding.severity === 'manual' &&
-					finding.message.includes('`inlineAction2` uses `hits`')
-			)
-		).toBe(true);
+			converted.findings.some((finding) => finding.severity === 'manual')
+		).toBe(false);
 	});
 
 	test("inline server actions: the file's code and constants copied, its state shared, the component's functions brought along", () => {
