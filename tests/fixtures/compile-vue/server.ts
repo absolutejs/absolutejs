@@ -1,6 +1,8 @@
 import { Elysia } from 'elysia';
 import { asset, networking, prepare } from '@absolutejs/absolute';
 import { handleVuePageRequest } from '@absolutejs/absolute/vue/server';
+import type Boom from './vue/pages/Boom.vue';
+import type Home from './vue/pages/Home.vue';
 
 const { absolutejs, manifest } = await prepare();
 const pageAssets = (key: string) => ({
@@ -11,7 +13,7 @@ const pageAssets = (key: string) => ({
 export const server = new Elysia()
 	.use(absolutejs)
 	.get('/', () =>
-		handleVuePageRequest({
+		handleVuePageRequest<typeof Home>({
 			headTag:
 				'<head><title>Compile Vue</title><link rel="stylesheet" href="/vue.css"></head>',
 			props: {},
@@ -19,7 +21,7 @@ export const server = new Elysia()
 		})
 	)
 	.get('/boom', () =>
-		handleVuePageRequest({
+		handleVuePageRequest<typeof Boom>({
 			headTag: '<head><title>Compile Vue Boom</title></head>',
 			props: {},
 			...pageAssets('Boom')

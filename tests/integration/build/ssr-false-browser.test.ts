@@ -1,3 +1,4 @@
+import type { Component as VueComponent } from 'vue';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -170,7 +171,7 @@ const createApp = (
 				ssr: false
 			});
 		if (pathname === '/angular')
-			return handleAngularPageRequest({
+			return handleAngularPageRequest<Record<string, unknown>>({
 				headTag: '<head><title>Angular, client only</title></head>',
 				indexPath: manifest.ClientOnlyAngularIndex ?? '',
 				pagePath: manifest.ClientOnlyAngular ?? '',
@@ -179,7 +180,7 @@ const createApp = (
 				ssr: false
 			});
 		if (pathname === '/vue')
-			return handleVuePageRequest({
+			return handleVuePageRequest<VueComponent>({
 				headTag: '<head><title>Vue, client only</title></head>',
 				indexPath: manifest.ClientOnlyVueIndex ?? '',
 				pagePath: manifest.ClientOnlyVue ?? '',

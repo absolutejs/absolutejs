@@ -1,3 +1,4 @@
+import type { Component as VueComponent } from 'vue';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -158,7 +159,7 @@ const createApp = (
 				ssr: false
 			});
 		if (pathname === '/vue')
-			return handleVuePageRequest({
+			return handleVuePageRequest<VueComponent>({
 				indexPath: manifest.IslandHostVueIndex ?? '',
 				pagePath: manifest.IslandHostVue ?? '',
 				props: {},

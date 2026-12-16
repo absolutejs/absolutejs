@@ -4,11 +4,12 @@ type ReactComponentType<Props extends Record<string, unknown>> =
 const renderAngularIslandToHtmlInternal = async (
 	component: import('@angular/core').Type<object>,
 	props: Record<string, unknown>,
-	islandId: string
+	islandId: string,
+	name?: string
 ) => {
 	const { renderAngularIslandToHtml } = await import('../angular/islands');
 
-	return renderAngularIslandToHtml(component, props, islandId);
+	return renderAngularIslandToHtml(component, props, islandId, name);
 };
 export const renderAngularIslandToHtml = renderAngularIslandToHtmlInternal;
 // React 19 hoists resources (`<link rel="preload">` for images, stylesheet

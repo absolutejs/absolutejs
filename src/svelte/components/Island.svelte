@@ -11,7 +11,14 @@
 
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { RuntimeIslandRenderProps } from '../../../types/island';
+	/* By the package's own name, as Image.svelte does: this file ships as
+	   source, and a checker that reads it (svelte-check under TypeScript 7)
+	   must reach the same declarations the app's island registry is
+	   merged into. A relative path reached a copy that is not published. */
+	import type {
+		IslandRenderProps,
+		RuntimeIslandRenderProps
+	} from '@absolutejs/absolute/islands';
 	// Relative, and copied into dist/ by the build: this component ships
 	// as source and compiles in the user's project, so it cannot import
 	// core/islandMarkupAttributes.ts — and writing the media split twice is
@@ -27,7 +34,7 @@
 		hydrate = 'load',
 		persist,
 		props
-	}: RuntimeIslandRenderProps = $props();
+	}: IslandRenderProps = $props();
 
 	const slotId = createSlotId();
 

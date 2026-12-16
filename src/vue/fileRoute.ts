@@ -1,3 +1,4 @@
+import type { Component as VueComponent } from 'vue';
 import type { FileRouteServerModuleFor } from '../../types/fileRoutes';
 import type { VuePropsOf } from '../../types/vue';
 import {
@@ -28,7 +29,9 @@ export const vueFileRoute = <
 		'vue',
 		route,
 		async ({ manifest, props, request, ssr }) =>
-			handleVuePageRequest({
+			// `props` were checked against the page where the route was
+			// defined; this only forwards them.
+			handleVuePageRequest<VueComponent>({
 				indexPath: assetUnchecked(manifest, `${route.name}Index`),
 				pagePath: assetUnchecked(manifest, route.name),
 				props,

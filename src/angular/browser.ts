@@ -29,7 +29,6 @@ export type {
 export { preserveAcrossHmr } from './preserveAcrossHmr';
 export { Island } from './Island.browser';
 export { withPendingTask } from './pendingTask';
-export { createTypedIsland } from './createIsland.browser';
 
 export const renderIsland = async () => {
 	throw new Error(

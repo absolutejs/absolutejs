@@ -330,12 +330,23 @@ const hmrClientPath = join(devClientDir, 'hmrClient.ts').replace(/\\/g, '/');
  * that still appends per-component HMR scaffolding, and it does
  * so for the surgical `__ng_hmr_load` listener instead. */
 
-const formatDiagnosticMessage = (diagnostic: TS.Diagnostic) => {
+const diagnosticText = (diagnostic: TS.Diagnostic) => {
 	try {
 		return ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
 	} catch {
 		return String(diagnostic.messageText || 'Unknown error');
 	}
+};
+
+/* With where it is: a message alone ("Type 'any' is not assignable to type
+ * 'never'") left a failed build with nothing to go and look at. */
+const formatDiagnosticMessage = (diagnostic: TS.Diagnostic) => {
+	const text = diagnosticText(diagnostic);
+	const { file, start } = diagnostic;
+	if (!file || start === undefined) return text;
+	const { character, line } = file.getLineAndCharacterOfPosition(start);
+
+	return `${relative(process.cwd(), file.fileName)}:${line + 1}:${character + 1} - ${text}`;
 };
 
 const throwOnCompilationErrors = (

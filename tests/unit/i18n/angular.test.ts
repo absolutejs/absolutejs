@@ -1,3 +1,4 @@
+import type { NoRequestContext } from '../../../types/pageRendering';
 import { describe, expect, test } from 'bun:test';
 import {
 	Injector,
@@ -136,7 +137,7 @@ describe('the Angular document shell', () => {
 	 * screen reader announced every page in the browser's default
 	 * language and an RTL locale rendered left to right. */
 	const readShell = async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			headTag: '<head><title>Locale</title></head>',
 			indexPath: '/angular-locale-index.js',
 			pagePath: resolve(

@@ -1,3 +1,4 @@
+import type { Component as VueComponent } from 'vue';
 import { Elysia } from 'elysia';
 import { handleAngularPageRequest } from '../../../src/angular/pageHandler';
 import { handleReactPageRequest } from '../../../src/react/pageHandler';
@@ -54,7 +55,7 @@ const pages = new Elysia({ prefix: '/v1' })
 		})
 	)
 	.get('/angular/:id', ({ params, request }) =>
-		handleAngularPageRequest({
+		handleAngularPageRequest<Record<string, unknown>>({
 			indexPath: asset(manifest, 'AngularAccountIndex'),
 			pagePath: asset(manifest, 'AngularAccount'),
 			request,
@@ -75,7 +76,7 @@ const pages = new Elysia({ prefix: '/v1' })
 		})
 	)
 	.get('/vue/:id', ({ params, request }) =>
-		handleVuePageRequest({
+		handleVuePageRequest<VueComponent>({
 			props: { displayName: params.id },
 			request,
 			...pageAssets('VueAccount')

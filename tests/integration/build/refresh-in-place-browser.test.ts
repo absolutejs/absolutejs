@@ -1,3 +1,4 @@
+import type { Component as VueComponent } from 'vue';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -169,7 +170,7 @@ const createApp = (
 				request
 			});
 		if (pathname === '/vue')
-			return handleVuePageRequest({
+			return handleVuePageRequest<VueComponent>({
 				headTag: '<head><title>Vue items</title></head>',
 				indexPath: manifest.ItemsVueIndex ?? '',
 				pagePath: manifest.ItemsVue ?? '',

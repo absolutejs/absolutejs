@@ -9,7 +9,13 @@ import {
 	ViewChild
 } from '@angular/core';
 import type * as i0 from '@angular/core';
-import type { RuntimeIslandRenderProps } from '../../types/island';
+import type {
+	AngularIslandProps,
+	IslandComponentName,
+	IslandFrameworkName,
+	IslandHydrate,
+	RuntimeIslandRenderProps
+} from '../../types/island';
 import { registeredIslandElements } from '../client/islandDisposers';
 import {
 	capturedServerIslandElements,
@@ -55,12 +61,24 @@ const hasSignature = (element: Element, attributes: Record<string, string>) =>
 	standalone: true,
 	template: '<div #container [attr.ngSkipHydration]="true"></div>'
 })
-export class Island implements AfterViewInit, OnChanges {
-	@Input() component = '';
-	@Input() framework: RuntimeIslandRenderProps['framework'] = 'react';
-	@Input() hydrate: RuntimeIslandRenderProps['hydrate'] = 'load';
-	@Input() persist: RuntimeIslandRenderProps['persist'] = undefined;
-	@Input() props: RuntimeIslandRenderProps['props'] = {};
+export class Island<
+	Framework extends IslandFrameworkName = IslandFrameworkName,
+	Name extends IslandComponentName<Framework> = IslandComponentName<Framework>
+>
+	implements AfterViewInit, OnChanges
+{
+	/* Typed against the app's registry (types/island.ts): Angular infers
+	 * `Framework` and `Name` from the bound values, so an unknown island,
+	 * a missing or extra prop or a prop of the wrong type is a template
+	 * error. */
+	@Input({ required: true }) component!: Name;
+	@Input({ required: true }) framework!: Framework;
+	@Input() hydrate: IslandHydrate | undefined = 'load';
+	@Input() persist: string | undefined = undefined;
+	/* Optional, unlike the other frameworks': an island with no props
+	 * has always been written without `[props]`, and Angular's compiler
+	 * fails the page build for a required input left out. */
+	@Input() props: AngularIslandProps<Framework, Name> | undefined = undefined;
 
 	declare static ɵfac: i0.ɵɵFactoryDeclaration<Island, never>;
 	declare static ɵcmp: i0.ɵɵComponentDeclaration<
@@ -68,8 +86,8 @@ export class Island implements AfterViewInit, OnChanges {
 		'absolute-island',
 		never,
 		{
-			component: { alias: 'component'; required: false };
-			framework: { alias: 'framework'; required: false };
+			component: { alias: 'component'; required: true };
+			framework: { alias: 'framework'; required: true };
 			hydrate: { alias: 'hydrate'; required: false };
 			persist: { alias: 'persist'; required: false };
 			props: { alias: 'props'; required: false };
@@ -110,7 +128,7 @@ export class Island implements AfterViewInit, OnChanges {
 			framework: this.framework,
 			hydrate: this.hydrate,
 			persist: this.persist,
-			props: this.props
+			props: this.props ?? {}
 		} satisfies RuntimeIslandRenderProps;
 		const { attributes, innerHTML } = preserveIslandMarkup(runtimeProps);
 

@@ -1,3 +1,4 @@
+import type { Component as VueComponent } from 'vue';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -115,7 +116,7 @@ const contentType = (path: string) => {
 
 const createApp = (buildDir: string, manifest: Record<string, string>) => {
 	const renderPage = (request: Request) =>
-		handleVuePageRequest({
+		handleVuePageRequest<VueComponent>({
 			indexPath: manifest.ShellPageIndex ?? '',
 			pagePath: manifest.ShellPage ?? '',
 			props: {},

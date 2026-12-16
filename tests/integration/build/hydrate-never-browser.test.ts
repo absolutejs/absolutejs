@@ -1,3 +1,4 @@
+import type { Component as VueComponent } from 'vue';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { Component as SvelteComponent } from 'svelte';
 import { existsSync } from 'node:fs';
@@ -144,7 +145,7 @@ beforeAll(async () => {
 			const { pathname } = new URL(request.url);
 			setCurrentIslandManifest(manifest, buildDir);
 			if (pathname === '/vue')
-				return handleVuePageRequest({
+				return handleVuePageRequest<VueComponent>({
 					headTag: '<head><title>Vue region</title></head>',
 					indexPath: manifest.RegionVueIndex ?? '',
 					pagePath: manifest.RegionVue ?? '',

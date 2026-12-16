@@ -107,6 +107,16 @@ export default defineConfig([
 		}
 	},
 	{
+		// An app declares its island registry by merging into this
+		// interface (`declare module '@absolutejs/absolute'`); only an
+		// interface merges, so this one file cannot use a type alias.
+		files: ['types/islandRegistration.ts'],
+		rules: {
+			'@typescript-eslint/consistent-type-definitions': 'off',
+			'@typescript-eslint/no-empty-object-type': 'off'
+		}
+	},
+	{
 		files: ['**/*.{js,mjs,cjs,json,ts,tsx,jsx}'],
 		ignores: ['node_modules/**'],
 		languageOptions: {

@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import type {
+	IslandRenderProps,
 	IslandSlotsProp,
 	RuntimeIslandRenderProps
 } from '../../types/island';
@@ -24,7 +25,7 @@ const markerAttributes = (
 export const Island = ({
 	slots: _slots,
 	...props
-}: RuntimeIslandRenderProps & IslandSlotsProp<ReactNode>) => {
+}: IslandRenderProps & IslandSlotsProp<ReactNode>) => {
 	/* The server's markup, claimed once. The island's framework owns what
 	 * is inside the marker from here on, so a render of the page never
 	 * writes it again; new props change `data-props` alone, and the

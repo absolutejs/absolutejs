@@ -1,3 +1,4 @@
+import type { Component as VueComponent } from 'vue';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
@@ -126,7 +127,7 @@ const timeToFirstByte = async (render: () => Promise<Response>) => {
 };
 
 const renderSlowPage = (streaming: boolean) => () =>
-	handleVuePageRequest({
+	handleVuePageRequest<VueComponent>({
 		indexPath: manifest.SlowPageIndex ?? '',
 		pagePath: manifest.SlowPage ?? '',
 		props: {},
@@ -169,7 +170,7 @@ describe('a Vue page whose setup throws', () => {
 		 * which `tests/unit/vue/pageHandlerStreaming` covers for the
 		 * default mode. */
 		for (const streaming of [false, true]) {
-			const response = await handleVuePageRequest({
+			const response = await handleVuePageRequest<VueComponent>({
 				indexPath: manifest.ThrowingPageIndex ?? '',
 				pagePath: manifest.ThrowingPage ?? '',
 				props: {},

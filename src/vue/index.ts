@@ -9,7 +9,6 @@ export type {
 	VueSetupAppContext
 } from '../../types/vue';
 export { Island } from './Island';
-export { createTypedIsland } from './createIsland';
 export { useIslandStore } from './useIslandStore';
 export {
 	captureSsrTextBaselines,

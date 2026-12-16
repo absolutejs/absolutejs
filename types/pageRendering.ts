@@ -16,3 +16,15 @@ export type PageSsrOption = {
 	 *  unless the page cannot do without this. */
 	ssr?: boolean;
 };
+
+/** Added to a page handler's input when its type argument was left out,
+ *  so the call fails with this message instead of accepting any props:
+ *  without the page's type there is nothing to check them against. */
+export type PageTypeRequired<Message extends string> = {
+	/** Not a real option: its type is the error message. */
+	missingPageType: Message;
+};
+
+/** The request context of an Angular page that reads none:
+ *  `handleAngularPageRequest<NoRequestContext>({ … })`. */
+export type NoRequestContext = Record<never, never>;

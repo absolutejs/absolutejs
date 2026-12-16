@@ -1,3 +1,4 @@
+import type { NoRequestContext } from '../../../types/pageRendering';
 import { mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -164,7 +165,7 @@ afterAll(async () => {
 
 describe('handleAngularPageRequest streaming', () => {
 	test('injects runtime and appends patches for registered StreamSlot components', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			collectStreamingSlots: true,
 			headTag: '<head><title>Angular Streaming Test</title></head>',
 			indexPath: '/angular-test-index.js',
@@ -195,7 +196,7 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('injects runtime and appends patches for lowered @defer blocks', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			collectStreamingSlots: true,
 			headTag: '<head><title>Angular Defer Streaming Test</title></head>',
 			indexPath: '/angular-defer-test-index.js',
@@ -222,7 +223,9 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('provides Angular request-scoped tokens during SSR', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<
+			Record<string, unknown>
+		>({
 			headTag:
 				'<head><title>Angular Request Provider Test</title></head>',
 			indexPath: '/angular-request-test-index.js',
@@ -252,7 +255,7 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('uses noop animation providers for legacy Angular animations during SSR', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			headTag:
 				'<head><title>Angular Legacy Animation Test</title></head>',
 			indexPath: '/angular-legacy-animation-test-index.js',
@@ -267,7 +270,7 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('waits for async Angular route resolvers before serializing SSR HTML', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			headTag: '<head><title>Angular Async Resolver Test</title></head>',
 			indexPath: '/angular-async-resolver-test-index.js',
 			pagePath: ASYNC_ROUTE_RESOLVER_FIXTURE,
@@ -281,7 +284,7 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('provides deterministic Angular render values for SSR', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			headTag:
 				'<head><title>Angular Deterministic Env Test</title></head>',
 			indexPath: '/angular-deterministic-env-test-index.js',
@@ -296,7 +299,7 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('uses page module providers as the canonical Angular provider model', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			headTag: '<head><title>Angular Provider Model Test</title></head>',
 			indexPath: '/angular-provider-model-test-index.js',
 			pagePath: PROVIDER_MODEL_FIXTURE
@@ -310,20 +313,21 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('honors Angular route-level providers during SSR', async () => {
-		const adminResponse = await handleAngularPageRequest({
+		const adminResponse = await handleAngularPageRequest<NoRequestContext>({
 			headTag:
 				'<head><title>Angular Route Provider Admin Test</title></head>',
 			indexPath: '/angular-route-provider-test-index.js',
 			pagePath: ROUTE_PROVIDER_FIXTURE,
 			request: new Request('https://absolute.test/admin')
 		});
-		const settingsResponse = await handleAngularPageRequest({
-			headTag:
-				'<head><title>Angular Route Provider Settings Test</title></head>',
-			indexPath: '/angular-route-provider-test-index.js',
-			pagePath: ROUTE_PROVIDER_FIXTURE,
-			request: new Request('https://absolute.test/settings')
-		});
+		const settingsResponse =
+			await handleAngularPageRequest<NoRequestContext>({
+				headTag:
+					'<head><title>Angular Route Provider Settings Test</title></head>',
+				indexPath: '/angular-route-provider-test-index.js',
+				pagePath: ROUTE_PROVIDER_FIXTURE,
+				request: new Request('https://absolute.test/settings')
+			});
 		const adminHtml = await adminResponse.text();
 		const settingsHtml = await settingsResponse.text();
 
@@ -338,7 +342,7 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('renders lazy Angular route components imported from external packages', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			headTag:
 				'<head><title>Angular External Lazy Component Test</title></head>',
 			indexPath: '/angular-external-lazy-component-test-index.js',
@@ -354,7 +358,7 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('turns Angular route guard redirects into HTTP redirects during SSR', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			headTag:
 				'<head><title>Angular Route Guard Redirect Test</title></head>',
 			indexPath: '/angular-route-guard-redirect-test-index.js',
@@ -369,7 +373,7 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('renders Angular Material components and dialog overlay during SSR', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			headTag: '<head><title>Angular Material SSR Test</title></head>',
 			indexPath: '/angular-material-ssr-test-index.js',
 			pagePath: MATERIAL_SSR_FIXTURE
@@ -385,7 +389,7 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('renders Angular CDK layout observers during SSR', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			headTag: '<head><title>Angular CDK Layout SSR Test</title></head>',
 			indexPath: '/angular-cdk-layout-ssr-test-index.js',
 			pagePath: CDK_LAYOUT_FIXTURE
@@ -398,7 +402,7 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('renders Angular forms and locale-aware common pipes during SSR', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			headTag:
 				'<head><title>Angular Forms Locale SSR Test</title></head>',
 			indexPath: '/angular-forms-locale-ssr-test-index.js',
@@ -417,7 +421,7 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('renders Angular NgOptimizedImage during SSR', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			headTag:
 				'<head><title>Angular Optimized Image SSR Test</title></head>',
 			indexPath: '/angular-optimized-image-ssr-test-index.js',
@@ -457,7 +461,7 @@ describe('handleAngularPageRequest streaming', () => {
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 
 		try {
-			const response = await handleAngularPageRequest({
+			const response = await handleAngularPageRequest<NoRequestContext>({
 				headTag:
 					'<head><title>Angular Http Interceptor SSR Test</title></head>',
 				indexPath: '/angular-http-interceptor-ssr-test-index.js',
@@ -480,7 +484,7 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('renders lazy Angular route children during SSR', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			headTag:
 				'<head><title>Angular Load Children SSR Test</title></head>',
 			indexPath: '/angular-load-children-ssr-test-index.js',
@@ -496,7 +500,7 @@ describe('handleAngularPageRequest streaming', () => {
 	});
 
 	test('renders Angular DOCUMENT, Title, and Meta services during SSR', async () => {
-		const response = await handleAngularPageRequest({
+		const response = await handleAngularPageRequest<NoRequestContext>({
 			headTag:
 				'<head><title>Initial Angular Document Test</title></head>',
 			indexPath: '/angular-document-title-meta-ssr-test-index.js',

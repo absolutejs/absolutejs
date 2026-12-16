@@ -28,9 +28,9 @@ export type {
 	ResourceOptions,
 	ResourceStart
 } from './composables';
+export type { NoRequestContext } from '../../types/pageRendering';
 export { preserveAcrossHmr } from './preserveAcrossHmr';
 export { withPendingTask } from './pendingTask';
-export { createTypedIsland } from './createIsland';
 export { getCachedRouteData } from './ssrRender';
 export { Island } from './Island';
 export { IslandStore } from './islandStore';

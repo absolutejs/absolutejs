@@ -1,3 +1,4 @@
+import type { Component as VueComponent } from 'vue';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { unservedPath } from '../../helpers/unservedPath';
 import { existsSync } from 'node:fs';
@@ -109,7 +110,7 @@ const createApp = (
 			});
 		}
 		if (pathname === '/vue') {
-			return handleVuePageRequest({
+			return handleVuePageRequest<VueComponent>({
 				indexPath: manifest.VueNavVueIndex ?? '',
 				pagePath: manifest.VueNavVue ?? '',
 				props: {},

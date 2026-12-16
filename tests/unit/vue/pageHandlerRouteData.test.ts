@@ -1,3 +1,4 @@
+import type { Component as VueComponent } from 'vue';
 import { describe, expect, test } from 'bun:test';
 import { ABSOLUTE_ROUTE_DATA_MEDIA_TYPE } from '../../../src/mobile/pageProtocol';
 import { handleVuePageRequest } from '../../../src/vue/pageHandler';
@@ -10,7 +11,7 @@ const routeRequest = () =>
 
 describe('handleVuePageRequest route data', () => {
 	test('lists the head stylesheets and the client entry', async () => {
-		const response = await handleVuePageRequest({
+		const response = await handleVuePageRequest<VueComponent>({
 			headTag: generateHeadElement({
 				cssPath: [
 					'/css/VueExample-a.css',
@@ -43,7 +44,7 @@ describe('handleVuePageRequest route data', () => {
 	});
 
 	test('an SSR-only page reports no client entry', async () => {
-		const response = await handleVuePageRequest({
+		const response = await handleVuePageRequest<VueComponent>({
 			client: 'none',
 			pagePath: '/vue/pages/Docs.js',
 			props: {},
