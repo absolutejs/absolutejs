@@ -60,6 +60,10 @@ const RUNTIME_KEYS = [
 	'i18n',
 	'images',
 	'islands',
+	/* Read by the running server: it mounts the live stream and gives
+	 * pages their topics (livePages.ts). Left out, live pages worked in
+	 * dev and did nothing in production. */
+	'live',
 	'logging',
 	/* Served by the running server, so it belongs here for the reason
 	 * `logging` does: left out, pages were Markdown in dev and not in

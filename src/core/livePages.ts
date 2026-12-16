@@ -9,7 +9,7 @@ import {
 } from '../utils/signingSecret';
 import {
 	type AbsoluteRequestStore,
-	getAbsoluteRequestStore
+	getAbsoluteRequestStoreFor
 } from './requestContext';
 
 /* Live pages: a change on the server refreshes every open page that
@@ -225,9 +225,8 @@ const isHtml = (response: Response) =>
  *  topics when it is this request's page, else undefined (formActionFlash.ts,
  *  cacheTags.ts). */
 export const liveResponseFor = (request: Request, value: unknown) => {
-	const store = getAbsoluteRequestStore();
-	if (!store || store.request !== request || !(value instanceof Response))
-		return undefined;
+	const store = getAbsoluteRequestStoreFor(request);
+	if (!store || !(value instanceof Response)) return undefined;
 	const live = withLiveTopics(value, store);
 
 	return live === value ? undefined : live;
@@ -243,11 +242,15 @@ export const withLiveTopics = (
 ) => {
 	if (
 		!livePagesEnabled() ||
+		store.liveTopicsSent === true ||
 		!isHtml(response) ||
 		!response.body ||
+		// Bytes appended to a compressed body are not part of it.
+		response.headers.has('content-encoding') ||
 		store.request.method !== 'GET'
 	)
 		return response;
+	store.liveTopicsSent = true;
 	const encoder = new TextEncoder();
 	const body = response.body.pipeThrough(
 		new TransformStream<Uint8Array, Uint8Array>({

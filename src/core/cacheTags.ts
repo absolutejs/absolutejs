@@ -7,7 +7,8 @@ import { withLiveTopics } from './livePages';
 import { filenameToRoute } from './prerenderPaths';
 import {
 	type AbsoluteRequestStore,
-	getAbsoluteRequestStore
+	getAbsoluteRequestStore,
+	getAbsoluteRequestStoreFor
 } from './requestContext';
 
 /* Cache tags: a page says what data it shows, and a change says what
@@ -134,8 +135,8 @@ export const cacheTagEmitter = () =>
 	new Elysia({ name: 'absolutejs-cache-tags' })
 		.mapResponse(({ request, responseValue, set }) => {
 			if (!wantsCacheTags(request)) return undefined;
-			const store = getAbsoluteRequestStore();
-			if (!store || store.request !== request) return undefined;
+			const store = getAbsoluteRequestStoreFor(request);
+			if (!store) return undefined;
 			if (!(responseValue instanceof Response)) {
 				const declared = encodeCacheTags(store.cacheTags ?? []);
 				const read = encodeCacheTags(store.requestReads ?? []);
