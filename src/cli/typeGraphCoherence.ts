@@ -1,10 +1,4 @@
-import {
-	existsSync,
-	readFileSync,
-	realpathSync,
-	rmSync,
-	writeFileSync
-} from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve, sep } from 'node:path';
 import { isRecord } from './config/guards';
@@ -120,7 +114,16 @@ const resolvePackageJson = (
 	name: string
 ) => {
 	try {
-		return requireFromConsumer.resolve(`${name}/package.json`);
+		const path = requireFromConsumer.resolve(`${name}/package.json`);
+		if (existsSync(path)) return path;
+
+		// Bun may still cache a nested package path after a forced reinstall.
+		return (
+			requireFromConsumer.resolve
+				.paths(name)
+				?.map((base) => join(base, name, 'package.json'))
+				.find((candidate) => existsSync(candidate)) ?? null
+		);
 	} catch {
 		try {
 			return packageJsonFromEntry(
@@ -285,83 +288,72 @@ const preferredIdentity = (duplicate: DuplicatePackage, rootName: string) =>
 		(left, right) => left.packagePath.length - right.packagePath.length
 	)[0];
 
-const alignTypeGraphOverrides = (report: TypeGraphReport) => {
-	const duplicates = duplicateTypeGraphPackages(report);
-	if (duplicates.length === 0) return [];
-	const manifestPath = join(report.installRoot, 'package.json');
-	const manifest = readManifest(manifestPath);
-	if (!manifest) return [];
+// Resolve the exact same preferred copy for the preview and the install.
+const planTypeGraph = (reports: TypeGraphReport[]) => {
+	const duplicates = reports.flatMap(duplicateTypeGraphPackages);
+	const [first] = reports;
+	if (!first || !duplicates.length) return null;
+	const root = realpathSync(first.installRoot);
+	const path = join(root, 'package.json');
+	const before = readFileSync(path, 'utf8');
+	const manifest: unknown = JSON.parse(before);
+	if (!isRecord(manifest)) throw new Error('Invalid project manifest');
 	const existing = Reflect.get(manifest, 'overrides');
+	if (existing !== undefined && !isRecord(existing))
+		throw new Error('Invalid overrides');
 	const overrides: Manifest = isRecord(existing) ? existing : {};
 	const changes: string[] = [];
+	const stale = new Set<string>();
+	const keep: string[] = [];
 	const rootName = manifestName(manifest, '<workspace>');
-
-	for (const duplicate of duplicates) {
+	duplicates.forEach((duplicate) => {
 		const selected = preferredIdentity(duplicate, rootName);
 		if (
 			!selected ||
-			Reflect.get(overrides, duplicate.name) === selected.version
+			!/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?(?:\+[a-zA-Z0-9.-]+)?$/u.test(
+				selected.version
+			)
 		)
-			continue;
-		Reflect.set(overrides, duplicate.name, selected.version);
-		changes.push(`${duplicate.name}@${selected.version}`);
-	}
-
-	if (changes.length > 0) {
-		Reflect.set(manifest, 'overrides', overrides);
-		writeFileSync(
-			manifestPath,
-			`${JSON.stringify(manifest, null, '\t')}\n`
-		);
-	}
-
-	return changes;
-};
-
-const removeDuplicateTypeGraphPackages = (report: TypeGraphReport) => {
-	const manifest =
-		readManifest(join(report.installRoot, 'package.json')) ?? {};
-	const rootName = manifestName(manifest, '<workspace>');
-	const installPrefix = `${realpathSync(report.installRoot)}${sep}`;
-	const nodeModulesSegment = `${sep}node_modules${sep}`;
-	const removed: string[] = [];
-	const stalePaths = duplicateTypeGraphPackages(report).flatMap(
-		(duplicate) => {
-			const selected = preferredIdentity(duplicate, rootName);
-
-			return selected
-				? duplicate.paths.filter(
-						(path) => path !== selected.packagePath
-					)
-				: [];
+			throw new Error('Unverified type graph version');
+		keep.push(selected.packagePath);
+		if (Reflect.get(overrides, duplicate.name) !== selected.version) {
+			Reflect.set(overrides, duplicate.name, selected.version);
+			changes.push(`${duplicate.name}@${selected.version}`);
 		}
+		for (const file of duplicate.paths) {
+			if (file === selected.packagePath) continue;
+			const dir = dirname(file);
+			if (
+				!dir.startsWith(root + sep) ||
+				!dir.endsWith(sep + join('node_modules', duplicate.name)) ||
+				readManifest(file)?.name !== duplicate.name
+			)
+				throw new Error('Unsafe duplicate package path');
+			stale.add(dir);
+		}
+	});
+	const paths = [...stale].filter(
+		(dir) => ![...stale].some((parent) => dir.startsWith(parent + sep))
 	);
+	if (paths.some((dir) => keep.some((file) => file.startsWith(dir + sep))))
+		throw new Error('Nested preferred package');
+	Reflect.set(manifest, 'overrides', overrides);
+	const after = changes.length
+		? `${JSON.stringify(manifest, null, '\t')}\n`
+		: before;
 
-	for (const stalePath of stalePaths) {
-		if (
-			!stalePath.startsWith(installPrefix) ||
-			!stalePath.includes(nodeModulesSegment)
-		)
-			continue;
-		rmSync(dirname(stalePath), { force: true, recursive: true });
-		removed.push(stalePath);
-	}
-
-	return removed;
+	return { after, before, changes, path, paths, root };
 };
 
 type TypeGraphCoherence = {
-	alignTypeGraphOverrides: typeof alignTypeGraphOverrides;
 	duplicateTypeGraphPackages: typeof duplicateTypeGraphPackages;
 	findInstallRoot: typeof findInstallRoot;
 	inspectTypeGraph: typeof inspectTypeGraph;
-	removeDuplicateTypeGraphPackages: typeof removeDuplicateTypeGraphPackages;
+	planTypeGraph: typeof planTypeGraph;
 };
-
 export const typeGraphCoherence: TypeGraphCoherence = {
-	alignTypeGraphOverrides,
 	duplicateTypeGraphPackages,
 	findInstallRoot,
 	inspectTypeGraph,
-	removeDuplicateTypeGraphPackages
+	planTypeGraph
 };

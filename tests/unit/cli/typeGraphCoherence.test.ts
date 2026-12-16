@@ -1,4 +1,6 @@
+import { rmdirSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { repairTypeGraph } from '../../../src/cli/doctorInstall';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
@@ -124,11 +126,16 @@ describe('Elysia type graph coherence', () => {
 				.duplicateTypeGraphPackages(report)
 				.map((entry) => entry.name)
 		).toEqual(['elysia', 'typebox', 'exact-mirror']);
-		expect(typeGraphCoherence.alignTypeGraphOverrides(report)).toEqual([
+		expect(typeGraphCoherence.planTypeGraph([report])?.changes).toEqual([
 			'elysia@2.0.0-beta.6',
 			'typebox@1.3.16',
 			'exact-mirror@1.2.4'
 		]);
+		const applied = repairTypeGraph(
+			[report],
+			{ dryRun: false, install: true },
+			() => true
+		);
 		const manifest = await Bun.file(join(directory, 'package.json')).json();
 		expect(manifest.overrides).toEqual({
 			elysia: '2.0.0-beta.6',
@@ -136,8 +143,8 @@ describe('Elysia type graph coherence', () => {
 			typebox: '1.3.16'
 		});
 		expect(
-			typeGraphCoherence.removeDuplicateTypeGraphPackages(report)
-		).toHaveLength(3);
+			applied.filter((r) => r.action === 'Replace stale package')
+		).toHaveLength(1);
 		expect(
 			await Bun.file(
 				join(
@@ -220,13 +227,18 @@ describe('Angular runtime coherence', () => {
 				.duplicateTypeGraphPackages(report)
 				.map((entry) => entry.name)
 		).toEqual(['@angular/core']);
-		expect(typeGraphCoherence.alignTypeGraphOverrides(report)).toEqual([
+		expect(typeGraphCoherence.planTypeGraph([report])?.changes).toEqual([
 			'@angular/core@21.2.6'
 		]);
+		const applied = repairTypeGraph(
+			[report],
+			{ dryRun: false, install: true },
+			() => true
+		);
 		const manifest = await Bun.file(join(directory, 'package.json')).json();
 		expect(manifest.overrides).toEqual({ '@angular/core': '21.2.6' });
 		expect(
-			typeGraphCoherence.removeDuplicateTypeGraphPackages(report)
+			applied.filter((r) => r.action === 'Replace stale package')
 		).toHaveLength(1);
 		expect(
 			await Bun.file(
@@ -254,4 +266,38 @@ describe('Angular runtime coherence', () => {
 			).exists()
 		).toBeTrue();
 	});
+});
+
+test('repair requires install permission and restores nested copies on failure', async () => {
+	const root = await fixture(true);
+	const path = join(root, 'package.json');
+	const read = () => Bun.file(path).text();
+	const before = await read();
+	const report = typeGraphCoherence.inspectTypeGraph(root);
+	let starts = 0;
+	const fail = () => {
+		starts++;
+		// Bun prunes the now-empty nested directory even on an unsuccessful install.
+		rmdirSync(join(root, 'node_modules', 'plugin', 'node_modules'));
+
+		return false;
+	};
+	for (const options of [
+		{ dryRun: false, install: false },
+		{ dryRun: true, install: true }
+	]) {
+		const plan = repairTypeGraph([report], options, fail);
+		expect(plan.map((r) => r.status)).toEqual(
+			Array(3).fill(options.install ? 'planned' : 'skipped')
+		);
+		expect(await read()).toBe(before);
+	}
+	expect(starts).toBe(0);
+	expect(() =>
+		repairTypeGraph([report], { dryRun: false, install: true }, fail)
+	).toThrow('Installation may be partial');
+	expect(starts).toBe(1);
+	expect(await read()).toBe(before);
+	for (const id of report.identities)
+		expect(await Bun.file(id.packagePath).exists()).toBeTrue();
 });

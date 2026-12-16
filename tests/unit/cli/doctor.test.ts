@@ -111,7 +111,8 @@ test('package mode matches standalone Doctor and skips framework configuration',
 		expect(run('--metadata-only', '--json').stdout.toString()).toContain(
 			'Provider execution skipped'
 		);
-		expect(run('--fix', ...args).exitCode).toBe(2);
+		expect(run('--fix', ...args).exitCode).toBe(1);
+		expect(run('--fix', '--install', ...args).exitCode).toBe(2);
 		expect(run('--build', ...args).exitCode).toBe(2);
 		expect(run('--all', '--build').exitCode).toBe(2);
 		expect(existsSync(join(root, 'loaded'))).toBe(false);
@@ -161,6 +162,41 @@ test('Doctor grants build access only on explicit Compute builds', () => {
 				build ? 'local,build' : 'local'
 			);
 		}
+	} finally {
+		close();
+	}
+}, 30000);
+
+test('Doctor previews and applies only project-local repairs', async () => {
+	const { root, run, close } = fixture();
+	try {
+		writeFileSync(
+			join(root, 'absolute.config.ts'),
+			"export default {reactDirectory:'./src/web',vueDirectory:'../outside-doctor-project'}"
+		);
+		writeFileSync(join(root, 'app.ts'), "getEnv('DOCTOR_SAMPLE_KEY')");
+		const repair = (...args: string[]) =>
+			JSON.parse(run('--fix', '--json', ...args).stdout.toString());
+		const preview = repair('--dry-run');
+		expect(preview.fixes).toEqual([]);
+		expect(preview.repairs).toContainEqual(
+			expect.objectContaining({
+				status: 'planned',
+				target: 'src/web/pages'
+			})
+		);
+		expect(preview.repairs).toContainEqual(
+			expect.objectContaining({ status: 'skipped' })
+		);
+		expect(existsSync(join(root, 'src'))).toBeFalse();
+		const file = join(root, '.env.example');
+		expect(existsSync(file)).toBeFalse();
+		const applied = repair();
+		expect(applied.fixes).toHaveLength(2);
+		expect(existsSync(join(root, 'src/web/pages'))).toBeTrue();
+		expect(await Bun.file(file).text()).toBe('DOCTOR_SAMPLE_KEY=\n');
+		expect(repair().fixes).toEqual([]);
+		expect(run('--install', '--json').exitCode).toBe(2);
 	} finally {
 		close();
 	}

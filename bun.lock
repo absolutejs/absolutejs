@@ -13,7 +13,7 @@
         "@absolutejs/deploy": "0.34.2",
         "@absolutejs/devices": "0.7.2",
         "@absolutejs/devices-capacitor": "0.8.2",
-        "@absolutejs/doctor": "0.3.0",
+        "@absolutejs/doctor": "0.4.0",
         "@absolutejs/http": "0.0.2",
         "@absolutejs/pwa": "^0.18.2",
         "@absolutejs/vue-check": ">=0.4.0 <0.5.0",
@@ -433,7 +433,7 @@
 
     "@absolutejs/dispatch": ["@absolutejs/dispatch@0.9.5", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@absolutejs/reliability": "^0.1.2", "@absolutejs/telemetry": "^0.4.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/audit": ">=0.0.1 <0.3.0" }, "optionalPeers": ["@absolutejs/audit"] }, "sha512-C6L5wgf5+yYE4tMYBsTIG6wp7vDZhpljMf0udltcoOFR89gZ+/70MEcpB+RkqjWTmbhflUMld177fDz+8HsfBw=="],
 
-    "@absolutejs/doctor": ["@absolutejs/doctor@0.3.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "semver": "^7", "typebox": "^1.4.8" }, "bin": { "absolute-doctor": "dist/cli.js" } }, "sha512-ylNfSCbKjVT/xh6lkih35kp3H6fvYuEGVZMvxlNH1CM5WLCqBJsWjcIHiTFz8DBEfUQ8xIpwLtxMNPaw1P+qYA=="],
+    "@absolutejs/doctor": ["@absolutejs/doctor@0.4.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "semver": "^7", "typebox": "^1.4.8" }, "bin": { "absolute-doctor": "dist/cli.js" } }, "sha512-v4kNdvSvkC9ZoWi3qh9mpOUs7tm+mshFSImbb6e2jWS/wsgnBVb+1MSTSw2nN45nkbJ6r3ygfVp176eju5+2iw=="],
 
     "@absolutejs/fixture-capacitor-android-authenticated-release": ["@absolutejs/fixture-capacitor-android-authenticated-release@workspace:tests/fixtures/capacitor-android-authenticated-release"],
 

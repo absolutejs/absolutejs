@@ -143,8 +143,22 @@ config or providers. `--framework-only` preserves the original framework checks.
 Use `absolute doctor --queue` to focus on an installed official package
 or `absolute doctor --package @vendor/jobs` for an exact name. Repeat selections
 to combine them. `--all` requests detailed local checks. `--json` includes
-package findings and returns a nonzero exit code on failures. Provider fixes
-are advisory. The existing framework `--fix` may reinstall dependencies.
+package findings and returns a nonzero exit code on failures. Focused repairs apply only to selected packages. Doctor accepts directory and
+blank example-key operations. It never executes a provider's suggested text.
+
+Preview changes with `bun run absolute doctor --fix --dry-run`. Apply local
+repairs with `bun run absolute doctor --fix`. Doctor creates missing
+framework directories and adds blank keys to `.env.example`. Existing
+values stay intact. A blank example does not configure the environment.
+
+Starting with beta.516, dependency alignment requires
+`bun run absolute doctor --fix --install`. Add `--dry-run` first to see the
+workspace root, proposed overrides and affected package paths. This can run
+`bun install --force`, download dependencies and execute lifecycle scripts.
+If installation fails, Doctor tries to restore its own edits, reports any
+remaining backups and warns about partial installation. Review the lockfile,
+installed packages and script effects before retrying.
+
 Standalone Bun projects can use [absolute-doctor](https://github.com/absolutejs/doctor).
 
 With Compute 0.12, run `bun run absolute doctor --compute` to inspect
@@ -1376,7 +1390,7 @@ Elysia application is repeatedly extended and re-aliased.
   sub-application type for Eden consumers instead of exporting an accumulated
   server alias.
 - Keep `elysia` and `typebox` on one physical installed identity
-  across the workspace. Run `absolute doctor`; `absolute doctor --fix` aligns
+  across the workspace. Run `absolute doctor`; `absolute doctor --fix --install` aligns
   root overrides and rebuilds Bun's dependency graph when peer contexts drift.
 
 After a dependency change, measure a cold typecheck once. Warm incremental

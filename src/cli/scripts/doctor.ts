@@ -1,10 +1,14 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 import {
 	DoctorError,
 	format,
 	formatList,
+	formatRepairs,
+	repairLocal,
+	type Operation,
+	type Repair,
 	listPackages,
 	parseDoctorArgs,
 	runDiagnostics
@@ -21,6 +25,7 @@ import {
 	duplicatedAbsolutePackages,
 	findAbsolutePackageCopies
 } from '../absolutePackageCopies';
+import { repairTypeGraph } from '../doctorInstall';
 import { colors } from '../tuiPrimitives';
 import { measureTypeCost, type TypeCostReport } from '../typeCost';
 import {
@@ -171,12 +176,12 @@ const typeGraphCheck = () => {
 		return check(
 			'fail',
 			'Elysia type graph',
-			duplicates
+			`${duplicates
 				.map(
 					(entry) =>
 						`${entry.name}: ${entry.paths.length} physical copies`
 				)
-				.join(', ')
+				.join(', ')} (run absolute doctor --fix --install)`
 		);
 	}
 	const consumers = new Set(report.identities.map((entry) => entry.consumer));
@@ -235,7 +240,7 @@ const angularRuntimeCheck = () => {
 					(entry) =>
 						`${entry.name}: ${entry.paths.length} physical copies`
 				)
-				.join(', ')} (run absolute doctor --fix)`
+				.join(', ')} (run absolute doctor --fix --install)`
 		);
 	}
 
@@ -450,99 +455,40 @@ const replacementCheck = (finding: ReplacementFinding) =>
 		}`
 	);
 
-// Create the framework directory (+ pages/) when it's configured but missing.
-const fixFrameworkDirs = (cwd: string, config: object) => {
-	const fixes: string[] = [];
-	for (const field of FRAMEWORK_FIELDS) {
-		const dir = readString(config, field);
-		if (dir === undefined || existsSync(join(cwd, dir))) continue;
-		mkdirSync(join(cwd, dir, 'pages'), { recursive: true });
-		fixes.push(`created ${dir}/pages`);
-	}
+type DoctorOptions = ReturnType<typeof parseDoctorArgs>;
 
-	return fixes;
-};
-
-// Scaffold any unset getEnv() keys into .env.example (placeholders only — never
-// invents secret values).
-const fixEnvExample = async (cwd: string) => {
-	const missing = (await collectEnvVars()).filter((entry) => !entry.set);
-	if (missing.length === 0) return null;
-	const envExample = join(cwd, '.env.example');
-	const existing = existsSync(envExample)
-		? readFileSync(envExample, 'utf-8')
-		: '';
-	const existingKeys = new Set(
-		existing.split('\n').map((line) => line.split('=')[0]?.trim())
-	);
-	const toAdd = missing.filter((entry) => !existingKeys.has(entry.key));
-	if (toAdd.length === 0) return null;
-	const prefix =
-		existing === '' || existing.endsWith('\n') ? existing : `${existing}\n`;
-	writeFileSync(
-		envExample,
-		`${prefix}${toAdd.map((entry) => `${entry.key}=`).join('\n')}\n`
-	);
-
-	return `added ${toAdd.length} key(s) to .env.example`;
-};
-
-const applyFixes = async (json: boolean) => {
+const frameworkRepairs = async (options: DoctorOptions) => {
 	const cwd = process.cwd();
+	const operations: Operation[] = [];
 	const config = await loadConfigOrNull();
-	const fixes = config ? fixFrameworkDirs(cwd, config) : [];
-	const envFix = await fixEnvExample(cwd);
-	if (envFix) fixes.push(envFix);
-	const reports = [
-		typeGraphCoherence.inspectTypeGraph(cwd),
-		...(usesAngular(config)
-			? [
-					typeGraphCoherence.inspectTypeGraph(
-						cwd,
-						ANGULAR_RUNTIME_PACKAGES
-					)
-				]
-			: [])
-	];
-	const graphFixes = reports.flatMap((report) =>
-		typeGraphCoherence.alignTypeGraphOverrides(report)
-	);
-	const removedPackages = reports.flatMap((report) =>
-		typeGraphCoherence.removeDuplicateTypeGraphPackages(report)
-	);
-	const [report] = reports;
-	if (report && (graphFixes.length > 0 || removedPackages.length > 0)) {
-		const install = Bun.spawnSync(['bun', 'install', '--force'], {
-			cwd: report.installRoot,
-			stderr: 'inherit',
-			stdout: json ? 'ignore' : 'inherit'
-		});
-		if (install.exitCode !== 0) {
-			throw new Error(
-				'bun install --force failed while repairing type graph'
-			);
+	if (config)
+		for (const field of FRAMEWORK_FIELDS) {
+			const dir = readString(config, field);
+			if (!dir || existsSync(join(cwd, dir))) continue;
+			const path = dir
+				.replaceAll('\\', '/')
+				.replace(/^\.\//u, '')
+				.replace(/\/+$/u, '');
+			operations.push({ kind: 'mkdir', path: `${path}/pages` });
 		}
-		fixes.push(
-			`aligned ${graphFixes.join(', ') || 'existing overrides'}, removed ${removedPackages.length} stale package cop${removedPackages.length === 1 ? 'y' : 'ies'}, and rebuilt bun.lock`
+	for (const entry of await collectEnvVars())
+		if (!entry.set)
+			operations.push({ key: entry.key, kind: 'env-example' });
+	const reports = [typeGraphCoherence.inspectTypeGraph(cwd)];
+	if (usesAngular(config))
+		reports.push(
+			typeGraphCoherence.inspectTypeGraph(cwd, ANGULAR_RUNTIME_PACKAGES)
 		);
-	}
 
-	return fixes;
+	return { graph: repairTypeGraph(reports, options), operations };
 };
 
-const frameworkReport = async (options: ReturnType<typeof parseDoctorArgs>) => {
-	const fixes = options.fix ? await applyFixes(options.json) : null;
-	if (fixes && !options.json) {
-		const head = fixes.length
-			? fixes
-					.map(
-						(fix) => `  ${colors.green}fixed${colors.reset} ${fix}`
-					)
-					.join('\n')
-			: `  ${colors.dim}nothing to fix${colors.reset}`;
-		process.stdout.write(`${head}\n\n`);
-	}
-
+const frameworkReport = async (options: DoctorOptions, repairs: Repair[]) => {
+	const fixes = options.fix
+		? repairs
+				.filter((r) => r.status === 'applied')
+				.map((r) => `${r.action} ${r.target}`)
+		: null;
 	const types = options.types ? measureTypeCost(process.cwd()) : null;
 	const checks = [
 		...(await frameworkChecksForProject()),
@@ -569,19 +515,41 @@ const doctor = async (args: string[]) => {
 
 		return;
 	}
-	const framework = options.includeFramework
-		? await frameworkReport(options)
-		: null;
+	const plan =
+		options.includeFramework && options.fix
+			? await frameworkRepairs(options)
+			: null;
 	const report =
-		options.frameworkOnly || (framework && !existsSync('package.json'))
+		options.frameworkOnly ||
+		(options.includeFramework && !existsSync('package.json'))
 			? null
-			: await runDiagnostics(options);
+			: await runDiagnostics({
+					...options,
+					localOperations: plan?.operations
+				});
+	const local =
+		report?.repairs ??
+		(plan
+			? await repairLocal(
+					process.cwd(),
+					plan.operations,
+					options.dryRun,
+					async () => {
+						await frameworkChecksForProject();
+					}
+				)
+			: []);
+	const repairs = [...(plan?.graph ?? []), ...local];
+	const framework = options.includeFramework
+		? await frameworkReport(options, repairs)
+		: null;
 	const checks = [...(framework?.checks ?? []), ...(report?.checks ?? [])];
 	if (options.json) {
 		console.log(
 			JSON.stringify(
 				{
 					...framework,
+					...(options.fix ? { repairs } : {}),
 					checks,
 					...(report
 						? {
@@ -598,9 +566,12 @@ const doctor = async (args: string[]) => {
 			)
 		);
 	} else {
+		if (framework && options.fix) console.log(formatRepairs(repairs));
 		if (framework) printReport(framework.checks);
 		if (report && (!framework || report.packages.length))
-			console.log(format(report));
+			console.log(
+				format(framework ? { ...report, repairs: undefined } : report)
+			);
 	}
 	if (checks.some((entry) => entry.status === 'fail')) process.exitCode = 1;
 };

@@ -4,7 +4,7 @@ The first rollout will give AbsoluteJS and standalone Bun projects the same way 
 
 ## Implementation status
 
-[Doctor 0.1.0](https://github.com/absolutejs/doctor) implements the standalone metadata checks. Install it with `bun add -d @absolutejs/doctor` and run `bun run absolute-doctor --list`. With Queue installed, `bun run absolute-doctor --queue --json` checks the package contract and peer requirements. Doctor 0.2 adds executable providers. The framework adapter combines both sets of checks and retains the original command through `--framework-only`. Doctor 0.3 grants build access to a single selected provider. Compute 0.12 checks native tasks and compares signatures on request. Queue 0.10.5 checks settings and selected store factories in JavaScript and TypeScript source. Both providers work through the shared host without package-specific switches.
+[Doctor 0.1.0](https://github.com/absolutejs/doctor) implements the standalone metadata checks. Install it with `bun add -d @absolutejs/doctor` and run `bun run absolute-doctor --list`. With Queue installed, `bun run absolute-doctor --queue --json` checks the package contract and peer requirements. Doctor 0.2 adds executable providers. The framework adapter combines both sets of checks and retains the original command through `--framework-only`. Doctor 0.3 grants build access to a single selected provider. Compute 0.12 checks native tasks and compares signatures on request. Queue 0.10.5 checks settings and selected store factories in JavaScript and TypeScript source. Both providers work through the shared host without package-specific switches. Doctor 0.4 and AbsoluteJS beta.516 introduce scoped local repairs, dry runs and opt-in framework dependency alignment.
 
 ## Target user experience
 
@@ -85,9 +85,11 @@ These figures include CLI startup. Additional providers and files with actual Qu
 
 ### 5. Repairs and adoption
 
-- [ ] Add `--fix --dry-run` and `--fix` for reviewed, reversible local actions. Validate target paths and preconditions, preview changes, skip conflicting edits and rerun affected checks. Providers propose structured operations. The host must never run arbitrary suggested shell strings.
-- [ ] Require `--fix --install` for downloads and reinstalls. The current framework fixer can mutate overrides, remove package copies and force a Bun install. Move that entire transaction behind the new gate. Announce this behavior change and test it before enabling provider repairs. On failure report affected paths, restore owned edits where safe and explain any partial installation. Never promise to undo external package scripts.
-- [ ] Update `~/abs/docs` Doctor and CLI reference pages, search index, starter examples and each package README. Document trusted execution, standalone use, CI exit codes and flags. Defer live service probes, remote agents, editor integrations and broader custom providers until both initial providers pass the same conformance suite.
+- [x] Add `--fix --dry-run` and `--fix` for reviewed, reversible local actions. Validate target paths and preconditions, preview changes, skip conflicting edits and rerun affected checks. Providers propose structured operations. The host must never run arbitrary suggested shell strings.
+- [x] Require `--fix --install` for downloads and reinstalls. Stage stale copies in a temporary backup and gate override changes and Bun installation together. Announce this behavior change and test it before enabling provider repairs. On failure report affected paths, restore owned edits where safe and explain any partial installation. Never promise to undo external package scripts.
+- [x] Update `~/abs/docs` Doctor and CLI reference pages, search index, starter examples and each package README. Document trusted execution, standalone use, CI exit codes and flags. Defer live service probes, remote agents, editor integrations and broader custom providers until both initial providers pass the same conformance suite.
+
+Validated the local repair engine on Linux, macOS and Windows. Disposable Bun projects exercised a successful forced install and a failing postinstall script. The latter pruned empty dependency directories before failing. Doctor recreates those directories when safe and restores displaced packages. Failed installs preserve a recovery directory at the reported path. Lockfiles and script effects require review. Package selection excludes framework fixes and install permission.
 
 ## Release discipline
 
