@@ -630,6 +630,18 @@ const build = async () => {
 		join('src', 'client', 'scriptMarker.ts'),
 		join(DIST, 'client', 'scriptMarker.ts')
 	);
+	/* Script.svelte imports ../../client/scriptLoader (which imports the
+	 * scriptAttributes and scriptMarker copied above),
+	 * ../../utils/cspNonceRef and ../../utils/scriptHydrationRef. None
+	 * imports anything else but types. */
+	await runSequentially(
+		[
+			join('client', 'scriptLoader.ts'),
+			join('utils', 'cspNonceRef.ts'),
+			join('utils', 'scriptHydrationRef.ts')
+		],
+		(file) => cp(join('src', file), join(DIST, file))
+	);
 	/* refreshInPlace.ts imports ./hydrateRegions, which imports
 	 * ../core/hydrateRegion (no imports of its own): the dev client loads
 	 * them from dist/ as source too. */
@@ -1187,6 +1199,11 @@ const compileAngularComponentsPartial = async () => {
 					/from\s+(['"])\.\.\/\.\.\/core\/streamingSlotRegistrar['"]/g,
 					'from $1./core/streamingSlotRegistrar$1'
 				);
+				// `<absolute-script>` (script.component.ts).
+				content = content.replace(
+					/from\s+(['"])\.\.\/\.\.\/(client\/scriptLoader|utils\/scriptAttributes|utils\/scriptHydrationRef|utils\/cspNonceRef)['"]/g,
+					'from $1./$2$1'
+				);
 				/* `RouteHref` is the package's own type: apps narrow it by
 				 * augmenting `@absolutejs/absolute`. The workspace cannot
 				 * resolve `types/`, so it compiles against a stand-in, and
@@ -1244,6 +1261,15 @@ const compileAngularComponentsPartial = async () => {
 			join('src', 'client', 'streamSwap.ts'),
 			join(srcDir, 'client', 'streamSwap.ts')
 		);
+		await runSequentially(
+			[
+				join('client', 'scriptLoader.ts'),
+				join('client', 'scriptMarker.ts'),
+				join('utils', 'scriptAttributes.ts'),
+				join('utils', 'scriptHydrationRef.ts')
+			],
+			(file) => cp(join('src', file), join(srcDir, file))
+		);
 		await writeFile(
 			join(srcDir, `${ROUTE_HREF_STAND_IN}.ts`),
 			'export type RouteHref = string;\n'
@@ -1291,6 +1317,8 @@ const compileAngularComponentsPartial = async () => {
 		const tmpTypesDir = join(tmpDir, 'types');
 		await mkdir(tmpTypesDir, { recursive: true });
 		await cp('types/globals.d.ts', join(tmpTypesDir, 'globals.d.ts'));
+		// The script helpers' types, where their `../../types/script` lands.
+		await cp('types/script.ts', join(tmpTypesDir, 'script.ts'));
 
 		const rootNames = srcFiles
 			.filter((entry) => entry.endsWith('.ts'))
@@ -1390,11 +1418,23 @@ const compileAngularComponentsPartial = async () => {
 			entrypoints: [
 				resolve(srcDir, 'utils', 'csrfTokenRef.ts'),
 				resolve(srcDir, 'utils', 'prefetchRef.ts'),
-				resolve(srcDir, 'utils', 'linkBasePath.ts')
+				resolve(srcDir, 'utils', 'linkBasePath.ts'),
+				resolve(srcDir, 'utils', 'cspNonceRef.ts'),
+				resolve(srcDir, 'utils', 'scriptAttributes.ts'),
+				resolve(srcDir, 'utils', 'scriptHydrationRef.ts')
 			],
 			format: 'esm',
 			minify: false,
 			outdir: resolve(finalDir, 'utils'),
+			sourcemap: false,
+			target: 'browser'
+		});
+		await Bun.build({
+			define: RUNTIME_NODE_ENV_DEFINE,
+			entrypoints: [resolve(srcDir, 'client', 'scriptLoader.ts')],
+			format: 'esm',
+			minify: false,
+			outdir: resolve(finalDir, 'client'),
 			sourcemap: false,
 			target: 'browser'
 		});

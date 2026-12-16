@@ -53,3 +53,23 @@ export type ScriptProps = {
 	 *  themselves with. The key is the part after `data-`. */
 	data?: Record<string, string>;
 };
+
+/** What a `<Script>` is told about its script, in the browser, in every
+ *  framework (client/scriptLoader.ts). */
+export type ScriptCallbacks = {
+	/** Once, when the script has loaded: the tag this component added,
+	 *  or one the page was sent with that had not finished yet. Not for a
+	 *  script that had already loaded before the component mounted (use
+	 *  `onReady`). */
+	onLoad?: (event: Event) => void;
+	/** When the script is ready, and again every time a component for it
+	 *  mounts later (a soft navigation back to the page): where a widget is
+	 *  set up for the page that is on screen. */
+	onReady?: () => void;
+	/** When the script fails to load. */
+	onError?: (event: Event) => void;
+};
+
+/** A `<Script>` component's props, in Svelte, Vue and Angular: the script,
+ *  and what to tell about it. */
+export type ScriptComponentProps = ScriptProps & ScriptCallbacks;

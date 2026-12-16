@@ -1,3 +1,4 @@
+import { markPageHydrates } from '../utils/scriptHydrationRef';
 import { guardProbeAnswer } from '../core/guardProbe';
 import { answerPageSignal } from '../core/pageSignal';
 import { clientOnlyResponse } from '../core/clientOnlyPage';
@@ -189,6 +190,9 @@ const renderSveltePageRequest = async <
 	// been built yet. Build it now and re-read the manifest; otherwise fall
 	// through to the manifest error so the overlay shows the real cause.
 	const clientNone = input.client === 'none';
+	// A page that hydrates runs its `<Script>`s in the browser
+	// (client/scriptLoader.ts); one that does not is sent them live.
+	if (!clientNone) markPageHydrates();
 	if (clientNone && input.ssr === false)
 		throw new Error(
 			"A Svelte page cannot set both `client: 'none'` and `ssr: false`: one renders nothing in the browser, the other nothing on the server."

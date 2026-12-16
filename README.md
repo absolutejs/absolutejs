@@ -478,15 +478,16 @@ not see a schema at all. See [docs/TYPED_ENV.md](docs/TYPED_ENV.md).
 
 ### Third-party scripts
 
-`<Script src="https://plausible.io/js/script.js" />` (React), or
-`scripts: [{ src: … }]` on any page's head, loads a third-party tag with a
+`<Script src="https://plausible.io/js/script.js" />` (React, Svelte and
+Vue; `<absolute-script>` in Angular), or `scripts: [{ src: … }]` on any
+page's head, loads a third-party tag with a
 strategy — `beforeInteractive`, `afterInteractive` (deferred, the default)
 or `lazyOnload`, added after the window loads. Each tag carries an
 identity, so it runs ONCE however the visitor moves: a soft navigation
 recreates the incoming page's scripts, and before this a tag two pages
 shared re-ran on every navigation — measured, an analytics counter reading
-1, then 2, then 3. Angular reaches a script only through the head, because
-its template compiler drops a `<script>` element silently. See
+1, then 2, then 3. The components report back: `onLoad` once the script has
+loaded, `onReady` then and on every later mount, `onError` if it fails. See
 [docs/THIRD_PARTY_SCRIPTS.md](docs/THIRD_PARTY_SCRIPTS.md).
 
 ### Render tracing

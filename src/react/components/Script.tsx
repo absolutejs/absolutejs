@@ -1,7 +1,12 @@
 import { useEffect, useRef } from 'react';
-import type { ScriptProps } from '../../../types/script';
+import type { ScriptCallbacks, ScriptProps } from '../../../types/script';
 import { SCRIPT_MARKER } from '../../client/scriptMarker';
-import { loadLazyScript, runScript } from '../../client/scriptLoader';
+import {
+	loadLazyScript,
+	observeScript,
+	runScript,
+	scriptInDocument
+} from '../../client/scriptLoader';
 import { readCspNonce } from '../../utils/cspNonceRef';
 import { pageHydrates } from '../../utils/scriptHydrationRef';
 import { scriptAttributes } from '../../utils/scriptAttributes';
@@ -75,6 +80,7 @@ const executable = (type: string | undefined) =>
  * take the tag's configuration with it. */
 type DataAttributeProps = { [name: `data-${string}`]: string | undefined };
 export type ReactScriptProps = ScriptProps &
+	ScriptCallbacks &
 	DataAttributeProps & {
 		/** Inline source, the same as `code`. */
 		children?: string;
@@ -159,17 +165,44 @@ export const Script = (given: ReactScriptProps) => {
 		(pageHydrates() &&
 			(props.strategy ?? 'afterInteractive') === 'afterInteractive');
 	const element = useRef<HTMLScriptElement>(null);
+	/* The latest callbacks, called through these wrappers, so a parent that
+	 * passes a new function each render is still told once. */
+	const latest = useRef<ScriptCallbacks>(given);
+	latest.current = given;
+	const observed = useRef(false);
 	useEffect(() => {
 		const current = normalize(given);
-		if (lazy) loadLazyScript(current);
+		const { onError, onLoad, onReady } = latest.current;
+		const wanted =
+			!observed.current &&
+			(onError !== undefined ||
+				onLoad !== undefined ||
+				onReady !== undefined);
+		observed.current = true;
+		const callbacks: ScriptCallbacks = wanted
+			? {
+					onError: (event) => latest.current.onError?.(event),
+					onLoad: (event) => latest.current.onLoad?.(event),
+					onReady: () => latest.current.onReady?.()
+				}
+			: {};
+		if (lazy) loadLazyScript(current, callbacks);
 		/* `given` rather than its fields: it is a new object every render,
 		 * and `loadLazyScript` is a no-op once the tag is in the document,
 		 * so an extra call costs a `querySelector`. */
 		const placeholder = element.current;
-		if (!placeholder?.hasAttribute(PENDING)) return;
-		// Once per placeholder: an inline script with no identity would run on every render.
-		placeholder.removeAttribute(PENDING);
-		runScript(current, readCspNonce());
+		if (placeholder?.hasAttribute(PENDING)) {
+			// Once per placeholder: an inline script with no identity would run on every render.
+			placeholder.removeAttribute(PENDING);
+			runScript(current, readCspNonce(), callbacks);
+
+			return;
+		}
+		// The live tag the page was sent with (or React hoisted).
+		if (!lazy && wanted) {
+			const live = scriptInDocument(current) ?? placeholder;
+			if (live) observeScript(live, callbacks);
+		}
 	}, [given, lazy]);
 	const attributes = scriptAttributes(props);
 	if (attributes === undefined) return null;

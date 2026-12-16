@@ -15,7 +15,7 @@
  * A module-level `Set` of loaded scripts would have been empty on arrival
  * and every lazy script would have been added again. */
 
-import type { ScriptProps } from '../../types/script';
+import type { ScriptCallbacks, ScriptProps } from '../../types/script';
 import {
 	insertedScriptAttributes,
 	scriptIdentity
@@ -24,12 +24,91 @@ import { SCRIPT_MARKER } from './scriptMarker';
 
 const IDLE_TIMEOUT_MS = 2000;
 
-const alreadyInDocument = (identity: string | undefined) => {
-	if (identity === undefined) return false;
+const inDocument = (identity: string | undefined) => {
+	if (identity === undefined) return null;
 	const selector = `script[${SCRIPT_MARKER}="${CSS.escape(identity)}"]`;
 
-	return document.querySelector(selector) !== null;
+	return document.querySelector<HTMLScriptElement>(selector);
 };
+
+/* Whether a script has loaded, kept on the element, since the element is
+ * the registry (see above): `loaded`, `error`, or absent while pending. */
+const STATE = 'data-absolute-script-state';
+const ERROR_STATUS = 400;
+
+/* A tag the page was sent with carries no state: nothing was listening
+ * when it ran. An inline one ran as it was parsed; one with a `src` has
+ * finished if the browser timed its fetch to the end, and failed if that
+ * fetch was answered with an error status. Undefined while pending. */
+const settledState = (element: HTMLScriptElement) => {
+	const state = element.getAttribute(STATE);
+	if (state === 'loaded' || state === 'error') return state;
+	if (!element.src) return 'loaded';
+	const entry = performance
+		.getEntriesByName(element.src, 'resource')
+		.find(
+			(candidate): candidate is PerformanceResourceTiming =>
+				candidate instanceof PerformanceResourceTiming
+		);
+	if (entry === undefined || entry.responseEnd === 0) return undefined;
+	const status: unknown = Reflect.get(entry, 'responseStatus');
+
+	return typeof status === 'number' && status >= ERROR_STATUS
+		? 'error'
+		: 'loaded';
+};
+
+const track = (element: HTMLScriptElement) => {
+	if (element.hasAttribute(STATE)) return;
+	element.addEventListener(
+		'load',
+		() => element.setAttribute(STATE, 'loaded'),
+		{ once: true }
+	);
+	element.addEventListener(
+		'error',
+		() => element.setAttribute(STATE, 'error'),
+		{
+			once: true
+		}
+	);
+};
+
+/** Tells `callbacks` about the script `element` is: `onReady` at once if it
+ *  has loaded already, otherwise `onLoad` then `onReady` when it does, or
+ *  `onError`. */
+export const observeScript = (
+	element: HTMLScriptElement,
+	callbacks: ScriptCallbacks
+) => {
+	const settled = settledState(element);
+	if (settled === 'error') {
+		callbacks.onError?.(new Event('error'));
+
+		return;
+	}
+	if (settled === 'loaded') {
+		callbacks.onReady?.();
+
+		return;
+	}
+	track(element);
+	element.addEventListener(
+		'load',
+		(event) => {
+			callbacks.onLoad?.(event);
+			callbacks.onReady?.();
+		},
+		{ once: true }
+	);
+	element.addEventListener('error', (event) => callbacks.onError?.(event), {
+		once: true
+	});
+};
+
+/** The script for `props` in the document, once it is there. */
+export const scriptInDocument = (props: ScriptProps) =>
+	inDocument(scriptIdentity(props));
 
 const whenIdle = (run: () => void) => {
 	const idle: unknown = Reflect.get(window, 'requestIdleCallback');
@@ -41,14 +120,32 @@ const whenIdle = (run: () => void) => {
 	window.setTimeout(run, 0);
 };
 
-const insert = (props: ScriptProps, nonce?: string) => {
-	if (alreadyInDocument(scriptIdentity(props))) return;
+const insert = (
+	props: ScriptProps,
+	nonce?: string,
+	callbacks: ScriptCallbacks = {}
+) => {
+	const existing = inDocument(scriptIdentity(props));
+	if (existing) {
+		observeScript(existing, callbacks);
+
+		return;
+	}
 	const element = document.createElement('script');
 	const attributes = insertedScriptAttributes(props);
 	for (const [name, value] of Object.entries(attributes ?? {}))
 		element.setAttribute(name, value);
 	if (nonce !== undefined) element.nonce = nonce;
 	if (props.code !== undefined) element.text = props.code;
+	if (props.src === undefined) {
+		// Inline: it runs as it is appended, and fires no load event.
+		document.head.append(element);
+		element.setAttribute(STATE, 'loaded');
+		callbacks.onReady?.();
+
+		return;
+	}
+	observeScript(element, callbacks);
 	document.head.append(element);
 };
 
@@ -57,19 +154,46 @@ const insert = (props: ScriptProps, nonce?: string) => {
  *  navigation, or a tree React re-created): a `<script>` React creates
  *  never runs, so the component renders an inert placeholder and this adds
  *  the tag that does. */
-export const loadLazyScript = (props: ScriptProps) => {
+export const loadLazyScript = (
+	props: ScriptProps,
+	callbacks: ScriptCallbacks = {}
+) => {
 	if (typeof document === 'undefined') return;
-	if (alreadyInDocument(scriptIdentity(props))) return;
-	if (document.readyState === 'complete') {
-		whenIdle(() => insert(props));
+	const existing = inDocument(scriptIdentity(props));
+	if (existing) {
+		observeScript(existing, callbacks);
 
 		return;
 	}
-	window.addEventListener('load', () => whenIdle(() => insert(props)), {
-		once: true
-	});
+	if (document.readyState === 'complete') {
+		whenIdle(() => insert(props, undefined, callbacks));
+
+		return;
+	}
+	window.addEventListener(
+		'load',
+		() => whenIdle(() => insert(props, undefined, callbacks)),
+		{ once: true }
+	);
 };
-export const runScript = (props: ScriptProps, nonce?: string) => {
+export const mountScript = (
+	props: ScriptProps,
+	callbacks: ScriptCallbacks,
+	nonce?: string
+) => {
 	if (typeof document === 'undefined') return;
-	insert(props, nonce);
+	if (props.strategy === 'lazyOnload') {
+		loadLazyScript(props, callbacks);
+
+		return;
+	}
+	runScript(props, nonce, callbacks);
+};
+export const runScript = (
+	props: ScriptProps,
+	nonce?: string,
+	callbacks: ScriptCallbacks = {}
+) => {
+	if (typeof document === 'undefined') return;
+	insert(props, nonce, callbacks);
 };

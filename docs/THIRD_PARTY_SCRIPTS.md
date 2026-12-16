@@ -69,16 +69,52 @@ collapse into one.
 | | How |
 | --- | --- |
 | React | `<Script>`, or `<Head scripts={[…]}>` |
-| Svelte | `<Head scripts={[…]}>` |
-| Vue | `headTag: generateHeadElement({ scripts: […] })` |
-| Angular | `generateHeadElement({ scripts: […] })` |
+| Svelte | `<Script>` (`@absolutejs/absolute/svelte/components/Script.svelte`), or `<Head scripts={[…]}>` |
+| Vue | `<Script>` (`@absolutejs/absolute/vue/components`), or `headTag: generateHeadElement({ scripts: […] })` |
+| Angular | `<absolute-script>` (`ScriptComponent`, `@absolutejs/absolute/angular/components`), or `generateHeadElement({ scripts: […] })` |
 | HTML / HTMX | `generateHeadElement({ scripts: […] })` |
 
-**Angular has no component form, and that is not an omission.** Its
-template compiler drops a `<script>` element silently —
-`preparseElement` returns `null` for one (`@angular/compiler`), with no
-error — so a component could render the tag and nothing would appear. The
-head is the only route.
+Angular's template compiler drops a `<script>` element written in a
+template silently (`preparseElement` returns `null` for one, in
+`@angular/compiler`), so `<absolute-script>` never writes one in its
+template. It makes the element by hand, inside its own, the way
+`<absolute-json-ld>` does.
+
+On a page that hydrates, every component form runs its script in the
+browser once the component has mounted, which is when Next.js runs an
+`afterInteractive` script. A page that does not hydrate (`client: 'none'`)
+is sent the tag itself, since nothing would run it later.
+
+## Callbacks
+
+The component forms tell you about their script, in the browser:
+
+| | Loaded | Ready | Failed |
+| --- | --- | --- | --- |
+| React, Svelte | `onLoad` | `onReady` | `onError` |
+| Vue | `@load` | `@ready` | `@error` |
+| Angular | `(loaded)` | `(ready)` | `(failed)` |
+
+- **Loaded** fires once, when the script the component added has loaded.
+- **Ready** fires then, and again every time a component for the same
+  script mounts later (a soft navigation back to the page). The script does
+  not run again: this is where a widget is set up for the page on screen.
+- **Failed** fires when the script cannot load.
+
+```svelte
+<Script src="https://widget.example/chat.js" strategy="lazyOnload" onReady={() => chat.open()} />
+```
+
+Given the `src` or `id` of a script that is already in the page (one from
+the head's `scripts`), a component finds that tag rather than adding one:
+it gets **Ready** if the script has loaded, **Loaded** then **Ready** when
+it does, and **Failed** if its fetch was answered with an error. The tags
+remember what happened to them (`data-absolute-script-state`), so it
+does not matter which component asks first.
+
+Angular's outputs are not named `load` and `error`, because those are the
+DOM's own events, and an output with one of those names would be confused
+with them.
 
 A head rendered as a string has no component to run an effect later, so a
 `lazyOnload` script there renders a small inline bootstrap that adds the
