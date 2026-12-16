@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Review in-memory stores and database configuration with Doctor 0.16."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.20.0-beta.532"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Check checkout providers and barcode printer configuration with Doctor 0.15."
 				},
 				{
