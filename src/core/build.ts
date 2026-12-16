@@ -138,6 +138,7 @@ import {
 	rewriteClientOutputs,
 	type ClientRewriteStats
 } from '../build/rewriteClientOutputs';
+import { writeBufferGlobal } from '../build/bufferGlobal';
 import { maskLiterals } from '../build/maskLiterals';
 import { sendTelemetryEvent } from '../cli/telemetryEvent';
 import {
@@ -3757,6 +3758,7 @@ const buildUnlocked = async ({
 		await rewriteClientOutputs(
 			reactClientOutputPaths,
 			{
+				bufferGlobal: true,
 				reactPaths: reactExternalPaths,
 				refreshGlobals: hmr,
 				urlFileMap
@@ -3766,6 +3768,7 @@ const buildUnlocked = async ({
 		await rewriteClientOutputs(
 			nonReactClientOutputPaths,
 			{
+				bufferGlobal: true,
 				reactPaths: nonReactExternalPaths,
 				refreshGlobals: hmr,
 				urlFileMap,
@@ -3776,6 +3779,7 @@ const buildUnlocked = async ({
 		await rewriteClientOutputs(
 			islandClientOutputPaths,
 			{
+				bufferGlobal: true,
 				reactPaths: nonReactExternalPaths,
 				refreshGlobals: hmr,
 				vendorPaths: allIslandVendorPaths
@@ -3788,6 +3792,10 @@ const buildUnlocked = async ({
 		rewriteClientGroups,
 		clientRewriteStats
 	);
+	// An output that names Node's `Buffer` now imports the browser one
+	// (build/bufferGlobal.ts), as Next's client bundle provides it.
+	if ((clientRewriteStats.buffer ?? 0) > 0)
+		await writeBufferGlobal(buildPath, !isDev);
 
 	// Production guardrail: every browser chunk (app entries, shared/split
 	// chunks, and the React vendor files) must have its bare React specifiers

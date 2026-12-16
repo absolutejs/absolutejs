@@ -1,3 +1,4 @@
+import { provideBufferGlobalIn } from './bufferGlobal';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { isWorkspacePackageSpecifier } from './workspacePackages';
 import { isBuiltin } from 'node:module';
@@ -739,6 +740,9 @@ export const buildDepVendor = async (
 	}
 
 	await rm(tmpDir, { force: true, recursive: true });
+	// A dependency that names Node's `Buffer` gets the browser one, as in
+	// a production build (bufferGlobal.ts).
+	await provideBufferGlobalIn(vendorDir, buildDir, false);
 
 	// Cross-vendor specifier rewriting (e.g. a dep-vendor wrapping `@sentry/angular`
 	// externalizes `@angular/core` and leaves it bare in the output) happens in a

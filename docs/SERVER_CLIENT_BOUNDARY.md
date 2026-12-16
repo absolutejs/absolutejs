@@ -150,6 +150,26 @@ about to be deployed, still fails hard.
 The server-only marker is not configurable: shipping a module that declares
 itself server-only to a browser is always an error.
 
+## `Buffer` in client code
+
+Node's global `Buffer` works in the browser, as it does in a Next app. Bun
+polyfills an import of `node:buffer` for a browser bundle but leaves a bare
+`Buffer` alone, so a library written for both (`@hapi/hoek`, Mantine's
+dependencies) threw `ReferenceError: Buffer is not defined`.
+
+After bundling, a client output that names a free `Buffer` gets
+`import "/absolute/buffer.js"`, a small module that sets
+`globalThis.Buffer` from the polyfill (`src/build/bufferGlobal.ts`). This is
+what webpack's `ProvidePlugin` does for Next. The file is built only when
+some output needs it, and it is fetched once. The import is appended, not
+prepended: an import declaration is hoisted wherever it is written, and a
+minified output keeps every source-map column. In `absolute dev` the
+dependency vendor gets the same treatment.
+
+A name in a string or a comment, a property (`x.Buffer`), a longer name
+(`ArrayBuffer`) and a module that binds `Buffer` itself (an explicit
+`import { Buffer } from 'buffer'`) do not count.
+
 ## A note on symlinked project roots
 
 Both checks compare module paths against the project root's **real** path.
