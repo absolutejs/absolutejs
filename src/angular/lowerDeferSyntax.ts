@@ -1,4 +1,5 @@
 import { BASE_36_RADIX, MILLISECONDS_IN_A_SECOND } from '../constants';
+import { REGION_TAG } from '../core/hydrateRegion';
 
 export type LoweredAngularDeferSlot = {
 	delayMs: number;
@@ -534,14 +535,25 @@ const consumeLoweredDeferStep = (input: {
 	 * loads. That is Angular's own feature, so the block stays native for
 	 * Angular's compiler instead of becoming a streaming slot. */
 	if (isHydrateTrigger(triggerExpression)) {
+		const native = template.slice(
+			deferIndex,
+			blockContent.cursorAfterResolved
+		);
+
 		return {
 			changed,
 			cursor: blockContent.cursorAfterResolved,
 			keptNative: true,
 			slotIndex,
+			/* `hydrate never` is the page's `<Hydrate never>`: a region
+			 * (core/hydrateRegion.ts), so when the page gets new data in
+			 * place the block's markup is rendered again on the server and
+			 * replaced, as it is in every other framework. */
 			template:
 				nextLoweredChunk.template +
-				template.slice(deferIndex, blockContent.cursorAfterResolved)
+				(isHydrateNever(triggerExpression)
+					? `<${REGION_TAG}>${native}</${REGION_TAG}>`
+					: native)
 		};
 	}
 
@@ -759,6 +771,10 @@ const buildSlotTemplates = (slot: LoweredAngularDeferSlot) => {
 
 	return templates.join('');
 };
+
+const isHydrateNever = (triggerExpression: string | undefined) =>
+	triggerExpression !== undefined &&
+	/\bhydrate\s+never\b/.test(triggerExpression);
 
 const isHydrateTrigger = (triggerExpression: string | undefined) =>
 	triggerExpression !== undefined && /\bhydrate\b/.test(triggerExpression);

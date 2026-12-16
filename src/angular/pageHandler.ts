@@ -1,3 +1,4 @@
+import { documentRequestFor, regionsOfDocument } from '../core/hydrateRegion';
 import { answerPageSignal } from '../core/pageSignal';
 import { CLIENT_RENDER_MODE_SCRIPT } from '../core/clientOnlyPage';
 import { nonceAttr } from '../utils/cspNonceRef';
@@ -409,6 +410,14 @@ export const handleAngularPageRequest = async <Ctx = never>(
 		(span) => renderAngularPageRequest(input, span)
 	);
 
+/* Typed, so the page's own render can call it for its regions without
+ * the page's type depending on itself. */
+const renderDocument: <Page>(
+	input: AngularPageRequestInput<Page>,
+	span: RenderSpan
+) => Promise<Response> = async (input, span) =>
+	renderAngularPageRequest(input, span);
+
 const renderAngularPageRequest = async <Page = unknown>(
 	input: AngularPageRequestInput<Page>,
 	span: RenderSpan
@@ -476,6 +485,19 @@ const renderAngularPageRequest = async <Page = unknown>(
 			: Object.create(null),
 		request,
 		status: input.responseInit?.status,
+		// `@defer (hydrate never)` regions, for a page given new data in
+		// place: the page is rendered as a document and only the regions
+		// kept.
+		regions: () =>
+			regionsOfDocument(async () =>
+				renderDocument(
+					{
+						...input,
+						request: request ? documentRequestFor(request) : request
+					},
+					span
+				)
+			),
 		// Web route data: the assets a hovered `<Link>` warms before the
 		// click, read back out of the head this handler is about to
 		// render.

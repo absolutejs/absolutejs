@@ -45,15 +45,22 @@ const closingRegion = (html: string, from: number) => {
 	return undefined;
 };
 
-/** The inner markup of every outermost region in a rendered page, in
- *  document order. */
+/** The request a page's regions are rendered for: the same page, asked
+ *  for as a document. */
 export const documentRequestFor = (request: Request) => {
 	const headers = new Headers(request.headers);
 	headers.set('accept', 'text/html');
 	headers.delete(REGIONS_HEADER);
+	/* The document is read here, as text: not compressed (a page that is
+	 * not streamed is compressed before it is answered), and not a 304. */
+	headers.delete('accept-encoding');
+	headers.delete('if-none-match');
+	headers.delete('if-modified-since');
 
 	return new Request(request.url, { headers, method: 'GET' });
 };
+/** The inner markup of every outermost region in a rendered page, in
+ *  document order. */
 export const extractRegionHtml = (html: string) => {
 	const regions: string[] = [];
 	REGION_OPEN.lastIndex = 0;

@@ -91,13 +91,22 @@ describe('lowerAngularDeferSyntax', () => {
 });
 
 describe('incremental hydration blocks stay native', () => {
-	test('`hydrate never` reaches Angular as written', () => {
-		const template =
-			'<main>@defer (hydrate never) {<heavy-article />}</main>';
-		const result = lowerAngularDeferSyntax(template);
+	test('`hydrate never` reaches Angular as written, inside a region', () => {
+		const result = lowerAngularDeferSyntax(
+			'<main>@defer (hydrate never) {<heavy-article />}</main>'
+		);
 
-		expect(result.template).toBe(template);
+		expect(result.template).toBe(
+			'<main><absolute-region>@defer (hydrate never) {<heavy-article />}</absolute-region></main>'
+		);
 		expect(result.slots).toEqual([]);
+	});
+
+	test('a block that hydrates later is not a region', () => {
+		const template =
+			'<main>@defer (hydrate on viewport) {<heavy-article />}</main>';
+
+		expect(lowerAngularDeferSyntax(template).template).toBe(template);
 	});
 
 	test('a hydrate block beside a streaming block: only the streaming one is lowered', () => {

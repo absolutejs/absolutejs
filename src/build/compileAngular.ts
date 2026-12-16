@@ -1410,13 +1410,43 @@ const buildDeferSlotFields = (slots: LoweredAngularDeferSlot[]) =>
 		})
 	].join('\n');
 
+/* `@defer (hydrate never)` blocks come out of lowering wrapped in
+ * `<absolute-region>` (lowerDeferSyntax.ts); the component that renders
+ * it has to be in the page component's imports. */
+const REGION_COMPONENT = 'HydrateRegionComponent';
+
+const ensureRegionComponent = (source: string, importSpecifier: string) => {
+	if (
+		!source.includes('<absolute-region>') ||
+		source.includes(REGION_COMPONENT)
+	)
+		return source;
+	const importLine = `import { ${REGION_COMPONENT} } from ${JSON.stringify(importSpecifier)};\n`;
+	const lastImportMatch = [...source.matchAll(/^import[\s\S]*?;$/gm)].pop();
+	const withImport =
+		!lastImportMatch || lastImportMatch.index === undefined
+			? importLine + source
+			: `${source.slice(0, lastImportMatch.index + lastImportMatch[0].length)}\n${importLine}${source.slice(lastImportMatch.index + lastImportMatch[0].length)}`;
+	if (/imports\s*:\s*\[/.test(withImport))
+		return withImport.replace(
+			/imports\s*:\s*\[/,
+			(match) => `${match}${REGION_COMPONENT}, `
+		);
+
+	return withImport.replace(
+		/@Component\(\s*{/,
+		`@Component({\n\timports: [${REGION_COMPONENT}],`
+	);
+};
+
 const injectDeferSlotFields = (
 	source: string,
 	slots: LoweredAngularDeferSlot[],
 	importSpecifier = '@absolutejs/absolute/angular'
 ) => {
-	if (slots.length === 0) return source;
-	let rewritten = ensureDeferSlotImport(source, importSpecifier);
+	const withRegions = ensureRegionComponent(source, importSpecifier);
+	if (slots.length === 0) return withRegions;
+	let rewritten = ensureDeferSlotImport(withRegions, importSpecifier);
 	rewritten = ensureComponentImportsHasDeferSlot(rewritten);
 	const fields = buildDeferSlotFields(slots);
 
