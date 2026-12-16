@@ -329,3 +329,36 @@ export const getStaticProps = async ({ params }) => ({ props: { post: toPost(par
 		expect(result.deletes).toContain('pages/index.js');
 	});
 });
+
+describe('a page re-exporting data functions it imports or declares', () => {
+	const result = plan({
+		'package.json': '{ "dependencies": { "next": "16.0.0" } }',
+		'pages/[...slug].tsx':
+			"export default function Page() { return <p />; }\nexport async function getStaticProps() { return { props: {} }; }\nexport async function getStaticPaths() { return { fallback: 'blocking', paths: [] }; }",
+		'pages/index.ts':
+			'import Page, { getStaticProps } from "./[...slug]";\n\nexport default Page;\n\nexport { getStaticProps };',
+		'pages/local.tsx':
+			'async function getStaticProps() { return { props: {} }; }\nexport default function Local() { return <p />; }\nexport { getStaticProps };'
+	});
+
+	test("an imported one comes from the other page's server module", () => {
+		const server = result.writes['routes/index.server.ts'] ?? '';
+		expect(server).not.toContain('undefined');
+		expect(server).toContain(
+			'import { getStaticProps } from "./[...slug].server";'
+		);
+		expect(server).toContain('fromGetStaticProps(getStaticProps');
+		expect(result.writes['routes/index.ts'] ?? '').not.toContain(
+			'getStaticProps'
+		);
+	});
+
+	test('a declared one moves to the server module and is exported there', () => {
+		const server = result.writes['routes/local.server.ts'] ?? '';
+		expect(server).toContain('async function getStaticProps()');
+		expect(server).toContain('export { getStaticProps };');
+		expect(result.writes['routes/local.tsx'] ?? '').not.toContain(
+			'getStaticProps'
+		);
+	});
+});
