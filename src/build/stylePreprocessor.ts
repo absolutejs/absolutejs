@@ -284,6 +284,24 @@ const getCandidatePaths = (basePath: string, language: StyleLanguage) => {
 	return paths;
 };
 
+/* `~pkg/file` (webpack's sass-loader and less-loader convention, which
+   Next apps carry) and a bare `pkg/file`: the package in the nearest
+   `node_modules`, walking up from the importing file. */
+const packageCandidates = (specifier: string, fromDirectory: string) => {
+	const bare = specifier.startsWith('~') ? specifier.slice(1) : specifier;
+	if (bare.startsWith('.') || isAbsolute(bare)) return [];
+	const candidates: string[] = [];
+	let directory = fromDirectory;
+	while (true) {
+		candidates.push(join(directory, 'node_modules', bare));
+		const parent = dirname(directory);
+		if (parent === directory) break;
+		directory = parent;
+	}
+
+	return candidates;
+};
+
 const resolveImportPath = (
 	specifier: string,
 	fromDirectory: string,
@@ -294,7 +312,8 @@ const resolveImportPath = (
 	const rawCandidates = [
 		...resolveAliasTargets(specifier, config),
 		isAbsolute(specifier) ? specifier : resolve(fromDirectory, specifier),
-		...loadPaths.map((path) => resolve(path, specifier))
+		...loadPaths.map((path) => resolve(path, specifier)),
+		...packageCandidates(specifier, fromDirectory)
 	];
 
 	for (const candidate of rawCandidates.flatMap((path) =>
