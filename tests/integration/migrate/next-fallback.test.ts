@@ -425,6 +425,109 @@ describe('a converted Next.js app, through the fallback', () => {
 		expect(form.toLowerCase()).toContain('enctype="multipart/form-data"');
 	});
 
+	test('useActionState without JavaScript: the form posts, and the page comes back showing the result', async () => {
+		const home = await get('/');
+		const form =
+			/<form[^>]*action="([^"]*bump[^"]*)"[^>]*>([\s\S]*?)<\/form>/.exec(
+				home.body
+			);
+		const action = form?.[1]?.replaceAll('&amp;', '&') ?? '';
+		const key = /name="\$ACTION_KEY" value="([^"]+)"/.exec(
+			form?.[2] ?? ''
+		)?.[1];
+		expect(action).toStartWith('/_next/action/app-actions/bump?');
+		expect(key).toBeDefined();
+		const body = new FormData();
+		body.append('$ACTION_KEY', key ?? '');
+		const posted = await fetch(`http://localhost:${PORT}${action}`, {
+			body,
+			headers: { referer: `http://localhost:${PORT}/` },
+			method: 'POST',
+			redirect: 'manual'
+		});
+		expect(posted.status).toBe(303);
+		const flash = posted.headers
+			.getSetCookie()
+			.map((cookie) => cookie.split(';')[0])
+			.join('; ');
+		const back = await fetch(`http://localhost:${PORT}/`, {
+			headers: { cookie: flash }
+		});
+		const page = await back.text();
+		expect(page).toContain('bumped <!-- -->1');
+		expect(page).toContain('__ABSOLUTE_REACT_FORM_STATE__');
+	});
+
+	test('useActionState in a browser: with JavaScript off it posts and shows the result; hydrating keeps it', async () => {
+		const plain = await openPage(`http://localhost:${PORT}/`, {
+			javaScriptEnabled: false
+		});
+		try {
+			// The post, then the redirect back: wait for the page it lands on.
+			await Promise.all([
+				plain.page.waitForEvent('load'),
+				plain.page.locator('#bump').click()
+			]);
+			expect(await plain.page.locator('#bump').textContent()).toBe(
+				'bumped 1'
+			);
+		} finally {
+			await plain.close();
+		}
+
+		// The result is a one-shot cookie: post again for the hydration check.
+		const home = await get('/');
+		const form =
+			/<form[^>]*action="([^"]*bump[^"]*)"[^>]*>([\s\S]*?)<\/form>/.exec(
+				home.body
+			);
+		const body = new FormData();
+		body.append(
+			'$ACTION_KEY',
+			/name="\$ACTION_KEY" value="([^"]+)"/.exec(form?.[2] ?? '')?.[1] ??
+				''
+		);
+		const posted = await fetch(
+			`http://localhost:${PORT}${form?.[1]?.replaceAll('&amp;', '&') ?? ''}`,
+			{
+				body,
+				headers: { referer: `http://localhost:${PORT}/` },
+				method: 'POST',
+				redirect: 'manual'
+			}
+		);
+		const cookies = posted.headers.getSetCookie().map((cookie) => {
+			const [pair = ''] = cookie.split(';');
+			const separator = pair.indexOf('=');
+
+			return {
+				name: pair.slice(0, separator),
+				url: `http://localhost:${PORT}/`,
+				value: pair.slice(separator + 1)
+			};
+		});
+
+		const { close, page } = await openPage('about:blank');
+		try {
+			await page.context().addCookies(cookies);
+			await page.goto(`http://localhost:${PORT}/`);
+			await page.waitForFunction(() =>
+				Object.keys(document.querySelector('#bump') ?? {}).some((key) =>
+					key.startsWith('__react')
+				)
+			);
+			// Hydrated with the result, not back to the initial state.
+			expect(await page.locator('#bump').textContent()).toBe('bumped 1');
+			await page.locator('#bump').click();
+			await page.waitForFunction(
+				() =>
+					document.querySelector('#bump')?.textContent === 'bumped 2'
+			);
+		} finally {
+			await close();
+		}
+	});
+
 	test('in the browser a client form is React-driven: pending while it runs, reset after; useActionState keeps its state', async () => {
 		const { close, page } = await openPage(`http://localhost:${PORT}/`);
 		try {

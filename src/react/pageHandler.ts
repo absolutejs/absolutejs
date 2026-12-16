@@ -1,3 +1,7 @@
+import {
+	currentReactFormState,
+	reactFormStateScript
+} from '../utils/reactFormState';
 import { answerPageSignal, pageSignalOf } from '../core/pageSignal';
 import {
 	basePathHeadTags,
@@ -298,10 +302,20 @@ const renderReactPageRequest = async <
 			 * React flush each pending boundary's fallback and close, so
 			 * the visitor gets the page showing its loading state. */
 			const abort = createRenderAbort();
+			// A form posted without JavaScript: useActionState shows its
+			// result, rendered and then hydrated with it.
+			const formState = currentReactFormState();
+			const formStateScript = formState
+				? reactFormStateScript(formState)
+				: '';
 			const stream = await renderToReadableStream(element, {
+				...(formState ? { formState } : {}),
 				// Under a base path the browser reaches the entry through it.
 				// A page that does not hydrate loads no entry and needs
 				// none of what hydration reads.
+				...(clientNone && formStateScript
+					? { bootstrapScriptContent: formStateScript }
+					: {}),
 				...(clientNone
 					? {}
 					: {
@@ -309,6 +323,7 @@ const renderReactPageRequest = async <
 							bootstrapScriptContent:
 								BROWSER_TRANSLATION_BASELINE_SCRIPT +
 								propsScript +
+								formStateScript +
 								refreshSetup
 						}),
 				// React writes this nonce on its bootstrap and streaming

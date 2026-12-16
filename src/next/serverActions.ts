@@ -20,6 +20,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { Elysia, NotFound, status, t } from 'elysia';
 import { formActionMacro, isCrossOriginRequest } from '../core/formActions';
 import { absoluteRequestContext } from '../core/requestContext';
+import { REACT_FORM_STATE_KEY } from '../utils/reactFormState';
 import { isProductionRuntime } from '../utils/runtimeMode';
 import {
 	createCipheriv,
@@ -210,21 +211,52 @@ const boundArgsOf = (query: Record<string, string | undefined>) => {
 	return Array.isArray(bound) ? bound : [];
 };
 
+/* React's fields on a form it rendered for an action ($$FORM_ACTION):
+ * `$ACTION_KEY` names the useActionState hook. Next keeps them from the
+ * action; so does this. */
+const REACT_FIELD_PREFIX = '$ACTION_';
+const REACT_KEY_FIELD = '$ACTION_KEY';
+
+const withoutReactFields = (body: unknown) =>
+	isRecord(body)
+		? Object.fromEntries(
+				Object.entries(body).filter(
+					([name]) => !name.startsWith(REACT_FIELD_PREFIX)
+				)
+			)
+		: body;
+
 const runFormAction = async (
 	action: (...args: never[]) => unknown,
-	captured: readonly unknown[],
+	route: { captured: readonly unknown[]; path: string },
 	body: unknown,
 	query: Record<string, string | undefined>,
 	set: ResponseSet
 ) => {
 	try {
+		const bound = boundArgsOf(query);
 		const { result } = await runAction(
 			action,
-			[...captured, ...boundArgsOf(query), formDataOf(body)],
+			[...route.captured, ...bound, formDataOf(withoutReactFields(body))],
 			set
 		);
+		const key = isRecord(body) ? body[REACT_KEY_FIELD] : undefined;
 
-		return { result: result ?? null };
+		/* Posted without JavaScript from a useActionState form: the page
+		 * it goes back to renders the hook with this result
+		 * (utils/reactFormState.ts). */
+		return typeof key === 'string'
+			? {
+					// The bound count leaves out the state useActionState bound.
+					[REACT_FORM_STATE_KEY]: [
+						result ?? null,
+						key,
+						route.path,
+						Math.max(0, bound.length - 1)
+					],
+					result: result ?? null
+				}
+			: { result: result ?? null };
 	} catch (error) {
 		if (!(error instanceof NextNavigationSignal)) throw error;
 		if (error.kind === 'not-found') throw new NotFound();
@@ -353,7 +385,7 @@ export const nextServerActions = (
 				({ body, query, set }) =>
 					runFormAction(
 						action,
-						capturedOf(query, `${id}/${name}`),
+						{ captured: capturedOf(query, `${id}/${name}`), path },
 						body,
 						query,
 						set

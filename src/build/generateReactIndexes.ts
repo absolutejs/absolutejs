@@ -474,6 +474,8 @@ export const generateReactIndexFiles = async (
 			`\t\t\tcontainer,`,
 			`\t\t\tcreateElement(ErrorBoundary, null, createElement(RenderedPage, mergedProps)),`,
 			`\t\t\t{`,
+			`\t\t\t\t// A form posted without JavaScript: useActionState keeps its result (utils/reactFormState.ts).`,
+			`\t\t\t\tformState: globalThis.__ABSOLUTE_REACT_FORM_STATE__ ?? null,`,
 			`\t\t\t\tonRecoverableError: (error) => {`,
 			`\t\t\t\t\t// Check if this is a hydration error (isHydrationError filters out whitespace-only head mismatches)`,
 			`\t\t\t\t\tif (isDev && isHydrationError(error)) {`,

@@ -133,7 +133,9 @@ const formFieldsOf = (path: string) => ({
 	action: path,
 	data: new FormData(),
 	encType: 'multipart/form-data',
-	method: 'POST'
+	method: 'POST',
+	// React renders a hidden field by this name; the route drops it.
+	name: `$ACTION_ID_${path.split('?')[0] ?? path}`
 });
 
 const standIn = (base: string, sealed: string, bound: readonly unknown[]) => {
