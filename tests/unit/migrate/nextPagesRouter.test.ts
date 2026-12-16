@@ -391,3 +391,18 @@ describe('Babel config', () => {
 		expect(custom.deletes).not.toContain('.babelrc');
 	});
 });
+
+describe('i18n', () => {
+	test("the route carries next.config's locales to its data functions", () => {
+		const result = plan({
+			'next.config.js':
+				"module.exports = { i18n: { defaultLocale: 'en', locales: ['en', 'de'] } };",
+			'package.json': '{ "dependencies": { "next": "16.0.0" } }',
+			'pages/index.js':
+				'export default () => <p />;\nexport async function getStaticProps({ locale }) { return { props: { locale } }; }'
+		});
+		expect(result.writes['routes/index.server.js'] ?? '').toContain(
+			'i18n: {"defaultLocale":"en","locales":["en","de"]}'
+		);
+	});
+});

@@ -15,7 +15,7 @@
 import { posix } from 'node:path';
 import type TypeScript from 'typescript';
 import { ts } from '../../utils/lazyTypescript';
-import { convertNextConfig } from './config';
+import { convertNextConfig, type NextI18n, nextI18nOf } from './config';
 import { pathAliasesOf, type RebaseEntry, rebaseImports } from './imports';
 import { rewriteNextSource } from './jsx';
 import {
@@ -558,10 +558,17 @@ export const wrapDefaultExport = (
 
 /* ---- The whole project. ---- */
 
-const routeInfo = (route: RouteFile) =>
-	route.catchAll.length > 0
-		? `{ catchAll: ${JSON.stringify(route.catchAll)}, pattern: ${JSON.stringify(route.pattern)} }`
-		: `{ pattern: ${JSON.stringify(route.pattern)} }`;
+const routeInfo = (route: RouteFile, i18n?: NextI18n) => {
+	const fields = [
+		...(route.catchAll.length > 0
+			? [`catchAll: ${JSON.stringify(route.catchAll)}`]
+			: []),
+		...(i18n ? [`i18n: ${JSON.stringify(i18n)}`] : []),
+		`pattern: ${JSON.stringify(route.pattern)}`
+	];
+
+	return `{ ${fields.join(', ')} }`;
+};
 
 /* The route's server module keeps the page's language, and JSX if its
    data functions render any. */
@@ -601,7 +608,7 @@ const pointAtServerModules = (
 	}
 };
 
-const serverModule = (route: RouteFile, split: Split) => {
+const serverModule = (route: RouteFile, split: Split, i18n?: NextI18n) => {
 	const lines: string[] = [];
 	const adapters: string[] = [];
 	const exports: string[] = [];
@@ -628,7 +635,7 @@ const serverModule = (route: RouteFile, split: Split) => {
 	}
 	lines.push(`import { ${adapters.join(', ')} } from '${NEXT}';`);
 	if (split.server) lines.push(split.server.trimEnd());
-	lines.push('', `const ROUTE = ${routeInfo(route)};`, ...exports, '');
+	lines.push('', `const ROUTE = ${routeInfo(route, i18n)};`, ...exports, '');
 
 	return lines.join('\n');
 };
@@ -713,6 +720,12 @@ export const planPagesRouterConversion = ({
 	const base = [...files.keys()].some((path) => path.startsWith('src/pages/'))
 		? 'src'
 		: '.';
+	const nextConfigPath = [...files.keys()].find((path) =>
+		/^next\.config\.(?:[cm]?js|ts)$/.test(path)
+	);
+	const i18n = nextConfigPath
+		? nextI18nOf(nextConfigPath, files.get(nextConfigPath) ?? '')
+		: undefined;
 	const routes = [...files.keys()].flatMap(
 		(path) => classify(base, path) ?? []
 	);
@@ -785,7 +798,7 @@ export const planPagesRouterConversion = ({
 				/\.[jt]sx$/,
 				serverExtension(route.source, split.server ?? '')
 			);
-			writes[serverPath] = serverModule(route, split);
+			writes[serverPath] = serverModule(route, split, i18n);
 			serverOf.set(serverPath, route.source);
 		}
 		if (

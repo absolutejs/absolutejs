@@ -19,6 +19,7 @@ import {
 	useSearchParams
 } from '../../../src/next/navigation';
 import type { FileRouteContext } from '../../../types/fileRoutes';
+import type { NextRouteInfo } from '../../../src/next/route';
 
 const contextFor = (
 	url: string,
@@ -112,6 +113,40 @@ describe('data functions', () => {
 			{ catchAll: ['slug'], pattern: '/docs/[...slug]' }
 		);
 		expect(await entries()).toEqual([{ slug: 'x/y' }, { slug: 'z/w' }]);
+	});
+
+	test("with next.config's i18n, the data functions get the default locale, as an unprefixed path does in Next", async () => {
+		const i18n: NonNullable<NextRouteInfo['i18n']> = {
+			defaultLocale: 'en',
+			locales: ['en', 'de']
+		};
+		const { context } = contextFor('http://x/', {});
+		const seen: unknown[] = [];
+		await fromGetStaticProps(
+			(nextContext) => {
+				seen.push(nextContext);
+
+				return { props: {} };
+			},
+			{ i18n, pattern: '/' }
+		)(context);
+		expect(seen[0]).toMatchObject({
+			defaultLocale: 'en',
+			locale: 'en',
+			locales: ['en', 'de']
+		});
+		const entries = fromGetStaticPaths(
+			() => ({
+				fallback: false,
+				paths: [
+					{ locale: 'en', params: { slug: 'a' } },
+					{ locale: 'de', params: { slug: 'a' } },
+					{ params: { slug: 'b' } }
+				]
+			}),
+			{ i18n, pattern: '/[slug]' }
+		);
+		expect(await entries()).toEqual([{ slug: 'a' }, { slug: 'b' }]);
 	});
 
 	test('a route with no data function still knows its params', () => {
