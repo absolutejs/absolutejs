@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { revalidatePath } from '../../../src/next/cache';
 import { redirect } from '../../../src/next/navigation';
-import { nextServerActions } from '../../../src/next/serverActions';
+import { nextAction } from '../../../src/next/action';
+import {
+	nextCapture,
+	nextServerActions
+} from '../../../src/next/serverActions';
 
 type Received = { args: unknown[] };
 
@@ -103,5 +107,39 @@ describe('nextServerActions', () => {
 			{ 'content-type': 'application/json', origin: 'https://evil.test' }
 		);
 		expect(refused.status).toBe(403);
+	});
+
+	test('captured values arrive first, signed for their action; altered or moved ones are refused', async () => {
+		const quiet = nextAction<(id: string) => Promise<string>>(
+			'/_next/action/todos/quiet'
+		);
+		const bound = nextCapture(quiet, 'captured-id');
+		const ran = await post(
+			`${bound.path.replace('?', '/call?')}`,
+			JSON.stringify({ args: [] }),
+			{ 'content-type': 'application/json' }
+		);
+		expect(await ran.json()).toEqual({
+			refresh: false,
+			result: 'quiet captured-id',
+			status: 'ok'
+		});
+
+		const altered = new URL(bound.path, 'http://localhost');
+		altered.searchParams.set('c', JSON.stringify(['other-id']));
+		const refused = await post(
+			`${altered.pathname}/call${altered.search}`,
+			JSON.stringify({ args: [] }),
+			{ 'content-type': 'application/json' }
+		);
+		expect(refused.status).toBe(403);
+
+		const moved = new URL(bound.path, 'http://localhost');
+		const elsewhere = await post(
+			`/_next/action/todos/addTodo${moved.search}`,
+			'title=x',
+			{ 'content-type': 'application/x-www-form-urlencoded' }
+		);
+		expect(elsewhere.status).toBe(403);
 	});
 });

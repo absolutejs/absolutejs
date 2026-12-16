@@ -252,6 +252,74 @@ export default function Home() { return <main><Counter /></main>; }
 		expect(early.writes['absolute.config.ts']).not.toContain('islands');
 	});
 
+	test('inline server actions: moved to a module, what they capture bound and signed, the route server-only', () => {
+		const converted = plan({
+			'app/[id]/page.tsx': [
+				"import { revalidatePath } from 'next/cache';",
+				"import { removeTodo } from '../../lib/todos';",
+				'const LIMIT = 3;',
+				'export default async function Page({ params }: { params: Promise<{ id: string }> }) {',
+				'\tconst { id } = await params;',
+				'\tasync function remove(formData: FormData) {',
+				"\t\t'use server';",
+				"\t\tawait removeTodo(id, String(formData.get('why')));",
+				"\t\trevalidatePath('/');",
+				'\t}',
+				"\treturn <main><form action={remove}><button /></form><form action={async () => { 'use server'; console.log(LIMIT); }} /></main>;",
+				'}'
+			].join('\n'),
+			'lib/todos.ts':
+				'export const removeTodo = async (id: string, why: string) => {};',
+			'package.json': '{}',
+			'tsconfig.json': '{}'
+		});
+		expect(converted.writes['routes/[id]/page.actions.ts']).toBe(
+			[
+				"'use server';",
+				'',
+				'// Moved by the Next.js conversion from page.tsx: its inline server actions, with what they captured first.',
+				"import { revalidatePath } from '@absolutejs/absolute/next/cache';",
+				"import { removeTodo } from '../../lib/todos';",
+				'',
+				'export async function remove(id: string, formData: FormData) {',
+				"\tawait removeTodo(id, String(formData.get('why')));",
+				"\trevalidatePath('/');",
+				'}',
+				''
+			].join('\n')
+		);
+		const page = converted.writes['routes/[id]/index.tsx'];
+		expect(page).toContain('const remove = nextCapture(removeAction, id);');
+		expect(page).toContain('<form {...nextForm(remove)}>');
+		expect(page).toContain("from './_page.actions.action'");
+		expect(page).not.toContain('removeTodo');
+		expect(converted.writes['routes/[id]/index.server.ts']).toContain(
+			"export const client = 'none';"
+		);
+		expect(
+			converted.findings.some(
+				(finding) =>
+					finding.severity === 'manual' &&
+					finding.message.includes('`inlineAction2` uses `LIMIT`')
+			)
+		).toBe(true);
+	});
+
+	test('a page whose inline actions all move renders on the server only, as their signing needs', () => {
+		const converted = plan({
+			'app/page.tsx':
+				"export default function Page() { const id = 'a'; async function go() { 'use server'; console.log(id); } return <form action={go} />; }",
+			'package.json': '{}',
+			'tsconfig.json': '{}'
+		});
+		expect(converted.writes['routes/index.tsx']).toContain(
+			'nextCapture(goAction, id)'
+		);
+		expect(converted.writes['routes/index.server.ts']).toContain(
+			"export const client = 'none';"
+		);
+	});
+
 	test('server actions: form routes in the server entry, stand-ins where pages and components import them', () => {
 		const converted = plan({
 			'app/actions.ts':

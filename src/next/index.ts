@@ -17,7 +17,7 @@ export {
 	type NextRouteInfo,
 	type NextRouteProp
 } from './route';
-export { nextServerActions } from './serverActions';
+export { nextCapture, nextServerActions } from './serverActions';
 export type * from './types';
 export {
 	fromGenerateStaticParams,
