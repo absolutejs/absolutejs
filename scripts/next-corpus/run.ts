@@ -353,6 +353,12 @@ const measureNext = async (
 	const pkgPath = join(nextDir, 'package.json');
 	const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
 	pkg.dependencies = { ...pkg.dependencies, next: version };
+	// `next build` type-checks, and many examples pin a TypeScript too old to
+	// parse today's @types: the original then fails for a reason that has
+	// nothing to do with Next. A current TypeScript changes no output.
+	if (pkg.devDependencies?.typescript)
+		pkg.devDependencies.typescript = 'latest';
+	if (pkg.dependencies.typescript) pkg.dependencies.typescript = 'latest';
 	writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
 	const install = await run(['bun', 'install'], nextDir, 240_000);
 	side.install = install.code === 0;
