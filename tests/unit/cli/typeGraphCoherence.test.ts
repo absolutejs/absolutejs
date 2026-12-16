@@ -301,3 +301,79 @@ test('repair requires install permission and restores nested copies on failure',
 	for (const id of report.identities)
 		expect(await Bun.file(id.packagePath).exists()).toBeTrue();
 });
+
+const hookFixture = async () => {
+	const root = await fixture(true);
+	await rm(join(root, 'bun.lock'));
+	const marker = join(root, 'hook-ran');
+	const hooks = ['preinstall', 'install', 'postinstall', 'prepare'];
+	const scripts = Object.fromEntries(
+		hooks.map((hook) => [hook, 'bun mark.js'])
+	);
+	const writeHooks = async (dir: string, name: string) => {
+		await writePackage(dir, { name, scripts, version: '1.0.0' });
+		await writeFile(
+			join(dir, 'mark.js'),
+			`await Bun.write(${JSON.stringify(marker)}, 'executed')`
+		);
+	};
+	await writeFile(
+		join(root, 'mark.js'),
+		`await Bun.write(${JSON.stringify(marker)}, 'executed')`
+	);
+	await writeHooks(join(root, 'packages', 'worker'), 'worker');
+	await writeHooks(join(root, 'local', 'plugin'), 'plugin');
+	await writePackage(join(root, 'local', 'second'), {
+		name: 'second',
+		version: '1.0.0'
+	});
+	// Two stale installed consumers resolve different Elysia versions. Their
+	// local replacements have no registry dependencies, so this test works offline.
+	await writePackage(join(root, 'node_modules', 'second'), {
+		dependencies: { elysia: '*' },
+		name: 'second',
+		version: '1.0.0'
+	});
+	await writePackage(root, {
+		dependencies: {
+			plugin: 'file:./local/plugin',
+			second: 'file:./local/second'
+		},
+		name: 'fixture',
+		scripts,
+		trustedDependencies: ['plugin'],
+		version: '1.0.0',
+		workspaces: ['packages/*']
+	});
+
+	return { marker, root };
+};
+test('real Doctor installs suppress root, workspace and trusted dependency lifecycle scripts', async () => {
+	const { root, marker } = await hookFixture();
+	const report = typeGraphCoherence.inspectTypeGraph(root);
+	const preview = repairTypeGraph([report], { dryRun: true, install: true });
+	expect(preview.at(-1)?.action).toContain('--ignore-scripts');
+	expect(await Bun.file(join(root, 'bun.lock')).exists()).toBeFalse();
+	const applied = repairTypeGraph([report], { dryRun: false, install: true });
+	expect(applied.at(-1)?.status).toBe('applied');
+	expect(await Bun.file(join(root, 'bun.lock')).exists()).toBeTrue();
+	expect(
+		await Bun.file(join(root, 'node_modules', 'plugin', 'mark.js')).exists()
+	).toBeTrue();
+	expect(await Bun.file(marker).exists()).toBeFalse();
+}, 30000);
+
+test('an unresolved local dependency fails without running hooks and restores Doctor edits', async () => {
+	const { root, marker } = await hookFixture();
+	const path = join(root, 'package.json');
+	const before = await Bun.file(path).text();
+	const report = typeGraphCoherence.inspectTypeGraph(root);
+	await rm(join(root, 'local', 'second'), { recursive: true });
+	expect(() =>
+		repairTypeGraph([report], { dryRun: false, install: true })
+	).toThrow('--ignore-scripts failed');
+	expect(await Bun.file(marker).exists()).toBeFalse();
+	expect(await Bun.file(path).text()).toBe(before);
+	for (const id of report.identities)
+		expect(await Bun.file(id.packagePath).exists()).toBeTrue();
+}, 30000);

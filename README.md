@@ -153,11 +153,13 @@ values stay intact. A blank example does not configure the environment.
 
 Starting with beta.516, dependency alignment requires
 `bun run absolute doctor --fix --install`. Add `--dry-run` first to see the
-workspace root, proposed overrides and affected package paths. This can run
-`bun install --force`, download dependencies and execute lifecycle scripts.
-If installation fails, Doctor tries to restore its own edits, reports any
-remaining backups and warns about partial installation. Review the lockfile,
-installed packages and script effects before retrying.
+workspace root, proposed overrides and affected package paths. From beta.517
+Doctor runs `bun install --force --ignore-scripts`. It can download packages
+but skips lifecycle hooks in the project, workspaces and trusted dependencies.
+If a package needs a setup script, review it and run it separately. Doctor
+still evaluates trusted configuration and diagnostic providers.
+If installation fails, Doctor tries to restore its own edits and reports the
+backup location. Check the lockfile and installed packages before retrying.
 
 Standalone Bun projects can use [absolute-doctor](https://github.com/absolutejs/doctor).
 
