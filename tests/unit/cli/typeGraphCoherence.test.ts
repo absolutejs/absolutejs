@@ -10,8 +10,10 @@ import {
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import {
 	activateInstall,
-	repairTypeGraph
-} from '../../../src/cli/doctorInstall';
+	beginRepair,
+	move
+} from '../../../src/cli/doctorJournal';
+import { repairTypeGraph } from '../../../src/cli/doctorInstall';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
@@ -476,17 +478,22 @@ test('edits made during installation cancel promotion', async () => {
 
 test('activation failure restores both replaced and newly-created paths in reverse order', async () => {
 	const root = await fixture(true);
-	const moves = ['bun.lock', 'bun.lockb', 'package.json'].map((name) => ({
-		activated: false,
-		displaced: false,
-		fresh: join(root, `${name}.new`),
-		live: join(root, name),
-		saved: join(root, `${name}.old`)
-	}));
-	for (const move of moves) writeFileSync(move.fresh, 'new');
-	// A blocked backup destination simulates a late filesystem error.
-	mkdirSync(join(root, 'package.json.old'));
-	expect(activateInstall(moves)).toBe('reverted');
+	const dir = beginRepair(realpathSync(root));
+	const moves = ['bun.lock', 'bun.lockb', 'package.json'].map(
+		(name, index) => ({
+			fresh: join(dir, 'project', name),
+			live: join(root, name),
+			saved: join(dir, 'backup', String(index))
+		})
+	);
+	for (const item of moves) writeFileSync(item.fresh, 'new');
+	expect(() =>
+		activateInstall(dir, root, moves, (from, to) => {
+			if (to === join(dir, 'backup', '2')) throw Error('blocked');
+			move(from, to);
+		})
+	).toThrow('Restored previous paths');
+	expect(existsSync(dir)).toBeFalse();
 	expect(await Bun.file(join(root, 'bun.lock')).text()).toBe('lock-v1');
 	expect(existsSync(join(root, 'bun.lockb'))).toBeFalse();
 	expect(await Bun.file(join(root, 'package.json')).json()).toHaveProperty(

@@ -6,7 +6,8 @@ import {
 	readdirSync,
 	readlinkSync,
 	realpathSync,
-	statSync
+	statSync,
+	statfsSync
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DoctorError } from '@absolutejs/doctor';
@@ -154,36 +155,19 @@ const collectInputs = (root: string, workspaces: string[]) => {
 	return files;
 };
 
-// Record every installed entry, including nested files. Do not follow workspace
-// links or read installed file contents into memory.
-const treeStamp = (root: string) => {
-	const hash = new Bun.CryptoHasher('sha256');
-	const visit = (path: string) => {
-		const entry = lstatSync(path);
-		hash.update(
-			JSON.stringify([
-				path,
-				entry.dev,
-				entry.ino,
-				entry.size,
-				entry.mtimeMs,
-				entry.mode
-			])
+type SpaceEstimate = { bytes: number };
+const headroom = 16_777_216;
+export const checkSpace = (bytes: number, available: number) => {
+	const needed = bytes + headroom;
+	if (available < needed)
+		throw new DoctorError(
+			`Insufficient disk space for staged install. Estimated ${needed} bytes including headroom, ${available} available.`
 		);
-		if (entry.isSymbolicLink()) hash.update(readlinkSync(path));
-		if (!entry.isDirectory()) return;
-		for (const name of readdirSync(path).sort()) visit(join(path, name));
-	};
-	if (stat(root)) visit(root);
-
-	return hash.digest('hex');
 };
-
 export const installDirectories = (root: string) =>
 	workspaceRoots(root, readPackage(join(root, 'package.json'))).map((dir) =>
 		join(dir, 'node_modules')
 	);
-
 export const stageInputs = (root: string, stage: string, stale: string[]) => {
 	const workspaces = workspaceRoots(
 		root,
@@ -196,22 +180,28 @@ export const stageInputs = (root: string, stage: string, stale: string[]) => {
 		);
 	const files = collectInputs(root, workspaces);
 	const state = new Map<string, string>();
-	for (const path of files) {
-		if (!stat(path)) continue;
-		assertInput(root, path);
-		if (!lstatSync(path).isFile())
-			throw new DoctorError('Expected a regular install input.');
-		const target = join(stage, relative(root, path));
-		mkdirSync(dirname(target), { recursive: true });
-		state.set(path, treeStamp(path));
-		copyFileSync(path, target);
-	}
+	const estimate: SpaceEstimate = { bytes: 0 };
 	for (const dir of modules) {
 		if (stat(dir) && !lstatSync(dir).isDirectory())
 			throw new DoctorError(
 				`Cannot replace a linked dependency directory. Check ${dir}`
 			);
-		state.set(dir, treeStamp(dir));
+		state.set(dir, treeStamp(dir, estimate));
+	}
+	for (const path of files) {
+		if (!stat(path)) continue;
+		assertInput(root, path);
+		if (!lstatSync(path).isFile())
+			throw new DoctorError('Expected a regular install input.');
+		state.set(path, treeStamp(path, estimate));
+	}
+	const disk = statfsSync(stage);
+	checkSpace(estimate.bytes, disk.bavail * disk.bsize);
+	for (const path of files) {
+		if (!state.has(path)) continue;
+		const target = join(stage, relative(root, path));
+		mkdirSync(dirname(target), { recursive: true });
+		copyFileSync(path, target);
 	}
 	const verify = () => {
 		const current = workspaceRoots(
@@ -237,4 +227,28 @@ export const stageInputs = (root: string, stage: string, stale: string[]) => {
 	};
 
 	return { modules, verify };
+};
+// Include nested metadata and link targets without following workspace links.
+export const treeStamp = (root: string, estimate?: SpaceEstimate) => {
+	const hash = new Bun.CryptoHasher('sha256');
+	const visit = (path: string) => {
+		const entry = lstatSync(path);
+		if (estimate) estimate.bytes += entry.size;
+		hash.update(
+			JSON.stringify([
+				relative(root, path),
+				entry.dev,
+				entry.ino,
+				entry.size,
+				entry.mtimeMs,
+				entry.mode
+			])
+		);
+		if (entry.isSymbolicLink()) hash.update(readlinkSync(path));
+		if (!entry.isDirectory()) return;
+		for (const name of readdirSync(path).sort()) visit(join(path, name));
+	};
+	if (stat(root)) visit(root);
+
+	return hash.digest('hex');
 };

@@ -1,15 +1,6 @@
-import {
-	lstatSync,
-	mkdtempSync,
-	mkdirSync,
-	readFileSync,
-	realpathSync,
-	renameSync,
-	rmSync,
-	writeFileSync
-} from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, relative, sep } from 'node:path';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { beginRepair, finishRepair, activateInstall } from './doctorJournal';
+import { dirname, join, relative } from 'node:path';
 import { installDirectories, locks, stageInputs, stat } from './doctorStage';
 import { DoctorError, type Repair } from '@absolutejs/doctor';
 import { typeGraphCoherence, type TypeGraphReport } from './typeGraphCoherence';
@@ -32,36 +23,6 @@ const installDependencies = (cwd: string) =>
 		stdout: 'ignore'
 	}).success;
 
-type Swap = {
-	live: string;
-	saved: string;
-	fresh: string;
-	displaced: boolean;
-	activated: boolean;
-};
-const restore = (swap: Swap) => {
-	try {
-		if (swap.activated) renameSync(swap.live, swap.fresh);
-		if (!swap.displaced) return true;
-		if (stat(swap.live)) return false;
-		renameSync(swap.saved, swap.live);
-
-		return true;
-	} catch {
-		return false;
-	}
-};
-const activate = (swap: Swap) => {
-	if (stat(swap.live)) {
-		renameSync(swap.live, swap.saved);
-		swap.displaced = true;
-	}
-	if (stat(swap.fresh)) {
-		renameSync(swap.fresh, swap.live);
-		swap.activated = true;
-	}
-};
-
 const changesFor = (
 	plan: Plan,
 	stage: string,
@@ -75,7 +36,7 @@ const changesFor = (
 		...(before === after ? [] : [path])
 	];
 
-	return files.map((live, index): Swap => {
+	return files.map((live, index) => {
 		const fresh = join(stage, relative(root, live));
 		if (
 			realpathSync(dirname(live)) !== dirname(live) ||
@@ -90,8 +51,6 @@ const changesFor = (
 			throw new DoctorError('Unexpected staged output.');
 
 		return {
-			activated: false,
-			displaced: false,
 			fresh,
 			live,
 			saved: join(backup, String(index))
@@ -143,53 +102,18 @@ const prepareInstall = (
 	return modules;
 };
 
-// Save each original by rename, then reverse every completed move if a later one fails.
-export const activateInstall = (swaps: Swap[]) => {
-	try {
-		swaps.forEach(activate);
-
-		return 'applied';
-	} catch {
-		return swaps.reverse().map(restore).every(Boolean)
-			? 'reverted'
-			: 'incomplete';
-	}
-};
-
 const applyPlan = (plan: Plan, install: typeof installDependencies) => {
-	const transaction = realpathSync(
-		mkdtempSync(join(tmpdir(), 'absolute-doctor-install-'))
-	);
-	const stage = join(transaction, 'project');
-	const backup = join(transaction, 'backup');
-	let retain = false;
+	const dir = beginRepair(plan.root);
+	const stage = join(dir, 'project');
+	let swaps;
 	try {
-		if (
-			transaction.startsWith(plan.root + sep) ||
-			lstatSync(transaction).dev !== lstatSync(plan.root).dev
-		)
-			throw new DoctorError(
-				'Set TMPDIR to a directory outside the project on the same filesystem.'
-			);
-		mkdirSync(stage);
-		mkdirSync(backup);
 		const modules = prepareInstall(plan, stage, install);
-		const swaps = changesFor(plan, stage, modules, backup);
-		writeFileSync(
-			join(backup, 'paths.json'),
-			JSON.stringify(swaps.map((s) => s.live))
-		);
-		const result = activateInstall(swaps);
-		if (result === 'applied') return;
-		retain = result === 'incomplete';
-		throw new DoctorError(
-			retain
-				? `Could not restore every path. Inspect ${backup} and paths.json.`
-				: 'Could not activate the staged install. Restored previous paths.'
-		);
-	} finally {
-		if (!retain) rmSync(transaction, { force: true, recursive: true });
+		swaps = changesFor(plan, stage, modules, join(dir, 'backup'));
+	} catch (error) {
+		finishRepair(dir);
+		throw error;
 	}
+	activateInstall(dir, plan.root, swaps);
 };
 
 type InstallOptions = { install: boolean; dryRun: boolean };
