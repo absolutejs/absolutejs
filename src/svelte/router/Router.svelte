@@ -41,6 +41,7 @@
 	} from '../../../types/svelteRouter';
 	import { type GuardEntry, runGuardChain } from './guards';
 	import { buildHashHref, hashPathnameOf } from './hashMode';
+	import { linkBasePath, withLinkBasePath } from '../../utils/linkBasePath';
 	import { lazyCacheKey, loadLazy } from './lazy';
 	import { joinBasepath, matchPattern } from './matchPath';
 	import {
@@ -86,14 +87,20 @@
 
 	const parent = getContext<RouterRegistry | undefined>(ROUTER_CONTEXT_KEY);
 	const ssr = getContext<SvelteRouterSsrState | undefined>(ROUTER_SSR_KEY);
+	const stackedMode: RouterMode = parent?.mode ?? mode;
+	/* In history mode the routes match the address the browser is at,
+	 * which is under the app's `basePath` (utils/linkBasePath.ts): the
+	 * outermost router starts there. In hash mode the route is the
+	 * fragment and the prefix stays in the document's path. */
+	const appBasepath = stackedMode === 'hash' ? '' : linkBasePath();
 	const stackedBasepath = parent
 		? joinBasepath(parent.basepath, basepath)
 		: basepath === ''
-			? ''
-			: basepath.startsWith('/')
-				? basepath
-				: `/${basepath}`;
-	const stackedMode: RouterMode = parent?.mode ?? mode;
+			? appBasepath
+			: joinBasepath(
+					appBasepath,
+					basepath.startsWith('/') ? basepath : `/${basepath}`
+				);
 	const isOutermost = parent === undefined;
 
 	// Specificity ranking across siblings: each <Route> registers with
@@ -200,6 +207,10 @@
 				? new URL(baseUrl)
 				: new URL(baseUrl, 'http://localhost/');
 
+		// The server is handed the request without the prefix (a proxy
+		// or the server took it off); render the address the browser is at.
+		if (typeof window === 'undefined' && stackedMode !== 'hash')
+			fullUrl.pathname = withLinkBasePath(fullUrl.pathname);
 		const routablePathname =
 			stackedMode === 'hash' ? hashPathnameOf(fullUrl) : fullUrl.pathname;
 		const initial = new URL(fullUrl.href);
@@ -228,10 +239,15 @@
 			});
 			if (decision.kind === 'cancel') ssr.setOutcome({ kind: 'cancel' });
 			if (decision.kind !== 'redirect') return;
-			const target = new URL(decision.location, renderUrl);
+			const target = new URL(
+				stackedMode === 'hash'
+					? decision.location
+					: withLinkBasePath(decision.location),
+				renderUrl
+			);
 			const location =
 				stackedMode === 'hash'
-					? `${requestUrl.pathname}${requestUrl.search}${buildHashHref(target.pathname + target.search)}`
+					? `${withLinkBasePath(requestUrl.pathname)}${requestUrl.search}${buildHashHref(target.pathname + target.search)}`
 					: target.origin === renderUrl.origin
 						? `${target.pathname}${target.search}${target.hash}`
 						: target.href;

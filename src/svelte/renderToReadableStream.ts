@@ -4,6 +4,7 @@ import {
 	readCspNonce
 } from '../utils/cspNonceRef';
 import { setPageEntry } from '../core/requestContext';
+import { basePathHeadTags, getBasePath } from '../utils/basePath';
 import type { Component, ComponentProps } from 'svelte';
 import { DEFAULT_CHUNK_SIZE } from '../constants';
 import { escapeScriptContent } from '../utils/escapeScriptContent';
@@ -119,7 +120,9 @@ export const renderToReadableStream = async <
 		const encoder = new TextEncoder();
 		// Warning: this encodes the entire document into memory in one buffer
 		const full = encoder.encode(
-			`<!DOCTYPE html><html${htmlLangAttributes()}><head>${nonceSvelteHeadStyles(head, resolvedNonce)}${headContent ?? ''}</head><body><div id="${SVELTE_PAGE_ROOT_ID}">${body}</div>${scripts}${bodyContent ?? ''}</body></html>`
+			// First in <head>: the base path's import map has to precede
+			// any module script, or the browser ignores it.
+			`<!DOCTYPE html><html${htmlLangAttributes()}><head>${basePathHeadTags(getBasePath(), resolvedNonce)}${nonceSvelteHeadStyles(head, resolvedNonce)}${headContent ?? ''}</head><body><div id="${SVELTE_PAGE_ROOT_ID}">${body}</div>${scripts}${bodyContent ?? ''}</body></html>`
 		);
 
 		let offset = 0;

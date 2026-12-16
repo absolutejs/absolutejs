@@ -68,10 +68,15 @@ import {
 } from 'vue-router';
 ${userHadSetupApp ? '' : 'const __absoluteUserSetupApp__ = null;'}
 export const setupApp = async (app, ctx) => {
+	// The app's basePath is the history's base: routes stay written from
+	// the root, and the router reads and writes the address the browser
+	// is at. The server's history starts there too, so RouterLink renders
+	// the same hrefs on both sides.
+	const base = ctx.basePath || undefined;
 	const router = __absoluteCreateRouter__({
 		history: ctx.isServer
-			? __absoluteCreateMemoryHistory__()
-			: __absoluteCreateWebHistory__(),
+			? __absoluteCreateMemoryHistory__(base)
+			: __absoluteCreateWebHistory__(base),
 		routes,
 	});
 	if (!ctx.isServer) __absoluteInstallRouteStyles__(router);
@@ -94,7 +99,7 @@ export const setupApp = async (app, ctx) => {
 	}
 	if (!ctx.isServer) {
 		router.afterEach((to) => {
-			if (to.matched.length === 0) window.location.assign(to.fullPath);
+			if (to.matched.length === 0) window.location.assign(router.resolve(to).href);
 		});
 	}
 };

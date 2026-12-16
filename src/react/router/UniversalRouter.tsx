@@ -13,6 +13,7 @@ import {
 	StaticRouter,
 	useNavigate
 } from 'react-router';
+import { linkBasePath, withLinkBasePath } from '../../utils/linkBasePath';
 import {
 	type NavigateOptions,
 	type RouterNavigation,
@@ -73,6 +74,22 @@ const toPathname = (href: string) => {
 		return new URL(href, window.location.href).pathname;
 	} catch {
 		return href;
+	}
+};
+
+/* The server is handed the request without the prefix (a proxy or the
+ * server took it off); the router is given the address the browser is
+ * at, which `basename` then takes off again. */
+const browserLocation = (url: string) => {
+	if (url.startsWith('/')) return withLinkBasePath(url);
+	try {
+		const parsed = new URL(url);
+
+		return withLinkBasePath(
+			`${parsed.pathname}${parsed.search}${parsed.hash}`
+		);
+	} catch {
+		return url;
 	}
 };
 
@@ -151,10 +168,18 @@ const NavigationBridge = ({ routes, children }: NavigationBridgeProps) => {
 export const UniversalRouter = ({ url, children }: UniversalRouterProps) => {
 	const routes = useMemo(() => collectRoutes(children), [children]);
 	const bridged = createElement(NavigationBridge, { routes }, children);
+	/* The app's `basePath` is react-router's `basename`: routes stay
+	 * written from the root, and the router reads and writes the address
+	 * the browser is at, under the prefix (utils/linkBasePath.ts). */
+	const basename = linkBasePath() || undefined;
 
 	if (typeof window === 'undefined') {
-		return createElement(StaticRouter, { location: url ?? '/' }, bridged);
+		return createElement(
+			StaticRouter,
+			{ basename, location: browserLocation(url ?? '/') },
+			bridged
+		);
 	}
 
-	return createElement(BrowserRouter, null, bridged);
+	return createElement(BrowserRouter, { basename }, bridged);
 };

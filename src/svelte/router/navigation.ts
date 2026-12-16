@@ -24,6 +24,7 @@ import {
 	writeHistoryEntry
 } from './scroll';
 import { withViewTransition } from './viewTransitions';
+import { withLinkBasePath } from '../../utils/linkBasePath';
 
 /* The browser navigation path shared by `goto()`, `<Link>` and the
  * outermost `<Router>`'s popstate listener:
@@ -58,6 +59,7 @@ let ignoredPopStates = 0;
 
 /** @internal Router.svelte: make a router's guards and lazy routes
  *  visible to navigation. Returns the deregistration. */
+export const activeRouterMode = () => activeMode;
 export const registerRouter = (handle: RouterNavigationHandle) => {
 	routers.add(handle);
 
@@ -65,8 +67,6 @@ export const registerRouter = (handle: RouterNavigationHandle) => {
 		routers.delete(handle);
 	};
 };
-
-/** @internal Router.svelte: which URL strategy goto() writes. */
 export const setRouterMode = (mode: RouterMode) => {
 	activeMode = mode;
 };
@@ -113,7 +113,7 @@ const collectGuards = (url: URL) => {
  *  every mounted router. Used by `<Link>` prefetching. */
 export const preloadRoute = (href: string) => {
 	if (typeof window === 'undefined') return;
-	const url = new URL(href, window.location.href);
+	const url = new URL(browserAddress(href), window.location.href);
 	if (url.origin !== window.location.origin) return;
 	for (const router of routers) router.preload(url);
 };
@@ -135,20 +135,28 @@ export const belongsToDocumentNavigation = (href: string) => {
 	if (Reflect.get(globalThis, DOCUMENT_NAVIGATION_KEY) === undefined) {
 		return false;
 	}
-	const url = new URL(href, window.location.href);
+	const url = new URL(browserAddress(href), window.location.href);
 	if (url.origin !== window.location.origin) return false;
 
 	return !Array.from(routers).some((router) => router.matches(url));
 };
 
+/** The browser address of a route: under the app's `basePath` in history
+ *  mode (utils/linkBasePath.ts), where the routers match the address the
+ *  browser is at. In hash mode the route is in the fragment and the prefix
+ *  stays where it is, in the document's own path. Full URLs pass through. */
+const browserAddress = (target: string) =>
+	activeMode === 'hash' ? target : withLinkBasePath(target);
+
 const resolveAbsoluteUrl = (target: string) => {
+	const address = browserAddress(target);
 	if (typeof window === 'undefined') {
 		// Programmatic goto on the server is rare but we tolerate it as a
 		// way for tests to drive the router without a real DOM.
-		return new URL(target, 'http://localhost/');
+		return new URL(address, 'http://localhost/');
 	}
 
-	return new URL(target, window.location.href);
+	return new URL(address, window.location.href);
 };
 
 const buildHref = (target: URL) =>

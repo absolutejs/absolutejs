@@ -1,11 +1,17 @@
+import { withLinkBasePath } from '../../utils/linkBasePath';
+import { activeRouterMode } from './navigation';
 import { setPage } from './page.svelte';
 import { writeHistoryEntry } from './scroll';
 
+/* A route name, as `goto` takes, at its browser address under the app's
+ * `basePath` (navigation.ts). */
 const resolveTarget = (target: string) => {
+	const address =
+		activeRouterMode() === 'hash' ? target : withLinkBasePath(target);
 	if (typeof window === 'undefined')
-		return new URL(target, 'http://localhost/');
+		return new URL(address, 'http://localhost/');
 
-	return new URL(target, window.location.href);
+	return new URL(address, window.location.href);
 };
 
 /**

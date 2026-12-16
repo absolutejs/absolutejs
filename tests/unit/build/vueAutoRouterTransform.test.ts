@@ -21,8 +21,10 @@ describe('addAutoRouterSetupApp', () => {
 
 		expect(transformed).toContain('window.location.assign(ctx.url);');
 		expect(transformed).toContain('router.afterEach((to) => {');
+		// The router's own address for it, which carries the history's
+		// base (the app's `basePath`); `to.fullPath` leaves it off.
 		expect(transformed).toContain(
-			'if (to.matched.length === 0) window.location.assign(to.fullPath);'
+			'if (to.matched.length === 0) window.location.assign(router.resolve(to).href);'
 		);
 	});
 });

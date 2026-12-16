@@ -1216,6 +1216,7 @@ export const compileVue = async (
 						'      ? window.location.pathname + window.location.search',
 						'      : "/";',
 						'    await setupAppHook(app, {',
+						'      basePath: window.__ABSOLUTE_BASE_PATH__ ?? "",',
 						'      isServer: false,',
 						/* The mirror of the server's `transferState`: the
 						 * browser reads what the render handed over, so a
