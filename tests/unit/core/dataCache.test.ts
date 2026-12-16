@@ -4,6 +4,7 @@ import {
 	cached,
 	cacheLife,
 	clearDataCache,
+	type RedisDataCacheClient,
 	redisDataCacheStore,
 	registerDataCacheStore
 } from '../../../src/core/dataCache';
@@ -38,7 +39,14 @@ describe('cached()', () => {
 		await read('a', { x: 1, y: 2 });
 		await read('a', { x: 1, y: 2 });
 		await read('a', { x: 1, y: 2 });
-		await read('a', { y: 2, x: 1 });
+		// The same object, its keys the other way round.
+		await read(
+			'a',
+			Object.fromEntries([
+				['y', 2],
+				['x', 1]
+			])
+		);
 		await read('b');
 		expect(calls.length).toBe(2);
 	});
@@ -158,7 +166,7 @@ describe('cached()', () => {
 	test('a shared store holds the values, dates intact, and drops them by tag', async () => {
 		const data = new Map<string, string>();
 		const sets = new Map<string, Set<string>>();
-		const client = {
+		const client: RedisDataCacheClient = {
 			send: async (command: string, args: string[]) => {
 				const [key = '', ...rest] = args;
 				if (command === 'GET') return data.get(key) ?? null;
