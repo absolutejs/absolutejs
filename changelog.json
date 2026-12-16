@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Preview and apply inherited alias repairs with a package selector using Doctor 0.10."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.20.0-beta.526"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Read shared TypeScript presets and warn on inherited aliases with Doctor 0.9."
 				},
 				{
