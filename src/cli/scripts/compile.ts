@@ -28,6 +28,7 @@ import {
 	installAbsoluteMobileAuthEnvironment
 } from '../../mobile/nativeAuth';
 import { normalizeAbsoluteMobileConfig } from '../../mobile/config';
+import { buildForgivingMissingExports } from '../../build/missingExports';
 import {
 	cpSync,
 	openSync,
@@ -1783,7 +1784,7 @@ export default server;
 	);
 
 	const compute = computeTasks(resolvedOutdir);
-	const serverBundle = await Bun.build({
+	const serverBundle = await buildForgivingMissingExports({
 		define: resolveProductionServerDefine(buildConfig),
 		entrypoints: [serverBundleEntry],
 		external: resolveServerBundleExternals(buildConfig),

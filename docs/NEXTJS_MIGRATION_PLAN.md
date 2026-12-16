@@ -103,6 +103,7 @@ and adapters that run a Next data function or API handler unchanged:
 | styled-jsx | `<style jsx>` → `<style>`; losing the scope is noted | partial |
 | `next.config` | see config.ts; `webpack` reported | partial |
 | `middleware.ts` | reported, with the matcher and the Elysia hook to write | report |
+| an import of a name its module doesn't export (webpack warns) | `undefined` with a build warning, as in webpack, instead of a failed build (checked on cms-tina, cms-datocms, with-next-seo 2026-12-16) | none |
 
 ## The App Router conversion
 
