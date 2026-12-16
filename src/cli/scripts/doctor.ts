@@ -1,6 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
+import {
+	DoctorError,
+	format,
+	formatList,
+	listPackages,
+	parseDoctorArgs,
+	runDiagnostics
+} from '@absolutejs/doctor';
 import { DEFAULT_PORT } from '../../constants';
 import {
 	findReplacements,
@@ -402,7 +410,7 @@ export const typeCostChecks = (report: TypeCostReport) => {
 	return checks;
 };
 
-const gatherChecks = async () => {
+const frameworkChecksForProject = async () => {
 	const config = await loadConfigOrNull();
 	const configCheck =
 		config === null
@@ -479,7 +487,7 @@ const fixEnvExample = async (cwd: string) => {
 	return `added ${toAdd.length} key(s) to .env.example`;
 };
 
-const applyFixes = async () => {
+const applyFixes = async (json: boolean) => {
 	const cwd = process.cwd();
 	const config = await loadConfigOrNull();
 	const fixes = config ? fixFrameworkDirs(cwd, config) : [];
@@ -507,7 +515,7 @@ const applyFixes = async () => {
 		const install = Bun.spawnSync(['bun', 'install', '--force'], {
 			cwd: report.installRoot,
 			stderr: 'inherit',
-			stdout: 'inherit'
+			stdout: json ? 'ignore' : 'inherit'
 		});
 		if (install.exitCode !== 0) {
 			throw new Error(
@@ -522,9 +530,9 @@ const applyFixes = async () => {
 	return fixes;
 };
 
-export const runDoctor = async (args: string[]) => {
-	const fixes = args.includes('--fix') ? await applyFixes() : null;
-	if (fixes && !args.includes('--json')) {
+const frameworkReport = async (options: ReturnType<typeof parseDoctorArgs>) => {
+	const fixes = options.fix ? await applyFixes(options.json) : null;
+	if (fixes && !options.json) {
 		const head = fixes.length
 			? fixes
 					.map(
@@ -535,22 +543,85 @@ export const runDoctor = async (args: string[]) => {
 		process.stdout.write(`${head}\n\n`);
 	}
 
-	const types = args.includes('--types')
-		? measureTypeCost(process.cwd())
-		: null;
+	const types = options.types ? measureTypeCost(process.cwd()) : null;
 	const checks = [
-		...(await gatherChecks()),
+		...(await frameworkChecksForProject()),
 		...(types ? typeCostChecks(types) : [])
 	];
-	if (args.includes('--json')) {
-		process.stdout.write(
-			`${JSON.stringify({ absoluteDuplicates: absoluteDuplicates(), checks, fixes, ...(types ? { types } : {}) }, null, 2)}\n`
+
+	return {
+		absoluteDuplicates: absoluteDuplicates(),
+		checks,
+		fixes,
+		...(types ? { types } : {})
+	};
+};
+
+const doctor = async (args: string[]) => {
+	const options = parseDoctorArgs(args, 'framework');
+	if (options.list) {
+		const packages = listPackages(options);
+		console.log(
+			options.json
+				? JSON.stringify({ packages, schemaVersion: 1 })
+				: formatList(packages)
+		);
+
+		return;
+	}
+	const framework = options.includeFramework
+		? await frameworkReport(options)
+		: null;
+	const report =
+		options.frameworkOnly || (framework && !existsSync('package.json'))
+			? null
+			: await runDiagnostics(options);
+	const checks = [...(framework?.checks ?? []), ...(report?.checks ?? [])];
+	if (options.json) {
+		console.log(
+			JSON.stringify(
+				{
+					...framework,
+					checks,
+					...(report
+						? {
+								packages: report.packages,
+								schemaVersion: report.schemaVersion
+							}
+						: {}),
+					...(!framework && report
+						? { exitCode: report.exitCode }
+						: {})
+				},
+				null,
+				2
+			)
 		);
 	} else {
-		printReport(checks);
+		if (framework) printReport(framework.checks);
+		if (report && (!framework || report.packages.length))
+			console.log(format(report));
 	}
+	if (checks.some((entry) => entry.status === 'fail')) process.exitCode = 1;
+};
 
-	if (checks.some((entry) => entry.status === 'fail')) {
-		process.exitCode = 1;
+export const runDoctor = async (args: string[]) => {
+	try {
+		await doctor(args);
+	} catch (error) {
+		const message =
+			error instanceof DoctorError
+				? error.message
+				: 'Unable to inspect the project. Check local permissions and configuration.';
+		if (args.includes('--json'))
+			console.log(
+				JSON.stringify({
+					error: message,
+					exitCode: 2,
+					schemaVersion: 1
+				})
+			);
+		else console.error(message);
+		process.exitCode = 2;
 	}
 };

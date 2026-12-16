@@ -131,6 +131,22 @@ every command and the global flags; these are the ones reached for most:
 `--config <path>` works on every command that reads one, and
 `absolute --version` prints the installed version.
 
+### Project diagnostics
+
+Run `absolute doctor` in a trusted project to check the framework, package
+manifests and compatible diagnostic providers from installed direct dependencies.
+Providers are project code, including third-party packages. Separate processes
+isolate crashes but retain file and network access. Use `--list` for discovery
+or `--metadata-only` for manifest checks without evaluating the framework
+config or providers. `--framework-only` preserves the original framework checks.
+
+Use `absolute doctor --queue` to focus on an installed official package
+or `absolute doctor --package @vendor/jobs` for an exact name. Repeat selections
+to combine them. `--all` requests detailed local checks. `--json` includes
+package findings and returns a nonzero exit code on failures. Provider fixes
+are advisory. The existing framework `--fix` may reinstall dependencies.
+Standalone Bun projects can use [absolute-doctor](https://github.com/absolutejs/doctor).
+
 ### Compute tasks
 
 Start with `bun create absolutejs my-app --skip --plugin @absolutejs/compute`
