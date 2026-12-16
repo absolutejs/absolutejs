@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, type Snippet } from 'svelte';
+	import type { RouteHref } from '../../../types/routeMap';
 	import type { LinkPrefetchMode } from '../../../types/svelteRouter';
 	import {
 		belongsToDocumentNavigation,
@@ -16,8 +17,9 @@
 	} from './prefetchCache';
 
 	type LinkProps = {
-		/** Destination URL — relative or absolute. */
-		to: string;
+		/** A route of the app (checked once an app is registered, see
+		 *  `AbsoluteRegister`), another site, or a `#hash`. */
+		to: RouteHref;
 		/** `true` → use `history.replaceState` instead of `pushState`.
 		 *  Same name as SvelteKit's `goto` option. */
 		replaceState?: boolean;

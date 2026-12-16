@@ -100,8 +100,10 @@ bunx absolute start    # production server
 `asset(manifest, key)` is checked rather than stringly typed: `absolute dev`,
 `absolute build` and `absolute typecheck` derive your project's keys from its
 pages and styles and write a declaration, so `asset(manifest, 'Abuot')` is a
-type error instead of a 404. The same holds for `route('/blog/:slug', { slug })`
-once file routes are on.
+type error instead of a 404. Links are too: `route('/blog/:slug', { slug })`
+and every framework's `<Link href>` are checked against every GET route your
+Elysia app registers (taken from its own type, as Eden does) and your file
+routes, search params included. See [docs/TYPED_LINKS.md](docs/TYPED_LINKS.md).
 
 ---
 

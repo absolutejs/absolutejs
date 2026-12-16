@@ -1078,6 +1078,8 @@ const logAngularErrorsAndExit = (errors: ts.Diagnostic[]) => {
 	process.exit(1);
 };
 
+const ROUTE_HREF_STAND_IN = './utils/routeHref';
+
 const compileAngularComponentsPartial = async () => {
 	const { readConfiguration, performCompilation, EmitFlags } =
 		await import('@angular/compiler-cli');
@@ -1124,6 +1126,15 @@ const compileAngularComponentsPartial = async () => {
 					/from\s+(['"])\.\.\/\.\.\/core\/streamingSlotRegistrar['"]/g,
 					'from $1./core/streamingSlotRegistrar$1'
 				);
+				/* `RouteHref` is the package's own type: apps narrow it by
+				 * augmenting `@absolutejs/absolute`. The workspace cannot
+				 * resolve `types/`, so it compiles against a stand-in, and
+				 * the emitted declaration imports the real one from the
+				 * package (writeEmittedArtifact). */
+				content = content.replace(
+					/from\s+(['"])\.\.\/\.\.\/\.\.\/types\/routeMap['"]/g,
+					`from $1${ROUTE_HREF_STAND_IN}$1`
+				);
 				await Bun.write(join(srcDir, file), content);
 			}
 		);
@@ -1167,6 +1178,10 @@ const compileAngularComponentsPartial = async () => {
 		await cp(
 			join('src', 'client', 'streamSwap.ts'),
 			join(srcDir, 'client', 'streamSwap.ts')
+		);
+		await writeFile(
+			join(srcDir, `${ROUTE_HREF_STAND_IN}.ts`),
+			'export type RouteHref = string;\n'
 		);
 
 		const config = readConfiguration('./tsconfig.json');
@@ -1267,7 +1282,14 @@ const compileAngularComponentsPartial = async () => {
 				return;
 			}
 
-			const processed = addJsExtensions(content);
+			const processed = addJsExtensions(
+				fileName.endsWith('.d.ts')
+					? content.replaceAll(
+							`'${ROUTE_HREF_STAND_IN}'`,
+							"'@absolutejs/absolute'"
+						)
+					: content
+			);
 			await writeFile(join(outputDir, fileName), processed);
 		};
 

@@ -1,7 +1,8 @@
 import type {
-	AbsoluteRoutePath,
-	RouteParamsArgs,
-	RouteParamValue
+	RouteFunction,
+	RouteHref,
+	RouteParamValue,
+	RouteQueryValue
 } from '../../types/routeMap';
 
 /* Building a URL for one of the project's routes, with the path and its
@@ -14,6 +15,7 @@ import type {
  * in a test. */
 
 const PARAM_SEGMENT = /^:(.+?)(\?)?$/;
+const WILDCARD = '*';
 
 /* Each param value is encoded per `/`-separated part, so a `/` inside a
  * value stays a path separator.
@@ -44,7 +46,12 @@ const fillSegment = (
 	segment: string,
 	params: Record<string, RouteParamValue | undefined>
 ) => {
-	const match = PARAM_SEGMENT.exec(segment);
+	/* Elysia's wildcard is the param `*`, and like a catch-all it keeps
+	 * the `/`s in its value. */
+	const match =
+		segment === WILDCARD
+			? [segment, WILDCARD, undefined]
+			: PARAM_SEGMENT.exec(segment);
 	const [, name, optional] = match ?? [];
 	if (!match || name === undefined) {
 		const literal: SegmentFill = { kind: 'keep', value: segment };
@@ -84,12 +91,59 @@ export const fillRoutePath = (
 	return { url: joined === '' ? '/' : joined };
 };
 
+const hasParams = (path: string) =>
+	path
+		.split('/')
+		.some((segment) => segment === WILDCARD || PARAM_SEGMENT.test(segment));
+
+const isQueryValue = (value: unknown): value is RouteQueryValue =>
+	typeof value === 'string' ||
+	typeof value === 'number' ||
+	typeof value === 'boolean';
+
+const appendQuery = (search: URLSearchParams, key: string, value: unknown) => {
+	const values: unknown[] = Array.isArray(value) ? value : [value];
+	values
+		.filter(isQueryValue)
+		.forEach((one) => search.append(key, String(one)));
+};
+
+/* The arguments are typed per path at the call site; here they are read
+ * as what they are at runtime. */
+const entriesOf = (value: unknown) =>
+	typeof value === 'object' && value !== null ? Object.entries(value) : [];
+
+const paramsOf = (value: unknown) => {
+	const params: Record<string, RouteParamValue | undefined> = {};
+	entriesOf(value).forEach(([key, one]) => {
+		if (typeof one === 'string' || typeof one === 'number')
+			params[key] = one;
+	});
+
+	return params;
+};
+
+const withOptions = (url: string, options: unknown) => {
+	const search = new URLSearchParams();
+	const fields = new Map(entriesOf(options));
+	entriesOf(fields.get('query')).forEach(([key, value]) =>
+		appendQuery(search, key, value)
+	);
+	const query = search.toString();
+	const given = fields.get('hash');
+	const hash = typeof given === 'string' ? given.replace(/^#/, '') : '';
+
+	return `${url}${query ? `?${query}` : ''}${hash ? `#${encodeURI(hash)}` : ''}`;
+};
+
 /** The URL for one of the project's routes.
  *
  *  ```ts
  *  route('/pricing');
  *  route('/blog/:slug', { slug: post.slug });
  *  route('/:lang?/about', { lang: undefined }); // → /about
+ *  route('/search', { query: { q: 'shoes', page: 2 } }); // → /search?q=shoes&page=2
+ *  route('/blog/:slug', { slug }, { hash: 'comments' });
  *  ```
  *
  *  The path is checked against the project's routes and the params
@@ -98,19 +152,23 @@ export const fillRoutePath = (
  *  route map accepts any path, so this is usable before `fileRoutes` is
  *  turned on.
  *
- *  A query string or hash is the caller's to append: this builds the path
- *  a route is registered at, and nothing about `?` or `#` is checkable
- *  from the route map. */
-export const route = <Path extends AbsoluteRoutePath>(
-	path: Path,
-	...args: RouteParamsArgs<Path>
-) => {
-	const [params] = args;
-	const filled = fillRoutePath(path, params ?? {});
+ *  Paths come from the project's file routes and, once an app is
+ *  registered (`AbsoluteRegister`), every GET route it registers. Options
+ *  come after the params (first, for a path with none): `query`, typed
+ *  from the route's Elysia `query` schema when it has one, and `hash`.
+ *
+ *  Returns a `RouteHref`, so `<Link href={route(…)}>` accepts it: the
+ *  path was checked against the app's routes, so the URL reaches one. */
+export const route: RouteFunction = (path, ...args) => {
+	const [first, second] = args;
+	const takesParams = hasParams(path);
+	const filled = fillRoutePath(path, takesParams ? paramsOf(first) : {});
+	const options: unknown = takesParams ? second : first;
 	if ('missing' in filled)
 		throw new Error(
 			`route("${path}") is missing the "${filled.missing}" param. Pass it as route("${path}", { ${filled.missing}: … }).`
 		);
 
-	return filled.url;
+	// A URL for one of the app's routes by construction: eslint.config.mjs.
+	return withOptions(filled.url, options) as RouteHref;
 };

@@ -31,6 +31,7 @@ import {
 import { ensureFileRouteModule } from '../../build/fileRoutes';
 import { writeManifestKeysDeclaration } from '../../build/manifestKeys';
 import { writeRouteMapDeclaration } from '../../build/routeMap';
+import { findServerApp } from '../../build/serverApp';
 import { manifestKeysEditorHint } from './manifestKeysEditorHint';
 import {
 	diagnosticKeys,
@@ -476,12 +477,26 @@ const prepareManifestKeys = async (
 	generatedDeclarations = written.filter(
 		(path): path is string => path !== null
 	);
+	[...byRoot.keys()].forEach((root) => {
+		const note = annotatedAppNote(root);
+		if (note) console.log(note);
+	});
 	if (generatedDeclarations.length === 0) return;
 	const hint = manifestKeysEditorHint(
 		readProjectTsconfig(),
 		generatedDeclarations.map((path) => relative(process.cwd(), path))
 	);
 	if (hint) console.log(hint);
+};
+
+/* Links are typed from the server entry's app (build/serverApp.ts), but
+ * an app annotated with a type has no routes in it. Said once, so a
+ * project wondering why a dead link passes is told. */
+const annotatedAppNote = (root: string) => {
+	const app = findServerApp(root);
+	if (app.kind !== 'annotated') return null;
+
+	return `\x1b[33mnote\x1b[0m Links are checked against file routes only: \`${app.name}\` in ${relative(process.cwd(), app.file)} is annotated with a type, which hides its routes. Drop the annotation and export \`type App = typeof ${app.name}\` (Eden's pattern, which declaration emit accepts) to check links against every route.`;
 };
 
 /* `rootDirs` for the generated configs once Svelte declarations exist: the
@@ -632,12 +647,20 @@ const buildAngularCheck = async (
 				 * It imports components of every framework; a `.vue` or
 				 * `.svelte` one only has to resolve (the shims), as its
 				 * props are checked by its own checker. */
+				/* The route map too, so `absLink` is checked against the
+				 * app's routes. It imports the server, which imports pages
+				 * of every framework, so it needs the shims as well. */
 				files: [
 					...registryFiles,
-					...(registryFiles.length > 0 && vueShimPath !== null
+					...generatedDeclarations,
+					...((registryFiles.length > 0 ||
+						generatedDeclarations.length > 0) &&
+					vueShimPath !== null
 						? [vueShimPath]
 						: []),
-					...(registryFiles.length > 0 && svelteShimPath !== null
+					...((registryFiles.length > 0 ||
+						generatedDeclarations.length > 0) &&
+					svelteShimPath !== null
 						? [svelteShimPath]
 						: [])
 				],
@@ -935,10 +958,13 @@ const buildSvelteCheck = async (
 				// island registry importing both kinds) resolve here too.
 				// The island registry too, so its `IslandRegistration`
 				// types `<Island>` here: no Svelte page imports it.
+				// The route map, so `<Link to>` is checked against the app's
+				// routes.
 				files: [
 					...ABSOLUTE_TYPECHECK_FILES,
 					...(vueShimPath === null ? [] : [vueShimPath]),
-					...registryFiles
+					...registryFiles,
+					...generatedDeclarations
 				],
 				include: [...getProjectDeclarationIncludes(), ...includes]
 			},

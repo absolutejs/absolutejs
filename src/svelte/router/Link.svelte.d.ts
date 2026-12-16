@@ -1,8 +1,11 @@
 import { SvelteComponent, type Snippet } from 'svelte';
+import type { RouteHref } from '../../../types/routeMap';
 import type { LinkPrefetchMode } from '../../../types/svelteRouter';
 
 type LinkProps = {
-	to: string;
+	/** A route of the app (checked once an app is registered, see
+	 *  `AbsoluteRegister`), another site, or a `#hash`. */
+	to: RouteHref;
 	replaceState?: boolean;
 	prefetch?: LinkPrefetchMode;
 	prerender?: boolean;

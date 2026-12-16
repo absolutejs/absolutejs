@@ -7,6 +7,7 @@ import {
 	useContext
 } from 'react';
 import type { PrefetchMode } from '../../../types/prefetch';
+import type { RouteHref } from '../../../types/routeMap';
 import { isPrefetchableHref } from '../../client/prefetch';
 import { usePrefetch } from '../hooks/usePrefetch';
 import { RouterNavigationContext } from './navigationContext';
@@ -15,8 +16,9 @@ export type LinkProps = Omit<
 	AnchorHTMLAttributes<HTMLAnchorElement>,
 	'href' | 'children'
 > & {
-	/** Destination URL — relative or absolute. */
-	href: string;
+	/** A route of the app (checked once an app is registered, see
+	 *  `AbsoluteRegister`), another site, or a `#hash`. */
+	href: RouteHref;
 	/** `'viewport'` (production default) — prefetch when the link enters
 	 *  the viewport and on hover / pointerdown.
 	 *  `'hover'` (development default) — prefetch on hover only.
