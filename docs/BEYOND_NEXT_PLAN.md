@@ -117,6 +117,17 @@ server knows which path renders which page.
   build time, dev start.
 - A public benchmark against Next on the same apps.
 
+**Status.** Run on Next.js 16.5.2's 193 examples (105 Pages Router, 88 App Router); the report is
+[docs/benchmarks/next-corpus-16.5.md](benchmarks/next-corpus-16.5.md), regenerated with
+`scripts/next-corpus/report.ts`. 88% build, 61% hydrate with no error, and 93% of the 96 that
+both sides served match `next start`'s text. Against `next start` on those 96, medians: 81 KB of
+JavaScript per page against 135 KB (less on 94 of them), 0.5 s builds against 3.4 s, dev start
+1.0 s against 2.1 s, time to first byte 1 ms against 2 ms. The per-conversion before/after is the
+runner's per-example row rather than output of `absolute migrate` itself. The run's misses became
+framework fixes (next-connect routes that hung, `<Script>` breaking hydration, island markup,
+imported images, `.js` JSX in dev, scan globs, and more); what is still open is listed at the
+end of the report.
+
 ## Order
 
 1. Live pages (+ Angular regions). Now.
