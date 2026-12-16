@@ -323,7 +323,8 @@ const serveAndCrawl = async (
 		.text()
 		.catch(() => '');
 	const errors = [
-		...Bun.stripANSI(log).matchAll(/\[SSR\][^\n]*\n[^\n]*\n?[^\n]*/g)
+		// Bun prints a code frame before the message: keep enough to reach it.
+		...Bun.stripANSI(log).matchAll(/\[SSR\][^\n]*(?:\n[^\n]*){0,12}/g)
 	]
 		.map((match) => match[0])
 		.slice(0, 3);
