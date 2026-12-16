@@ -641,6 +641,13 @@ export const planAppRouterConversion = ({
 				)
 				.map((path) => `${path} has an async component`)
 		];
+		if (blocker === 'defines inline server actions')
+			findings.push({
+				file: page.source,
+				message:
+					"Inline `'use server'` functions: not converted yet. Move each to a form action (an Elysia route with a `form` schema).",
+				severity: 'manual'
+			});
 		if (reasons.length === 0) continue;
 		serverOnlyRoutes.set(page.source, reasons);
 		for (const path of graph.modules) fallbackModules.add(path);
@@ -837,7 +844,7 @@ export const planAppRouterConversion = ({
 			findings.push({
 				file: file.source,
 				message:
-					"A `'use server'` module (server actions): call it from a route or an Eden endpoint instead, or keep this page as a React Server Components route.",
+					"A `'use server'` module (server actions): not converted yet. Call its functions from a form action (an Elysia route with a `form` schema) instead.",
 				severity: 'manual'
 			});
 		if (file.kind === 'page' || file.kind === 'layout')
