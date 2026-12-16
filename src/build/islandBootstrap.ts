@@ -37,6 +37,10 @@ if (document.querySelector('meta[name="absolute-page"][content="server-only"]'))
 	enhanceForms();
 `;
 
+/** Base name of the live pages entry (`live: true`); its manifest key
+ *  is `LIVE_PAGES_MANIFEST_KEY` (core/livePages.ts). */
+export const LIVE_PAGES_ENTRY_NAME = 'absoluteLivePages';
+
 /** Writes the default bootstrap into the island-entry root (the island
  *  client pass's `root`), so it builds to `<build>/islands/` beside the
  *  island chunks. Returns the entry path. */
@@ -48,6 +52,25 @@ export const writeDefaultIslandBootstrap = (islandEntriesRoot: string) => {
 	);
 	mkdirSync(dirname(entryPath), { recursive: true });
 	writeFileSync(entryPath, DEFAULT_ISLAND_BOOTSTRAP_SOURCE);
+
+	return entryPath;
+};
+
+const LIVE_PAGES_SOURCE = `import { startLivePages } from '@absolutejs/absolute/client';
+
+startLivePages();
+`;
+
+/** Writes the live pages entry beside the default islands bootstrap, and
+ *  returns its path. */
+export const writeLivePagesEntry = (islandEntriesRoot: string) => {
+	const entryPath = join(
+		islandEntriesRoot,
+		'islands',
+		`${LIVE_PAGES_ENTRY_NAME}.js`
+	);
+	mkdirSync(dirname(entryPath), { recursive: true });
+	writeFileSync(entryPath, LIVE_PAGES_SOURCE);
 
 	return entryPath;
 };

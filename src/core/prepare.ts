@@ -31,6 +31,7 @@ import { setIconVersionResolver } from '../utils/iconVersion';
 import { setCurrentIslandManifest } from './islandPageContext';
 import { absoluteRequestContext } from './requestContext';
 import { cacheTagEmitter, routesTagged } from './cacheTags';
+import { livePages } from './livePages';
 import { revalidateEndpoint } from './revalidateEndpoint';
 import {
 	isRevalidateTokenMissing,
@@ -173,6 +174,11 @@ const mountStaticPlugin = async (
 		return retryStaticPlugin(createStaticPlugin, options);
 	}
 };
+
+/* Live pages (`live: true`): the stream open pages listen on, and pages
+ * answered with their topics (livePages.ts). */
+const liveUpdates = (live: boolean | undefined) =>
+	live ? livePages() : new Elysia({ name: 'absolutejs-live-pages-off' });
 
 const MOBILE_DEV_MODULE_HEADERS: HeadersInit = {
 	'Cache-Control': 'no-store',
@@ -588,6 +594,7 @@ const prepareDev = async (
 			})
 		)
 		.use(health(config.health))
+		.use(liveUpdates(config.live))
 		// Renders and clears form-action results (formActionFlash.ts).
 		.use(formActionRuntime())
 		// Server-Timing per lifecycle phase (dev only) — powers the per-phase
@@ -1345,6 +1352,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 				})
 			)
 			.use(health(config.health))
+			.use(liveUpdates(config.live))
 			// Renders and clears form-action results (formActionFlash.ts).
 			.use(formActionRuntime())
 			.use(mobileAssociationPlugin)
@@ -1401,6 +1409,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			})
 		)
 		.use(health(config.health))
+		.use(liveUpdates(config.live))
 		// Renders and clears form-action results (formActionFlash.ts).
 		.use(formActionRuntime())
 		.use(mobileAssociationPlugin)

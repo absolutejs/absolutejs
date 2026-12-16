@@ -52,6 +52,7 @@ export const CONFIG_KEYS = [
 	'islands',
 	'kind',
 	'links',
+	'live',
 	'llms',
 	'logging',
 	'markdown',

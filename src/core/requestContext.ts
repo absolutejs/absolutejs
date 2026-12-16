@@ -51,6 +51,9 @@ export type AbsoluteRequestStore = {
 	/** True once this request's response has been handed over: a cookie
 	 *  set after that has no header left to travel in. */
 	responseStarted?: boolean;
+	/** Whether this request's page was given its live topics
+	 *  (livePages.ts), so it is given them once. */
+	liveTopicsSent?: boolean;
 	/** Tags `cacheTag()` declared while this request was rendered. */
 	cacheTags?: Set<string>;
 	/** What `headers()` and `cookies()` read while this request was
@@ -121,7 +124,9 @@ export const absoluteRequestContext = new Elysia({
 	name: 'absolutejs-request-context'
 })
 	.onRequest(({ request }) => {
-		ensureRequestStorage().enterWith({ request });
+		const store: AbsoluteRequestStore = { request };
+		ensureRequestStorage().enterWith(store);
+		storesByRequest().set(request, store);
 	})
 	.onBeforeHandle(({ request, route }) => {
 		const store = getRequestStorage()?.getStore();
@@ -134,8 +139,8 @@ export const absoluteRequestContext = new Elysia({
 	 * value, a `Response`, a redirect, another plugin answering early —
 	 * and it runs before any of them is sent. */
 	.mapResponse(({ request, responseValue, set }) => {
-		const store = getRequestStorage()?.getStore();
-		if (!store || store.request !== request) return;
+		const store = getAbsoluteRequestStoreFor(request);
+		if (!store) return;
 		store.responseStarted = true;
 		if (store.renderedPage)
 			setRenderedPageHeaders(store.renderedPage, responseValue, set);
@@ -164,6 +169,35 @@ export const absoluteRequestContext = new Elysia({
 	.as('global');
 /** @internal The current request's store, for the request helpers. */
 export const getAbsoluteRequestStore = () => getRequestStorage()?.getStore();
+
+/* Every request's store, by its Request, for the hooks that run once the
+ * response is made. The async context usually still holds the store
+ * there, but not always: a renderer whose own async work loses it (an
+ * Angular render did) left those hooks with nothing, and the cookies,
+ * cache tags and live topics of that page went missing. The Request is
+ * the one thing every hook is handed, so the store is found from it. */
+const STORES_KEY = Symbol.for('absolutejs.requestStores');
+const storesByRequest = () => {
+	const existing: unknown = Reflect.get(globalThis, STORES_KEY);
+	if (existing instanceof WeakMap) return existing;
+	const created = new WeakMap<Request, AbsoluteRequestStore>();
+	Reflect.set(globalThis, STORES_KEY, created);
+
+	return created;
+};
+
+const isStore = (value: unknown): value is AbsoluteRequestStore =>
+	typeof value === 'object' && value !== null && 'request' in value;
+
+/** @internal `request`'s store, from the async context or, where that was
+ *  lost, from the request itself. */
+export const getAbsoluteRequestStoreFor = (request: Request) => {
+	const current = getRequestStorage()?.getStore();
+	if (current?.request === request) return current;
+	const kept: unknown = storesByRequest().get(request);
+
+	return isStore(kept) ? kept : undefined;
+};
 export const getCurrentAbsoluteRequest = () =>
 	getRequestStorage()?.getStore()?.request;
 /** The Elysia route pattern matched for the current request, when the

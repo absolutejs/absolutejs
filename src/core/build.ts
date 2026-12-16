@@ -71,7 +71,8 @@ import {
 } from '../build/serverExternals';
 import {
 	findBootstrapOutputPath,
-	writeDefaultIslandBootstrap
+	writeDefaultIslandBootstrap,
+	writeLivePagesEntry
 } from '../build/islandBootstrap';
 import {
 	findIslandFrameworkDirectoryProblems,
@@ -1293,6 +1294,7 @@ export const mergeBunBuildConfig = (
 
 const buildUnlocked = async ({
 	buildDirectory = 'build',
+	live,
 	assetsDirectory,
 	publicDirectory,
 	islands,
@@ -2867,9 +2869,16 @@ const buildUnlocked = async ({
 		islandEntryResult.entries.length > 0
 			? writeDefaultIslandBootstrap(islandEntryResult.generatedRoot)
 			: undefined;
+	// `live: true`: the script that refreshes open pages when the server
+	// publishes a topic they show (client/livePages.ts), built beside the
+	// island chunks so it shares their runtime chunks.
+	const livePagesEntryPath = live
+		? writeLivePagesEntry(islandEntryResult.generatedRoot)
+		: undefined;
 	const islandClientEntryPoints = [
 		...islandEntryResult.entries.map((entry) => entry.entryPath),
-		...(defaultIslandBootstrapPath ? [defaultIslandBootstrapPath] : [])
+		...(defaultIslandBootstrapPath ? [defaultIslandBootstrapPath] : []),
+		...(livePagesEntryPath ? [livePagesEntryPath] : [])
 	];
 
 	// A deferred-page dev build legitimately has no page entries yet; it

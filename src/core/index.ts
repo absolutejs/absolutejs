@@ -8,6 +8,18 @@ export { defineLoader, loadAll, LoaderError } from './loaders';
 export { cookies, headers } from './requestHelpers';
 export { revalidateAll, revalidatePath, revalidateTag } from './revalidate';
 export { cacheTag } from './cacheTags';
+export {
+	liveHubOver,
+	publishLivePath,
+	publishLiveTags,
+	setLiveHub
+} from './livePages';
+export type {
+	LiveBusMessage,
+	LiveChannelBus,
+	LiveEvent,
+	LiveHub
+} from './livePages';
 export { defineHoles, holeComponent } from './routeHoles';
 export { defineAction } from './pageAction';
 export { registerPageStore } from './pageStore';

@@ -3,6 +3,7 @@ export { getStreamSwapRuntimeScript } from './streamSwap';
 export { createApiClient } from './apiClient';
 export { createFormActionClient } from './formActionClient';
 export { invalidate } from './invalidate';
+export { startLivePages } from './livePages';
 export {
 	createIslandStore,
 	getIslandStoreServerSnapshot,

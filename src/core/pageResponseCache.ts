@@ -1,8 +1,13 @@
 import { withRouteHead } from './routeHead';
+import { withLiveTopics } from './livePages';
+import {
+	getAbsoluteRequestStore,
+	getAbsoluteRequestStoreFor,
+	getPageEntry
+} from './requestContext';
 import { createHash } from 'node:crypto';
 import { modulePreloadLinkHeader } from '../build/modulePreload';
 import { modulePreloadsFor } from './modulePreloadRegistry';
-import { getPageEntry } from './requestContext';
 import {
 	chosenHtmlEncoding,
 	compressHtml,
@@ -96,7 +101,13 @@ export const withPageCacheHeaders = async (
 	if (alternate) response.headers.append('link', alternate);
 	// A file route's metadata, into the head (routeHead.ts). Here, ahead
 	// of the hash and the compression, so both are of the page as sent.
-	const page = withRouteHead(response);
+	const routed = withRouteHead(response);
+	/* The page's live topics (livePages.ts), here too: ahead of the hash
+	 * and the compression, which the response hooks run after. */
+	const store = request
+		? getAbsoluteRequestStoreFor(request)
+		: getAbsoluteRequestStore();
+	const page = store ? withLiveTopics(routed, store) : routed;
 
 	return withRenderSpan('render.response', { phase: 'response' }, () =>
 		cachedPageResponse(page, request, options)
