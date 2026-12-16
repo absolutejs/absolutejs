@@ -194,6 +194,36 @@ const isActionExpression = (
 	);
 };
 
+/* An inline action, as inlineActions.ts left it: `nextCapture(x, …)`, or a
+ * local holding one. */
+const addCapturedActions = (
+	source: TypeScript.SourceFile,
+	bindings: ActionBindings
+) => {
+	const importsCapture = source.statements.some(
+		(statement) =>
+			ts.isImportDeclaration(statement) &&
+			ts.isStringLiteral(statement.moduleSpecifier) &&
+			statement.moduleSpecifier.text === NEXT &&
+			/\bnextCapture\b/.test(
+				statement.importClause?.getText(source) ?? ''
+			)
+	);
+	if (!importsCapture) return;
+	bindings.named.add('nextCapture');
+	visit(source, (node) => {
+		if (
+			ts.isVariableDeclaration(node) &&
+			ts.isIdentifier(node.name) &&
+			node.initializer &&
+			ts.isCallExpression(node.initializer) &&
+			ts.isIdentifier(node.initializer.expression) &&
+			node.initializer.expression.text === 'nextCapture'
+		)
+			bindings.named.add(node.name.text);
+	});
+};
+
 const tagNameOf = (node: TypeScript.JsxAttribute) => {
 	const element = node.parent.parent;
 
@@ -253,6 +283,7 @@ export const rewriteFormActions = (
 	if (!/\.[jt]sx$/.test(path)) return text;
 	const source = parseSource(path, text);
 	const bindings = actionBindingsOf(path, source, project, actionModules);
+	addCapturedActions(source, bindings);
 	if (bindings.named.size === 0 && bindings.namespaces.size === 0)
 		return text;
 	const edits: TextEdit[] = [];

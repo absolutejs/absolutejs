@@ -33,6 +33,7 @@ import {
 	type RegisteredIsland,
 	routeGraphOf
 } from './fallback';
+import { extractInlineActions } from './inlineActions';
 import {
 	dirOf,
 	pathAliasesOf,
@@ -584,10 +585,17 @@ export type AppRouterInput = {
 
 export const planAppRouterConversion = ({
 	elysiaVersion,
-	files,
+	files: input,
 	frameworkVersion
 }: AppRouterInput): NextPlan => {
-	const findings: NextFinding[] = [];
+	const aliases = pathAliasesOf(
+		input.get('tsconfig.json') ?? input.get('jsconfig.json')
+	);
+	/* Inline server actions first: each becomes a function of a generated
+	 * 'use server' module, which the rest converts like any other. */
+	const inline = extractInlineActions(input, aliases);
+	const { files } = inline;
+	const findings: NextFinding[] = [...inline.findings];
 	const writes: Record<string, string> = {};
 	const deletes: string[] = [];
 	const copies: Record<string, string> = {};
@@ -603,12 +611,7 @@ export const planAppRouterConversion = ({
 	let dataFunctions = 0;
 	const routes: { methods: string[]; pattern: string; target: string }[] = [];
 	const routesDir = join(base, 'routes');
-	const sources: ProjectSources = {
-		aliases: pathAliasesOf(
-			files.get('tsconfig.json') ?? files.get('jsconfig.json')
-		),
-		files
-	};
+	const sources: ProjectSources = { aliases, files };
 
 	/* ---- The fallback: which routes render on the server only. */
 	const layoutsOver = (page: AppFile) =>
@@ -638,6 +641,10 @@ export const planAppRouterConversion = ({
 		const { blocker } = hoistAsyncPage(page.source, pageText);
 		const reasons = [
 			...(blocker ? [`the async page ${blocker}`] : []),
+			// The captured values are signed, which only the server can do.
+			...[...graph.modules]
+				.filter((path) => inline.modules.has(path))
+				.map((path) => `${path} binds inline server actions`),
 			...layouts
 				.filter((layout) => isAsyncLayout(layout))
 				.map((layout) => `the layout ${layout.source} is async`),
@@ -649,13 +656,6 @@ export const planAppRouterConversion = ({
 				)
 				.map((path) => `${path} has an async component`)
 		];
-		if (blocker === 'defines inline server actions')
-			findings.push({
-				file: page.source,
-				message:
-					"Inline `'use server'` functions: not converted yet. Move each to a `'use server'` module, which converts to form actions.",
-				severity: 'manual'
-			});
 		if (reasons.length === 0) continue;
 		serverOnlyRoutes.set(page.source, reasons);
 		for (const path of graph.modules) fallbackModules.add(path);
@@ -978,6 +978,10 @@ export const planAppRouterConversion = ({
 			''
 		].join('\n');
 	}
+
+	// The files the inline actions came from and went to, outside app/.
+	for (const path of [...inline.generated, ...inline.modules])
+		if (!moved.has(path)) writes[path] ??= files.get(path) ?? '';
 
 	// next/* imports elsewhere in the project.
 	for (const [path, text] of files) {

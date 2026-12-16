@@ -133,7 +133,7 @@ actions. Never React Server Components — see `docs/WHY_NO_RSC.md`.
 | async component below a page, async layout, async page that returns early or calls hooks | the route renders on the server only (`client = 'none'`, `load = nextServerOnlyLoad(ROUTE)`), its server components as they were — see "The fallback" |
 | layout reading `params` | reported (layouts get only `children`) |
 | `'use server'` modules | form actions — see "Server actions" |
-| inline `'use server'` functions | reported (move them to a `'use server'` module) |
+| inline `'use server'` functions | moved to a generated `'use server'` module, captures bound and signed — see "Server actions" |
 | parallel `@slot`, intercepting `(.)`, `template.tsx`, `global-error` | reported |
 | `revalidatePath`/`revalidateTag`/`refresh` | pages render on each request; inside an action called from the browser, the page refreshes in place |
 | `'use cache'` | reported (no counterpart yet) |
@@ -188,9 +188,20 @@ Built 2026-12-15. A `'use server'` module stays where it is and runs only on the
 - **Revalidation.** `revalidatePath`, `revalidateTag`, `updateTag` and `refresh` mark the running
   action, and the stand-in refreshes the page in place (`invalidate()`) after it.
 
-Limits: an action's result reaches the browser as JSON; inline `'use server'` functions (closures
-over a component's scope) are reported; a module's default export has no name to route and is
-reported.
+- **Inline actions.** A `'use server'` function inside a server component moves to a generated
+  `'use server'` module beside its file (`page.actions.ts`), with what it captured from the
+  component as its first parameters (typed as they were where the type is global; `any`
+  otherwise, named in the finding). Where it was, `const remove = nextCapture(removeAction, id)`
+  (`@absolutejs/absolute/next`) binds the captured values, signed with `ABSOLUTE_SECRET` for that
+  action, as Next binds and encrypts them: the browser can neither change them nor move them to
+  another action (403). The module then converts like any other, and a route with one renders on
+  the server only, since only the server can sign. Imports only the action used leave the page.
+  Next's captures are encrypted as well as signed; here they are signed only, so they are
+  readable in the page.
+
+Limits: an action's result reaches the browser as JSON; an inline action that uses something
+declared at the top of its file (other than an import), or a function or class of its
+component, is reported; a module's default export has no name to route and is reported.
 
 ## How we know it works
 
