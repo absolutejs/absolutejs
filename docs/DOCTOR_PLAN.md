@@ -4,7 +4,7 @@ The first rollout will give AbsoluteJS and standalone Bun projects the same way 
 
 ## Implementation status
 
-[Doctor 0.1.0](https://github.com/absolutejs/doctor) implements the standalone metadata checks. Install it with `bun add -d @absolutejs/doctor` and run `bun run absolute-doctor --list`. With Queue installed, `bun run absolute-doctor --queue --json` checks the package contract and peer requirements. Doctor 0.2 adds executable providers. The framework adapter combines both sets of checks and retains the original command through `--framework-only`. Doctor 0.3 grants build access to a single selected provider. Compute 0.12 checks native tasks and compares signatures on request. Queue remains on manifest checks until phase 4.
+[Doctor 0.1.0](https://github.com/absolutejs/doctor) implements the standalone metadata checks. Install it with `bun add -d @absolutejs/doctor` and run `bun run absolute-doctor --list`. With Queue installed, `bun run absolute-doctor --queue --json` checks the package contract and peer requirements. Doctor 0.2 adds executable providers. The framework adapter combines both sets of checks and retains the original command through `--framework-only`. Doctor 0.3 grants build access to a single selected provider. Compute 0.12 checks native tasks and compares signatures on request. Queue 0.10.5 checks settings and selected store factories in JavaScript and TypeScript source. Both providers work through the shared host without package-specific switches.
 
 ## Target user experience
 
@@ -65,8 +65,23 @@ Provider runner in Doctor. Require its conformance tests to pass against the pac
 
 ### 4. Queue proves reuse
 
-- [ ] Reuse Queue's published settings schema and store contract. Check only available evidence for concurrency, worker mode and selected adapter. Never assume Redis or Postgres. Unknown runtime wiring stays unverified. No job claims, enqueues, worker startup or live probes.
-- [ ] Test memory, Postgres and Redis fixtures, worker-disabled apps and dynamic settings. Install Compute and Queue together, break one and prove focused checks stay independent. Keep provider-specific conditionals out of the engine.
+- [x] Reuse Queue's published settings schema and store contract. Check only available evidence for concurrency, worker mode and selected adapter. Never assume Redis or Postgres. Unknown runtime wiring stays unverified. No job claims, enqueues, worker startup or live probes.
+- [x] Test memory, Postgres and Redis fixtures, worker-disabled apps and dynamic settings. Install Compute and Queue together, break one and prove focused checks stay independent. Keep provider-specific conditionals out of the engine.
+
+The [Queue provider](https://github.com/absolutejs/queue/commit/d973d8f) checks direct imports and simple local bindings without evaluating application modules. Findings describe source calls, which can include inactive branches. A declared factory contract cannot establish database connectivity or worker liveness. Run `bun run build`, `bun run test:doctor` and `bun tests/doctor.mjs --framework` in Queue for packed coverage using the published adapters and Compute 0.12.
+
+The [trusted publisher](https://github.com/absolutejs/queue/actions/runs/49708117394) built Queue with Bun 1.4.2. The local Bun 1.4.4 and public bundles differed. Both CLI suites passed again with `QUEUE_TARBALL` pointing to the public 0.10.5 tarball after verifying its SHA-512 against npm.
+
+#### Local performance sample
+
+Standalone Doctor 0.3.0, Queue 0.10.5, Bun 1.4.4 on Linux x64. Five fresh `absolute-doctor --json` processes per fixture, default scope, with a 512 MiB memory cap and CPU quota of 235%. First invocation and median of the next four are shown separately. Filesystem caches were left intact. GNU time reports maximum RSS for an individual process, so this value excludes concurrent memory in other processes.
+
+| Fixture | First | Repeat median | Maximum RSS |
+| --- | ---: | ---: | ---: |
+| Queue and Elysia, one memory store call | 380 ms | 370 ms | 70,988 KiB |
+| Same plus 200 direct packages without providers and 1,000 additional 2 KiB TypeScript files | 360 ms | 360 ms | 74,084 KiB |
+
+These figures include CLI startup. Additional providers and files with actual Queue imports would add work.
 
 ### 5. Repairs and adoption
 
