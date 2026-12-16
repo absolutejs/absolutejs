@@ -517,6 +517,74 @@ old file:
 await api.post('/api/todos', { body, invalidate: true });
 ```
 
+## Cached data: `cached()`
+
+The data a page shows can be kept across requests, with the same tags:
+
+```ts
+import { cached, cacheTag, revalidateTag } from '@absolutejs/absolute';
+
+const getPosts = cached(async (author: string) => {
+	cacheTag('posts', `author:${author}`);
+	return db.posts.by(author);
+});
+
+// a page, a loader, a handler: anything
+const posts = await getPosts('ada');
+
+// after a change
+await revalidateTag('author:ada');
+```
+
+- **Keyed on the arguments.** `getPosts('ada')` and `getPosts('bob')` are
+  kept apart; objects are compared by content, not by key order.
+  Arguments must be values (strings, numbers, plain objects, arrays,
+  dates, maps, sets), not functions.
+- **Kept until a tag is revalidated.** Tags come from the `tags` option
+  and from `cacheTag()` calls inside the function. Give `revalidate:
+  seconds`, or call `cacheLife(seconds)` (or `'minutes'`, `'hours'`,
+  `'days'` …) inside the function, to also drop it after a time.
+- **One invalidation for everything.** A page that reads a cached value
+  carries its tags as if it had called `cacheTag()` itself, so
+  `revalidateTag('author:ada')` drops the value, re-renders the
+  pre-rendered pages that showed it, and with live pages on refreshes the
+  open ones.
+- **Safe under concurrency.** Calls with the same arguments while one is
+  being computed share it. A value computed while one of its tags was
+  revalidated is returned but not kept, since it may have read the data
+  from before. A function that throws is not cached.
+- **Where it is kept.** In memory, at most 5000 values per process, least
+  recently used dropped first. The workers of a clustered server keep
+  their own copies and hear each other's revalidations. Machines that
+  share no memory register a shared store, which is then the only copy:
+
+  ```ts
+  import { redisDataCacheStore, registerDataCacheStore } from '@absolutejs/absolute';
+
+  registerDataCacheStore(redisDataCacheStore(new Bun.RedisClient()));
+  ```
+
+  Values in a store must be what a server action can return (JSON, dates,
+  maps, sets, big integers, typed arrays). Any `{ get, set,
+  invalidateTags }` object works as a store.
+- **Name it** with `key: '…'` when two cached functions could have the
+  same source (a factory that closes over different values), or when a
+  store is shared between deployments whose code differs. By default a
+  cached function is named by a hash of its source.
+- **Next.js apps.** In a converted app, `unstable_cache` from
+  `next/cache` is `cached()` (keyed on its key parts and the function's
+  source), and `cacheTag`/`cacheLife` inside it describe the cached
+  value, as in Next.
+
+### Seeing it: the dev toolbar's Cache panel
+
+In dev, the toolbar's **Cache** tab shows, for the page it is on: the
+tags the page declared, each `cached()` value it read and whether it was
+kept or computed this time, what it read from the request (`cookies()`,
+`headers()`), what production does with the page because of that (a page
+that reads a cookie is rendered per request even if listed in
+`static.routes`), and the calls that bring it up to date.
+
 ## Live pages: every open page, not only the one that asked
 
 `invalidate()` refreshes the page that made the change. Turn on live pages

@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Elysia } from 'elysia';
 import { isPrerendering } from '../utils/isPrerendering';
+import { isDevelopmentRuntime } from '../utils/runtimeMode';
 import { currentCacheScope } from './cacheScope';
 import { withLiveTopics } from './livePages';
 import { filenameToRoute } from './prerenderPaths';
@@ -194,7 +195,8 @@ export const recordRequestRead = (
 	what: string
 ) => {
 	store.isPrerenderCapture ??= wantsCacheTags(store.request);
-	if (!store.isPrerenderCapture) return;
+	// In dev, for the toolbar's Cache panel (dev/cacheInspector.ts).
+	if (!store.isPrerenderCapture && !isDevelopmentRuntime()) return;
 	const reads = store.requestReads ?? new Set<string>();
 	reads.add(what);
 	store.requestReads = reads;

@@ -1,4 +1,5 @@
 import { Elysia } from 'elysia';
+import { cacheTraceFor, recordCacheTrace } from './cacheInspector';
 import { noteDevRequestEnd, noteDevRequestStart } from './devActivity';
 
 // Dev-only request inspector. A named plugin whose request/afterResponse
@@ -64,6 +65,10 @@ export const requestInspector = new Elysia({
 	name: 'absolute-request-inspector'
 })
 	.get('/__absolute/requests', () => requestLog())
+	// The dev toolbar's Cache panel, for the page it is on.
+	.get('/__absolute/cache', ({ query }) =>
+		cacheTraceFor(typeof query.path === 'string' ? query.path : '/')
+	)
 	.onRequest(({ request }) => {
 		// Also the dev server's "am I busy?" signal — background boot work
 		// (the module prewarm) pauses while requests are in flight.
@@ -79,6 +84,8 @@ export const requestInspector = new Elysia({
 		// Skip the inspector's own introspection traffic (observer effect).
 		if (path.startsWith('/__absolute')) return;
 		const entry = pending.get(request);
+		if (classify(path) === 'page' && request.method === 'GET')
+			recordCacheTrace(request, path);
 		const log = requestLog();
 		log.push({
 			at: Date.now(),

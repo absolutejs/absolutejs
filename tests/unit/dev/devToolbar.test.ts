@@ -208,3 +208,59 @@ describe('where it does not belong', () => {
 		expect(devToolbarWanted(window)).toBe(true);
 	});
 });
+
+describe('the Cache panel', () => {
+	test("shows the page's tags, its cached reads and what brings it up to date", async () => {
+		window.localStorage.setItem(
+			'absolute:devtoolbar',
+			JSON.stringify({ open: true, panel: 'cache' })
+		);
+		const asked: string[] = [];
+		globalThis.fetch = Object.assign(
+			async (input: RequestInfo | URL) => {
+				asked.push(String(input));
+
+				return new nativeResponse(
+					JSON.stringify({
+						clears: [
+							"revalidateTag('posts')",
+							"revalidatePath('/blog')"
+						],
+						data: [
+							{
+								key: 'getPosts',
+								ms: 3,
+								outcome: 'hit',
+								tags: ['posts']
+							}
+						],
+						path: '/blog',
+						reads: [],
+						rendering:
+							'Can be pre-rendered: it reads nothing from the request.',
+						tags: ['posts']
+					}),
+					{ headers: { 'content-type': 'application/json' } }
+				);
+			},
+			{ preconnect: nativeFetch.preconnect }
+		);
+		try {
+			installDevToolbar();
+			const root = document.querySelector(HOST)?.shadowRoot;
+			await Bun.sleep(20);
+			const text = root?.querySelector('[data-body]')?.textContent ?? '';
+			expect(
+				asked.some((url) => url.includes('/__absolute/cache?path='))
+			).toBe(true);
+			expect(text).toContain('Can be pre-rendered');
+			expect(text).toContain('posts');
+			expect(text).toContain('getPosts');
+			expect(text).toContain('kept');
+			expect(text).toContain("revalidateTag('posts')");
+		} finally {
+			globalThis.fetch = nativeFetch;
+			window.localStorage.removeItem('absolute:devtoolbar');
+		}
+	});
+});
