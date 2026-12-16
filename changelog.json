@@ -5,6 +5,78 @@
 		{
 			"changes": [
 				{
+					"detail": "`basePath` assumed a proxy in front that strips the prefix. Started directly, or behind a proxy that passes the path through, the app answered 404 for its own URLs: the page asked for `/docs/react/indexes/…` and only `/react/indexes/…` was served. A request under the prefix is now served without it, so the app works both ways, as a Next.js app with `basePath` does on its own. A stripping proxy sees no change. The prefix is stripped once (a route of the app's own at `/docs/intro` under `basePath: '/docs'` is reached as `/docs/docs/intro`), and before every other hook, so the request log and rate limit see each request once.",
+					"kind": "fixed",
+					"summary": "An app with `basePath` answers its own prefixed URLs, with or without a stripping proxy"
+				},
+				{
+					"detail": "`absolute dev` loaded a `.js` module with Bun's `js` loader, so a component written as JSX in a `.js` file (`components/Pixel.js` returning `<div>`) failed to render with \"Unexpected <\". The production build and Next.js both accept it. Dev now parses `.js` as JSX, which is Bun's own default; `.mjs` and `.cjs` stay plain JavaScript.",
+					"kind": "fixed",
+					"summary": "`absolute dev` renders JSX written in `.js` files, as the production build does"
+				},
+				{
+					"detail": "An imported image (`import hero from './hero.jpg'`, then `<Image src={hero}>`) is a path Bun writes relative to the importing chunk (`./hero-x1.jpg`), and the optimizer answered 404 for it, so the image never showed. The optimizer URL now names the file at the build root, where Bun emits it and where it is served. The change is in the shared `buildOptimizedUrl`, so React, Vue, Svelte and Angular's `Image` all get it, and server and client render the same URL.",
+					"kind": "fixed",
+					"summary": "`Image` with an imported image file no longer 404s at the optimizer"
+				},
+				{
+					"detail": "`<Image src=\"/logo.svg\">` pointed the browser at the image optimizer, which accepts only raster formats and answered 404, so the image never showed. React, Vue, Svelte and Angular's `Image` now serve an SVG, a `data:` URL or a `blob:` URL as written, with no `srcset`, as Next.js's `<Image>` does. A shared `servedAsIs(src, unoptimized)` in `@absolutejs/absolute/image` decides it for all four.",
+					"kind": "fixed",
+					"summary": "`Image` serves SVG, `data:` and `blob:` sources as written instead of a 404 from the optimizer"
+				},
+				{
+					"detail": "A React island rendered on the server had every leading `<script>` and `<style>` stripped from its markup, meant for the resources React hoists to the head. An island whose first child was its own inline script (a theme switcher's no-flash script) or a plain `<style>` lost it, so the island's markup differed from what it rendered in the browser and hydration failed (React error 418). Only what React hoists is stripped now: `<script async src>`, a `<style>` with `data-precedence`, and leading `<link>`, `<meta>` and `<title>` tags.",
+					"kind": "fixed",
+					"summary": "A React island keeps an inline script or style it renders first, instead of failing to hydrate"
+				},
+				{
+					"detail": "A converted Next.js app keeps its Next.js libraries (`@prismicio/next`, `next-seo` and the like), and those import `next/router`, `next/link` and the rest themselves. The converter rewrites only the app's own imports, so the libraries reached Next's real modules, where `useRouter()` is `null` outside Next, and pages threw `null is not an object (evaluating 'router.basePath')`. When the project no longer depends on `next`, builds now point a dependency's `next/*` imports at the framework's counterparts. New entries give those the shapes Next's modules have: `@absolutejs/absolute/next/link` (the prefetching `Link`, taking Next's `href`/`as` objects and `prefetch={false}`), `next/image`, `next/script` and `next/head` (children render in place; React 19 hoists them into the head). An API route's `req` is a Node readable stream (already ended, its body in `req.body`, as Next's is after its body parser), since libraries tell a Node request from a Fetch one that way: graphql-yoga called `req.headers.get()` on the plain object and every request failed. Its `res` is an event emitter (`on`, `once`, `finish` and `close` when it ends) with ServerResponse's `writeHead(status, reason, headers)` and byte `write`s, for libraries that write the response themselves. A route answers once its response is sent, as in Next, even if the handler's promise never settles (next-connect's does not when the matched handler sends without calling `next()`, so every next-connect route hung); `json`, `send` and `redirect` end through `res.end`, so middleware that replaces it (a session committing its cookie) sees the response; and `res.getHeader('Set-Cookie')` reads back as a list. Separately, `rehackt` (how Apollo Client loads React) resolved to React's file by absolute path, which slipped past the browser build's `react` external and bundled a second React, so every Apollo hook threw \"Cannot read properties of null (reading 'useContext')\"; it now stays external.",
+					"kind": "fixed",
+					"summary": "Next.js libraries in a converted app use the framework's `next/*` modules; Apollo no longer bundles a second React"
+				},
+				{
+					"detail": "Running the converter over every Pages Router example in Next.js 16.5.2 turned up these, now fixed. A custom `_document` rendered an empty page: the published `next/*` entries are bundled separately, so each carried its own copy of the React context `<Main />` reads, and the same split hid the route from `usePathname()`; those contexts now live in one shared registry. `export { getStaticProps }` with no `from` (a re-export of a local or imported function) produced `import … from undefined`. A Babel config that is only `next/babel` is removed, and any other is reported as a manual step naming its plugins, since Bun does not run Babel. A literal `i18n` in `next.config` reaches the data functions (`locale`, `locales`, `defaultLocale`), filters `getStaticPaths` to the default locale, and sets them on `useRouter()`, on pages with no data function too: `NextRouter`, `NextRouteInfo` and `NextRouteProp` gain `locale`, `locales` and `defaultLocale`, `nextRouteLoad` passes them to the data functions, and `withNextPage` takes the config's `i18n` as a fourth argument for a page with no data function. `styled-jsx/css` imports become `@absolutejs/absolute/next/styled-jsx-css` (`css`, `css.global`, `css.resolve`). Sass and Less `@import`/`@use` resolve `~pkg/file` and bare package paths from `node_modules`, as webpack's loaders did. In the App Router, a page whose server modules import a Node built-in (`fs`, `path`, `node:*`) or `server-only` now renders on the server only (`client = 'none'`, its client components as islands), as it does in Next; hydrating it ran `fs` in the browser. An App Router layout's `styled-jsx` registry (`createStyleRegistry`, `<StyleRegistry>`) converts to `@absolutejs/absolute/next/styled-jsx`, an empty registry that renders its children, since a converted `<style jsx>` renders where it stands; the build failed on the unresolved `styled-jsx`. Tailwind's `content` and Panda's `include` globs follow `app/` as well as `pages/` to `routes/`, and `panda.config` is rewritten as `tailwind.config` was: scanning the old folder found no class names, so Panda generated no utilities and the page rendered unstyled.",
+					"kind": "fixed",
+					"summary": "Next.js conversion: custom `_document`, re-exported data functions, Babel configs, `i18n` locales, `styled-jsx/css`, `~` style imports",
+					"symbols": [
+						"NextRouteInfo",
+						"NextRouteProp",
+						"NextRouter",
+						"nextRouteLoad",
+						"withNextPage"
+					]
+				},
+				{
+					"detail": "A prefetch that failed on the network was meant to resolve to a status-0 response, but it built one with `new Response(null, { status: 0 })`, which browsers reject (they allow 200–599; Bun, where the tests ran, allows 0). The prefetch rejected instead and the page logged \"Failed to construct 'Response': The status provided (0) is outside the range [200, 599]\". It now resolves to `Response.error()`, the standard network-error response.",
+					"kind": "fixed",
+					"summary": "A failed prefetch no longer throws \"The status provided (0) is outside the range\" in the browser"
+				},
+				{
+					"kind": "changed",
+					"summary": "Protect dynamic imports and track matching entries in customized alias tables with Doctor 0.12."
+				},
+				{
+					"detail": "Production builds minified React's vendor bundle for whitespace only, because renaming identifiers across its split chunks once made Bun emit an export named `__INVALID__REF__` and compiled executables stopped hydrating (#73). That no longer happens on the Bun AbsoluteJS ships with: the compile suite and the packed-executable acceptance pass fully minified. React is now minified fully: `react-dom_client.js` goes from 466 KB (95 KB gzipped) to 211 KB (67 KB gzipped), and a simple converted Next.js page loads 83 KB of JavaScript gzipped, where `next start` serves the same page with 96 KB.",
+					"kind": "fixed",
+					"summary": "Production builds minify React fully (react-dom 95 KB → 67 KB gzipped)"
+				},
+				{
+					"detail": "On a React page that hydrates, `<Script strategy=\"afterInteractive\">` (the default) rendered a live `defer` tag in place, so it ran before hydration. A third-party snippet that inserts its own script before the document's first `<script>` (Meta's pixel, Hotjar, the old Google Analytics tag) then put that script inside React's tree: hydration claimed the foreign element, failed on the tag left over (React error 418), rendered the page again on the client and ran the script a second time. The tag now renders inert on the server as well as the client and runs after hydration, which is when Next.js runs it. `beforeInteractive` stays live, and a page that never hydrates (`client = 'none'`) keeps the live tag. Vue, Svelte and Angular already render scripts into the head, out of the hydrated tree.",
+					"kind": "fixed",
+					"summary": "React `<Script>` runs `afterInteractive` scripts after hydration, so a tag that inserts scripts no longer breaks it"
+				},
+				{
+					"detail": "The CSS a React file route imports (its own, its layouts', a converted Next app's `_app`) is built to `<Page>BundledCSS`, but a React page writes its own `<head>` and nothing linked that file, so in production the page rendered unstyled (dev's on-demand page build did link it, which hid the gap). File routes now add `<link rel=\"stylesheet\">` for it to the head. Separately, with code splitting Bun writes a stylesheet several pages import once, named after the first, and the manifest was keyed by file name, so the other pages had no `<Page>BundledCSS` at all; the build now reads which stylesheet each page uses from Bun's metafile and keys it under every page that imports it.",
+					"kind": "fixed",
+					"summary": "React file routes link the CSS they import in production, including a stylesheet several pages share"
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.20.0-beta.528"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Detect preset drift and reconcile tracked aliases with Doctor 0.11."
 				}
