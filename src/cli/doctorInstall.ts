@@ -1,5 +1,4 @@
 import {
-	copyFileSync,
 	lstatSync,
 	mkdtempSync,
 	mkdirSync,
@@ -9,12 +8,14 @@ import {
 	rmSync,
 	writeFileSync
 } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, sep } from 'node:path';
+import { installDirectories, locks, stageInputs, stat } from './doctorStage';
 import { DoctorError, type Repair } from '@absolutejs/doctor';
 import { typeGraphCoherence, type TypeGraphReport } from './typeGraphCoherence';
 
 type Plan = NonNullable<ReturnType<typeof typeGraphCoherence.planTypeGraph>>;
-const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+
 const regular = (path: string) => {
 	const file = stat(path);
 
@@ -31,116 +32,163 @@ const installDependencies = (cwd: string) =>
 		stdout: 'ignore'
 	}).success;
 
-const replaceManifest = (
-	plan: Plan,
-	backup: string,
-	expected: string,
-	next: string
-) => {
-	const { path } = plan;
-	const tmp = join(backup, 'next.json');
-	writeFileSync(tmp, next, { flag: 'wx', mode: lstatSync(path).mode });
-	if (!regular(path) || readFileSync(path, 'utf8') !== expected)
-		throw new Error('Manifest changed');
-	renameSync(tmp, path);
+type Swap = {
+	live: string;
+	saved: string;
+	fresh: string;
+	displaced: boolean;
+	activated: boolean;
 };
-
-const tryRestore = (restore: () => void) => {
+const restore = (swap: Swap) => {
 	try {
-		restore();
+		if (swap.activated) renameSync(swap.live, swap.fresh);
+		if (!swap.displaced) return true;
+		if (stat(swap.live)) return false;
+		renameSync(swap.saved, swap.live);
 
 		return true;
 	} catch {
 		return false;
 	}
 };
-// A forced install can prune an empty node_modules or scope directory before it fails.
-const restoreParent = (path: string) => {
-	const missing: string[] = [];
-	let dir = dirname(path);
-	while (!stat(dir)) {
-		if (basename(dir) !== 'node_modules' && !basename(dir).startsWith('@'))
-			throw new Error('Original package parent missing');
-		missing.unshift(dir);
-		dir = dirname(dir);
+const activate = (swap: Swap) => {
+	if (stat(swap.live)) {
+		renameSync(swap.live, swap.saved);
+		swap.displaced = true;
 	}
-	if (realpathSync(dir) !== dir) throw new Error('Destination changed');
-	for (const parent of missing) mkdirSync(parent);
-};
-const restoreCopies = (moved: Map<string, string>) =>
-	Array.from(moved, ([path, source]) =>
-		tryRestore(() => {
-			restoreParent(path);
-			if (stat(path)) throw new Error('Destination changed');
-			renameSync(source, path);
-		})
-	).every(Boolean);
-const backupInputs = (plan: Plan, backup: string) => {
-	copyFileSync(plan.path, join(backup, 'package.json.original'));
-	for (const name of ['bun.lock', 'bun.lockb']) {
-		const lock = join(plan.root, name);
-		if (stat(lock)) copyFileSync(lock, join(backup, `${name}.original`));
+	if (stat(swap.fresh)) {
+		renameSync(swap.fresh, swap.live);
+		swap.activated = true;
 	}
 };
-const stageCopies = (
-	paths: string[],
-	backup: string,
-	moved: Map<string, string>
+
+const changesFor = (
+	plan: Plan,
+	stage: string,
+	modules: string[],
+	backup: string
 ) => {
-	for (const dir of paths) {
-		if (!stat(dir)?.isDirectory() || realpathSync(dir) !== dir)
-			throw new Error('Package changed');
-		const saved = join(backup, `copy-${moved.size}`);
-		renameSync(dir, saved);
-		moved.set(dir, saved);
+	const { root, path, before, after } = plan;
+	const files = [
+		...modules,
+		...locks.map((name) => join(root, name)),
+		...(before === after ? [] : [path])
+	];
+
+	return files.map((live, index): Swap => {
+		const fresh = join(stage, relative(root, live));
+		if (
+			realpathSync(dirname(live)) !== dirname(live) ||
+			realpathSync(dirname(fresh)) !== dirname(fresh)
+		)
+			throw new DoctorError('Linked install target.');
+		const entry = stat(fresh);
+		if (
+			entry &&
+			!(modules.includes(live) ? entry.isDirectory() : regular(fresh))
+		)
+			throw new DoctorError('Unexpected staged output.');
+
+		return {
+			activated: false,
+			displaced: false,
+			fresh,
+			live,
+			saved: join(backup, String(index))
+		};
+	});
+};
+
+const validateGraph = (plan: Plan, stage: string, modules: string[]) => {
+	const cwd = realpathSync(process.cwd());
+	const project = modules.includes(join(cwd, 'node_modules'))
+		? join(stage, relative(plan.root, cwd))
+		: stage;
+	const report = typeGraphCoherence.inspectTypeGraph(project, plan.targets);
+	if (
+		report.unresolved.length ||
+		typeGraphCoherence.duplicateTypeGraphPackages(report).length
+	)
+		throw new DoctorError(
+			'The staged install still has unresolved or duplicate package identities. Kept the live installation.'
+		);
+};
+
+const prepareInstall = (
+	plan: Plan,
+	stage: string,
+	install: typeof installDependencies
+) => {
+	const { root, after, before, paths } = plan;
+	const { modules, verify } = stageInputs(root, stage, paths);
+	const manifest = join(stage, 'package.json');
+	if (readFileSync(manifest, 'utf8') !== before)
+		throw new DoctorError('Project manifest changed.');
+	if (before !== after) writeFileSync(manifest, after);
+	if (!install(stage))
+		throw new DoctorError(
+			`${installCommand} failed in staging. The live installation was not replaced.`
+		);
+	if (
+		!stat(join(stage, 'node_modules'))?.isDirectory() ||
+		!locks.some((name) => regular(join(stage, name))) ||
+		readFileSync(manifest, 'utf8') !== after
+	)
+		throw new DoctorError(
+			'Incomplete staged installation. Check the Bun lockfile and install settings.'
+		);
+	validateGraph(plan, stage, modules);
+	verify();
+
+	return modules;
+};
+
+// Save each original by rename, then reverse every completed move if a later one fails.
+export const activateInstall = (swaps: Swap[]) => {
+	try {
+		swaps.forEach(activate);
+
+		return 'applied';
+	} catch {
+		return swaps.reverse().map(restore).every(Boolean)
+			? 'reverted'
+			: 'incomplete';
 	}
 };
+
 const applyPlan = (plan: Plan, install: typeof installDependencies) => {
-	const { root, path, before, after, paths } = plan;
-	const backup = mkdtempSync(join(root, '.absolute-doctor-'));
-	const moved = new Map<string, string>();
-	let edited = false;
-	let started = false;
+	const transaction = realpathSync(
+		mkdtempSync(join(tmpdir(), 'absolute-doctor-install-'))
+	);
+	const stage = join(transaction, 'project');
+	const backup = join(transaction, 'backup');
+	let retain = false;
 	try {
-		backupInputs(plan, backup);
-		if (before !== after) replaceManifest(plan, backup, before, after);
-		edited = before !== after;
-		stageCopies(paths, backup, moved);
-		started = true;
-		if (!install(root)) throw new Error('Installation failed');
-	} catch {
-		const copies = restoreCopies(moved);
-		const restored =
-			(!edited ||
-				tryRestore(() =>
-					replaceManifest(plan, backup, after, before)
-				)) &&
-			copies;
-		if (restored && !started)
-			rmSync(backup, { force: true, recursive: true });
-		throw new DoctorError(
-			[
-				started
-					? `${installCommand} failed. Installation may be partial. Check bun.lock, bun.lockb and node_modules.`
-					: 'Could not stage dependency repair.',
-				restored
-					? 'Doctor restored its own edits.'
-					: 'Some paths changed. Doctor preserved conflicting edits.',
-				`Affected paths ${[path, ...paths].join(', ')}`,
-				started || !restored
-					? `Original files and any unrestored copies are in ${
-							backup
-						}.`
-					: ''
-			].join(' ')
+		if (
+			transaction.startsWith(plan.root + sep) ||
+			lstatSync(transaction).dev !== lstatSync(plan.root).dev
+		)
+			throw new DoctorError(
+				'Set TMPDIR to a directory outside the project on the same filesystem.'
+			);
+		mkdirSync(stage);
+		mkdirSync(backup);
+		const modules = prepareInstall(plan, stage, install);
+		const swaps = changesFor(plan, stage, modules, backup);
+		writeFileSync(
+			join(backup, 'paths.json'),
+			JSON.stringify(swaps.map((s) => s.live))
 		);
-	}
-	try {
-		rmSync(backup, { force: true, recursive: true });
-	} catch {
+		const result = activateInstall(swaps);
+		if (result === 'applied') return;
+		retain = result === 'incomplete';
 		throw new DoctorError(
-			`Installed dependencies. Inspect leftover backup ${backup}`
+			retain
+				? `Could not restore every path. Inspect ${backup} and paths.json.`
+				: 'Could not activate the staged install. Restored previous paths.'
 		);
+	} finally {
+		if (!retain) rmSync(transaction, { force: true, recursive: true });
 	}
 };
 
@@ -164,10 +212,16 @@ export const repairTypeGraph = (
 	const status: Repair['status'] = options.install
 		? permittedStatus
 		: 'skipped';
-	const locks = ['bun.lock', 'bun.lockb'].map((name) => join(root, name));
-	if (!regular(path) || locks.some((lock) => stat(lock) && !regular(lock)))
+	const lockPaths = locks.map((name) => join(root, name));
+	if (
+		!regular(path) ||
+		lockPaths.some((lock) => stat(lock) && !regular(lock))
+	)
 		throw new DoctorError(`Unsafe manifest or lockfile. Check ${root}`);
 	const result: Repair[] = [];
+	if (options.install)
+		for (const target of [...installDirectories(root), ...lockPaths])
+			result.push({ action: 'Stage dependency output', status, target });
 	if (changes.length)
 		result.push({
 			action: `Align overrides ${changes.join(', ')}`,
@@ -177,7 +231,7 @@ export const repairTypeGraph = (
 	for (const target of paths)
 		result.push({ action: 'Replace stale package', status, target });
 	result.push({
-		action: `Run ${installCommand} and refresh lockfile. Lifecycle scripts are disabled.`,
+		action: `Stage ${installCommand} and replace lockfiles and dependency trees on success. Lifecycle scripts are disabled.`,
 		status,
 		target: root
 	});

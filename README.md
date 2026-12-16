@@ -158,8 +158,20 @@ Doctor runs `bun install --force --ignore-scripts`. It can download packages
 but skips lifecycle hooks in the project, workspaces and trusted dependencies.
 If a package needs a setup script, review it and run it separately. Doctor
 still evaluates trusted configuration and diagnostic providers.
-If installation fails, Doctor tries to restore its own edits and reports the
-backup location. Check the lockfile and installed packages before retrying.
+
+Starting with beta.518, Doctor installs in a temporary project first. If Bun
+fails, your live manifest, lockfiles and dependency directories stay in place.
+Doctor checks the staged dependency graph and checks for concurrent edits
+before swapping the outputs. A successful repair replaces dependency trees,
+so keep custom files outside `node_modules`. If a swap fails, Doctor attempts
+to restore the previous paths and reports the backup location if recovery
+is incomplete.
+
+Allow space for a fresh install. The temporary directory must be outside the
+project on the same filesystem. Doctor stops for unsupported layouts such
+as linked dependency directories, negated workspace globs or local packages
+outside the install root. Close other installers before running a repair.
+The multi-path swap cannot guarantee recovery from a power loss or forced exit.
 
 Standalone Bun projects can use [absolute-doctor](https://github.com/absolutejs/doctor).
 

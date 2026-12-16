@@ -6,6 +6,42 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Doctor now stages dependency repairs and checks the result before replacing project lockfiles and dependency directories. A failed Bun install leaves the live installation in place."
+				},
+				{
+					"kind": "added",
+					"summary": "`useFormAction` (React, Vue, Angular) and Svelte's `formAction` take a converted Next.js server action as well as a `form` route's path: `useFormAction(createTodo)` posts to the action's route, and `data` is the action's result, typed from the action, with its `Date`s and `Map`s.",
+					"symbols": [
+						"formAction",
+						"useFormAction"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "In a converted Next.js app, `<form action={serverAction}>` where React runs in the browser stays as written: the stand-in carries React's `$$FORM_ACTION`, so the form posts to the action's route before hydration and without JavaScript, and React calls the action once hydrated (`useFormStatus`, the form reset). `useActionState` keeps its result across a submission without JavaScript: pages and React islands render and hydrate with React's `formState`."
+				},
+				{
+					"kind": "changed",
+					"summary": "A converted Next.js app's `cookies()` (`@absolutejs/absolute/next/headers`) sets and deletes in a server action or a route handler: each change is a `Set-Cookie` on the answer, through a redirect too, and reads after it see it. Outside one, `set` and `delete` throw, as in Next.",
+					"symbols": [
+						"cookies"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "A converted Next.js app's server actions keep what JSON cannot hold in arguments, results, bound arguments and captured values (`undefined`, `Date`, `Map`, `Set`, `BigInt`, `NaN`, `URL`, `RegExp`, typed arrays, and files as arguments); an inline action's captured values are encrypted with a key from `ABSOLUTE_SECRET` rather than only signed, so the page cannot read them; and a page's actions run one at a time in the order called, as in Next.",
+					"symbols": [
+						"nextServerActions"
+					]
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.20.0-beta.518"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Doctor dependency repairs now skip project, workspace and trusted dependency lifecycle scripts. Run any required setup separately after review."
 				},
 				{

@@ -95,7 +95,25 @@ Validated the local repair engine on Linux, macOS and Windows. Package selection
 
 From beta.517, `absolute doctor --fix --install` uses `bun install --force --ignore-scripts`. Preview and execution share the same argument list. There is no fallback that enables scripts. Packages requiring lifecycle setup may need a separate, reviewed step. Framework configuration and diagnostic providers still execute as trusted code.
 
-In a disposable project with a workspace and a trusted local dependency, ordinary forced installs ran the fixture hooks on Bun 1.4.4 and 1.4.5+absolute.2. The same installs with script suppression created a lockfile and installed the dependency without producing hook markers. A missing local dependency exercised failure recovery. Doctor restores its original manifest and displaced copies where safe and retains a backup on failure. Bun can still leave other package and lockfile changes.
+In a disposable project with a workspace and a trusted local dependency, ordinary forced installs ran the fixture hooks on Bun 1.4.4 and 1.4.5+absolute.2. The same installs with script suppression created a lockfile and installed the dependency without producing hook markers. A missing local dependency exercised failure recovery. Beta.517 restored Doctor's own edits but could leave other dependency changes.
+
+### Staged dependency repair
+
+Starting with beta.518, Doctor installs in a temporary project first. If Bun
+fails, your live manifest, lockfiles and dependency directories stay in place.
+Doctor checks the staged dependency graph and checks for concurrent edits
+before swapping the outputs. A successful repair replaces dependency trees,
+so keep custom files outside `node_modules`. If a swap fails, Doctor attempts
+to restore the previous paths and reports the backup location if recovery
+is incomplete.
+
+Allow space for a fresh install. The temporary directory must be outside the
+project on the same filesystem. Doctor stops for unsupported layouts such
+as linked dependency directories, negated workspace globs or local packages
+outside the install root. Close other installers before running a repair.
+The multi-path swap cannot guarantee recovery from a power loss or forced exit.
+
+Tests exercise a real install failure, workspace resolution after cleanup, changed inputs, writes to both lockfile formats and workspace dependencies, an unresolved duplicate after installer success and a blocked rename during activation. The install uses the existing lifecycle-script gate. Temporary files and backups are discarded after successful activation or rollback.
 
 ## Release discipline
 

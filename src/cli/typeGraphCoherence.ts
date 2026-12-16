@@ -342,7 +342,15 @@ const planTypeGraph = (reports: TypeGraphReport[]) => {
 		? `${JSON.stringify(manifest, null, '\t')}\n`
 		: before;
 
-	return { after, before, changes, path, paths, root };
+	return {
+		after,
+		before,
+		changes,
+		path,
+		paths,
+		root,
+		targets: duplicates.map((d) => d.name)
+	};
 };
 
 type TypeGraphCoherence = {

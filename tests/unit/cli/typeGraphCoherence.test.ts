@@ -1,8 +1,19 @@
-import { rmdirSync } from 'node:fs';
+import {
+	mkdirSync,
+	realpathSync,
+	writeFileSync,
+	readFileSync,
+	existsSync,
+	cpSync,
+	rmSync
+} from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { repairTypeGraph } from '../../../src/cli/doctorInstall';
+import {
+	activateInstall,
+	repairTypeGraph
+} from '../../../src/cli/doctorInstall';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
 	ANGULAR_RUNTIME_PACKAGES,
@@ -23,6 +34,24 @@ const writePackage = async (
 	await writeFile(join(directory, 'index.js'), 'export {};\n');
 };
 
+const simulateInstall =
+	(
+		directory: string,
+		report: ReturnType<typeof typeGraphCoherence.inspectTypeGraph>
+	) =>
+	(stage: string) => {
+		const path = join(stage, 'node_modules');
+		cpSync(join(directory, 'node_modules'), path, {
+			recursive: true
+		});
+		for (const stale of typeGraphCoherence.planTypeGraph([report])?.paths ??
+			[])
+			rmSync(join(stage, relative(realpathSync(directory), stale)), {
+				recursive: true
+			});
+
+		return true;
+	};
 const fixture = async (duplicate: boolean) => {
 	const directory = await mkdtemp(join(tmpdir(), 'absolute-type-graph-'));
 	temporaryDirectories.push(directory);
@@ -134,7 +163,7 @@ describe('Elysia type graph coherence', () => {
 		const applied = repairTypeGraph(
 			[report],
 			{ dryRun: false, install: true },
-			() => true
+			simulateInstall(directory, report)
 		);
 		const manifest = await Bun.file(join(directory, 'package.json')).json();
 		expect(manifest.overrides).toEqual({
@@ -233,7 +262,7 @@ describe('Angular runtime coherence', () => {
 		const applied = repairTypeGraph(
 			[report],
 			{ dryRun: false, install: true },
-			() => true
+			simulateInstall(directory, report)
 		);
 		const manifest = await Bun.file(join(directory, 'package.json')).json();
 		expect(manifest.overrides).toEqual({ '@angular/core': '21.2.6' });
@@ -275,10 +304,13 @@ test('repair requires install permission and restores nested copies on failure',
 	const before = await read();
 	const report = typeGraphCoherence.inspectTypeGraph(root);
 	let starts = 0;
-	const fail = () => {
+	const fail = (stage: string) => {
 		starts++;
-		// Bun prunes the now-empty nested directory even on an unsuccessful install.
-		rmdirSync(join(root, 'node_modules', 'plugin', 'node_modules'));
+		expect(stage).not.toBe(root);
+		writeFileSync(join(stage, 'bun.lock'), 'overwritten');
+		writeFileSync(join(stage, 'bun.lockb'), 'new binary');
+		mkdirSync(join(stage, 'node_modules', 'partial'), { recursive: true });
+		expect(readFileSync(path, 'utf8')).toBe(before);
 
 		return false;
 	};
@@ -288,14 +320,19 @@ test('repair requires install permission and restores nested copies on failure',
 	]) {
 		const plan = repairTypeGraph([report], options, fail);
 		expect(plan.map((r) => r.status)).toEqual(
-			Array(3).fill(options.install ? 'planned' : 'skipped')
+			Array(options.install ? 6 : 3).fill(
+				options.install ? 'planned' : 'skipped'
+			)
 		);
 		expect(await read()).toBe(before);
 	}
 	expect(starts).toBe(0);
 	expect(() =>
 		repairTypeGraph([report], { dryRun: false, install: true }, fail)
-	).toThrow('Installation may be partial');
+	).toThrow('failed in staging');
+	expect(await Bun.file(join(root, 'bun.lock')).text()).toBe('lock-v1');
+	expect(existsSync(join(root, 'bun.lockb'))).toBeFalse();
+	expect(existsSync(join(root, 'node_modules', 'partial'))).toBeFalse();
 	expect(starts).toBe(1);
 	expect(await read()).toBe(before);
 	for (const id of report.identities)
@@ -377,3 +414,132 @@ test('an unresolved local dependency fails without running hooks and restores Do
 	for (const id of report.identities)
 		expect(await Bun.file(id.packagePath).exists()).toBeTrue();
 }, 30000);
+
+test('a failed install cannot overwrite existing workspace packages or either lockfile', async () => {
+	const { root } = await hookFixture();
+	const workspace = join(root, 'packages/worker/node_modules');
+	await mkdir(workspace);
+	await writeFile(join(workspace, 'original'), 'unchanged');
+	await writeFile(join(root, 'bun.lockb'), new Uint8Array([0, 1, 2]));
+	const report = typeGraphCoherence.inspectTypeGraph(root);
+	let staging = '';
+	const fail = (stage: string) => {
+		staging = stage;
+		writeFileSync(join(stage, 'bun.lockb'), 'changed');
+		writeFileSync(join(stage, 'bun.lock'), 'new');
+		mkdirSync(join(stage, 'packages/worker/node_modules'));
+		writeFileSync(
+			join(stage, 'packages/worker/node_modules/original'),
+			'replaced'
+		);
+
+		return false;
+	};
+	expect(() =>
+		repairTypeGraph([report], { dryRun: false, install: true }, fail)
+	).toThrow('failed in staging');
+	expect(staging).not.toBe('');
+	expect(existsSync(staging)).toBeFalse();
+	expect(await Bun.file(join(workspace, 'original')).text()).toBe(
+		'unchanged'
+	);
+	expect(existsSync(join(root, 'bun.lock'))).toBeFalse();
+	expect([...readFileSync(join(root, 'bun.lockb'))]).toEqual([0, 1, 2]);
+});
+
+test('edits made during installation cancel promotion', async () => {
+	for (const file of [
+		'package.json',
+		'bun.lock',
+		'node_modules/plugin/index.js'
+	]) {
+		const root = await fixture(true);
+		const report = typeGraphCoherence.inspectTypeGraph(root);
+		const install = (stage: string) => {
+			simulateInstall(root, report)(stage);
+			writeFileSync(
+				join(root, file),
+				file === 'package.json' ? '{"name":"edited"}' : 'edited'
+			);
+
+			return true;
+		};
+		expect(() =>
+			repairTypeGraph([report], { dryRun: false, install: true }, install)
+		).toThrow('change');
+		expect(readFileSync(join(root, file), 'utf8')).toContain('edited');
+		expect(
+			existsSync(join(root, 'node_modules/plugin/node_modules/elysia'))
+		).toBeTrue();
+	}
+});
+
+test('activation failure restores both replaced and newly-created paths in reverse order', async () => {
+	const root = await fixture(true);
+	const moves = ['bun.lock', 'bun.lockb', 'package.json'].map((name) => ({
+		activated: false,
+		displaced: false,
+		fresh: join(root, `${name}.new`),
+		live: join(root, name),
+		saved: join(root, `${name}.old`)
+	}));
+	for (const move of moves) writeFileSync(move.fresh, 'new');
+	// A blocked backup destination simulates a late filesystem error.
+	mkdirSync(join(root, 'package.json.old'));
+	expect(activateInstall(moves)).toBe('reverted');
+	expect(await Bun.file(join(root, 'bun.lock')).text()).toBe('lock-v1');
+	expect(existsSync(join(root, 'bun.lockb'))).toBeFalse();
+	expect(await Bun.file(join(root, 'package.json')).json()).toHaveProperty(
+		'name',
+		'fixture'
+	);
+});
+
+test('linked workspace packages and local files still resolve after promotion', async () => {
+	const { root } = await hookFixture();
+	const worker = join(root, 'packages/worker');
+	await writePackage(worker, {
+		dependencies: { second: 'file:../../local/second' },
+		name: 'worker',
+		version: '1.0.0'
+	});
+	await writePackage(root, {
+		dependencies: {
+			plugin: 'file:./local/plugin',
+			second: 'file:./local/second',
+			worker: 'workspace:*'
+		},
+		name: 'fixture',
+		workspaces: ['packages/*']
+	});
+	await writeFile(join(root, 'local/second/index.js'), 'export default 42');
+	const report = typeGraphCoherence.inspectTypeGraph(root);
+	repairTypeGraph([report], { dryRun: false, install: true });
+	expect(realpathSync(join(root, 'node_modules/worker'))).toBe(
+		realpathSync(worker)
+	);
+	const entry = Bun.resolveSync('second', worker);
+	expect(await Bun.file(entry).text()).toBe('export default 42');
+	expect(await Bun.file(join(root, 'bun.lock')).text()).not.toContain(
+		'absolute-doctor-install-'
+	);
+}, 30000);
+
+test('a successful installer exit cannot activate a still-duplicated package graph', async () => {
+	const root = await fixture(true);
+	const report = typeGraphCoherence.inspectTypeGraph(root);
+	const before = await Bun.file(join(root, 'package.json')).text();
+	const install = (stage: string) => {
+		cpSync(join(root, 'node_modules'), join(stage, 'node_modules'), {
+			recursive: true
+		});
+		writeFileSync(join(stage, 'bun.lock'), 'bad update');
+
+		return true;
+	};
+	expect(() =>
+		repairTypeGraph([report], { dryRun: false, install: true }, install)
+	).toThrow('duplicate package');
+	expect(await Bun.file(join(root, 'package.json')).text()).toBe(before);
+	expect(await Bun.file(join(root, 'bun.lock')).text()).toBe('lock-v1');
+});
