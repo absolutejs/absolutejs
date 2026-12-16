@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Expose a contract 2 package manifest for discovery by developers, agent catalogs and Doctor."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.20.0-beta.520"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Doctor detects interrupted dependency repairs and can restore them with --fix. It chooses a staging location and checks estimated disk space before installing."
 				}

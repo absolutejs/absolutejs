@@ -1,0 +1,33 @@
+{
+	"contract": 2,
+	"discovery": {
+		"intents": [
+			"build a full-stack Bun app with Elysia and multiple frontend frameworks"
+		],
+		"keywords": ["framework", "absolute"]
+	},
+	"identity": {
+		"category": "framework",
+		"description": "A fullstack meta-framework for building web applications with TypeScript",
+		"docsUrl": "https://github.com/absolutejs/absolutejs",
+		"name": "@absolutejs/absolute",
+		"tagline": "Build a full-stack Bun app with Elysia and multiple frontend frameworks"
+	},
+	"integration": {
+		"description": "Run the absolute command from the project directory. Import @absolutejs/absolute in application code. Additional entry points include ./angular, ./angular/components, ./angular/server, ./build, ./client.",
+		"mode": "code-first"
+	},
+	"requires": {
+		"peers": [
+			{
+				"name": "elysia",
+				"range": "^2.0.0-rc.0"
+			}
+		]
+	},
+	"settings": {
+		"properties": {},
+		"type": "object"
+	},
+	"wiring": []
+}

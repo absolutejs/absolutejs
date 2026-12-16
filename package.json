@@ -418,7 +418,13 @@
 		"./vue/server": {
 			"types": "./dist/src/vue/server.d.ts",
 			"import": "./dist/vue/server.js"
-		}
+		},
+		"./manifest": {
+			"types": "./manifest.d.mts",
+			"import": "./manifest.mjs",
+			"default": "./manifest.mjs"
+		},
+		"./manifest.json": "./manifest.json"
 	},
 	"files": [
 		"CHANGELOG.md",
@@ -426,7 +432,10 @@
 		"README.md",
 		"THIRD_PARTY_NOTICES.md",
 		"changelog.json",
-		"dist"
+		"dist",
+		"manifest.json",
+		"manifest.mjs",
+		"manifest.d.mts"
 	],
 	"homepage": "https://github.com/absolutejs/absolutejs",
 	"license": "BUSL-1.1",
@@ -695,9 +704,12 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.519",
+	"version": "0.20.0-beta.520",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"
-	]
+	],
+	"absolutejs": {
+		"manifestContract": 2
+	}
 }
