@@ -355,7 +355,7 @@ export default defineConfig([
 	},
 	{
 		// The Next.js runtime modules stand in for `next/app`, `next/document`,
-		// `next/dynamic`, `next/error` and `next/router`, whose public API is
+		// `next/dynamic`, `next/error`, `next/router` and `styled-jsx/css`, whose public API is
 		// the module's default export (`import App from 'next/app'`,
 		// `import dynamic from 'next/dynamic'`, `import Router from
 		// 'next/router'`). Converted apps keep those default imports, so these
@@ -365,7 +365,8 @@ export default defineConfig([
 			'src/next/document.tsx',
 			'src/next/dynamic.tsx',
 			'src/next/error.tsx',
-			'src/next/router.tsx'
+			'src/next/router.tsx',
+			'src/next/styledJsxCss.ts'
 		],
 		rules: {
 			'no-restricted-exports': 'off'

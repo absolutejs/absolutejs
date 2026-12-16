@@ -20,6 +20,7 @@ import {
 } from '../../../src/next/navigation';
 import type { FileRouteContext } from '../../../types/fileRoutes';
 import type { NextRouteInfo } from '../../../src/next/route';
+import css from '../../../src/next/styledJsxCss';
 
 const contextFor = (
 	url: string,
@@ -333,5 +334,36 @@ describe('publicEnv', () => {
 				source: 'export const s = process.env.SECRET;'
 			})
 		).toEqual([]);
+	});
+});
+
+describe('styled-jsx/css', () => {
+	const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+	test('a tagged template is its CSS text; resolve gives a <style> and no class', () => {
+		const color = 'red';
+		expect(
+			flat(css`
+				a {
+					color: ${color};
+				}
+			`)
+		).toBe('a { color: red; }');
+		expect(
+			flat(css.global`
+				body {
+					margin: 0;
+				}
+			`)
+		).toBe('body { margin: 0; }');
+		const { className, styles } = css.resolve`
+			p {
+				color: ${color};
+			}
+		`;
+		expect(className).toBe('');
+		expect(flat(renderToString(styles))).toBe(
+			'<style> p { color: red; } </style>'
+		);
 	});
 });

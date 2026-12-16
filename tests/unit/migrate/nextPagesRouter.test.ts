@@ -406,3 +406,15 @@ describe('i18n', () => {
 		);
 	});
 });
+
+describe('styled-jsx/css', () => {
+	test("the import moves to the framework's counterpart", () => {
+		const { text } = rewriteNextSource(
+			'styles/global.js',
+			"import css from 'styled-jsx/css';\nexport default css.global`body { margin: 0 }`;"
+		);
+		expect(text).toContain(
+			"import css from '@absolutejs/absolute/next/styled-jsx-css';"
+		);
+	});
+});

@@ -189,6 +189,8 @@ const SERVER_ENTRY_POINTS = [
 	'src/next/headers.ts',
 	'src/next/font.tsx',
 	'src/next/env.ts',
+	// `/next/styled-jsx-css`: what `styled-jsx/css` imports become.
+	'src/next/styledJsxCss.ts',
 	'src/next/cache.ts',
 	'src/next/thirdParties.tsx',
 	// `/next/island`: a converted `'use client'` component as an island,

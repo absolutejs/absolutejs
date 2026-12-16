@@ -41,7 +41,9 @@ const RENAMED: Record<string, string> = {
 	'next/headers': `${NEXT}/headers`,
 	'next/navigation': `${NEXT}/navigation`,
 	'next/router': `${NEXT}/router`,
-	'next/server': `${NEXT}/server`
+	'next/server': `${NEXT}/server`,
+	// Next ships styled-jsx; its `css` tag needs Next's Babel plugin.
+	'styled-jsx/css': `${NEXT}/styled-jsx-css`
 };
 
 /* Default imports that become a named framework component. */
