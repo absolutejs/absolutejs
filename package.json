@@ -175,9 +175,9 @@
 			"types": "./dist/src/utils/imageClient.d.ts"
 		},
 		"./islands": {
+			"types": "./dist/src/islands/index.d.ts",
 			"browser": "./dist/islands/browser.js",
-			"import": "./dist/islands/index.js",
-			"types": "./dist/src/islands/index.d.ts"
+			"import": "./dist/islands/index.js"
 		},
 		"./mobile": {
 			"browser": "./dist/mobile/browser.js",
