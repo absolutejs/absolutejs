@@ -56,6 +56,7 @@ import {
 	startDatabase,
 	stopDatabase
 } from '../utils';
+import { buildForgivingMissingExports } from '../../build/missingExports';
 
 const cliTag = (color: string, message: string) =>
 	`\x1b[2m${formatTimestamp()}\x1b[0m ${color}[cli]\x1b[0m ${color}${message}\x1b[0m`;
@@ -770,7 +771,7 @@ export const start = async (
 			: [])
 	];
 	const compute = computeTasks(resolvedOutdir);
-	const serverBundle = await Bun.build({
+	const serverBundle = await buildForgivingMissingExports({
 		define: resolveProductionServerDefine(buildConfig),
 		entrypoints: [resolve(serverEntry)],
 		external: [

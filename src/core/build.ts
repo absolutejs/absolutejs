@@ -139,6 +139,7 @@ import {
 	type ClientRewriteStats
 } from '../build/rewriteClientOutputs';
 import { writeBufferGlobal } from '../build/bufferGlobal';
+import { buildForgivingMissingExports } from '../build/missingExports';
 import { maskLiterals } from '../build/maskLiterals';
 import { sendTelemetryEvent } from '../cli/telemetryEvent';
 import {
@@ -3289,7 +3290,7 @@ const buildUnlocked = async ({
 	] = await settleBuildPasses([
 		serverEntryPoints.length > 0
 			? bundlePhase('bun/server', () =>
-					bunBuild(
+					buildForgivingMissingExports(
 						mergeBunBuildConfig(
 							{
 								conditions: svelteResolveConditions,
@@ -3333,11 +3334,13 @@ const buildUnlocked = async ({
 				)
 			: Promise.resolve(undefined),
 		reactBuildConfig
-			? bundlePhase('bun/react-client', () => bunBuild(reactBuildConfig))
+			? bundlePhase('bun/react-client', () =>
+					buildForgivingMissingExports(reactBuildConfig)
+				)
 			: Promise.resolve(undefined),
 		nonReactClientEntryPoints.length > 0
 			? bundlePhase('bun/non-react-client', () =>
-					bunBuild(
+					buildForgivingMissingExports(
 						mergeBunBuildConfig(
 							{
 								banner: clientBanner,
@@ -3407,7 +3410,7 @@ const buildUnlocked = async ({
 			: Promise.resolve(undefined),
 		urlReferencedFiles.length > 0
 			? bundlePhase('bun/worker-client', () =>
-					bunBuild(
+					buildForgivingMissingExports(
 						mergeBunBuildConfig(
 							{
 								conditions: svelteResolveConditions,
@@ -3443,7 +3446,7 @@ const buildUnlocked = async ({
 			: Promise.resolve(undefined),
 		islandClientEntryPoints.length > 0
 			? bundlePhase('bun/island-client', () =>
-					bunBuild(
+					buildForgivingMissingExports(
 						mergeBunBuildConfig(
 							{
 								banner: clientBanner,
