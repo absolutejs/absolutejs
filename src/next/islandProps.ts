@@ -16,6 +16,7 @@ import {
 	isValidElement,
 	type ReactNode
 } from 'react';
+import { reviveNextAction } from './action';
 
 /** The prop naming the props that arrived as slots. */
 export const NEXT_SLOT_NAMES = '__nextSlots';
@@ -70,8 +71,11 @@ export const isReactComponentLike = (
  *  slot back under its own name, as the element the content goes into. */
 export const nextIslandComponentProps = (props: Record<string, unknown>) => {
 	const names = slotNamesOf(props);
+	// A server action passed as a prop arrives as `{ __nextAction }`.
 	const rest = Object.fromEntries(
-		Object.entries(props).filter(([name]) => name !== NEXT_SLOT_NAMES)
+		Object.entries(props)
+			.filter(([name]) => name !== NEXT_SLOT_NAMES)
+			.map(([name, value]) => [name, reviveNextAction(value)])
 	);
 
 	return {

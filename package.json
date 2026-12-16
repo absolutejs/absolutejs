@@ -193,6 +193,10 @@
 			"types": "./dist/src/next/index.d.ts",
 			"import": "./dist/next/index.js"
 		},
+		"./next/action": {
+			"types": "./dist/src/next/action.d.ts",
+			"import": "./dist/next/action.js"
+		},
 		"./next/app": {
 			"types": "./dist/src/next/app.d.ts",
 			"import": "./dist/next/app.js"
