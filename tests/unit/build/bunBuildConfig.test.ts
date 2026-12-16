@@ -114,14 +114,15 @@ describe('bunBuild config overrides', () => {
 			'await absoluteBootstrap();\nuserPrelude();'
 		);
 		// Every merged build gets the React shim alias first (rehackt and
-		// friends resolve to the app's own React), then Absolute's, then the
-		// user's.
+		// friends resolve to the app's own React) and the Next.js libraries
+		// alias, then Absolute's, then the user's.
 		expect(merged.plugins?.map((entry) => entry.name)).toEqual([
 			'absolute-react-shim-alias',
+			'absolute-next-packages',
 			internalPlugin.name,
 			userPlugin.name
 		]);
-		expect(merged.plugins?.slice(1)).toEqual([internalPlugin, userPlugin]);
+		expect(merged.plugins?.slice(2)).toEqual([internalPlugin, userPlugin]);
 		expect(merged.define).toEqual({
 			__USER_FLAG__: '"internal"',
 			__VUE_OPTIONS_API__: 'true'
