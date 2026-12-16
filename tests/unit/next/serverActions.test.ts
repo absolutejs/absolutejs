@@ -20,6 +20,11 @@ const actions: Record<string, (...args: never[]) => Promise<unknown>> = {
 		return { added: true };
 	},
 	go: async () => redirect('/elsewhere'),
+	echo: async (...args: unknown[]) => {
+		received.args = args;
+
+		return args.filter((arg) => !(arg instanceof Blob));
+	},
 	quiet: async (id: string) => `quiet ${id}`,
 	signIn: async () => {
 		const jar = await cookies();
@@ -86,7 +91,10 @@ describe('nextServerActions', () => {
 
 		const form = new FormData();
 		form.append('0:title', 'Eggs');
-		form.append('__nextArgs', JSON.stringify([{ __nextForm: 0 }, 'extra']));
+		form.append(
+			'__nextArgs',
+			JSON.stringify([{ $t: 'FormData', v: 0 }, 'extra'])
+		);
 		const added = await post('/_next/action/todos/addTodo/call', form, {});
 		expect(await added.json()).toEqual({
 			refresh: true,
@@ -118,11 +126,13 @@ describe('nextServerActions', () => {
 		expect(refused.status).toBe(403);
 	});
 
-	test('captured values arrive first, signed for their action; altered or moved ones are refused', async () => {
+	test('captured values arrive first, encrypted for their action; read, altered or moved, they are refused', async () => {
 		const quiet = nextAction<(id: string) => Promise<string>>(
 			'/_next/action/todos/quiet'
 		);
 		const bound = nextCapture(quiet, 'captured-id');
+		// Encrypted: the page does not show what was captured.
+		expect(bound.path).not.toContain('captured-id');
 		const ran = await post(
 			`${bound.path.replace('?', '/call?')}`,
 			JSON.stringify({ args: [] }),
@@ -135,7 +145,11 @@ describe('nextServerActions', () => {
 		});
 
 		const altered = new URL(bound.path, 'http://localhost');
-		altered.searchParams.set('c', JSON.stringify(['other-id']));
+		const sealed = altered.searchParams.get('e') ?? '';
+		altered.searchParams.set(
+			'e',
+			`${sealed.slice(0, -2)}${sealed.endsWith('AA') ? 'BB' : 'AA'}`
+		);
 		const refused = await post(
 			`${altered.pathname}/call${altered.search}`,
 			JSON.stringify({ args: [] }),
@@ -187,5 +201,41 @@ describe('nextServerActions', () => {
 			result: 'xyz',
 			status: 'ok'
 		});
+	});
+
+	test('arguments and results keep what JSON cannot hold, files included', async () => {
+		const rich = [
+			new Date('2026-01-02T03:04:05.000Z'),
+			new Map([['a', 1]]),
+			new Set([1, 2]),
+			undefined,
+			BigInt(12),
+			Number.NaN,
+			new Uint8Array([1, 2, 3]),
+			{ $t: 'not a tag', nested: [new Date(0)] }
+		];
+		const echo = nextAction<(...args: unknown[]) => Promise<unknown[]>>(
+			'/_next/action/todos/echo'
+		);
+		const { fromWire, toWire } =
+			await import('../../../src/next/actionValues');
+		const binaries: (Blob | FormData)[] = [];
+		const wire = toWire(
+			[...rich, new File(['hi'], 'a.txt')],
+			(value) => binaries.push(value) - 1
+		);
+		const body = new FormData();
+		body.append('__nextArgs', JSON.stringify(wire));
+		const [file] = binaries;
+		if (file instanceof Blob) body.append('0', file);
+		const response = await post(`${echo.path}/call`, body, {});
+		const answer: unknown = await response.json();
+		const result =
+			typeof answer === 'object' && answer !== null && 'result' in answer
+				? fromWire(answer.result)
+				: undefined;
+		expect(result).toEqual(rich);
+		const sent = received.args.at(-1);
+		expect(sent instanceof File ? await sent.text() : null).toBe('hi');
 	});
 });

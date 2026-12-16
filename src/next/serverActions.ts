@@ -21,17 +21,22 @@ import { Elysia, NotFound, status, t } from 'elysia';
 import { formActionMacro, isCrossOriginRequest } from '../core/formActions';
 import { absoluteRequestContext } from '../core/requestContext';
 import { isProductionRuntime } from '../utils/runtimeMode';
-import { signingSecret, signValue, verifyValue } from '../utils/signingSecret';
+import {
+	createCipheriv,
+	createDecipheriv,
+	createHash,
+	randomBytes
+} from 'node:crypto';
+import { signingSecret } from '../utils/signingSecret';
+import { fromWire, type Resolve, toWire } from './actionValues';
 import { type NextAction, nextAction } from './action';
 import { runWithCookieScope } from './cookieScope';
 import {
 	NEXT_ACTION_ARGS_FIELD,
 	NEXT_ACTION_BOUND_PARAM,
-	NEXT_ACTION_CAPTURED_PARAM,
-	NEXT_ACTION_FORM_ARG,
 	NEXT_ACTION_ROUTE_PREFIX,
 	NEXT_ACTION_SCOPE,
-	NEXT_ACTION_SIGNATURE_PARAM,
+	NEXT_ACTION_SEALED_PARAM,
 	type NextActionAnswer
 } from './actionProtocol';
 import { NextNavigationSignal } from './navigation';
@@ -86,29 +91,63 @@ const runAction = async (
 
 /* ---- Captured values (inline actions). */
 
-/* What an inline action's server component captured for it: signed for
- * this action, so a visitor can neither edit them nor move them to
- * another action. */
+/* An inline action's captured values travel encrypted (AES-GCM, a key
+ * derived from ABSOLUTE_SECRET) with the action's name as associated
+ * data, as Next encrypts a closure: a visitor can neither read them, nor
+ * alter them, nor move them to another action. */
+const IV_BYTES = 12;
+const TAG_BYTES = 16;
+const CIPHER = 'aes-256-gcm';
+
+const captureKey = () =>
+	createHash('sha256')
+		.update(`${CAPTURE_PURPOSE}:${signingSecret()}`)
+		.digest();
+
+const seal = (text: string, action: string) => {
+	const vector = randomBytes(IV_BYTES);
+	const cipher = createCipheriv(CIPHER, captureKey(), vector);
+	cipher.setAAD(Buffer.from(action));
+	const body = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
+
+	return Buffer.concat([vector, cipher.getAuthTag(), body]).toString(
+		'base64url'
+	);
+};
+
+const unseal = (sealed: string, action: string) => {
+	try {
+		const raw = Buffer.from(sealed, 'base64url');
+		const decipher = createDecipheriv(
+			CIPHER,
+			captureKey(),
+			raw.subarray(0, IV_BYTES)
+		);
+		decipher.setAAD(Buffer.from(action));
+		decipher.setAuthTag(raw.subarray(IV_BYTES, IV_BYTES + TAG_BYTES));
+
+		return Buffer.concat([
+			decipher.update(raw.subarray(IV_BYTES + TAG_BYTES)),
+			decipher.final()
+		]).toString('utf8');
+	} catch {
+		return undefined;
+	}
+};
+
 const capturedOf = (
 	query: Record<string, string | undefined>,
 	action: string
 ) => {
-	const captured = query[NEXT_ACTION_CAPTURED_PARAM];
-	if (captured === undefined) return [];
-	const signature = query[NEXT_ACTION_SIGNATURE_PARAM] ?? '';
-	if (
-		!verifyValue(
-			CAPTURE_PURPOSE,
-			`${action}:${captured}`,
-			signature,
-			signingSecret()
-		)
-	)
+	const sealed = query[NEXT_ACTION_SEALED_PARAM];
+	if (sealed === undefined) return [];
+	const text = unseal(sealed, action);
+	if (text === undefined)
 		throw status(
 			HTTP_FORBIDDEN,
-			'The server action was given values this server did not sign.'
+			'The server action was given values this server did not seal.'
 		);
-	const values: unknown = JSON.parse(captured);
+	const values = fromWire(JSON.parse(text));
 
 	return Array.isArray(values) ? values : [];
 };
@@ -116,7 +155,7 @@ const capturedOf = (
 type AnyAction = (...args: never[]) => unknown;
 
 /** An inline action's values from its server component, bound first and
- *  signed (`ABSOLUTE_SECRET`), as Next binds and encrypts a closure. The
+ *  encrypted (`ABSOLUTE_SECRET`), as Next binds and encrypts a closure. The
  *  conversion writes it where an inline `'use server'` function was. */
 export function nextCapture<
 	Captured extends unknown[],
@@ -132,12 +171,10 @@ export function nextCapture(
 ) {
 	const [route = action.path, query = ''] = action.path.split('?');
 	const name = route.slice(NEXT_ACTION_ROUTE_PREFIX.length + 1);
-	const encoded = JSON.stringify(captured);
 	const params = new URLSearchParams(query);
-	params.set(NEXT_ACTION_CAPTURED_PARAM, encoded);
 	params.set(
-		NEXT_ACTION_SIGNATURE_PARAM,
-		signValue(CAPTURE_PURPOSE, `${name}:${encoded}`, signingSecret())
+		NEXT_ACTION_SEALED_PARAM,
+		seal(JSON.stringify(toWire(captured)), name)
 	);
 
 	return nextAction(`${route}?${params.toString()}`);
@@ -168,7 +205,7 @@ const formDataOf = (body: unknown) => {
 const boundArgsOf = (query: Record<string, string | undefined>) => {
 	const encoded = query[NEXT_ACTION_BOUND_PARAM];
 	if (!encoded) return [];
-	const bound: unknown = JSON.parse(encoded);
+	const bound = fromWire(JSON.parse(encoded));
 
 	return Array.isArray(bound) ? bound : [];
 };
@@ -205,34 +242,37 @@ const redirectOf = (data: unknown) => {
 
 /* ---- The call route. */
 
-const formArgOf = (body: Record<string, unknown>, index: number) => {
-	const prefix = `${index}:`;
+/* A binary argument back from the multipart body: a Blob at its index,
+ * a FormData's entries under `<index>:`. */
+const binaryOf: (body: Record<string, unknown>) => Resolve =
+	(body) => (index, kind) => {
+		if (kind === 'Blob') return body[String(index)];
+		const prefix = `${index}:`;
 
-	return formDataOf(
-		Object.fromEntries(
-			Object.entries(body)
-				.filter(([name]) => name.startsWith(prefix))
-				.map(([name, value]) => [name.slice(prefix.length), value])
-		)
-	);
-};
+		return formDataOf(
+			Object.fromEntries(
+				Object.entries(body)
+					.filter(([name]) => name.startsWith(prefix))
+					.map(([name, value]) => [name.slice(prefix.length), value])
+			)
+		);
+	};
 
 /* The body as Elysia parsed it: `{ args }` from JSON, or the multipart
- * fields, where FormData arguments are `{ __nextForm: index }`. */
+ * fields, the arguments under `__nextArgs` and their binary values beside
+ * them (actionValues.ts). */
 const callArgsOf = (body: unknown) => {
 	if (!isRecord(body)) return [];
-	if (Array.isArray(body.args)) return body.args;
-	// Elysia has usually parsed the field's JSON already.
+	// Elysia has usually parsed the multipart field's JSON already.
 	const field = body[NEXT_ACTION_ARGS_FIELD];
-	const encoded: unknown =
+	const parsed: unknown =
 		typeof field === 'string' ? JSON.parse(field) : field;
-	if (!Array.isArray(encoded)) return [];
+	const args =
+		field === undefined
+			? fromWire(body.args)
+			: fromWire(parsed, binaryOf(body));
 
-	return encoded.map((arg) => {
-		const index = isRecord(arg) ? arg[NEXT_ACTION_FORM_ARG] : undefined;
-
-		return typeof index === 'number' ? formArgOf(body, index) : arg;
-	});
+	return Array.isArray(args) ? args : [];
 };
 
 const failedAnswer = (error: unknown) => {
@@ -272,7 +312,7 @@ const callAction = async (
 		);
 		const answer: NextActionAnswer = {
 			refresh: revalidated,
-			result: result ?? null,
+			result: toWire(result),
 			status: 'ok'
 		};
 

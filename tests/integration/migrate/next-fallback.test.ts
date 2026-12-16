@@ -331,7 +331,7 @@ describe('a converted Next.js app, through the fallback', () => {
 		expect((await get('/')).body).toContain('<li>RESET_DEFAULT</li>');
 	});
 
-	test('an inline server action keeps what it captured, signed, and refuses it altered', async () => {
+	test('an inline server action keeps what it captured, encrypted, and refuses it altered', async () => {
 		const post = await get('/posts/hello');
 		const action = /<form[^>]* action="([^"]+)"/
 			.exec(post.body)?.[1]
@@ -358,7 +358,13 @@ describe('a converted Next.js app, through the fallback', () => {
 		);
 
 		const altered = new URL(action ?? '', 'http://localhost');
-		altered.searchParams.set('c', JSON.stringify(['other']));
+		// Encrypted: the page cannot read what was captured, nor change it.
+		expect(action).not.toContain('hello');
+		const sealed = altered.searchParams.get('e') ?? '';
+		altered.searchParams.set(
+			'e',
+			`${sealed.slice(0, -2)}${sealed.endsWith('AA') ? 'BB' : 'AA'}`
+		);
 		const refused = await submit(`${altered.pathname}${altered.search}`);
 		expect(refused.status).toBe(403);
 		expect((await get('/')).body).not.toContain('other:INLINE');

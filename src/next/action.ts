@@ -22,11 +22,11 @@ import { invalidate } from '../client/invalidate';
 import {
 	NEXT_ACTION_ARGS_FIELD,
 	NEXT_ACTION_BOUND_PARAM,
-	NEXT_ACTION_FORM_ARG,
 	NEXT_ACTION_HEADER,
 	NEXT_ACTION_PROP,
 	type NextActionAnswer
 } from './actionProtocol';
+import { fromWire, toWire } from './actionValues';
 
 type AnyAction = (...args: never[]) => unknown;
 
@@ -47,23 +47,27 @@ const isAnswer = (value: unknown): value is NextActionAnswer =>
 
 type EncodedArgs = { body: FormData | string; headers: Record<string, string> };
 
+/* The arguments as JSON, or multipart when one holds a Blob, a File or a
+ * FormData: those go as parts beside it (actionValues.ts). */
 const encodeArgs = (args: readonly unknown[]) => {
-	if (!args.some((arg) => arg instanceof FormData)) {
+	const binaries: (Blob | FormData)[] = [];
+	const wire = toWire([...args], (value) => binaries.push(value) - 1);
+	if (binaries.length === 0) {
 		const json: EncodedArgs = {
-			body: JSON.stringify({ args }),
+			body: JSON.stringify({ args: wire }),
 			headers: { 'content-type': 'application/json' }
 		};
 
 		return json;
 	}
 	const body = new FormData();
-	const encoded = args.map((arg, index) => {
-		if (!(arg instanceof FormData)) return arg;
-		for (const [name, value] of arg) body.append(`${index}:${name}`, value);
-
-		return { [NEXT_ACTION_FORM_ARG]: index };
+	body.append(NEXT_ACTION_ARGS_FIELD, JSON.stringify(wire));
+	binaries.forEach((binary, index) => {
+		if (binary instanceof Blob) body.append(String(index), binary);
+		else
+			for (const [name, value] of binary)
+				body.append(`${index}:${name}`, value);
 	});
-	body.append(NEXT_ACTION_ARGS_FIELD, JSON.stringify(encoded));
 	const multipart: EncodedArgs = { body, headers: {} };
 
 	return multipart;
@@ -75,7 +79,7 @@ const callPath = (path: string) => {
 	return `${route}/call${query ? `?${query}` : ''}`;
 };
 
-const callAction = async (path: string, args: readonly unknown[]) => {
+const send = async (path: string, args: readonly unknown[]) => {
 	const { body, headers } = encodeArgs(args);
 	const response = await fetch(callPath(path), {
 		body,
@@ -97,16 +101,26 @@ const callAction = async (path: string, args: readonly unknown[]) => {
 	}
 	if (answer.refresh) await invalidate();
 
-	return answer.result;
+	return fromWire(answer.result);
+};
+
+/* One action at a time from this page, in the order called, as Next runs
+ * them: an action sees what the one before it did. */
+let queue: Promise<unknown> = Promise.resolve();
+
+const callAction = (path: string, args: readonly unknown[]) => {
+	const run = queue.then(() => send(path, args));
+	queue = run.catch(() => undefined);
+
+	return run;
 };
 
 /* The action's path: its route, then the captured values its server
- * component sealed (`nextCapture`: `c` and its signature `s`), then any
- * bound arguments. */
+ * component sealed (`nextCapture`: `e`), then any bound arguments. */
 const pathWith = (base: string, sealed: string, bound: readonly unknown[]) => {
 	const query = new URLSearchParams(sealed);
 	if (bound.length > 0)
-		query.set(NEXT_ACTION_BOUND_PARAM, JSON.stringify(bound));
+		query.set(NEXT_ACTION_BOUND_PARAM, JSON.stringify(toWire([...bound])));
 	const encoded = query.toString();
 
 	return encoded ? `${base}?${encoded}` : base;
@@ -132,8 +146,8 @@ export function nextAction<Action extends AnyAction>(
 export function nextAction(path: string) {
 	const [base = path, query = ''] = path.split('?');
 	const params = new URLSearchParams(query);
-	const bound: unknown = JSON.parse(
-		params.get(NEXT_ACTION_BOUND_PARAM) ?? '[]'
+	const bound = fromWire(
+		JSON.parse(params.get(NEXT_ACTION_BOUND_PARAM) ?? '[]')
 	);
 	params.delete(NEXT_ACTION_BOUND_PARAM);
 
