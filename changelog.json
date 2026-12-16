@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Resolve TypeScript and JavaScript path aliases in adapter wiring through Doctor 0.8."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.20.0-beta.524"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "An HTML or HTMX page that links its script by an absolute TypeScript path (`<script src=\"/html/scripts/app.ts\">`) now gets the compiled script. Absolute paths were left as written, so the built page linked a `.ts` file that is not in the build and the script failed to load in production. Absolute `.js` and `.css` paths and full URLs are still served as written."
 				},
