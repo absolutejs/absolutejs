@@ -9,6 +9,7 @@
  * migration plan tracks plus the before/after against `next start`. */
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 
 type PageProof = {
 	consoleErrors: string[];
@@ -140,7 +141,9 @@ const metric = (
 	format: (value: number) => string
 ) => `| ${name} | ${format(median(ours))} | ${format(median(theirs))} |`;
 
-const cell = (line: string) => line.replace(/\|/g, '\\|').slice(0, 160);
+// The report is committed: the machine's home directory stays out of it.
+const cell = (line: string) =>
+	line.replaceAll(homedir(), '~').replace(/\|/g, '\\|').slice(0, 160);
 const lastLine = (text: string | undefined) =>
 	cell(
 		(text ?? '')
