@@ -50,31 +50,6 @@ export async function addTodo(formData: FormData) {
 
 export const like = async (count: number) => count + 1;
 `,
-	'src/app/like.tsx': `'use client';
-import { useState } from 'react';
-import { like } from './actions';
-
-export const LikeButton = () => {
-	const [likes, setLikes] = useState(0);
-
-	return <button id="like" onClick={async () => setLikes(await like(likes))}>likes {likes}</button>;
-};
-`,
-	'src/app/todos.tsx': `import { getTodos } from '../lib/todos';
-
-export async function Todos() {
-	const todos = await getTodos();
-
-	return <ul id="todos">{todos.map((todo) => <li key={todo}>{todo}</li>)}</ul>;
-}
-`,
-	'src/lib/todos.ts': `const todos: string[] = [];
-
-export const getTodos = async () => [...todos];
-export const addTodoItem = (title: string) => {
-	todos.push(title);
-};
-`,
 	'src/app/counter.tsx': `'use client';
 import { useState } from 'react';
 
@@ -93,6 +68,16 @@ export const Counter = ({ start }: { start: number }) => {
 	'src/app/layout.tsx': `export default function RootLayout({ children }: { children: React.ReactNode }) {
 	return <html lang="en"><head><title>Fallback</title></head><body>{children}</body></html>;
 }
+`,
+	'src/app/like.tsx': `'use client';
+import { useState } from 'react';
+import { like } from './actions';
+
+export const LikeButton = () => {
+	const [likes, setLikes] = useState(0);
+
+	return <button id="like" onClick={async () => setLikes(await like(likes))}>likes {likes}</button>;
+};
 `,
 	'src/app/page.tsx': `import Panel from '@/components/Panel';
 import { addTodo } from './actions';
@@ -127,6 +112,14 @@ export default async function Post({ params }: { params: Promise<{ slug: string 
 	return <h1 id="post">POST_{slug}</h1>;
 }
 `,
+	'src/app/todos.tsx': `import { getTodos } from '../lib/todos';
+
+export async function Todos() {
+	const todos = await getTodos();
+
+	return <ul id="todos">{todos.map((todo) => <li key={todo}>{todo}</li>)}</ul>;
+}
+`,
 	'src/components/Panel.tsx': `'use client';
 import { useState } from 'react';
 
@@ -140,6 +133,13 @@ export default function Panel({ children, title }: { children: React.ReactNode; 
 		</section>
 	);
 }
+`,
+	'src/lib/todos.ts': `const todos: string[] = [];
+
+export const getTodos = async () => [...todos];
+export const addTodoItem = (title: string) => {
+	todos.push(title);
+};
 `,
 	'tsconfig.json': JSON.stringify({
 		compilerOptions: {
