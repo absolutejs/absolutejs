@@ -24,7 +24,14 @@ export const createReactShimAliasPlugin = (): BunPlugin => ({
 		const list =
 			typeof conditions === 'string' ? [conditions] : (conditions ?? []);
 		if (list.includes('react-server')) return;
+		// A build that keeps React external (the browser build, which loads
+		// it from the vendor file) must keep it external through this alias
+		// too: an absolute path to react's index no longer matches the
+		// external, so the page bundled a second React and every hook threw
+		// "Cannot read properties of null (reading 'useContext')".
+		const reactIsExternal = (build.config.external ?? []).includes('react');
 		build.onResolve({ filter: /^rehackt$/ }, (args) => {
+			if (reactIsExternal) return { external: true, path: 'react' };
 			// The importer's React, else the project's.
 			for (const from of [args.importer, process.cwd()]) {
 				const path = resolveReactFrom(from);
