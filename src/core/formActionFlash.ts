@@ -1,4 +1,5 @@
 import { Elysia } from 'elysia';
+import { liveResponseFor } from './livePages';
 import { isHttpsRequest } from '../utils/isHttpsRequest';
 import type { ActionResult } from '../../types/formAction';
 import {
@@ -400,7 +401,8 @@ export const consumeActionFlash = (request: Request, response: unknown) => {
 };
 
 /** Part of the `absolutejs` plugin from `prepare()`: renders and clears
- *  form-action results on HTML pages, and issues CSRF cookies. */
+ *  form-action results on HTML pages, issues CSRF cookies, and gives a
+ *  page its live topics. */
 export const formActionRuntime = () => {
 	// So a framework's <CsrfField /> can reach the token without importing
 	// the request context (src/utils/csrfTokenRef.ts).
@@ -413,9 +415,15 @@ export const formActionRuntime = () => {
 		'global',
 		({ request, responseValue }) => {
 			const consumed = consumeActionFlash(request, responseValue);
+			const withCsrf =
+				attachCsrfCookie(request, consumed ?? responseValue) ??
+				consumed;
 
+			/* Last, as the hook only the first answer of runs: a page's
+			 * live topics (livePages.ts) go on whatever the steps above
+			 * made of it. */
 			return (
-				attachCsrfCookie(request, consumed ?? responseValue) ?? consumed
+				liveResponseFor(request, withCsrf ?? responseValue) ?? withCsrf
 			);
 		}
 	);

@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Elysia } from 'elysia';
 import { isPrerendering } from '../utils/isPrerendering';
+import { withLiveTopics } from './livePages';
 import { filenameToRoute } from './prerenderPaths';
 import {
 	type AbsoluteRequestStore,
@@ -113,7 +114,9 @@ const capturePrerenderResponse = async (
 	responseValue: Response,
 	store: AbsoluteRequestStore
 ) => {
-	const body = await responseValue.arrayBuffer();
+	/* This answer is the one hook that runs for a pre-render, so the
+	 * page's live topics go into the copy kept on disk here. */
+	const body = await withLiveTopics(responseValue, store).arrayBuffer();
 	const headers = new Headers(responseValue.headers);
 	const declared = encodeCacheTags(store.cacheTags ?? []);
 	const read = encodeCacheTags(store.requestReads ?? []);
