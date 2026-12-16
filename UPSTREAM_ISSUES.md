@@ -15,18 +15,19 @@ its issue's state. Upstream closes issues that are not fixed (as a duplicate,
 "unable to reproduce", or "fixed" for a narrower case), so **only a passing
 repro retires an entry**.
 
-| #   | Problem                                                 | Upstream                                                             | Fixed?             |
-| --- | ------------------------------------------------------- | -------------------------------------------------------------------- | ------------------ |
-| 3   | `@playwright/mcp` orphans Chrome trees                  | playwright#41013 closed (dismissed), #43098 open                     | No                 |
-| 4   | Svelte HMR drops `$state`                               | svelte#17995 (ours) open                                             | No                 |
-| 5   | Tailwind v4 at-rule warnings                            | bun#12878 open                                                       | No (1.4.4)         |
-| 6   | `String.raw` escapes non-ASCII on `target: "bun"`       | bun#8745 closed 2026-11-22; fix is in 1.4.6, not 1.4.5               | No (1.4.5)         |
-| 7   | `Bun.Transpiler` ignores `reactFastRefresh`             | bun#32919 (ours) open                                                | No (1.4.5)         |
-| 8   | `Bun.serve` binds a port another server holds           | not filed yet                                                        | No (1.4.4)         |
-| 9   | A thrown Vue render leaks `getCurrentInstance()`        | not filed yet                                                        | No (3.5.27)        |
-| 10  | `node:net` `listen` does not raise `EADDRINUSE`         | not filed yet                                                        | No (1.4.4)         |
-| 11  | POSIX `fs.watch` drops edits after backward clock steps | [bun#50166](https://github.com/oven-sh/bun/issues/50166) (ours) open | No (1.4.4 / 1.4.5) |
-| 12  | `Bun.Transpiler` cannot return a source map             | bun#30538 (ours) closed as not planned                               | No (1.4.5)         |
+| #   | Problem                                                 | Upstream                                                                          | Fixed?             |
+| --- | ------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------ |
+| 3   | `@playwright/mcp` orphans Chrome trees                  | playwright#41013 closed (dismissed), #43098 open                                  | No                 |
+| 4   | Svelte HMR drops `$state`                               | svelte#17995 (ours) open                                                          | No                 |
+| 5   | Tailwind v4 at-rule warnings                            | bun#12878 open                                                                    | No (1.4.4)         |
+| 6   | `String.raw` escapes non-ASCII on `target: "bun"`       | bun#8745 closed 2026-11-22; fix is in 1.4.6, not 1.4.5                            | No (1.4.5)         |
+| 7   | `Bun.Transpiler` ignores `reactFastRefresh`             | bun#32919 (ours) open                                                             | No (1.4.5)         |
+| 8   | `Bun.serve` binds a port another server holds           | not filed yet                                                                     | No (1.4.4)         |
+| 9   | A thrown Vue render leaks `getCurrentInstance()`        | not filed yet                                                                     | No (3.5.27)        |
+| 10  | `node:net` `listen` does not raise `EADDRINUSE`         | not filed yet                                                                     | No (1.4.4)         |
+| 11  | POSIX `fs.watch` drops edits after backward clock steps | [bun#50166](https://github.com/oven-sh/bun/issues/50166) (ours) open              | No (1.4.4 / 1.4.5) |
+| 12  | `Bun.Transpiler` cannot return a source map             | bun#30538 (ours) closed as not planned                                            | No (1.4.5)         |
+| 13  | `Bun.gunzipSync` ignores `maxOutputLength`              | [bun#49960](https://github.com/oven-sh/bun/issues/49960) open; fix PR #49966 open | No (1.4.5)         |
 
 The Bun entries (#5, #6, #7) were re-run on **Bun 1.4.3** on 2026-10-12, and
 all three still reproduce. 1.4.3's React Fast Refresh fixes are in the dev
@@ -535,6 +536,30 @@ so selecting Bun 1.4.5 does not silently run a 1.4.4 dev-server child.
   when the running Bun has it and leaves the output unchanged otherwise.
 - **Remove when:** a Bun release returns a map from `Bun.Transpiler`. Search
   for `BUN-TRANSPILER-SOURCEMAP-LEGACY`.
+
+## 13. `Bun.gunzipSync` and `Bun.inflateSync` ignore `maxOutputLength`
+
+- **Dependency:** Bun (`bun`)
+- **Upstream:** [oven-sh/bun#49960](https://github.com/oven-sh/bun/issues/49960)
+  (not ours), open. Fix: [oven-sh/bun#49966](https://github.com/oven-sh/bun/pull/49966)
+  adds `maxOutputLength` with `node:zlib` semantics (throws once output would
+  exceed it); [oven-sh/bun#49963](https://github.com/oven-sh/bun/pull/49963)
+  gives the decompress functions their own options type. Both open.
+- **Status:** **reproduces on Bun 1.4.5+absolute.2** (checked 2026-12-16).
+  `Bun.gunzipSync(Bun.gzipSync(new Uint8Array(50_000_000)), { maxOutputLength: 1000 })`
+  returns all 50 MB. The option is not in the types, and an unknown option
+  is accepted silently, so code moved from `node:zlib` to Bun's functions
+  for speed loses its bound without any error.
+- **Why it matters here:** `src/build/compressionCache.ts` checks a cached
+  `.br`/`.gz` pair by decoding it with `maxOutputLength: content.length`, so
+  a corrupt or swapped entry is rejected after at most the asset's own size.
+  `Bun.gunzipSync` is about 40% faster there (0.009 ms vs 0.015 ms per page),
+  but without the cap a bad entry would be decompressed in full first.
+- **Our answer:** that file stays on `node:zlib`. The gain is microseconds per
+  asset. Bun's gzip is used where nothing is decompressed: page costs
+  (`src/build/pageCosts.ts`) measure with `Bun.gzipSync`.
+- **Remove when:** a Bun release we run honours `maxOutputLength` in
+  `Bun.gunzipSync`; then switch `compressionCache.ts`'s gzip check to it.
 
 ## Resolved
 
