@@ -2,6 +2,7 @@ import type { StaticConfig } from '../../types/build';
 import type { I18nRoutingConfig } from '../../types/i18n';
 import { localizePath } from '../i18n/routing';
 import { logWarn } from './logger';
+import { localeCopyRoute } from '../core/prerenderLocaleCopies';
 
 /* Pre-rendering a page once per locale (`static.locales`).
  *
@@ -23,15 +24,13 @@ export const withStaticLocales = (
 	i18n: I18nRoutingConfig | undefined
 ) => {
 	if (!staticConfig || staticConfig.locales !== true) return staticConfig;
-	if (i18n && (i18n.strategy ?? 'prefix') === 'prefix') {
+	if (i18n) {
 		const resolved: StaticConfig = { ...staticConfig, locales: i18n };
 
 		return resolved;
 	}
 	logWarn(
-		i18n
-			? 'static.locales is only used under the "prefix" i18n strategy, where each locale has an address of its own. It is ignored.'
-			: 'static.locales is set and the config has no i18n key to say what the locales are. It is ignored.'
+		'static.locales is set and the config has no i18n key to say what the locales are. It is ignored.'
 	);
 	const { locales: _, ...rest } = staticConfig;
 	const without: StaticConfig = rest;
@@ -54,6 +53,21 @@ export const localeRoutes = (
 	);
 	if (typeof locales !== 'object') return [...listed.values()];
 	const { locales: all } = locales;
+	/* One address for every locale: each other locale's copy is stored
+	 * under a route of its own (core/prerenderLocaleCopies.ts). */
+	if ((locales.strategy ?? 'prefix') !== 'prefix') {
+		routes
+			.flatMap((route) =>
+				all
+					.filter((locale) => locale !== locales.defaultLocale)
+					.map((locale) => localeCopyRoute(route, locale))
+			)
+			.forEach((copy) => {
+				listed.set(copy, { asked: false, route: copy });
+			});
+
+		return [...listed.values()];
+	}
 	routes
 		.flatMap((route) =>
 			all.map((locale) => localizePath(route, locale, locales))

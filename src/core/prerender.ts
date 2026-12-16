@@ -6,6 +6,10 @@ import {
 	rmSync
 } from 'node:fs';
 import { writeGuardedMarker } from './guardProbe';
+import {
+	parseLocaleCopy,
+	PRERENDER_LOCALE_HEADER
+} from './prerenderLocaleCopies';
 import { dirname, join } from 'node:path';
 import type { StaticConfig } from '../../types/build';
 import type {
@@ -436,19 +440,39 @@ const saveRerender = async (
 	return outcome('replaced');
 };
 
+/* What to ask the server for to capture `route`: the page's own address,
+ * and for a locale's copy, the locale (prerenderLocaleCopies.ts). */
+const captureOf = (route: string) => {
+	const copy = parseLocaleCopy(route);
+	const headers: Record<string, string> = copy
+		? { [PRERENDER_LOCALE_HEADER]: copy.locale }
+		: {};
+
+	return {
+		headers,
+		label: copy ? `${copy.route} [${copy.locale}]` : route,
+		path: copy?.route ?? route
+	};
+};
+
 export const rerenderRoute = async (
 	route: string,
 	port: number,
 	prerenderDir: string
 ) => {
 	try {
-		const res = await fetchWithTimeout(`http://localhost:${port}${route}`, {
-			headers: {
-				[PARTIAL_SHELL_HEADER]: '1',
-				[PRERENDER_BYPASS_HEADER]: PRERENDER_BYPASS_TOKEN
-			},
-			redirect: 'manual'
-		});
+		const capture = captureOf(route);
+		const res = await fetchWithTimeout(
+			`http://localhost:${port}${capture.path}`,
+			{
+				headers: {
+					...capture.headers,
+					[PARTIAL_SHELL_HEADER]: '1',
+					[PRERENDER_BYPASS_HEADER]: PRERENDER_BYPASS_TOKEN
+				},
+				redirect: 'manual'
+			}
+		);
 
 		return await saveRerender(res, prerenderDir, route);
 	} catch {
@@ -499,8 +523,9 @@ const prerenderRoute = async (
 ) => {
 	// Asks for the static shell: a page with dynamic streaming slots keeps
 	// their fallbacks, and they stream per request (partialPrerenderServe.ts).
-	const res = await fetchWithTimeout(`${baseUrl}${route}`, {
-		headers: { [PARTIAL_SHELL_HEADER]: '1' },
+	const capture = captureOf(route);
+	const res = await fetchWithTimeout(`${baseUrl}${capture.path}`, {
+		headers: { ...capture.headers, [PARTIAL_SHELL_HEADER]: '1' },
 		redirect: 'manual'
 	}).catch((error: unknown) => describeError(error));
 	if (typeof res === 'string') {
@@ -547,7 +572,7 @@ const prerenderRoute = async (
 			? `, partial: ${holes.length} dynamic slot${holes.length === 1 ? '' : 's'}`
 			: '';
 	log?.(
-		`  Pre-rendered ${route} → ${fileName} (${html.length} bytes${partial}${guarded ? ', guarded' : ''})`
+		`  Pre-rendered ${capture.label} → ${fileName} (${html.length} bytes${partial}${guarded ? ', guarded' : ''})`
 	);
 
 	return undefined;

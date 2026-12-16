@@ -31,6 +31,23 @@ describe('the routes to pre-render', () => {
 		]);
 	});
 
+	test('gain each other locale’s stored copy under one address for every locale', () => {
+		const negotiated: I18nRoutingConfig = {
+			defaultLocale: 'en',
+			locales: ['en', 'fr', 'de'],
+			strategy: 'negotiate'
+		};
+
+		expect(localeRoutes(['/', '/about'], negotiated)).toEqual([
+			{ asked: true, route: '/' },
+			{ asked: true, route: '/about' },
+			{ asked: false, route: '/_locale/fr/index' },
+			{ asked: false, route: '/_locale/de/index' },
+			{ asked: false, route: '/_locale/fr/about' },
+			{ asked: false, route: '/_locale/de/about' }
+		]);
+	});
+
 	test('are as listed without locales', () => {
 		expect(localeRoutes(['/about'], undefined)).toEqual([
 			{ asked: true, route: '/about' }
@@ -68,13 +85,16 @@ describe('static.locales: true', () => {
 		expect(said).toContain('the config has no i18n key');
 	});
 
-	test('is dropped under a strategy with one address for every locale', () => {
-		const { result, said } = quietly(() =>
-			withStaticLocales(config, { ...routing, strategy: 'negotiate' })
-		);
+	test('stands for the i18n under a strategy with one address for every locale', () => {
+		const negotiated: I18nRoutingConfig = {
+			...routing,
+			strategy: 'negotiate'
+		};
 
-		expect(result).toEqual({ routes: ['/about'] });
-		expect(said).toContain('"prefix" i18n strategy');
+		expect(withStaticLocales(config, negotiated)).toEqual({
+			locales: negotiated,
+			routes: ['/about']
+		});
 	});
 
 	test('leaves a config that does not ask alone', () => {
