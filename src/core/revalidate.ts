@@ -15,6 +15,7 @@
  * or an app with no `static` config — there is nothing to refresh and
  * they say so by resolving to "nothing done". */
 
+import { publishLivePath, publishLiveTags } from './livePages';
 import type {
 	RevalidateAllResult,
 	RevalidateRequestResult,
@@ -201,6 +202,8 @@ export const revalidateAll = () => {
  *  Await it to be sure the next request sees the result; call it
  *  without awaiting to do it in the background. */
 export const revalidatePath = async (path: string) => {
+	// Open pages at the path refresh whether or not it is pre-rendered.
+	publishLivePath(path);
 	const revalidator = currentRevalidator();
 	if (!revalidator) return false;
 	const route = routeOf(path);
@@ -223,6 +226,8 @@ type Requested = {
 
 /** @internal The revalidation endpoint's work (revalidateEndpoint.ts). */
 export const revalidateRequested = async ({ all, paths, tags }: Requested) => {
+	publishLiveTags(...tags);
+	paths.forEach(publishLivePath);
 	const revalidator = currentRevalidator();
 	const asked = paths.map(routeOf);
 	const covered = (route: string) =>
@@ -256,6 +261,9 @@ export const revalidateRequested = async ({ all, paths, tags }: Requested) => {
  *  carries resolves to three empty lists; it is not an error, since a
  *  change to data nothing pre-rendered shows has nothing to refresh. */
 export const revalidateTag = (...tags: string[]) => {
+	// Open pages that read a tag refresh whether or not they are
+	// pre-rendered (livePages.ts).
+	publishLiveTags(...tags);
 	const revalidator = currentRevalidator();
 
 	return revalidateRoutes(revalidator, revalidator?.routesTagged(tags) ?? []);

@@ -516,3 +516,77 @@ old file:
 // browser
 await api.post('/api/todos', { body, invalidate: true });
 ```
+
+## Live pages: every open page, not only the one that asked
+
+`invalidate()` refreshes the page that made the change. Turn on live pages
+and the same `revalidateTag` and `revalidatePath` calls refresh every page
+open on any browser that shows the data, in place, with no client code:
+
+```ts
+// absolute.config.ts
+export default defineConfig({ live: true /* , … */ });
+```
+
+```ts
+// server: the reads and writes the app already has
+const readTodos = () => {
+	cacheTag('todos');
+	return db.todos.all();
+};
+
+.post('/api/todos', async ({ body }) => {
+	await db.todos.insert(body);
+	await revalidateTag('todos'); // every open page that read `todos` refreshes
+})
+```
+
+- **What a page listens for.** The tags its render declared with
+  `cacheTag()`, and its own path (so `revalidatePath('/todos')` refreshes
+  the open `/todos` pages). They are written into the page, at the end of
+  the document, once the render has finished, so tags a streamed render
+  declares late are included. Pre-rendered pages keep the copy written
+  when they were rendered.
+- **How it refreshes.** In place, as `invalidate()` does when it can keep
+  the page: the mounted page is given new props (React, Svelte, Vue, and
+  Angular pages that read their data with `usePageData()`), islands get
+  new props, `<Hydrate never>` regions are rendered again, and a page with
+  no framework is morphed. What was typed and what is open stays. A page
+  that cannot be refreshed in place is left as it is rather than
+  reloaded under the visitor. Changes in quick succession are one
+  refresh; a hidden tab refreshes when it is shown again; after the
+  connection drops and comes back, the page refreshes once, for what it
+  missed.
+- **One connection per browser.** One tab holds the Server-Sent Events
+  stream (`/__absolute/updates`) for every open tab, and passes events to
+  the others, so a browser with many tabs open does not use up its
+  connections to the server.
+- **Who hears what.** An event names a topic and carries no data: the
+  refresh is an ordinary request with the visitor's own cookies, so it
+  shows them only what they could already load. With `ABSOLUTE_SECRET` set
+  (required in production for CSRF and form results anyway), a page's
+  topics are signed, and the stream accepts only topics a page this server
+  served carried: a browser cannot listen for `user:42` unless it was
+  shown a page that read it.
+- **Several instances.** Events are published in-process, and the instance
+  a change is made on is rarely the one holding a given page's stream. An
+  app on more than one instance shares them through a channel bus, such as
+  Postgres `LISTEN/NOTIFY` or Redis:
+
+  ```ts
+  import postgres from 'postgres';
+  import { liveHubOver, setLiveHub } from '@absolutejs/absolute';
+  import { createPostgresChannelBus } from '@absolutejs/sync-bus-pg';
+
+  const sql = postgres(process.env.DATABASE_URL);
+  setLiveHub(liveHubOver(createPostgresChannelBus({ channel: 'absolutejs_live', sql })));
+  ```
+
+  Any `{ publish, subscribe }` bus works, and so does any hub with
+  `publish(topic)` and `subscribe(topics, listener)` given to `setLiveHub`
+  directly.
+
+- **Without a page to re-render.** `publishLiveTags('todos')` and
+  `publishLivePath('/todos')` publish without revalidating anything.
+- **Next.js apps.** In a converted app, `cacheTag`, `revalidateTag`,
+  `updateTag` and `revalidatePath` from `next/cache` do the same.

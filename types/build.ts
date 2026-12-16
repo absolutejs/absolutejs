@@ -866,6 +866,14 @@ export type BaseBuildConfig = {
 	};
 	// Static site generation — pre-render routes at build time
 	static?: StaticConfig;
+	/** Live pages: a change on the server refreshes every open page that
+	 *  shows it, in place. A page's topics are the tags its render
+	 *  declared with `cacheTag()` and its own path; `revalidateTag()` and
+	 *  `revalidatePath()` refresh the open pages that read them, in every
+	 *  tab and for every visitor, over one Server-Sent Events connection
+	 *  per browser. For an app on several instances, give each a shared
+	 *  hub with `setLiveHub()`. */
+	live?: boolean;
 	// Standalone executable generation options
 	compile?: CompileConfig;
 	// Image optimization — on-demand resizing, format conversion, caching
