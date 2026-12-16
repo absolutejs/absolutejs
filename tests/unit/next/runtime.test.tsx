@@ -174,6 +174,25 @@ describe('API routes', () => {
 			request: new Request(url, init)
 		});
 
+	test('req is a Node stream, which libraries test for', async () => {
+		const response = await call(
+			(req, res) => {
+				res.json({
+					// whatwg-node (graphql-yoga) takes a request with `read`
+					// as Node's, and calls `headers.get()` on anything else.
+					isStream: typeof req.read === 'function',
+					type: req.headers['content-type']
+				});
+			},
+			'http://x/api/x',
+			{ headers: { 'content-type': 'application/json' } }
+		);
+		expect(await response.json()).toEqual({
+			isStream: true,
+			type: 'application/json'
+		});
+	});
+
 	test('status, json, headers and query', async () => {
 		const response = await call(
 			(req, res) => {

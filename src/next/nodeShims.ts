@@ -9,6 +9,7 @@
  * the code's own TypeScript (typed against Next) won't flag, so the
  * migration report names API routes as needing a run-through. */
 
+import { Readable } from 'node:stream';
 import type { Context } from 'elysia';
 
 export type NextQuery = Record<string, string | string[]>;
@@ -186,15 +187,21 @@ export const createNextRequest = (
 	body?: unknown
 ) => {
 	const url = new URL(request.url);
+	// A readable stream that has already ended, as Next's IncomingMessage
+	// is once its body parser has read the body into `req.body`. Libraries
+	// tell a Node request from a Fetch one by that (graphql-yoga and the
+	// rest of whatwg-node look for `read`), and on a plain object they
+	// called `req.headers.get()` and threw.
+	const stream = Readable.from([]);
 
-	return {
+	return Object.assign(stream, {
 		body,
 		cookies: parseCookies(request.headers.get('cookie')),
 		headers: headerRecord(request.headers),
 		method: request.method,
 		query,
 		url: `${url.pathname}${url.search}`
-	};
+	});
 };
 export const createNextResponse = (set: Context['set']) => {
 	const { headers } = set;
