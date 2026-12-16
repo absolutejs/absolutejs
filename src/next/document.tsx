@@ -3,14 +3,14 @@
  * `<Main />` is (app.tsx provides it). */
 
 import {
-	createContext,
 	createElement,
 	type HTMLAttributes,
 	type ReactNode,
 	useContext
 } from 'react';
+import { sharedContext } from './sharedContext';
 
-export const DocumentMain = createContext<ReactNode>(null);
+export const DocumentMain = sharedContext<ReactNode>('document-main', null);
 
 export type DocumentContext = Record<string, unknown> & {
 	renderPage?: unknown;

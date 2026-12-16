@@ -8,14 +8,10 @@
  * see the same router. Navigation loads the next document; a converted app
  * gets soft navigation when the framework's router takes over the links. */
 
-import {
-	type ComponentType,
-	createContext,
-	createElement,
-	useContext
-} from 'react';
+import { type ComponentType, createElement, useContext } from 'react';
 import { type Renderable, renderComponent } from './component';
 import { NextFonts } from './font';
+import { sharedContext } from './sharedContext';
 import { NEXT_ROUTE_PROP, type NextParams, type NextRouteProp } from './route';
 
 type RouteState = {
@@ -25,7 +21,7 @@ type RouteState = {
 	url: string;
 };
 
-const NextRouteContext = createContext<RouteState | null>(null);
+const NextRouteContext = sharedContext<RouteState | null>('route', null);
 
 const currentUrl = () =>
 	typeof window === 'undefined'
