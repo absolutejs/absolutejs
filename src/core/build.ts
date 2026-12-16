@@ -2207,7 +2207,23 @@ const buildUnlocked = async ({
 					const { scanServerOnlyPages } =
 						await import('../build/scanServerOnlyPages');
 
-					return scanServerOnlyPages(projectRoot, hmr);
+					const scanned = scanServerOnlyPages(projectRoot, hmr);
+					/* File routes say it in their server module
+					 * (`export const client = 'none'`), read by the route
+					 * scan above. */
+					for (const framework of [
+						'angular',
+						'react',
+						'svelte',
+						'vue'
+					] as const)
+						fileRoutesOf(framework)
+							.filter((route) => route.serverOnly)
+							.forEach((route) =>
+								scanned[framework].add(route.name)
+							);
+
+					return scanned;
 				})
 			: undefined;
 	/* Whether a page's client entry (index, or page client module) is
@@ -2226,7 +2242,9 @@ const buildUnlocked = async ({
 		shouldCompileVue && serverOnlyPages
 			? vueEntries
 					.filter((entry) =>
-						serverOnlyPages.vue.has(basename(entry, '.vue'))
+						serverOnlyPages.vue.has(
+							fileRouteFor(entry)?.name ?? basename(entry, '.vue')
+						)
 					)
 					.map((entry) => resolve(entry))
 			: []

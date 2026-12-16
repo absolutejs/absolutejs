@@ -27,9 +27,16 @@ export const svelteFileRoute = <
 	defineFileRouteWith(
 		'svelte',
 		route,
-		async ({ manifest, props, request, ssr }) =>
+		async ({ client, manifest, props, request, ssr }) =>
 			handleSveltePageRequest<Component<Record<string, unknown>>>({
-				indexPath: assetUnchecked(manifest, `${route.name}Index`),
+				...(client === 'none'
+					? { client }
+					: {
+							indexPath: assetUnchecked(
+								manifest,
+								`${route.name}Index`
+							)
+						}),
 				pagePath: assetUnchecked(manifest, route.name),
 				props,
 				request,

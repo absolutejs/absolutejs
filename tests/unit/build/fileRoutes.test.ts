@@ -728,6 +728,53 @@ describe('route module', () => {
 		}
 	});
 
+	/* `export const client = 'none'` is read from the source, because the
+	 * build leaves the page's client bundle out on the strength of it: only
+	 * the literal counts, and every other use is said. */
+	test("reads client = 'none', and reports every other use of client", async () => {
+		const root = await makeProject({
+			'html/routes/about.html': '',
+			'html/routes/about.server.ts': "export const client = 'none';\n",
+			'react/routes/both.server.ts':
+				"export const client = 'none';\nexport const ssr = false;\n",
+			'react/routes/both.tsx': '',
+			'react/routes/computed.server.ts':
+				"const mode = 'none';\nexport const client = mode;\n",
+			'react/routes/computed.tsx': '',
+			'react/routes/plain.server.ts': 'export const load = () => ({});\n',
+			'react/routes/plain.tsx': '',
+			'react/routes/read.server.ts':
+				"export const client: 'none' = 'none';\n",
+			'react/routes/read.tsx': '',
+			'vue/routes/memo.server.ts':
+				'export const client = "none" as const;\n',
+			'vue/routes/memo.vue': ''
+		});
+		const cwd = process.cwd();
+		process.chdir(root);
+		try {
+			const { problems, routes } = scanFileRoutes({
+				fileRoutes: true,
+				htmlDirectory: 'html',
+				reactDirectory: 'react',
+				vueDirectory: 'vue'
+			});
+			const serverOnly = routes
+				.filter((route) => route.serverOnly)
+				.map((route) => route.path)
+				.sort();
+
+			expect(serverOnly).toEqual(['/memo', '/read']);
+			expect(problems.sort()).toEqual([
+				'html/routes/about.server.ts: `client` does nothing for an HTML or HTMX route, which has no JavaScript of its own to leave out.',
+				"react/routes/both.server.ts: `client = 'none'` renders the page on the server with no JavaScript, and `ssr = false` renders it in the browser only — together nothing renders it. Keep one.",
+				"react/routes/computed.server.ts: write `client` as `export const client = 'none'` — the build reads it from the source to leave the page's client bundle out, so it has to be the literal."
+			]);
+		} finally {
+			process.chdir(cwd);
+		}
+	});
+
 	test('an app with no routes still exports an empty tree', () => {
 		expect(renderFileRouteModule([], '/app/routes.gen.ts')).toContain(
 			'export const routeTree: readonly FileRouteDefinition[] = [];'

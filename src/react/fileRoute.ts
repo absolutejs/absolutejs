@@ -96,7 +96,7 @@ export const reactFileRoute = <
 	defineFileRouteWith(
 		'react',
 		route,
-		async ({ manifest, props, request, ssr }) => {
+		async ({ client, manifest, props, request, ssr }) => {
 			if (ssr === false)
 				return handleReactPageRequest<Record<string, unknown>>({
 					index: assetUnchecked(manifest, `${route.name}Index`),
@@ -118,7 +118,14 @@ export const reactFileRoute = <
 					: Page;
 
 			return handleReactPageRequest<Record<string, unknown>>({
-				index: assetUnchecked(manifest, `${route.name}Index`),
+				...(client === 'none'
+					? { client }
+					: {
+							index: assetUnchecked(
+								manifest,
+								`${route.name}Index`
+							)
+						}),
 				Page: Rendered,
 				props,
 				request

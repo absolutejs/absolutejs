@@ -1,7 +1,8 @@
 # File-system router (opt-in): plan
 
-Status: Phase 1 is implemented (React + Svelte, static and `[param]`
-segments, typed `load`/`beforeHandle`, dev and production). Explicit
+Status: built for React, Svelte, Vue, Angular, HTML and HTMX (the framework table in
+section 2), with typed `load`/`beforeHandle`, layouts, guards, `ssr = false`
+and `client = 'none'`, in dev and production. Explicit
 Elysia routes stay the default and the recommended way to build an app; file
 routes are an opt-in convenience for apps with many content-shaped pages.
 
@@ -270,6 +271,16 @@ export const load = async ({ params }: FileRouteContext<'/blog/:slug'>) => {
   route built on a browser-only library work at all. It does nothing for
   an HTML or HTMX route, and the scan reports it there. See
   docs/CLIENT_ONLY_PAGES.md.
+- **`client = 'none'` (built).** A route's server module may
+  `export const client = 'none'`: the page is rendered on the server and
+  sent with no JavaScript of its own, as a page handler's `client: 'none'`
+  does — no hydration index, no page bundle, the islands bootstrap for any
+  islands on it, and its forms enhanced by that bootstrap. React, Svelte,
+  Vue and Angular. The route scan reads it from the source (the build
+  leaves the client bundle out on the strength of it), so only the literal
+  counts; another form of `client`, `client` on an HTML or HTMX route, and
+  `client = 'none'` beside `ssr = false` are each reported. This is the
+  page a converted React Server Component becomes.
 - **Folder guards (built).** A `layout.server.ts` in a route folder exports
   `beforeHandle`, and it runs for every route in that folder and below,
   outermost folder first, before the route's own `beforeHandle`. The first
