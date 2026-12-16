@@ -1,5 +1,5 @@
 import { BASE_36_RADIX } from '../constants';
-import { projectRoot } from '../utils/projectRoot';
+import { slotFileHash } from '../utils/slotFileHash';
 import type { SvelteCssHashGetter } from '../../types/svelte';
 
 /* Opt-in streaming for Svelte `{#await}` blocks.
@@ -747,23 +747,8 @@ const renderSlot = (
  * would differ byte for byte for no reason. Only the server and client
  * halves of ONE build have to agree, so that would not break anything;
  * it would just make a reproducible build impossible to verify. */
-const FILE_HASH_LENGTH = 6;
-
-const awaitSlotFileHash = (filePath: string | undefined) => {
-	if (filePath === undefined) return 'anon';
-	const normalized = filePath.replaceAll('\\', '/');
-	const root = projectRoot.replaceAll('\\', '/');
-	const withinProject = normalized.startsWith(`${root}/`)
-		? normalized.slice(root.length + 1)
-		: normalized;
-	const hasher = new Bun.CryptoHasher('sha256');
-	hasher.update(withinProject);
-
-	return hasher.digest('hex').slice(0, FILE_HASH_LENGTH);
-};
-
 const awaitSlotId = (filePath: string | undefined, index: number) =>
-	`absolute-svelte-await-${awaitSlotFileHash(filePath)}-${index.toString(BASE_36_RADIX)}`;
+	`absolute-svelte-await-${slotFileHash(filePath)}-${index.toString(BASE_36_RADIX)}`;
 
 const IMPORT_LINE =
 	'import AbsoluteAwaitSlot from "@absolutejs/absolute/svelte/components/AwaitSlot.svelte";';

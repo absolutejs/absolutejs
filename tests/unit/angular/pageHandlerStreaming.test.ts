@@ -210,8 +210,9 @@ describe('handleAngularPageRequest streaming', () => {
 			'text/html; charset=utf-8'
 		);
 		expect(html).toContain('__ABS_SLOT_ENQUEUE__');
-		expect(html).toContain('id="absolute-angular-defer-0"');
-		expect(html).toContain('id="absolute-angular-defer-1"');
+		// The file is folded into the id (utils/slotFileHash.ts).
+		expect(html).toMatch(/id="absolute-angular-defer-[0-9a-f]{6}-0"/);
+		expect(html).toMatch(/id="absolute-angular-defer-[0-9a-f]{6}-1"/);
 		expect(html).toContain(
 			'<script>import("/angular-defer-test-index.js");</script>'
 		);

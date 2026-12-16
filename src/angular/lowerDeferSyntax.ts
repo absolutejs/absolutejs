@@ -1,8 +1,12 @@
 import { BASE_36_RADIX, MILLISECONDS_IN_A_SECOND } from '../constants';
 import { REGION_TAG } from '../core/hydrateRegion';
+import { slotFileHash } from '../utils/slotFileHash';
 
 export type LoweredAngularDeferSlot = {
 	delayMs: number;
+	/** Marked `<!-- absolute:stream dynamic -->`: a per-request hole on a
+	 *  partially pre-rendered page (docs/PARTIAL_PRERENDERING_PLAN.md). */
+	dynamic: boolean;
 	errorHtml: string | null;
 	fallbackHtml: string;
 	id: string;
@@ -234,6 +238,8 @@ const readNextDeferBlock = (template: string, cursor: number) => {
 
 const buildDeferredSlot = (input: {
 	cursorAfterResolved: number;
+	dynamic: boolean;
+	idPrefix: string;
 	errorHtml: string | null;
 	placeholderHtml: string;
 	resolvedBlock: { content: string; nextIndex: number };
@@ -242,7 +248,9 @@ const buildDeferredSlot = (input: {
 }) => {
 	const {
 		cursorAfterResolved,
+		dynamic,
 		errorHtml,
+		idPrefix,
 		placeholderHtml,
 		resolvedBlock,
 		slotIndex,
@@ -250,9 +258,10 @@ const buildDeferredSlot = (input: {
 	} = input;
 	const resolvedHtml = resolvedBlock.content.trim();
 	const transformedResolved = transformResolvedTemplate(resolvedHtml);
-	const id = `absolute-angular-defer-${slotIndex.toString(BASE_36_RADIX)}`;
+	const id = `${idPrefix}${slotIndex.toString(BASE_36_RADIX)}`;
 	const slot: LoweredAngularDeferSlot = {
 		delayMs: parseDelayMs(triggerExpression),
+		dynamic,
 		errorHtml,
 		fallbackHtml: placeholderHtml,
 		id,
@@ -263,7 +272,7 @@ const buildDeferredSlot = (input: {
 
 	return {
 		cursorAfterResolved,
-		markup: `<abs-defer-slot [id]="'${id}'" [resolve]="__absoluteDeferResolvePayload${slotIndex}">${buildSlotTemplates(slot)}</abs-defer-slot>`,
+		markup: `<abs-defer-slot [id]="'${id}'"${dynamic ? ' [dynamic]="true"' : ''} [resolve]="__absoluteDeferResolvePayload${slotIndex}">${buildSlotTemplates(slot)}</abs-defer-slot>`,
 		slot
 	};
 };
@@ -468,16 +477,30 @@ const consumeResolvedTemplateStep = (
 	return applyConsumedResolvedTemplateChunk(bindings, nextChunk);
 };
 
+type LoweringScope = {
+	/** Where each `@defer` marked dynamic starts, in `template`. */
+	dynamicAt: ReadonlySet<number>;
+	idPrefix: string;
+};
+
 const consumeLoweredDeferStep = (input: {
 	changed: boolean;
 	cursor: number;
 	loweredTemplate: string;
+	scope: LoweringScope;
 	slotIndex: number;
 	slots: LoweredAngularDeferSlot[];
 	template: string;
 }) => {
-	const { changed, cursor, loweredTemplate, slotIndex, slots, template } =
-		input;
+	const {
+		changed,
+		cursor,
+		loweredTemplate,
+		scope,
+		slotIndex,
+		slots,
+		template
+	} = input;
 	const nextDeferBlock = resolveNextLoweredTemplateChunk(template, cursor);
 	const nextLoweredChunk = applyNextLoweredTemplateChunk(
 		loweredTemplate,
@@ -535,6 +558,10 @@ const consumeLoweredDeferStep = (input: {
 	 * loads. That is Angular's own feature, so the block stays native for
 	 * Angular's compiler instead of becoming a streaming slot. */
 	if (isHydrateTrigger(triggerExpression)) {
+		if (scope.dynamicAt.has(deferIndex))
+			throw new Error(
+				`A \`@defer (${triggerExpression})\` block is marked \`absolute:stream dynamic\`, but a block with a \`hydrate\` trigger is rendered by Angular itself and cannot be a per-request hole. Remove the marker, or drop \`hydrate\` from the trigger.`
+			);
 		const native = template.slice(
 			deferIndex,
 			blockContent.cursorAfterResolved
@@ -559,7 +586,9 @@ const consumeLoweredDeferStep = (input: {
 
 	const builtSlot = buildDeferredSlot({
 		cursorAfterResolved: blockContent.cursorAfterResolved,
+		dynamic: scope.dynamicAt.has(deferIndex),
 		errorHtml: blockContent.errorHtml,
+		idPrefix: scope.idPrefix,
 		placeholderHtml: blockContent.placeholderHtml,
 		resolvedBlock,
 		slotIndex,
@@ -779,16 +808,57 @@ const isHydrateNever = (triggerExpression: string | undefined) =>
 const isHydrateTrigger = (triggerExpression: string | undefined) =>
 	triggerExpression !== undefined && /\bhydrate\b/.test(triggerExpression);
 
+/* `<!-- absolute:stream dynamic -->` before a `@defer` makes the lowered
+ * slot a per-request hole, as the same comment does before a Svelte
+ * `{#await}`. A comment because it is the one marker Angular's own tools
+ * accept: Angular's template parser rejects anything it does not know inside
+ * `@defer ( … )` ("Unrecognized trigger"), so a `dynamic` trigger would be an
+ * error in every editor running the Angular Language Service. The comment is
+ * removed and the start of the `@defer` after it is recorded. */
+const DYNAMIC_MARKER_RE =
+	/<!--\s*absolute:stream\s+dynamic\s*-->\s*(?=@defer)/g;
+
+const stripDynamicMarkers = (template: string) => {
+	const dynamicAt = new Set<number>();
+	let removed = 0;
+	const stripped = template.replace(
+		DYNAMIC_MARKER_RE,
+		(marker: string, offset: number) => {
+			dynamicAt.add(offset - removed);
+			removed += marker.length;
+
+			return '';
+		}
+	);
+
+	return { dynamicAt, stripped };
+};
+
+export type LowerAngularDeferOptions = {
+	/** The file the template belongs to, folded into slot ids so two
+	 *  components on one page cannot share one (utils/slotFileHash.ts). */
+	filePath?: string;
+};
+
 export const lowerAngularDeferSyntax = (
-	template: string
+	source: string,
+	options: LowerAngularDeferOptions = {}
 ): LoweredAngularDeferResult => {
-	if (!template.includes('@defer')) {
+	if (!source.includes('@defer')) {
 		return {
 			slots: [],
-			template,
+			template: source,
 			transformed: false
 		};
 	}
+	const { dynamicAt, stripped: template } = stripDynamicMarkers(source);
+	const scope: LoweringScope = {
+		dynamicAt,
+		idPrefix:
+			options.filePath === undefined
+				? 'absolute-angular-defer-'
+				: `absolute-angular-defer-${slotFileHash(options.filePath)}-`
+	};
 
 	let cursor = 0;
 	let slotIndex = 0;
@@ -799,6 +869,7 @@ export const lowerAngularDeferSyntax = (
 		changed,
 		cursor,
 		loweredTemplate,
+		scope,
 		slotIndex,
 		slots,
 		template
@@ -811,6 +882,7 @@ export const lowerAngularDeferSyntax = (
 			changed,
 			cursor,
 			loweredTemplate,
+			scope,
 			slotIndex,
 			slots,
 			template

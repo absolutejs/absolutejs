@@ -5,6 +5,33 @@
 		{
 			"changes": [
 				{
+					"detail": "On a partially pre-rendered page, a native Angular `@defer` block preceded by `<!-- absolute:stream dynamic -->` is now a per-request hole: the shell keeps its `@placeholder` and each visitor's request fills it, as the same comment does before a Svelte `{#await}`. A comment rather than a `dynamic` trigger because Angular's template parser rejects triggers it does not know, which would show as an error in the Angular Language Service. A `@defer (hydrate …)` block marked this way is a build error, since Angular renders it itself. Lowered `@defer` slot ids now include a hash of their file (`absolute-angular-defer-<hash>-<n>`): two components on one page each numbered their blocks from 0, so one component's streamed content could land in the other's placeholder.",
+					"kind": "added",
+					"summary": "Angular `@defer` blocks can be per-request holes in a partially pre-rendered page"
+				},
+				{
+					"kind": "changed",
+					"summary": "Check direct Blob stores, selected SDK peers and storage settings with Doctor 0.14."
+				},
+				{
+					"detail": "An island written in a file-route layout (`layout.tsx`, `layout.svelte`, `layout.vue`, `layout.ts`) now keeps running across the routes under that layout with soft navigation on, with no `persist` key written: the build derives one from the URL the layout wraps plus the island's framework and component (`layout:/blog:svelte:Sidebar`). It is the same key in every framework, so a navbar island in the React and the Svelte root layouts is one instance across a navigation between them, keeping its DOM state and getting the incoming page's props. Leaving the layout tears it down. An explicit key still wins, and `persist={false}` (Vue `:persist=\"false\"`, Angular `[persist]=\"false\"`) opts an island out. Before, every layout island needed a hand-written key, and without one it was unmounted and mounted again on each navigation.",
+					"kind": "added",
+					"summary": "Layout islands persist across the routes under the layout automatically, in every framework",
+					"symbols": [
+						"Island",
+						"IslandRenderProps",
+						"RuntimeIslandRenderProps",
+						"TypedIslandRenderProps",
+						"UnregisteredIslandRenderProps"
+					]
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.20.0-beta.530"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Every framework's link (`<Link>` in React, Vue and Svelte, Angular's `absLink`) renders its `href` under the app's `basePath` and prefetches that address: `<Link href=\"/about\">` in an app at `/docs` is `/docs/about`. Behind a proxy that strips the prefix, a link used to leave the app for the site at the origin's root. A router in the page still navigates by the route itself. The prefix goes on every root-absolute link, one already starting with it included, as Next.js does (a route of the app's own at `/docs/intro` is linked as `/docs/docs/intro`, which the server takes the prefix off once to reach); relative links, `#hash` links and other sites are left alone. In converted Next apps, `router.push`/`replace` (both routers) and `redirect` go under the prefix too, `useRouter().basePath` names it, and `Router.asPath`/`pathname` leave it off.",
 					"kind": "fixed",
 					"summary": "Links, and Next’s router and redirects, go under the app’s `basePath`",
