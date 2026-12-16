@@ -73,6 +73,7 @@ import {
 	createOptionalPeerPlugin,
 	resolveServerBundleExternals
 } from '../serverBundleExternals';
+import { createNextPackagesPlugin } from '../../build/nextPackagesPlugin';
 import { createReactShimAliasPlugin } from '../../build/reactShimAliasPlugin';
 import { findFreePort, killStaleProcesses } from '../utils';
 import { isRecord } from '../config/guards';
@@ -1791,6 +1792,7 @@ export default server;
 			compute.plugin,
 			createOptionalPeerPlugin(),
 			createReactShimAliasPlugin(),
+			createNextPackagesPlugin(),
 			...(islandRegistryPlugin ? [islandRegistryPlugin] : []),
 			// The same route-page splitting the browser build applies, so
 			// the server renders the boundaries the browser hydrates.

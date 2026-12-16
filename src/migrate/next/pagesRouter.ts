@@ -12,11 +12,12 @@
  *
  * Pure: files in, a plan out. */
 
+import { posix } from 'node:path';
 import type TypeScript from 'typescript';
 import { ts } from '../../utils/lazyTypescript';
-import { convertNextConfig } from './config';
+import { convertNextConfig, type NextI18n, nextI18nOf } from './config';
 import { pathAliasesOf, type RebaseEntry, rebaseImports } from './imports';
-import { rewriteNextSource } from './jsx';
+import { importsNextModule, rewriteNextSource } from './jsx';
 import {
 	declaredNames,
 	fullRange,
@@ -213,6 +214,20 @@ export const splitDataFunctions = (
 	}
 	if (dataStatements.size === 0 && reExports.length === 0)
 		return { dataFunctions: [], page: text };
+	/* `export { getStaticProps }` with no module names a local binding:
+	   declared here (its declaration moves, as an exported one does) or
+	   imported (the import goes with it, as another page's
+	   `import Page, { getStaticProps } from './[...slug]'` does). */
+	const localExports = reExports.filter(
+		({ statement }) => !statement.moduleSpecifier
+	);
+	const importedData = new Set<string>();
+	for (const { names: exported } of localExports)
+		for (const name of exported) {
+			const declaration = declaring.get(name);
+			if (declaration) dataStatements.add(declaration);
+			else importedData.add(name);
+		}
 
 	// Everything the data functions reach, transitively.
 	const closure = new Set<TypeScript.Statement>(dataStatements);
@@ -232,15 +247,17 @@ export const splitDataFunctions = (
 			pending.push(declaration);
 		});
 	}
-	const serverNames = new Set<string>();
+	const serverNames = new Set<string>(importedData);
 	for (const statement of closure)
 		for (const name of identifiersIn(statement)) serverNames.add(name);
 
 	const dataFunctions = [
-		...[...dataStatements]
-			.flatMap(declaredNames)
-			.filter((name) => names.includes(name)),
-		...reExports.flatMap(({ names: exported }) => exported)
+		...new Set([
+			...[...dataStatements]
+				.flatMap(declaredNames)
+				.filter((name) => names.includes(name)),
+			...reExports.flatMap(({ names: exported }) => exported)
+		])
 	];
 
 	// The server module: the imports it uses, then its statements in order.
@@ -254,7 +271,9 @@ export const splitDataFunctions = (
 	for (const { names: exported, statement } of reExports) {
 		const from = statement.moduleSpecifier?.getText(source);
 		serverParts.push(
-			`import { ${exported.join(', ')} } from ${from};\nexport { ${exported.join(', ')} };`
+			from
+				? `import { ${exported.join(', ')} } from ${from};\nexport { ${exported.join(', ')} };`
+				: `export { ${exported.join(', ')} };`
 		);
 	}
 	for (const statement of statements)
@@ -276,7 +295,7 @@ export const splitDataFunctions = (
 			edits.push({
 				end: statement.getEnd(),
 				start: statement.getStart(source),
-				text: `export { ${rest.map((element) => element.getText(source)).join(', ')} } from ${statement.moduleSpecifier?.getText(source)};`
+				text: `export { ${rest.map((element) => element.getText(source)).join(', ')} }${statement.moduleSpecifier ? ` from ${statement.moduleSpecifier.getText(source)}` : ''};`
 			});
 	}
 	let changed = true;
@@ -492,17 +511,24 @@ const defaultExportEdits = (
 	return defaultDeclarationEdits(statement, source, text, call);
 };
 
-/** `app`: the import specifier of the moved `_app`, from this page. */
+/** `app`: the import specifier of the moved `_app`, from this page.
+ *  `i18n`: next.config's, for `useRouter()`'s locales on a page with no
+ *  data function to bring them. */
 export const wrapDefaultExport = (
 	path: string,
 	text: string,
 	pattern: string,
 	findings: NextFinding[],
-	app?: string
+	app?: string,
+	i18n?: NextI18n
 ) => {
 	const source = parseSource(path, text);
+	const appArgument = app ? ', NextApp' : '';
+	const i18nArgument = i18n
+		? `${app ? '' : ', undefined'}, ${JSON.stringify(i18n)}`
+		: '';
 	const call = (expression: string) =>
-		`withNextPage(${expression}, ${JSON.stringify(pattern)}${app ? ', NextApp' : ''})`;
+		`withNextPage(${expression}, ${JSON.stringify(pattern)}${appArgument}${i18nArgument})`;
 	const edits: TextEdit[] = [];
 	let wrapped = false;
 	for (const statement of source.statements) {
@@ -539,10 +565,17 @@ export const wrapDefaultExport = (
 
 /* ---- The whole project. ---- */
 
-const routeInfo = (route: RouteFile) =>
-	route.catchAll.length > 0
-		? `{ catchAll: ${JSON.stringify(route.catchAll)}, pattern: ${JSON.stringify(route.pattern)} }`
-		: `{ pattern: ${JSON.stringify(route.pattern)} }`;
+const routeInfo = (route: RouteFile, i18n?: NextI18n) => {
+	const fields = [
+		...(route.catchAll.length > 0
+			? [`catchAll: ${JSON.stringify(route.catchAll)}`]
+			: []),
+		...(i18n ? [`i18n: ${JSON.stringify(i18n)}`] : []),
+		`pattern: ${JSON.stringify(route.pattern)}`
+	];
+
+	return `{ ${fields.join(', ')} }`;
+};
 
 /* The route's server module keeps the page's language, and JSX if its
    data functions render any. */
@@ -555,7 +588,34 @@ export const serverExtension = (pagePath: string, serverText: string) => {
 	return `.server.${typed ? 'ts' : 'js'}${jsx ? 'x' : ''}`;
 };
 
-const serverModule = (route: RouteFile, split: Split) => {
+/* A server module importing another page (`import { getStaticProps }
+   from './[...slug]'`) wants what moved to that page's server module. */
+const pointAtServerModules = (
+	writes: Record<string, string>,
+	serverPaths: string[]
+) => {
+	const serverOfPage = new Map(
+		serverPaths.map((path) => [path.replace(/\.server\.[jt]s$/, ''), path])
+	);
+	for (const serverPath of serverPaths) {
+		const text = writes[serverPath];
+		if (text === undefined) continue;
+		const dir = posix.dirname(serverPath);
+		writes[serverPath] = text.replace(
+			/(\bfrom\s*)(['"])(\.{1,2}\/[^'"]+)\2/g,
+			(whole, lead: string, quote: string, specifier: string) => {
+				const bare = specifier.replace(/\.[jt]sx?$/, '');
+				const page = posix.join(dir, bare);
+
+				return serverOfPage.has(page) && !bare.endsWith('.server')
+					? `${lead}${quote}${bare}.server${quote}`
+					: whole;
+			}
+		);
+	}
+};
+
+const serverModule = (route: RouteFile, split: Split, i18n?: NextI18n) => {
 	const lines: string[] = [];
 	const adapters: string[] = [];
 	const exports: string[] = [];
@@ -582,7 +642,7 @@ const serverModule = (route: RouteFile, split: Split) => {
 	}
 	lines.push(`import { ${adapters.join(', ')} } from '${NEXT}';`);
 	if (split.server) lines.push(split.server.trimEnd());
-	lines.push('', `const ROUTE = ${routeInfo(route)};`, ...exports, '');
+	lines.push('', `const ROUTE = ${routeInfo(route, i18n)};`, ...exports, '');
 
 	return lines.join('\n');
 };
@@ -667,6 +727,12 @@ export const planPagesRouterConversion = ({
 	const base = [...files.keys()].some((path) => path.startsWith('src/pages/'))
 		? 'src'
 		: '.';
+	const nextConfigPath = [...files.keys()].find((path) =>
+		/^next\.config\.(?:[cm]?js|ts)$/.test(path)
+	);
+	const i18n = nextConfigPath
+		? nextI18nOf(nextConfigPath, files.get(nextConfigPath) ?? '')
+		: undefined;
 	const routes = [...files.keys()].flatMap(
 		(path) => classify(base, path) ?? []
 	);
@@ -731,7 +797,8 @@ export const planPagesRouterConversion = ({
 			split.page,
 			route.pattern,
 			findings,
-			appFrom(route.target)
+			appFrom(route.target),
+			i18n
 		);
 		const dynamic = route.pattern.includes('[');
 		if (split.dataFunctions.length > 0 || dynamic) {
@@ -739,7 +806,7 @@ export const planPagesRouterConversion = ({
 				/\.[jt]sx$/,
 				serverExtension(route.source, split.server ?? '')
 			);
-			writes[serverPath] = serverModule(route, split);
+			writes[serverPath] = serverModule(route, split, i18n);
 			serverOf.set(serverPath, route.source);
 		}
 		if (
@@ -846,7 +913,7 @@ export const planPagesRouterConversion = ({
 			/(^|\/)next\.config\./.test(path)
 		)
 			continue;
-		if (!/from\s+['"]next(?:\/|['"])/.test(text)) continue;
+		if (!importsNextModule(text)) continue;
 		const rewritten = rewriteNextSource(path, text);
 		findings.push(...rewritten.findings);
 		Object.assign(fontFiles, rewritten.fontFiles);
@@ -889,6 +956,7 @@ export const planPagesRouterConversion = ({
 		pathAliasesOf(files.get('tsconfig.json') ?? files.get('jsconfig.json'))
 	))
 		writes[path] = text;
+	pointAtServerModules(writes, [...serverOf.keys()]);
 	for (const [source, target] of moved) {
 		if (!(target in writes) && !(source in copies))
 			writes[target] = files.get(source) ?? '';
@@ -997,6 +1065,51 @@ const convertPackageJson = (
 	return `${JSON.stringify(next, null, indentOf(pkgText))}\n`;
 };
 
+const BABEL_CONFIGS = [
+	'.babelrc',
+	'.babelrc.json',
+	'.babelrc.js',
+	'.babelrc.cjs',
+	'babel.config.js',
+	'babel.config.json',
+	'babel.config.cjs',
+	'babel.config.mjs'
+];
+
+/* Bun builds the app and never runs Babel. A config holding only Next's
+   own preset did what Bun does anyway, so it goes; any other preset or
+   plugin (a syntax proposal, a CSS-in-JS transform, a macro) did something
+   the converted app no longer gets, so it is left for a person to redo. */
+const babelConfig = (
+	files: ReadonlyMap<string, string>,
+	findings: NextFinding[],
+	deletes: string[]
+) => {
+	for (const path of BABEL_CONFIGS) {
+		const text = files.get(path);
+		if (text === undefined) continue;
+		const named = [
+			...new Set(
+				[...text.matchAll(/['"]([@\w][^'"\s]*)['"]/g)]
+					.map((match) => match[1] ?? '')
+					.filter(
+						(name) =>
+							name !== 'presets' &&
+							name !== 'plugins' &&
+							name !== 'next/babel'
+					)
+			)
+		];
+		if (named.length === 0) deletes.push(path);
+		else
+			findings.push({
+				file: path,
+				message: `Babel does not run: Bun builds the app. Redo what these did (as a Bun plugin, or by rewriting the code that needs them): ${named.map((name) => `\`${name}\``).join(', ')}.`,
+				severity: 'manual'
+			});
+	}
+};
+
 export const projectFiles = ({
 	base,
 	elysiaVersion,
@@ -1017,6 +1130,7 @@ export const projectFiles = ({
 }) => {
 	const writes: Record<string, string> = {};
 	const deletes: string[] = [];
+	babelConfig(files, findings, deletes);
 	const pkgText = files.get('package.json');
 	if (pkgText)
 		writes['package.json'] = convertPackageJson(
@@ -1068,17 +1182,18 @@ export const projectFiles = ({
 	const postcssPath = [...files.keys()].find((path) =>
 		/^postcss\.config\.(?:[cm]?js|ts)$/.test(path)
 	);
-	// Tailwind v3 scans the files its `content` names: pages/ moved.
-	const tailwindPath = [...files.keys()].find((path) =>
-		/^tailwind\.config\.(?:[cm]?js|ts)$/.test(path)
-	);
-	const tailwindText = tailwindPath ? files.get(tailwindPath) : undefined;
-	if (tailwindPath && tailwindText) {
-		const moved = tailwindText.replace(
-			/(['"`])\.\/(src\/)?pages\//g,
-			'$1./$2{routes,shell}/'
-		);
-		if (moved !== tailwindText) writes[tailwindPath] = moved;
+	/* Tailwind v3's `content` and Panda's `include` name the files to scan
+	 * for class names, and pages/ and app/ moved: scanning the old folders
+	 * found no classes, so the styles were never generated (panda-css
+	 * rendered unstyled). app/ stays in the glob for what is left there. */
+	for (const scannerPath of [...files.keys()].filter((path) =>
+		/^(?:tailwind|panda)\.config\.(?:[cm]?js|ts)$/.test(path)
+	)) {
+		const scannerText = files.get(scannerPath) ?? '';
+		const moved = scannerText
+			.replace(/(['"`])(\.\/)?(src\/)?pages\//g, '$1$2$3{routes,shell}/')
+			.replace(/(['"`])(\.\/)?(src\/)?app\//g, '$1$2$3{app,routes}/');
+		if (moved !== scannerText) writes[scannerPath] = moved;
 	}
 	const entries = [
 		"buildDirectory: 'build'",

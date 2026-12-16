@@ -44,6 +44,34 @@ describe('stylePreprocessor', () => {
 		}
 	});
 
+	test("resolves webpack's `~package/file` and a bare package path from node_modules", async () => {
+		const root = await mkdtemp(join(tmpdir(), 'absolutejs-tilde-'));
+		try {
+			const theme = join(root, 'node_modules/@acme/theme/dist');
+			await mkdir(theme, { recursive: true });
+			await mkdir(join(root, 'styles'), { recursive: true });
+			await writeFile(join(theme, '_palette.scss'), '$brand: #123456;');
+			const tilde = join(root, 'styles/app.scss');
+			await writeFile(
+				tilde,
+				'@import "~@acme/theme/dist/palette";\n.a { color: $brand; }'
+			);
+			const bare = join(root, 'styles/bare.scss');
+			await writeFile(
+				bare,
+				'@import "@acme/theme/dist/palette";\n.b { color: $brand; }'
+			);
+			await expect(compileStyleSource(tilde)).resolves.toContain(
+				'#123456'
+			);
+			await expect(compileStyleSource(bare)).resolves.toContain(
+				'#123456'
+			);
+		} finally {
+			await rm(root, { force: true, recursive: true });
+		}
+	});
+
 	test('compiles Sass, SCSS, Less, and Stylus source to CSS', async () => {
 		const root = await mkdtemp(join(tmpdir(), 'absolutejs-styles-'));
 

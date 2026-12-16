@@ -3,6 +3,7 @@ import type { ScriptProps } from '../../../types/script';
 import { SCRIPT_MARKER } from '../../client/scriptMarker';
 import { loadLazyScript, runScript } from '../../client/scriptLoader';
 import { readCspNonce } from '../../utils/cspNonceRef';
+import { pageHydrates } from '../../utils/scriptHydrationRef';
 import { scriptAttributes } from '../../utils/scriptAttributes';
 
 /* JSX is not HTML: the shared helper produces DOM attribute names and
@@ -144,6 +145,19 @@ export const Script = (given: ReactScriptProps) => {
 	const props = normalize(given);
 	const { code, crossOrigin, integrity, referrerPolicy, src, type } = props;
 	const lazy = props.strategy === 'lazyOnload';
+	/* On the server, for a page that will hydrate, an `afterInteractive`
+	 * script renders inert and runs once the page has hydrated, which is
+	 * when Next.js runs it. As a live `defer` tag it ran first, and a
+	 * third-party snippet that inserts its own script before the document's
+	 * first one (Meta's pixel, Hotjar, the old Google Analytics tag) put that
+	 * script inside React's tree: hydration claimed the foreign element,
+	 * failed on the tag left over, rendered the page again and ran the
+	 * script twice. A page that never hydrates keeps the live tag, having
+	 * nothing to run it later. */
+	const runsAfterHydration =
+		typeof document !== 'undefined' ||
+		(pageHydrates() &&
+			(props.strategy ?? 'afterInteractive') === 'afterInteractive');
 	const element = useRef<HTMLScriptElement>(null);
 	useEffect(() => {
 		const current = normalize(given);
@@ -160,7 +174,7 @@ export const Script = (given: ReactScriptProps) => {
 	const attributes = scriptAttributes(props);
 	if (attributes === undefined) return null;
 	const placeholder =
-		typeof document !== 'undefined' &&
+		runsAfterHydration &&
 		executable(type) &&
 		!(attributes.async !== undefined && src !== undefined);
 	const rendered = dataAttributes(attributes);

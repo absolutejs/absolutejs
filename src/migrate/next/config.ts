@@ -275,7 +275,7 @@ const convertImages = (
 const UNSUPPORTED: Record<string, string> = {
 	env: 'inline values: set them in .env (NEXT_PUBLIC_* reach the browser through `publicEnv`).',
 	experimental: 'experimental Next flags have no counterpart.',
-	i18n: 'locale routing has no automatic counterpart; see the i18n docs.',
+	i18n: 'locale routing (locale-prefixed paths, detection) has no automatic counterpart; data functions get `defaultLocale` as their `locale`. See the i18n docs.',
 	output: '`output: "export"` is `absolute export`; `standalone` is `absolute compile`.',
 	trailingSlash: 'URLs are served with and without a trailing slash.',
 	transpilePackages: 'Bun compiles dependencies as they are; drop it.',
@@ -345,4 +345,33 @@ export const convertNextConfig = (
 	}
 
 	return { complete, entries, findings };
+};
+
+export type NextI18n = { defaultLocale: string; locales: string[] };
+
+/** next.config's `i18n`, when it is literal: what Next's data functions
+ *  are given as `locale`, `locales` and `defaultLocale`. */
+export const nextI18nOf = (path: string, text: string) => {
+	const object = configObject(parseSource(path, text));
+	const property = object?.properties.find(
+		(element) =>
+			ts.isPropertyAssignment(element) &&
+			element.name.getText().replace(/^['"]|['"]$/g, '') === 'i18n'
+	);
+	const value =
+		property && ts.isPropertyAssignment(property)
+			? literalValue(property.initializer)
+			: undefined;
+	if (!isRecord(value)) return undefined;
+	const { defaultLocale, locales } = value;
+	if (typeof defaultLocale !== 'string' || !Array.isArray(locales))
+		return undefined;
+	const i18n: NextI18n = {
+		defaultLocale,
+		locales: locales.filter(
+			(locale): locale is string => typeof locale === 'string'
+		)
+	};
+
+	return i18n;
 };

@@ -41,4 +41,32 @@ describe('react shim alias', () => {
 			rmSync(root, { force: true, recursive: true });
 		}
 	});
+
+	test('a build that keeps react external keeps it external through the alias', async () => {
+		const root = project();
+		// A React the bundler could inline, as the alias's absolute path did.
+		mkdirSync(join(root, 'node_modules/react'), { recursive: true });
+		writeFileSync(
+			join(root, 'node_modules/react/package.json'),
+			JSON.stringify({ main: 'index.js', name: 'react' })
+		);
+		writeFileSync(
+			join(root, 'node_modules/react/index.js'),
+			'exports.createContext = function inlinedReactCopy() {};\n'
+		);
+		try {
+			const result = await Bun.build({
+				entrypoints: [join(root, 'entry.ts')],
+				external: ['react'],
+				format: 'esm',
+				plugins: [createReactShimAliasPlugin()],
+				target: 'browser'
+			});
+			const text = (await result.outputs[0]?.text()) ?? '';
+			expect(text).toContain('from "react"');
+			expect(text).not.toContain('inlinedReactCopy');
+		} finally {
+			rmSync(root, { force: true, recursive: true });
+		}
+	});
 });

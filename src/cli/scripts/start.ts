@@ -47,6 +47,7 @@ import {
 	createOptionalPeerPlugin,
 	resolveServerBundleExternals
 } from '../serverBundleExternals';
+import { createNextPackagesPlugin } from '../../build/nextPackagesPlugin';
 import { createReactShimAliasPlugin } from '../../build/reactShimAliasPlugin';
 import {
 	COMPOSE_PATH,
@@ -781,6 +782,7 @@ export const start = async (
 			compute.plugin,
 			createOptionalPeerPlugin(),
 			createReactShimAliasPlugin(),
+			createNextPackagesPlugin(),
 			...(islandRegistryPlugin ? [islandRegistryPlugin] : []),
 			// The same route-page splitting the browser build applies, so
 			// the server renders the boundaries the browser hydrates.

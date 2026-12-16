@@ -189,6 +189,17 @@ const SERVER_ENTRY_POINTS = [
 	'src/next/headers.ts',
 	'src/next/font.tsx',
 	'src/next/env.ts',
+	// `/next/styled-jsx`, `/next/styled-jsx-css`: what `styled-jsx` and
+	// `styled-jsx/css` imports become.
+	'src/next/styledJsx.tsx',
+	'src/next/styledJsxCss.ts',
+	// `/next/link`, `/next/image`, `/next/script`, `/next/head`: Next's
+	// module shapes, for Next.js libraries a converted app keeps
+	// (build/nextPackagesPlugin.ts).
+	'src/next/link.tsx',
+	'src/next/image.tsx',
+	'src/next/script.tsx',
+	'src/next/head.tsx',
 	'src/next/cache.ts',
 	'src/next/thirdParties.tsx',
 	// `/next/island`: a converted `'use client'` component as an island,

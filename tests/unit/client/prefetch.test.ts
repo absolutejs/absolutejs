@@ -207,6 +207,8 @@ describe('prefetch cache', () => {
 		prefetch('/broken');
 		const response = await consumePrefetch('/broken');
 		expect(response?.status).toBe(0);
+		// `Response.error()`: browsers throw on `new Response(…, { status: 0 })`.
+		expect(response?.type).toBe('error');
 	});
 });
 

@@ -10,7 +10,9 @@
  * result Next would have read: `{ props }` (a promise of props too, as
  * Next 12 allows), `{ redirect }` and `{ notFound }`. What has no
  * counterpart here (`revalidate`, `fallback`, preview mode, locales) is
- * accepted and ignored, and the migration report says so.
+ * accepted and ignored, and the migration report says so. With next.config's
+ * `i18n` on the route, `locale`, `locales` and `defaultLocale` are what Next
+ * gives a path with no locale prefix: the default locale.
  *
  * Next's catch-all params are arrays (`[...slug]` gives
  * `params.slug: string[]`); a file route's are the matched path as one
@@ -95,6 +97,25 @@ const readResult = async (
 	return { ...(isRecord(props) ? props : {}), [NEXT_ROUTE_PROP]: routeProp };
 };
 
+/* What Next gives a path with no locale prefix. */
+const localeContext = (route: NextRouteInfo) =>
+	route.i18n
+		? {
+				defaultLocale: route.i18n.defaultLocale,
+				locale: route.i18n.defaultLocale,
+				locales: [...route.i18n.locales]
+			}
+		: {};
+
+/* What the page wrapper reads for `useRouter()`. */
+const routePropOf = (route: NextRouteInfo, params: NextParams) => {
+	const routeProp: NextRouteProp = route.i18n
+		? { i18n: route.i18n, params, pattern: route.pattern }
+		: { params, pattern: route.pattern };
+
+	return routeProp;
+};
+
 const requestUrl = (context: FileRouteContext) => {
 	const url = new URL(context.request.url);
 
@@ -102,7 +123,9 @@ const requestUrl = (context: FileRouteContext) => {
 };
 
 type GetServerSideProps = (context: {
+	defaultLocale?: string;
 	locale?: string;
+	locales?: string[];
 	params: NextParams;
 	query: Record<string, string | string[]>;
 	req: ReturnType<typeof createNextRequest>;
@@ -117,6 +140,7 @@ export const fromGetServerSideProps =
 		const params = toNextParams(context.params, route);
 		const query = toNextQuery(context, params);
 		const result = await getServerSideProps({
+			...localeContext(route),
 			params,
 			query,
 			req: createNextRequest(context.request, query),
@@ -127,13 +151,15 @@ export const fromGetServerSideProps =
 		return readResult(
 			result,
 			context,
-			{ params, pattern: route.pattern },
+			routePropOf(route, params),
 			'getServerSideProps'
 		);
 	};
 
 type GetStaticProps = (context: {
+	defaultLocale?: string;
 	locale?: string;
+	locales?: string[];
 	params: NextParams;
 	preview?: boolean;
 }) => unknown;
@@ -144,12 +170,16 @@ export const fromGetStaticProps =
 	(getStaticProps: GetStaticProps, route: NextRouteInfo) =>
 	async (context: FileRouteContext) => {
 		const params = toNextParams(context.params, route);
-		const result = await getStaticProps({ params, preview: false });
+		const result = await getStaticProps({
+			...localeContext(route),
+			params,
+			preview: false
+		});
 
 		return readResult(
 			result,
 			context,
-			{ params, pattern: route.pattern },
+			routePropOf(route, params),
 			'getStaticProps'
 		);
 	};
@@ -158,10 +188,10 @@ export const fromGetStaticProps =
  *  `useRouter().query`. */
 export const nextRouteLoad =
 	(route: NextRouteInfo) => (context: FileRouteContext) => ({
-		[NEXT_ROUTE_PROP]: {
-			params: toNextParams(context.params, route),
-			pattern: route.pattern
-		} satisfies NextRouteProp
+		[NEXT_ROUTE_PROP]: routePropOf(
+			route,
+			toNextParams(context.params, route)
+		)
 	});
 
 type GetStaticPaths = (context: {
@@ -189,10 +219,23 @@ const paramsFromPath = (path: string, pattern: string) => {
  *  a path it didn't list is still rendered on request, as `load` runs. */
 export const fromGetStaticPaths =
 	(getStaticPaths: GetStaticPaths, route: NextRouteInfo) => async () => {
-		const result: unknown = await getStaticPaths({});
+		const { defaultLocale, locales } = localeContext(route);
+		const result: unknown = await getStaticPaths({
+			defaultLocale,
+			locales
+		});
 		if (!isRecord(result) || !Array.isArray(result.paths)) return [];
 
-		return result.paths.map((entry: unknown) => {
+		// A path listed for another locale is served under that locale's
+		// prefix in Next, which has no counterpart here.
+		const unprefixed = result.paths.filter(
+			(entry: unknown) =>
+				!isRecord(entry) ||
+				entry.locale === undefined ||
+				entry.locale === defaultLocale
+		);
+
+		return unprefixed.map((entry: unknown) => {
 			if (typeof entry === 'string')
 				return paramsFromPath(entry, route.pattern);
 			const params =

@@ -19,6 +19,8 @@ import {
 	useSearchParams
 } from '../../../src/next/navigation';
 import type { FileRouteContext } from '../../../types/fileRoutes';
+import type { NextRouteInfo } from '../../../src/next/route';
+import css from '../../../src/next/styledJsxCss';
 
 const contextFor = (
 	url: string,
@@ -114,6 +116,40 @@ describe('data functions', () => {
 		expect(await entries()).toEqual([{ slug: 'x/y' }, { slug: 'z/w' }]);
 	});
 
+	test("with next.config's i18n, the data functions get the default locale, as an unprefixed path does in Next", async () => {
+		const i18n: NonNullable<NextRouteInfo['i18n']> = {
+			defaultLocale: 'en',
+			locales: ['en', 'de']
+		};
+		const { context } = contextFor('http://x/', {});
+		const seen: unknown[] = [];
+		await fromGetStaticProps(
+			(nextContext) => {
+				seen.push(nextContext);
+
+				return { props: {} };
+			},
+			{ i18n, pattern: '/' }
+		)(context);
+		expect(seen[0]).toMatchObject({
+			defaultLocale: 'en',
+			locale: 'en',
+			locales: ['en', 'de']
+		});
+		const entries = fromGetStaticPaths(
+			() => ({
+				fallback: false,
+				paths: [
+					{ locale: 'en', params: { slug: 'a' } },
+					{ locale: 'de', params: { slug: 'a' } },
+					{ params: { slug: 'b' } }
+				]
+			}),
+			{ i18n, pattern: '/[slug]' }
+		);
+		expect(await entries()).toEqual([{ slug: 'a' }, { slug: 'b' }]);
+	});
+
 	test('a route with no data function still knows its params', () => {
 		const { context } = contextFor('http://x/blog/hello', {
 			slug: 'hello'
@@ -137,6 +173,74 @@ describe('API routes', () => {
 			params,
 			request: new Request(url, init)
 		});
+
+	test('req is a Node stream, which libraries test for', async () => {
+		const response = await call(
+			(req, res) => {
+				res.json({
+					// whatwg-node (graphql-yoga) takes a request with `read`
+					// as Node's, and calls `headers.get()` on anything else.
+					isStream: typeof req.read === 'function',
+					type: req.headers['content-type']
+				});
+			},
+			'http://x/api/x',
+			{ headers: { 'content-type': 'application/json' } }
+		);
+		expect(await response.json()).toEqual({
+			isStream: true,
+			type: 'application/json'
+		});
+	});
+
+	test('answers once the response is sent, though the handler never settles', async () => {
+		// next-connect's promise never settles when the handler sends
+		// without calling next().
+		const response = await call((_req, res) => {
+			res.json({ ok: true });
+
+			return new Promise(() => undefined);
+		}, 'http://x/api/x');
+		expect(await response.json()).toEqual({ ok: true });
+	});
+
+	test('json ends through a replaced res.end, as session middleware expects', async () => {
+		const response = await call((_req, res) => {
+			const original = res.end;
+			res.end = (...args) => {
+				res.setHeader('x-session', 'committed');
+
+				return original(...args);
+			};
+			res.json({ ok: true });
+		}, 'http://x/api/x');
+		expect(response.headers.get('x-session')).toBe('committed');
+	});
+
+	test('Set-Cookie reads back as a list, as from Next', async () => {
+		const response = await call((_req, res) => {
+			res.setHeader('Set-Cookie', 'a=1');
+			res.end(JSON.stringify(res.getHeader('Set-Cookie')));
+		}, 'http://x/api/x');
+		expect(await response.text()).toBe('["a=1"]');
+	});
+
+	test('res writes like ServerResponse and emits its events', async () => {
+		const events: string[] = [];
+		const response = await call((_req, res) => {
+			res.once('finish', () => events.push('finish'));
+			res.once('close', () => events.push('close'));
+			// whatwg-node's form: status, reason, headers; then byte chunks.
+			res.writeHead(202, 'Accepted', { 'x-kind': ['a', 'b'] });
+			res.write(new TextEncoder().encode('he'));
+			res.write('l');
+			res.end(new TextEncoder().encode('lo'));
+		}, 'http://x/api/x');
+		expect(response.status).toBe(202);
+		expect(response.headers.get('x-kind')).toBe('a, b');
+		expect(await response.text()).toBe('hello');
+		expect(events).toEqual(['finish', 'close']);
+	});
 
 	test('status, json, headers and query', async () => {
 		const response = await call(
@@ -235,6 +339,39 @@ describe('router hooks', () => {
 		);
 	});
 
+	test("useRouter's locale is next.config's default locale", () => {
+		const Page = () => {
+			const { defaultLocale, locale, locales } = useRouter();
+
+			return <p>{`${locale}|${defaultLocale}|${locales?.join(',')}`}</p>;
+		};
+		const Wrapped = withNextPage(Page, '/');
+		const html = renderToString(
+			<Wrapped
+				__nextRoute={{
+					i18n: { defaultLocale: 'en', locales: ['en', 'fr'] },
+					params: {},
+					pattern: '/'
+				}}
+				url="/"
+			/>
+		);
+		expect(html).toContain('en|en|en,fr');
+	});
+
+	test('a page with no data function gets the locales withNextPage was given', () => {
+		const Page = () => {
+			const { locale, locales } = useRouter();
+
+			return <p>{`${locale}|${locales?.join(',')}`}</p>;
+		};
+		const Wrapped = withNextPage(Page, '/', undefined, {
+			defaultLocale: 'en',
+			locales: ['en', 'nl']
+		});
+		expect(renderToString(<Wrapped url="/" />)).toContain('en|en,nl');
+	});
+
 	test('_app wraps the page with its props as pageProps, Component being the page', () => {
 		const Page = ({ title }: { title?: string; url?: string }) => (
 			<h1>{title}</h1>
@@ -298,5 +435,36 @@ describe('publicEnv', () => {
 				source: 'export const s = process.env.SECRET;'
 			})
 		).toEqual([]);
+	});
+});
+
+describe('styled-jsx/css', () => {
+	const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+	test('a tagged template is its CSS text; resolve gives a <style> and no class', () => {
+		const color = 'red';
+		expect(
+			flat(css`
+				a {
+					color: ${color};
+				}
+			`)
+		).toBe('a { color: red; }');
+		expect(
+			flat(css.global`
+				body {
+					margin: 0;
+				}
+			`)
+		).toBe('body { margin: 0; }');
+		const { className, styles } = css.resolve`
+			p {
+				color: ${color};
+			}
+		`;
+		expect(className).toBe('');
+		expect(flat(renderToString(styles))).toBe(
+			'<style> p { color: red; } </style>'
+		);
 	});
 });

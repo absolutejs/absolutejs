@@ -10,6 +10,7 @@ import {
 	withBasePath
 } from '../utils/basePath';
 import { HTML_CONTENT_TYPE } from '../constants';
+import { markPageHydrates } from '../utils/scriptHydrationRef';
 import { requestRenderUrl } from '../utils/requestRenderUrl';
 import { nonceAttr, readCspNonce } from '../utils/cspNonceRef';
 import { serializeInitialProps } from '../utils/initialProps';
@@ -295,6 +296,9 @@ const renderReactPageRequest = async <
 			/* Recorded where the entry is known: a streamed page sends its
 			 * headers long before this markup exists. */
 			if (!clientNone) setPageEntry(withBasePath(resolvedIndex));
+			// A page that hydrates runs its `afterInteractive` scripts after
+			// hydration (components/Script.tsx).
+			if (!clientNone) markPageHydrates();
 
 			/* A render that never finishes otherwise never answers: the
 			 * shell streams and then nothing, until Bun's idleTimeout

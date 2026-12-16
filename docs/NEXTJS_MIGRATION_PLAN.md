@@ -249,6 +249,11 @@ The corpus is the test. For every example at 9.5, 12.3, 13.5, 14.2, 15.5 and 16.
 The numbers to track: share converted with no report, share that build, share whose pages all
 render, share matching Next's text.
 
+At 16.5.2 (all 193 examples, both routers): 67% converted with nothing left by hand, 88% build,
+59% render every page, 93% of those compared match Next's text. Many of the rest need a CMS,
+database or key the example does not ship. Every example, and what is still open:
+[docs/benchmarks/next-corpus-16.5.md](benchmarks/next-corpus-16.5.md).
+
 ## Order
 
 1. Plan, corpus script, `discover` (both routers).

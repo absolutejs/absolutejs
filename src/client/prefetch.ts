@@ -122,7 +122,10 @@ const {
 	slots
 } = sharedState();
 
-const offlineResponse = () => new Response(null, { status: 0 });
+/* Status 0, as a failed fetch has. `new Response(null, { status: 0 })`
+ * throws a RangeError in browsers (they allow 200–599; Bun allows 0), so a
+ * prefetch that failed on the network rejected instead of resolving. */
+const offlineResponse = () => Response.error();
 
 /** `'route'` is a compound trigger, not a cache entry of its own: it
  *  warms the `'document'` and `'data'` entries, so lookups for it read

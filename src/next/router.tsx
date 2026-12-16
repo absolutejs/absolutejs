@@ -8,19 +8,20 @@
  * see the same router. Navigation loads the next document; a converted app
  * gets soft navigation when the framework's router takes over the links. */
 
-import {
-	type ComponentType,
-	createContext,
-	createElement,
-	useContext
-} from 'react';
+import { type ComponentType, createElement, useContext } from 'react';
 import { type Renderable, renderComponent } from './component';
 import { NextFonts } from './font';
+import { sharedContext } from './sharedContext';
 import { NEXT_ROUTE_PROP, type NextParams, type NextRouteProp } from './route';
 
-type RouteState = { params: NextParams; pattern: string; url: string };
+type RouteState = {
+	i18n?: NextRouteProp['i18n'];
+	params: NextParams;
+	pattern: string;
+	url: string;
+};
 
-const NextRouteContext = createContext<RouteState | null>(null);
+const NextRouteContext = sharedContext<RouteState | null>('route', null);
 
 const currentUrl = () =>
 	typeof window === 'undefined'
@@ -36,13 +37,18 @@ const isNextParams = (value: unknown): value is NextParams =>
 		(param) => typeof param === 'string' || Array.isArray(param)
 	);
 
+const isI18n = (value: unknown): value is NextRouteProp['i18n'] =>
+	isRecord(value) &&
+	typeof value.defaultLocale === 'string' &&
+	Array.isArray(value.locales);
+
 const readRouteProp = (props: Record<string, unknown>) => {
 	const value = props[NEXT_ROUTE_PROP];
 	if (!isRecord(value)) return null;
-	const { params, pattern } = value;
+	const { i18n, params, pattern } = value;
 	const routeProp: NextRouteProp | null =
 		typeof pattern === 'string' && isNextParams(params)
-			? { params, pattern }
+			? { i18n: isI18n(i18n) ? i18n : undefined, params, pattern }
 			: null;
 
 	return routeProp;
@@ -64,12 +70,15 @@ export const useNextRoute = () => {
 export const withNextPage = <Props extends Record<string, unknown>>(
 	Page: ComponentType<Props>,
 	pattern: string,
-	App?: Renderable
+	App?: Renderable,
+	// next.config's `i18n`, for a page with no data function to bring it.
+	i18n?: NextRouteProp['i18n']
 ) => {
 	const NextPage = (props: Props) => {
 		const route = readRouteProp(props);
 		const url = typeof props.url === 'string' ? props.url : currentUrl();
 		const value: RouteState = {
+			i18n: route?.i18n ?? i18n,
 			params: route?.params ?? {},
 			pattern: route?.pattern ?? pattern,
 			url
@@ -215,7 +224,9 @@ export type NextRouter = typeof actions & {
 	isLocaleDomain: boolean;
 	isPreview: boolean;
 	isReady: boolean;
+	defaultLocale: string | undefined;
 	locale: string | undefined;
+	locales: string[] | undefined;
 	pathname: string;
 	query: Record<string, string | string[]>;
 	route: string;
@@ -225,11 +236,14 @@ const routerFor = (route: RouteState): NextRouter => ({
 	...actions,
 	asPath: route.url,
 	basePath: '',
+	// A path with no locale prefix, as every path is here: the default.
+	defaultLocale: route.i18n?.defaultLocale,
 	isFallback: false,
 	isLocaleDomain: false,
 	isPreview: false,
 	isReady: true,
-	locale: undefined,
+	locale: route.i18n?.defaultLocale,
+	locales: route.i18n ? [...route.i18n.locales] : undefined,
 	pathname: route.pattern,
 	query: queryOf(route.url, route.params),
 	route: route.pattern

@@ -6,6 +6,9 @@
 export type NextRouteInfo = {
 	/** Params that were `[...name]` in Next: given to the function as arrays. */
 	catchAll?: readonly string[];
+	/** next.config's `i18n`: the data functions get `defaultLocale` as their
+	 *  `locale`, as Next gives an unprefixed path. */
+	i18n?: { defaultLocale: string; locales: readonly string[] };
 	/** The page's Next path, e.g. `/blog/[slug]`: what `useRouter().pathname` is. */
 	pattern: string;
 };
@@ -15,6 +18,8 @@ export type NextParams = Record<string, string | string[]>;
 /** The props key the page wrapper reads the route from (withNextPage). */
 export const NEXT_ROUTE_PROP = '__nextRoute';
 export type NextRouteProp = {
+	/** next.config's `i18n`, for `useRouter().locale`. */
+	i18n?: NextRouteInfo['i18n'];
 	params: NextParams;
 	pattern: string;
 };

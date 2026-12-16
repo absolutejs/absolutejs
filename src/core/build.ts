@@ -40,6 +40,7 @@ import { build as bunBuild, type BuildArtifact, Glob } from 'bun';
 import { buildFonts } from '../build/fonts/buildFonts';
 import { injectFontTags } from '../build/fonts/injectFontTags';
 import { generateManifest } from '../build/generateManifest';
+import { sharedEntryStyles } from '../build/sharedEntryStyles';
 import { writeManifestKeysDeclaration } from '../build/manifestKeys';
 import { writeRouteMapDeclaration } from '../build/routeMap';
 import { verifyAngularCoreUniqueness } from '../build/verifyAngularCoreUniqueness';
@@ -171,6 +172,7 @@ import {
 import { createAngularLinkerPlugin } from '../build/angularLinkerPlugin';
 import { setAngularChangeDetection } from '../angular/zoneRuntime';
 import { createBunStringRawUnicodePlugin } from '../build/bunStringRawUnicodePlugin';
+import { createNextPackagesPlugin } from '../build/nextPackagesPlugin';
 import { createReactShimAliasPlugin } from '../build/reactShimAliasPlugin';
 import { createExternalAssetPlugin } from '../build/externalAssetPlugin';
 import { createIslandRegistryDefinitionPlugin } from '../build/islandRegistryTransform';
@@ -1284,6 +1286,7 @@ export const mergeBunBuildConfig = (
 		]),
 		plugins: [
 			createReactShimAliasPlugin(),
+			createNextPackagesPlugin(),
 			...(base.plugins ?? []),
 			...(sanitized.plugins ?? [])
 		]
@@ -3209,6 +3212,8 @@ const buildUnlocked = async ({
 							])
 						],
 						format: 'esm',
+						// Read by sharedEntryStyles: which stylesheet each page uses.
+						metafile: true,
 						minify: !isDev,
 						naming: `[dir]/[name].[hash].[ext]`,
 						outdir: buildPath,
@@ -3928,6 +3933,7 @@ const buildUnlocked = async ({
 
 	const manifest: Record<string, string> = {
 		...(options?.baseManifest || {}),
+		...sharedEntryStyles(reactClientResult?.metafile),
 		...generateManifest(
 			[
 				...serverOutputs,

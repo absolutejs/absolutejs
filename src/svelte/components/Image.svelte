@@ -5,7 +5,8 @@
 		blurPlaceholderFor,
 		buildOptimizedUrl,
 		generateBlurSvg,
-		generateSrcSet
+		generateSrcSet,
+		servedAsIs
 	} from '@absolutejs/absolute/image';
 
 	let {
@@ -34,14 +35,14 @@
 
 	const resolvedSrc = $derived.by(() => {
 		if (overrideSrc) return overrideSrc;
-		if (unoptimized) return src;
+		if (servedAsIs(src, unoptimized)) return src;
 		if (loader) return loader({ src, width: width ?? 0, quality });
 		if (!width) return buildOptimizedUrl(src, 0, quality);
 		return buildOptimizedUrl(src, width, quality);
 	});
 
 	const srcSet = $derived(
-		unoptimized
+		servedAsIs(src, unoptimized)
 			? undefined
 			: generateSrcSet(src, width, sizes, { quality }, loader)
 	);

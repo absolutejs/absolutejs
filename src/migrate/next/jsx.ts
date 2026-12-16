@@ -41,7 +41,10 @@ const RENAMED: Record<string, string> = {
 	'next/headers': `${NEXT}/headers`,
 	'next/navigation': `${NEXT}/navigation`,
 	'next/router': `${NEXT}/router`,
-	'next/server': `${NEXT}/server`
+	'next/server': `${NEXT}/server`,
+	// Next ships styled-jsx; its `css` tag needs Next's Babel plugin.
+	'styled-jsx': `${NEXT}/styled-jsx`,
+	'styled-jsx/css': `${NEXT}/styled-jsx-css`
 };
 
 /* Default imports that become a named framework component. */
@@ -332,6 +335,15 @@ const unwrapHead = (node: JsxTarget, state: RewriteState) => {
 		text: '</>'
 	});
 };
+
+/* A source file `rewriteNextSource` has imports to rewrite in: `next`,
+ * `next/*`, `@next/*`, `styled-jsx` or `styled-jsx/css` (every key of RENAMED and the
+ * component modules). A shared helper module (`styles/global.js`) needs it
+ * as much as a page does. */
+export const importsNextModule = (text: string) =>
+	/from\s+['"](?:next(?:\/|['"])|@next\/|styled-jsx(?:\/css)?['"])/.test(
+		text
+	);
 
 export const rewriteNextSource = (
 	path: string,

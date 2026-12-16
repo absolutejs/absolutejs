@@ -329,3 +329,125 @@ export const getStaticProps = async ({ params }) => ({ props: { post: toPost(par
 		expect(result.deletes).toContain('pages/index.js');
 	});
 });
+
+describe('a page re-exporting data functions it imports or declares', () => {
+	const result = plan({
+		'package.json': '{ "dependencies": { "next": "16.0.0" } }',
+		'pages/[...slug].tsx':
+			"export default function Page() { return <p />; }\nexport async function getStaticProps() { return { props: {} }; }\nexport async function getStaticPaths() { return { fallback: 'blocking', paths: [] }; }",
+		'pages/index.ts':
+			'import Page, { getStaticProps } from "./[...slug]";\n\nexport default Page;\n\nexport { getStaticProps };',
+		'pages/local.tsx':
+			'async function getStaticProps() { return { props: {} }; }\nexport default function Local() { return <p />; }\nexport { getStaticProps };'
+	});
+
+	test("an imported one comes from the other page's server module", () => {
+		const server = result.writes['routes/index.server.ts'] ?? '';
+		expect(server).not.toContain('undefined');
+		expect(server).toContain(
+			'import { getStaticProps } from "./[...slug].server";'
+		);
+		expect(server).toContain('fromGetStaticProps(getStaticProps');
+		expect(result.writes['routes/index.ts'] ?? '').not.toContain(
+			'getStaticProps'
+		);
+	});
+
+	test('a declared one moves to the server module and is exported there', () => {
+		const server = result.writes['routes/local.server.ts'] ?? '';
+		expect(server).toContain('async function getStaticProps()');
+		expect(server).toContain('export { getStaticProps };');
+		expect(result.writes['routes/local.tsx'] ?? '').not.toContain(
+			'getStaticProps'
+		);
+	});
+});
+
+describe('Babel config', () => {
+	test("only Next's preset: removed; anything else: left by hand, named", () => {
+		const plain = plan({
+			'.babelrc': '{ "presets": ["next/babel"] }',
+			'package.json': '{ "dependencies": { "next": "16.0.0" } }',
+			'pages/index.js': 'export default () => <p />;'
+		});
+		expect(plain.deletes).toContain('.babelrc');
+		expect(
+			plain.findings.filter((finding) => finding.file === '.babelrc')
+		).toHaveLength(0);
+
+		const custom = plan({
+			'.babelrc':
+				'{\n  "presets": ["next/babel"],\n  "plugins": ["@babel/plugin-proposal-do-expressions"]\n}',
+			'package.json': '{ "dependencies": { "next": "16.0.0" } }',
+			'pages/index.js': 'export default () => <p />;'
+		});
+		const finding = custom.findings.find(
+			(entry) => entry.file === '.babelrc'
+		);
+		expect(finding?.severity).toBe('manual');
+		expect(finding?.message).toContain(
+			'`@babel/plugin-proposal-do-expressions`'
+		);
+		expect(custom.deletes).not.toContain('.babelrc');
+	});
+});
+
+describe('i18n', () => {
+	test("the route carries next.config's locales to its data functions", () => {
+		const result = plan({
+			'next.config.js':
+				"module.exports = { i18n: { defaultLocale: 'en', locales: ['en', 'de'] } };",
+			'package.json': '{ "dependencies": { "next": "16.0.0" } }',
+			'pages/index.js':
+				'export default () => <p />;\nexport async function getStaticProps({ locale }) { return { props: { locale } }; }'
+		});
+		expect(result.writes['routes/index.server.js'] ?? '').toContain(
+			'i18n: {"defaultLocale":"en","locales":["en","de"]}'
+		);
+	});
+
+	test('a page with no data function is given them by withNextPage', () => {
+		const result = plan({
+			'next.config.js':
+				"module.exports = { i18n: { defaultLocale: 'en', locales: ['en', 'de'] } };",
+			'package.json': '{ "dependencies": { "next": "16.0.0" } }',
+			'pages/about.js':
+				'export default function About() { return <p />; }'
+		});
+		expect(result.writes['routes/about.jsx']).toContain(
+			'withNextPage(About, "/about", undefined, {"defaultLocale":"en","locales":["en","de"]})'
+		);
+	});
+});
+
+describe('styled-jsx/css', () => {
+	test("the import moves to the framework's counterpart", () => {
+		const { text } = rewriteNextSource(
+			'styles/global.js',
+			"import css from 'styled-jsx/css';\nexport default css.global`body { margin: 0 }`;"
+		);
+		expect(text).toContain(
+			"import css from '@absolutejs/absolute/next/styled-jsx-css';"
+		);
+	});
+
+	test("styled-jsx's registry moves to the framework's counterpart", () => {
+		const { text } = rewriteNextSource(
+			'app/registry.tsx',
+			"'use client';\nimport { StyleRegistry, createStyleRegistry } from 'styled-jsx';\nexport default function R({ children }) { const [registry] = [createStyleRegistry()]; return <StyleRegistry registry={registry}>{children}</StyleRegistry>; }"
+		);
+		expect(text).toContain("from '@absolutejs/absolute/next/styled-jsx';");
+	});
+
+	test('a helper module that imports only styled-jsx/css is rewritten', () => {
+		const result = plan({
+			'pages/index.jsx':
+				"import global from '../styles/global';\nexport default function Home() { return <p>Hi</p>; }",
+			'styles/global.js':
+				"import css from 'styled-jsx/css';\nexport default css.global`body { margin: 0 }`;"
+		});
+		expect(result.writes['styles/global.js']).toContain(
+			"import css from '@absolutejs/absolute/next/styled-jsx-css';"
+		);
+	});
+});

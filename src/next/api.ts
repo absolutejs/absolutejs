@@ -53,19 +53,30 @@ export const nextApiRoute =
 			queryOf(request, nextParams),
 			body
 		);
-		try {
-			await handler(req, res);
-		} catch (error) {
-			if (isSent()) return done;
+		// The response is answered once it is sent, whether or not the
+		// handler's promise ever settles: next-connect's never does when the
+		// matched handler sends without calling `next()`, and Next answers
+		// then too. A handler may also send after it returns (a callback, a
+		// stream): then `done` is waited for, as Next does.
+		const handled = Promise.resolve()
+			.then(() => handler(req, res))
+			.then(
+				() => undefined,
+				(error: unknown) => ({ error })
+			);
+		const first = await Promise.race([
+			done.then((response) => ({ response })),
+			handled
+		]);
+		if (first && 'response' in first) return first.response;
+		if (first && !isSent()) {
 			console.error(
 				`[absolutejs] API route ${route.pattern} threw:`,
-				error
+				first.error
 			);
 
 			return new Response('Internal Server Error', { status: 500 });
 		}
 
-		// A handler may send after it returns (a callback, a stream): wait,
-		// as Next does, for it to end the response.
 		return done;
 	};
