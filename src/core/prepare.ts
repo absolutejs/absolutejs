@@ -1219,7 +1219,8 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		});
 		// Partial prerendering renders a shell's dynamic holes through the
 		// app itself (partialPrerenderServe.ts), captured once it starts.
-		const { readPartialHoles } = await import('./partialPrerender');
+		const { readPartialHoleIslands, readPartialHoles } =
+			await import('./partialPrerender');
 		const { servePartialPrerender } =
 			await import('./partialPrerenderServe');
 		const { edgeResponseFor } = await import('./partialPrerenderEdge');
@@ -1270,6 +1271,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 					filePath,
 					handle: appHandle,
 					holes,
+					islands: readPartialHoleIslands(filePath),
 					nonce,
 					request,
 					securityHeaders: securityHeaders ?? undefined

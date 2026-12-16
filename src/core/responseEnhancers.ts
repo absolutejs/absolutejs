@@ -9,7 +9,7 @@ import { uncompressedPage } from './compressPageStream';
 import { STREAMING_PAGE_HEADER } from './pageResponseCache';
 import {
 	activePartialHolesSink,
-	encodePartialHoles,
+	encodePartialHoleSlots,
 	isDynamicStreamingSlot,
 	isPartialShellCapture,
 	PARTIAL_HOLES_HEADER
@@ -117,10 +117,7 @@ const captureStaticShell = async (
 	if (holes.length === 0 || !response.body) return response;
 
 	const headers = cloneHeaders(response);
-	headers.set(
-		PARTIAL_HOLES_HEADER,
-		encodePartialHoles(holes.map((slot) => slot.id))
-	);
+	headers.set(PARTIAL_HOLES_HEADER, encodePartialHoleSlots(holes));
 	const body =
 		staticSlots.length > 0
 			? response.body

@@ -123,6 +123,13 @@ const outermost = (
 	return elements;
 };
 
+/** The outermost `<absolute-island>` elements (by `islandTags`) in
+ *  `html`: attributes, content, and where each starts and ends. */
+export const outermostIslandElements = (
+	html: string,
+	islandTags: readonly string[]
+) => outermost(html, islandTags, [...islandTags, ISLAND_SLOT_TAG]);
+
 const NAME_ATTRIBUTE = /\bname\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
 
 /** The slot content an island element's children declare, by name. */

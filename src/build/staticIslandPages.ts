@@ -4,8 +4,15 @@ import type {
 	IslandRegistryInput,
 	RuntimeIslandRenderProps
 } from '../../types/island';
-import { renderStreamingSlotPlaceholder } from '../utils/streamingSlots';
-import { lowerIslandElements } from '../core/islandElements';
+import {
+	renderStreamingSlotPlaceholder,
+	type StreamingSlot
+} from '../utils/streamingSlots';
+import {
+	lowerIslandElements,
+	outermostIslandElements
+} from '../core/islandElements';
+import { dynamicIslandSlot, isDynamicIslandTag } from '../core/dynamicIslands';
 import { renderIslandResult } from '../core/renderIslandMarkup';
 import { loadIslandRegistryBuildInfo } from './islandEntries';
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
@@ -51,7 +58,7 @@ const parseHtmlAttributes = (attributeString: string) => {
 	return attributes;
 };
 
-const parseIslandTag = (
+const parseIslandAttributes = (
 	attributeString: string
 ): RuntimeIslandRenderProps | null => {
 	const attributes = parseHtmlAttributes(attributeString);
@@ -101,6 +108,68 @@ const parseIslandTag = (
 /* `<absolute-island>` (or `<island>`) elements, with `<absolute-slot
  * name>` children for the island's slots (core/islandElements.ts). */
 const STATIC_ISLAND_TAGS = ['absolute-island', 'island'];
+
+/* A dynamic island is a hole, not baked into the page: it is left as
+ * written here and becomes a slot per request (extractDynamicIslands). */
+const parseIslandTag = (attributeString: string) =>
+	isDynamicIslandTag(attributeString)
+		? null
+		: parseIslandAttributes(attributeString);
+
+const ID_ATTRIBUTE = /(?:^|\s)id\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
+
+/** `html` with each top-level dynamic island replaced by its hole's
+ *  placeholder (its content, the fallback), and the slots that fill them
+ *  (core/dynamicIslands.ts). */
+export const extractDynamicIslands = (html: string) => {
+	const slots: StreamingSlot[] = [];
+	if (!/<(?:absolute-island|island)\b[^>]*\bdynamic\b/i.test(html))
+		return { html, slots };
+	const elements = outermostIslandElements(html, STATIC_ISLAND_TAGS).filter(
+		(element) => isDynamicIslandTag(element.attributes)
+	);
+	let result = '';
+	let last = 0;
+	elements.forEach((element) => {
+		const parsed = parseIslandAttributes(element.attributes);
+		const idMatch = ID_ATTRIBUTE.exec(element.attributes);
+		const id = idMatch?.[1] ?? idMatch?.[2];
+		if (!parsed || !id)
+			throw new Error(
+				`A dynamic <absolute-island> needs framework, component and id attributes: the id names the hole its route fills (${element.attributes.trim()}).`
+			);
+		if (/<absolute-slot\b/i.test(element.inner))
+			throw new Error(
+				`Dynamic island "${id}" has <absolute-slot> content. A dynamic island's content is its fallback; give the island its content through props.`
+			);
+		const { props, ...island } = parsed;
+		slots.push(
+			dynamicIslandSlot(
+				id,
+				{
+					component: island.component,
+					framework: island.framework,
+					hydrate:
+						typeof island.hydrate === 'string'
+							? island.hydrate
+							: undefined,
+					persist:
+						typeof island.persist === 'string'
+							? island.persist
+							: undefined
+				},
+				props ?? {},
+				element.inner
+			)
+		);
+		result +=
+			html.slice(last, element.start) +
+			renderStreamingSlotPlaceholder(id, element.inner);
+		last = element.end;
+	});
+
+	return { html: result + html.slice(last), slots };
+};
 
 export const transformStaticPageHtml = async (
 	originalHtml: string,

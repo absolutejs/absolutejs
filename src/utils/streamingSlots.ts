@@ -83,8 +83,23 @@ export type StreamingSlot = {
 	errorHtml?: unknown;
 	fallbackHtml?: unknown;
 	id: string;
+	/** @internal A dynamic island's hole on an HTML or HTMX page
+	 *  (core/dynamicIslands.ts): the island its props render. Kept with
+	 *  the shell's holes, so a route's hole can render it without the
+	 *  page. */
+	island?: IslandHole;
 	timeoutMs?: number;
 	resolve: SlotResolver;
+};
+
+/** The island a dynamic island hole renders, without its props. */
+export type IslandHole = {
+	component: string;
+	/* Spelled out: this module is compiled into the Angular package,
+	 * where the shared types are not reachable. */
+	framework: 'angular' | 'ember' | 'react' | 'svelte' | 'vue';
+	hydrate?: string;
+	persist?: string;
 };
 
 export type StreamingSlotPatchPayload =

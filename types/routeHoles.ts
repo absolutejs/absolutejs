@@ -18,8 +18,14 @@ export type HoleComponent = {
 	props: Record<string, unknown>;
 };
 
-/** What a hole resolves to: HTML, or a component rendered to it. */
-export type HoleContent = HoleComponent | string;
+/** A dynamic island's props: what a hole resolves to when the slot it
+ *  fills is an `<absolute-island dynamic>` on an HTML or HTMX page. The
+ *  island renders with them, server-side, and hydrates. */
+export type IslandHoleProps = Record<string, unknown>;
+
+/** What a hole resolves to: HTML, a component rendered to it, or, for a
+ *  dynamic island's hole, the island's props. */
+export type HoleContent = HoleComponent | IslandHoleProps | string;
 
 export type HoleResolver<Params = Record<string, string | undefined>> = (
 	context: HoleContext<Params>

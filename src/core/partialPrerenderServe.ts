@@ -1,5 +1,6 @@
 import {
 	appendStreamingSlotPatchesToStream,
+	type IslandHole,
 	type StreamingSlot
 } from '../utils/streamingSlots';
 import { collectPartialHoles } from './partialPrerender';
@@ -32,6 +33,8 @@ export type ServePartialPrerenderInput = {
 	handle: AppHandle;
 	/** Dynamic slot ids the shell was captured with. */
 	holes: string[];
+	/** The island each dynamic island hole renders (dynamicIslands.ts). */
+	islands?: ReadonlyMap<string, IslandHole>;
 	/** Header that makes the app skip the pre-render cache. */
 	bypassHeader: string;
 	/** The value that header has to carry (prerender.ts). */
@@ -103,7 +106,7 @@ const collectHoleSlotsFromPage = async (input: ServePartialPrerenderInput) => {
 /* The route's own declaration first (routeHoles.ts): when it covers
  * every hole of the shell, neither the handler nor the page is run. */
 export const collectHoleSlots = async (input: ServePartialPrerenderInput) =>
-	(await routeHoleSlots(input.request, input.holes)) ??
+	(await routeHoleSlots(input.request, input.holes, input.islands)) ??
 	collectHoleSlotsFromPage(input);
 
 const pipeInto = async (

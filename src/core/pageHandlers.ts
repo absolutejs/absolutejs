@@ -1,13 +1,16 @@
 import { guardProbeAnswer } from './guardProbe';
 import { HTML_CONTENT_TYPE } from '../constants';
 import { file } from 'bun';
-import { transformCurrentStaticPageHtml } from '../build/staticIslandPages';
+import {
+	extractDynamicIslands,
+	transformCurrentStaticPageHtml
+} from '../build/staticIslandPages';
 import { translateStaticHtml } from './htmlI18n';
 import { withPageCacheHeaders } from './pageResponseCache';
 import { extractStaticStreamingTags } from './staticStreaming';
 import {
 	type StreamingSlotEnhancerOptions,
-	withStreamingSlots
+	withRegisteredStreamingSlots
 } from './responseEnhancers';
 import { getCurrentAbsoluteRequest } from './requestContext';
 import type { AbsoluteMobileBuildPageMetadata } from '../mobile/buildMetadata';
@@ -77,13 +80,19 @@ const handleStaticPageRequest = async (
 	} = {}
 ) => {
 	const nonced = await nonceStaticHtml(await file(pagePath).text());
+	// Dynamic islands are holes, filled per request (dynamicIslands.ts).
+	const { html: withHoles, slots: islandSlots } =
+		extractDynamicIslands(nonced);
 	const html = settings.enableHTMXStreaming
-		? await withHtmxStyleNonce(nonced)
-		: nonced;
+		? await withHtmxStyleNonce(withHoles)
+		: withHoles;
 	const transformedHtml = await translateStaticHtml(
 		await transformCurrentStaticPageHtml(html, settings)
 	);
-	const htmlWithTranslationBaseline = htmlContainsIslands(transformedHtml)
+	// A dynamic island arrives later, and needs the island runtime too.
+	const hasIslands =
+		islandSlots.length > 0 || htmlContainsIslands(transformedHtml);
+	const htmlWithTranslationBaseline = hasIslands
 		? injectBrowserTranslationBaseline(transformedHtml)
 		: transformedHtml;
 
@@ -94,13 +103,23 @@ const handleStaticPageRequest = async (
 	 * written a `.br` beside them — the asset plugin that serves those
 	 * never sees a page a handler read and returned itself. */
 	return withPageCacheHeaders(
-		await withStreamingSlots(
-			new Response(injectIslandPageContext(htmlWithTranslationBaseline), {
-				headers: { 'Content-Type': HTML_CONTENT_TYPE }
-			}),
+		/* Through the slot registry, as a framework page's slots go: a
+		 * route's holes fill them, a pre-render keeps the dynamic ones as
+		 * holes, and a shell's hole request is handed them. */
+		await withRegisteredStreamingSlots(
+			() =>
+				new Response(
+					injectIslandPageContext(htmlWithTranslationBaseline, {
+						hasIslands
+					}),
+					{ headers: { 'Content-Type': HTML_CONTENT_TYPE } }
+				),
 			{
 				...options,
-				streamingSlots: options.streamingSlots ?? []
+				streamingSlots: [
+					...(options.streamingSlots ?? []),
+					...islandSlots
+				]
 			}
 		),
 		getCurrentAbsoluteRequest()
