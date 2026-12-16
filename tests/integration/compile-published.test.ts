@@ -235,8 +235,11 @@ import {bindTask,createPool} from '@absolutejs/compute';
 import square from './square';
 ${
 	nativeFixture
-		? `import total from './total';
-const sum=bindTask(createPool({isolation:'process',maxWorkers:1}),total);`
+		? `import total from './tasks/total';
+import images from './tasks/images';
+const nativePool=createPool({isolation:'process',maxWorkers:1});
+const sum=bindTask(nativePool,total);
+const imageSum=bindTask(nativePool,images);`
 		: ''
 }
 const computeSquare=bindTask(createPool({maxWorkers:1}),square);
@@ -276,7 +279,7 @@ export const server = new Elysia()
 		})
 	)
 	.get('/api/recover', () => computeSquare.run(-1).catch(error => ({code:error.code})))
-	${nativeFixture ? ".get('/api/total',()=>sum.run(new Int32Array([40,2]))).get('/api/empty',()=>sum.run(new Int32Array()))" : ''}
+	${nativeFixture ? ".get('/api/images',()=>imageSum.run(new Int32Array([5,7]))).get('/api/total',()=>sum.run(new Int32Array([40,2]))).get('/api/empty',()=>sum.run(new Int32Array()))" : ''}
 	.get('/api/square', () => computeSquare.run(7))
 	.get('/api/env', () => ({
 		secret: process.env.COMPILE_ACCEPTANCE_SECRET ?? null
@@ -415,6 +418,8 @@ const assertCompute = async (baseUrl: string) => {
 			error: { kind: 'Empty' },
 			ok: false
 		});
+	if (nativeFixture)
+		expect(await (await fetch(`${baseUrl}/api/images`)).json()).toBe(12);
 	const exit = await fetch(`${baseUrl}/api/recover`);
 	expect(await exit.json()).toEqual({ code: 'EXIT' });
 	const task = await fetch(`${baseUrl}/api/square`);
@@ -437,7 +442,7 @@ const assertPreparedCompute = async (cwd: string) => {
 		await readFile(join(cwd, 'dist', 'absolute-runtime.json'), 'utf8')
 	);
 	const paths = Object.keys(runtime.compute);
-	expect(paths).toHaveLength(nativeFixture ? 7 : 3);
+	expect(paths).toHaveLength(nativeFixture ? 9 : 3);
 	const proc = Bun.spawn(
 		['bun', 'run', 'absolute', 'start', 'server.ts', '--prebuilt'],
 		{ cwd, env, stderr: 'inherit', stdout: 'ignore' }
@@ -670,23 +675,24 @@ describe('published beta compile acceptance', () => {
 				}
 			);
 			if (nativeFixture) {
-				await runProcess(
-					[
-						'bun',
-						'run',
-						'absolute-compute',
-						'init',
-						'total',
-						'--cargo'
-					],
-					{ cwd: appRoot }
-				);
-				const rust = join(appRoot, 'total.rust', 'src', 'lib.rs');
-				const task = join(appRoot, 'total.ts');
+				for (const name of ['total', 'images'])
+					await runProcess(
+						[
+							'bun',
+							'run',
+							'absolute-compute',
+							'init',
+							`tasks/${name}`,
+							'--workspace'
+						],
+						{ cwd: appRoot }
+					);
+				const rust = join(appRoot, 'tasks', 'total.rs');
+				const task = join(appRoot, 'tasks', 'total.ts');
 				const original = await readFile(task, 'utf8');
-				const code = await readFile(rust, 'utf8');
+
 				await writeFile(
-					join(appRoot, 'report.types.rs'),
+					join(appRoot, 'tasks', 'report.types.rs'),
 					`compute_types! {
     Reports;
     struct Summary { name: String, total: i32 }
@@ -695,13 +701,12 @@ describe('published beta compile acceptance', () => {
 				);
 				await writeFile(
 					rust,
-					`${code.slice(0, code.lastIndexOf('compute_task! {'))}include!("../../report.types.rs");
-compute_task! {
-    use Reports;
-    fn summarize(values: &[i32]) -> Result<Summary, Issue> {
+					`absolute_compute::bridge!();
+include!("report.types.rs");
+#[absolute_compute::task(Reports)]
+pub fn summarize(values: &[i32]) -> Result<Summary, Issue> {
         if values.is_empty() {return Err(Issue::Empty);}
-        Ok(Summary { name: "sum".to_owned(), total: values.iter().sum() })
-    }
+        Ok(Summary { name: "sum".to_owned(), total: compute_shared::total(values) as i32 })
 }`
 				);
 				await expect(
@@ -712,7 +717,7 @@ compute_task! {
 				).rejects.toThrow('Stale Rust binding');
 				expect(await readFile(task, 'utf8')).toBe(original);
 				await runProcess(
-					['bun', 'run', 'absolute-compute', 'bind', 'total'],
+					['bun', 'run', 'absolute-compute', 'bind', 'tasks/total'],
 					{ cwd: appRoot }
 				);
 				expect(await readFile(task, 'utf8')).toContain(
@@ -721,8 +726,10 @@ compute_task! {
 			}
 			await assertPreparedCompute(appRoot);
 			if (nativeFixture) {
-				expect(existsSync(join(appRoot, 'total.native'))).toBe(false);
-				expect(existsSync(join(appRoot, 'total.rust', 'target'))).toBe(
+				expect(existsSync(join(appRoot, 'tasks', 'total.native'))).toBe(
+					false
+				);
+				expect(existsSync(join(appRoot, 'tasks', 'target'))).toBe(
 					false
 				);
 			}

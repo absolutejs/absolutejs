@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Angular islands are compiled the way Angular pages are: ahead of time in a production build, and in dev with signal inputs, models and outputs visible to Angular's JIT compiler. An island with a signal input() now renders and hydrates (before, its value was dropped on the server and the browser failed with NG0315), an @Input() island no longer needs experimentalDecorators in the project's tsconfig, and every input an island declares takes its prop, including one that first appears on a refresh. Angular pages in dev get the same signal-input support."
+				},
+				{
+					"kind": "added",
+					"summary": "Build native Compute tasks from a shared Cargo workspace with one dependency cache per workspace during prepare and compile."
+				}
+			],
+			"date": "2026-12-15",
+			"version": "0.20.0-beta.512"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "A refresh gives islands their new props and they keep their state, on React, Vue, Svelte, Angular, client: 'none', HTML and HTMX pages (a React page used to blank its islands, the others kept the old props)"
 				},

@@ -7,10 +7,13 @@ import {
 import {
 	lstatSync,
 	mkdirSync,
+	mkdtempSync,
+	rmSync,
 	readFileSync,
 	readdirSync,
 	writeFileSync
 } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, relative } from 'node:path';
 import { buildRustTask, rustTaskSource } from '@absolutejs/compute/build';
 import { filename, hostTarget } from '@absolutejs/compute/native';
@@ -20,7 +23,7 @@ const runtime = /[\\/]@absolutejs[\\/]compute[\\/]dist[\\/]index\.js$/;
 const ID_LENGTH = 24;
 const prefix = 'absolute-compute:';
 
-type Libraries = Map<string, () => Uint8Array>;
+type Libraries = Map<string, (cache: string) => Uint8Array>;
 
 // A sibling directory opts one task into a private loader search path.
 // Keep the directory name stable for import.meta.dir and $ORIGIN lookups.
@@ -53,7 +56,12 @@ const discoverTask = (
 		const target = hostTarget();
 		libraries.set(
 			`${id}/${folder}/${filename(target)}`,
-			() => buildRustTask(rust, target).bytes
+			(cache) =>
+				buildRustTask(
+					rust,
+					target,
+					join(cache, digest(dirname(rust)).slice(0, ID_LENGTH))
+				).bytes
 		);
 	}
 
@@ -153,14 +161,20 @@ export const computeTasks = (outdir: string) => {
 			files[name] = digest(bytes);
 		}, Promise.resolve());
 
-		for (const [name, load] of [...libraries].sort(([left], [right]) =>
-			left.localeCompare(right)
-		)) {
-			const path = join(outdir, COMPUTE_DIRECTORY, name);
-			mkdirSync(dirname(path), { recursive: true });
-			const bytes = load();
-			writeFileSync(path, bytes);
-			files[name] = digest(bytes);
+		if (!libraries.size) return files;
+		const cache = mkdtempSync(join(tmpdir(), 'absolute-compute-target-'));
+		try {
+			[...libraries]
+				.sort(([left], [right]) => left.localeCompare(right))
+				.forEach(([name, load]) => {
+					const path = join(outdir, COMPUTE_DIRECTORY, name);
+					mkdirSync(dirname(path), { recursive: true });
+					const bytes = load(cache);
+					writeFileSync(path, bytes);
+					files[name] = digest(bytes);
+				});
+		} finally {
+			rmSync(cache, { force: true, recursive: true });
 		}
 
 		return files;
