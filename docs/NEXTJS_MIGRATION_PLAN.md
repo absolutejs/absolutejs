@@ -132,9 +132,11 @@ actions. Never React Server Components — see `docs/WHY_NO_RSC.md`.
 | `revalidate`, `dynamic`, `runtime`, … | dropped; `revalidate` noted |
 | async component below a page, async layout, async page that returns early or calls hooks | the route renders on the server only (`client = 'none'`, `load = nextServerOnlyLoad(ROUTE)`), its server components as they were — see "The fallback" |
 | layout reading `params` | reported (layouts get only `children`) |
-| `'use server'` modules, inline `'use server'` functions | reported (form actions next) |
+| `'use server'` modules | form actions — see "Server actions" |
+| inline `'use server'` functions | reported (move them to a `'use server'` module) |
 | parallel `@slot`, intercepting `(.)`, `template.tsx`, `global-error` | reported |
-| `revalidatePath`/`revalidateTag`, `'use cache'` | reported (no counterpart yet) |
+| `revalidatePath`/`revalidateTag`/`refresh` | pages render on each request; inside an action called from the browser, the page refreshes in place |
+| `'use cache'` | reported (no counterpart yet) |
 
 ### The fallback
 
@@ -162,6 +164,33 @@ JSON (a `Date` arrives as a string); a `notFound()` inside a `<Suspense>` that s
 first byte cannot change the status; a `'use client'` layout over such a route renders without
 JavaScript (reported); components re-exported with `export *` from a client module are not
 islands (reported).
+
+### Server actions
+
+Built 2026-12-15. A `'use server'` module stays where it is and runs only on the server.
+
+- **Routes.** The server entry mounts `nextServerActions({ 'app-actions': nextActions0, … })`
+  (`@absolutejs/absolute/next`): for each function the module exports, `POST
+  /_next/action/<module>/<name>` is a form action (the `form` option: works without JavaScript,
+  Post/Redirect/Get, enhanced in place on pages that don't hydrate), and `…/<name>/call` answers
+  the action called as a function (same-origin only). The action gets what it would in Next: the
+  FormData, bound arguments first. `redirect()` in it redirects; `notFound()` is a 404.
+- **Stand-ins.** Beside the module the conversion writes `actions.action.ts`, each export
+  `nextAction<typeof Server.create>('/_next/action/…')` (`@absolutejs/absolute/next/action`),
+  and the app's pages, layouts and components import it instead; code the server alone runs
+  keeps the module. Called, a stand-in posts its arguments (FormData included) and resolves to
+  the action's result; `bind(null, id)` works; passed to an island it travels as
+  `{ __nextAction: path }` and is a stand-in again inside it.
+- **Forms.** `<form action={create}>` (also `create.bind(…)`, `actions.create`) becomes
+  `<form {...nextForm(create)}>`; `formAction={create}` becomes the route with
+  `formMethod="post"`. A form `useActionState` hands an action keeps React's own handling, which
+  calls the stand-in.
+- **Revalidation.** `revalidatePath`, `revalidateTag`, `updateTag` and `refresh` mark the running
+  action, and the stand-in refreshes the page in place (`invalidate()`) after it.
+
+Limits: an action's result reaches the browser as JSON; inline `'use server'` functions (closures
+over a component's scope) are reported; a module's default export has no name to route and is
+reported.
 
 ## How we know it works
 

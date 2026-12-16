@@ -225,8 +225,12 @@ export const clientExportsOf = (path: string, text: string) => {
 /** The island module of a client module: beside it, `Counter.tsx` →
  *  `Counter.island.tsx`; `_`-prefixed in a routes folder, which the file
  *  router reads. */
-export const islandPathOf = (path: string, routesDir?: string) => {
-	const island = path.replace(/(\.[cm]?[jt]sx?)$/, '.island$1');
+export const islandPathOf = (
+	path: string,
+	routesDir?: string,
+	suffix = 'island'
+) => {
+	const island = path.replace(/(\.[cm]?[jt]sx?)$/, `.${suffix}$1`);
 	const slash = island.lastIndexOf('/');
 	const name = island.slice(slash + 1);
 
@@ -353,29 +357,30 @@ export const islandRegistryText = (
 	].join('\n');
 };
 
-const islandSpecifier = (
+const besideSpecifier = (
 	specifier: string,
-	found: { index: boolean; path: string }
+	found: { index: boolean; path: string },
+	suffix: string
 ) => {
-	if (found.index) return `${specifier.replace(/\/$/, '')}/index.island`;
+	if (found.index) return `${specifier.replace(/\/$/, '')}/index.${suffix}`;
 	const extension = /\.[cm]?[jt]sx?$/.exec(specifier)?.[0];
 
 	return extension && found.path.endsWith(extension)
-		? `${specifier.slice(0, -extension.length)}.island${extension}`
-		: `${specifier}.island`;
+		? `${specifier.slice(0, -extension.length)}.${suffix}${extension}`
+		: `${specifier}.${suffix}`;
 };
 
-/** A server module's imports of the client modules in `islands` pointed at
- *  their island modules, as written where the module was. Type-only
- *  imports keep the original. */
+/** A module's imports of the modules in `targets` pointed at the module
+ *  beside each (`Counter.island`, `actions.action`), as written where the
+ *  module was. Type-only imports keep the original. */
 export const redirectClientImports = (
 	path: string,
 	text: string,
 	project: ProjectSources,
-	islands: ReadonlySet<string>
+	targets: ReadonlySet<string>,
+	suffix = 'island'
 ) => {
 	const source = parseSource(path, text);
-	const exists = (candidate: string) => project.files.has(candidate);
 	const edits: TextEdit[] = [];
 	for (const statement of source.statements) {
 		const literal =
@@ -385,23 +390,36 @@ export const redirectClientImports = (
 				? statement.moduleSpecifier
 				: undefined;
 		if (!literal || !ts.isStringLiteral(literal)) continue;
-		const specifier = literal.text;
-		const alias = isRelativeSpecifier(specifier)
-			? undefined
-			: project.aliases.find((candidate) =>
-					specifier.startsWith(candidate.prefix)
-				);
-		const found =
-			isRelativeSpecifier(specifier) || alias
-				? resolveImport(path, specifier, exists, alias)
-				: undefined;
-		if (!found || !islands.has(found.path)) continue;
+		const found = resolveProjectImport(path, literal.text, project);
+		if (!found || !targets.has(found.path)) continue;
 		edits.push({
 			end: literal.getEnd() - 1,
 			start: literal.getStart(source) + 1,
-			text: islandSpecifier(specifier, found)
+			text: besideSpecifier(literal.text, found, suffix)
 		});
 	}
 
 	return edits.length > 0 ? applyEdits(text, edits) : text;
+};
+
+/** The project file a module specifier written in `path` resolves to. */
+export const resolveProjectImport = (
+	path: string,
+	specifier: string,
+	project: ProjectSources
+) => {
+	const alias = isRelativeSpecifier(specifier)
+		? undefined
+		: project.aliases.find((candidate) =>
+				specifier.startsWith(candidate.prefix)
+			);
+
+	return isRelativeSpecifier(specifier) || alias
+		? resolveImport(
+				path,
+				specifier,
+				(candidate) => project.files.has(candidate),
+				alias
+			)
+		: undefined;
 };

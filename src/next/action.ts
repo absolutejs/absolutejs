@@ -1,0 +1,161 @@
+/* `@absolutejs/absolute/next/action`: a converted Next.js server action
+ * where anything but the server calls it (docs/NEXTJS_MIGRATION_PLAN.md,
+ * "Server actions").
+ *
+ * The conversion gives every `'use server'` module a stand-in beside it,
+ * `actions.action.ts`, and points the app's pages and client components
+ * at it. Each export is `nextAction<typeof Server.create>(path)`: typed as
+ * the original, and
+ *
+ * - called (`await create(data)`, `useActionState(create, …)`), it posts
+ *   its arguments to the action's route and resolves to what the action
+ *   returned; a `redirect()` in the action navigates, and a
+ *   `revalidatePath()` refreshes the page in place;
+ * - in a form (`<form {...nextForm(create)}>`, which the conversion
+ *   writes for `<form action={create}>`), it is the action's form route:
+ *   a form action that works without JavaScript;
+ * - `bind(null, id)` gives the same with `id` first, as in Next;
+ * - passed to an island it travels as `{ __nextAction: path }` and is a
+ *   stand-in again inside it. */
+
+import { invalidate } from '../client/invalidate';
+import {
+	NEXT_ACTION_ARGS_FIELD,
+	NEXT_ACTION_BOUND_PARAM,
+	NEXT_ACTION_FORM_ARG,
+	NEXT_ACTION_HEADER,
+	NEXT_ACTION_PROP,
+	type NextActionAnswer
+} from './actionProtocol';
+
+type AnyAction = (...args: never[]) => unknown;
+
+/** A server action where the browser calls it. */
+export type NextAction<Action extends AnyAction> = Action & {
+	bind(thisArg: unknown, ...args: unknown[]): NextAction<AnyAction>;
+	/** The action's form route, bound arguments included. */
+	readonly path: string;
+	toJSON(): { [NEXT_ACTION_PROP]: string };
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null;
+
+const isAnswer = (value: unknown): value is NextActionAnswer =>
+	isRecord(value) &&
+	['error', 'not-found', 'ok', 'redirect'].includes(String(value.status));
+
+type EncodedArgs = { body: FormData | string; headers: Record<string, string> };
+
+const encodeArgs = (args: readonly unknown[]) => {
+	if (!args.some((arg) => arg instanceof FormData)) {
+		const json: EncodedArgs = {
+			body: JSON.stringify({ args }),
+			headers: { 'content-type': 'application/json' }
+		};
+
+		return json;
+	}
+	const body = new FormData();
+	const encoded = args.map((arg, index) => {
+		if (!(arg instanceof FormData)) return arg;
+		for (const [name, value] of arg) body.append(`${index}:${name}`, value);
+
+		return { [NEXT_ACTION_FORM_ARG]: index };
+	});
+	body.append(NEXT_ACTION_ARGS_FIELD, JSON.stringify(encoded));
+	const multipart: EncodedArgs = { body, headers: {} };
+
+	return multipart;
+};
+
+const callPath = (path: string) => {
+	const [route = path, query] = path.split('?');
+
+	return `${route}/call${query ? `?${query}` : ''}`;
+};
+
+const callAction = async (path: string, args: readonly unknown[]) => {
+	const { body, headers } = encodeArgs(args);
+	const response = await fetch(callPath(path), {
+		body,
+		headers: { ...headers, [NEXT_ACTION_HEADER]: '1' },
+		method: 'POST'
+	});
+	const answer: unknown = await response.json().catch(() => undefined);
+	if (!isAnswer(answer))
+		throw new Error(
+			`The server action at ${path} answered ${response.status} without a result.`
+		);
+	if (answer.status === 'error') throw new Error(answer.message);
+	if (answer.status === 'not-found')
+		throw new Error(`The server action at ${path} called notFound().`);
+	if (answer.status === 'redirect') {
+		window.location.assign(answer.location);
+
+		return undefined;
+	}
+	if (answer.refresh) await invalidate();
+
+	return answer.result;
+};
+
+const pathWith = (base: string, bound: readonly unknown[]) =>
+	bound.length === 0
+		? base
+		: `${base}?${NEXT_ACTION_BOUND_PARAM}=${encodeURIComponent(JSON.stringify(bound))}`;
+
+const standIn = (base: string, bound: readonly unknown[]) => {
+	const path = pathWith(base, bound);
+	const call = (...args: unknown[]) => callAction(path, [...bound, ...args]);
+	const bind = (_thisArg: unknown, ...more: unknown[]) =>
+		standIn(base, [...bound, ...more]);
+
+	return Object.assign(call, {
+		bind,
+		path,
+		toJSON: () => ({ [NEXT_ACTION_PROP]: path })
+	});
+};
+
+/** A server action's stand-in, typed as the action (`typeof Server.x`). */
+export function nextAction<Action extends AnyAction>(
+	path: string
+): NextAction<Action>;
+export function nextAction(path: string) {
+	const [base = path, query] = path.split('?');
+	const bound: unknown = query
+		? JSON.parse(
+				new URLSearchParams(query).get(NEXT_ACTION_BOUND_PARAM) ?? '[]'
+			)
+		: [];
+
+	return standIn(base, Array.isArray(bound) ? bound : []);
+}
+
+const isStandIn = (value: unknown): value is { path: string } =>
+	typeof value === 'function' &&
+	typeof Reflect.get(value, 'path') === 'string';
+
+/** `<form action={create}>`, as the conversion writes it: the action's
+ *  form route, posted, and enhanced by the page's form runtime. */
+export const nextForm = (action: unknown) => {
+	if (!isStandIn(action))
+		throw new Error(
+			'nextForm: give it a server action from a converted `.action` module.'
+		);
+
+	return {
+		action: action.path,
+		'data-absolute-action': '',
+		method: 'post'
+	};
+};
+
+/** `{ __nextAction: path }` from island props, back to a stand-in. */
+export const reviveNextAction = (value: unknown) => {
+	if (!isRecord(value) || Object.keys(value).length !== 1) return value;
+	const path = value[NEXT_ACTION_PROP];
+
+	return typeof path === 'string' ? nextAction(path) : value;
+};

@@ -195,6 +195,8 @@ const SERVER_ENTRY_POINTS = [
 	// with its browser half for pages that hydrate.
 	'src/next/island.tsx',
 	'src/next/island.browser.tsx',
+	// `/next/action`: a server action's stand-in where the browser calls it.
+	'src/next/action.ts',
 	'src/react/index.ts',
 	'src/react/browser.ts',
 	'src/react/server.ts',

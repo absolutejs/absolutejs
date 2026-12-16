@@ -28,6 +28,7 @@ import {
 	islandNameOf,
 	islandPathOf,
 	islandRegistryText,
+	projectImportsOf,
 	redirectClientImports,
 	type RegisteredIsland,
 	routeGraphOf
@@ -39,6 +40,13 @@ import {
 	rebaseImports
 } from './imports';
 import { rewriteNextSource } from './jsx';
+import {
+	actionExportsOf,
+	actionModuleIdOf,
+	actionStandInText,
+	isServerActionModule,
+	rewriteFormActions
+} from './serverActions';
 import {
 	catchAllOf,
 	elysiaPath,
@@ -645,7 +653,7 @@ export const planAppRouterConversion = ({
 			findings.push({
 				file: page.source,
 				message:
-					"Inline `'use server'` functions: not converted yet. Move each to a form action (an Elysia route with a `form` schema).",
+					"Inline `'use server'` functions: not converted yet. Move each to a `'use server'` module, which converts to form actions.",
 				severity: 'manual'
 			});
 		if (reasons.length === 0) continue;
@@ -710,10 +718,71 @@ export const planAppRouterConversion = ({
 	// A client module with no component to make an island of stays as it is.
 	for (const path of islandSources)
 		if (!islandExports.has(path)) islandSources.delete(path);
-	const redirectIslands = (path: string, text: string) =>
-		fallbackModules.has(path)
-			? redirectClientImports(path, text, sources, islandSources)
-			: text;
+
+	/* ---- Server actions: each `'use server'` module becomes form actions
+	 * (serverActions.ts), and what pages render imports its stand-in. */
+	const actionModules = new Set(
+		[...files.keys()].filter(
+			(path) =>
+				SCRIPT_RE.test(path) &&
+				!path.startsWith('node_modules/') &&
+				isServerActionModule(files.get(path) ?? '')
+		)
+	);
+	const actionIds = new Map<string, string>();
+	const actionNames = new Map<string, string[]>();
+	for (const path of [...actionModules].sort()) {
+		const { hasDefault, names } = actionExportsOf(
+			path,
+			files.get(path) ?? ''
+		);
+		if (hasDefault)
+			findings.push({
+				file: path,
+				message:
+					"A `'use server'` module's default export has no name to route: export it by name.",
+				severity: 'manual'
+			});
+		const wanted = actionModuleIdOf(base, path);
+		let id = wanted;
+		for (let suffix = 2; [...actionIds.values()].includes(id); suffix += 1)
+			id = `${wanted}-${suffix}`;
+		actionIds.set(path, id);
+		actionNames.set(path, names);
+		findings.push({
+			file: path,
+			message: `Server actions as form actions: ${names.map((name) => `\`${name}\``).join(', ') || 'none exported'} at /_next/action/${id}/…, mounted in the server entry; pages and components import the stand-ins beside it (\`.action\`).`,
+			severity: 'converted'
+		});
+	}
+	// What pages, layouts and their components import, short of the
+	// actions themselves: the code that renders forms and runs in browsers.
+	const pageSide = new Set<string>();
+	const pagePending = appFiles
+		.filter((file) => ['convention', 'layout', 'page'].includes(file.kind))
+		.map((file) => file.source);
+	while (pagePending.length > 0) {
+		const path = pagePending.pop() ?? '';
+		if (pageSide.has(path) || actionModules.has(path)) continue;
+		pageSide.add(path);
+		pagePending.push(...projectImportsOf(path, sources));
+	}
+	const redirectImports = (path: string, text: string) => {
+		const withActions =
+			pageSide.has(path) && actionModules.size > 0
+				? redirectClientImports(
+						path,
+						rewriteFormActions(path, text, sources, actionModules),
+						sources,
+						actionModules,
+						'action'
+					)
+				: text;
+
+		return fallbackModules.has(path)
+			? redirectClientImports(path, withActions, sources, islandSources)
+			: withActions;
+	};
 
 	const reportLayout = (file: AppFile, text: string) => {
 		const component = findDefaultFunction(parseSource(file.source, text));
@@ -837,20 +906,10 @@ export const planAppRouterConversion = ({
 		findings.push(...rewritten.findings);
 		Object.assign(fontFiles, rewritten.fontFiles);
 		let { text } = rewritten;
-		if (
-			/^\s*(['"])use server\1/m.test(text) &&
-			/^(['"])use server\1/.test(text.trimStart())
-		)
-			findings.push({
-				file: file.source,
-				message:
-					"A `'use server'` module (server actions): not converted yet. Call its functions from a form action (an Elysia route with a `form` schema) instead.",
-				severity: 'manual'
-			});
 		if (file.kind === 'page' || file.kind === 'layout')
 			text = convertRouteComponent(file, text);
 		if (file.kind === 'route') addRouteHandler(file, text);
-		writes[file.target] = redirectIslands(file.source, text);
+		writes[file.target] = redirectImports(file.source, text);
 	};
 
 	for (const file of appFiles) {
@@ -864,12 +923,34 @@ export const planAppRouterConversion = ({
 		(route, index) =>
 			`import * as appRoute${index} from '${relativeSpecifier(entryPath, route.target)}';`
 	);
-	const mounts = routes.flatMap((route, index) =>
-		route.methods.map(
-			(method) =>
-				`\t.${method === 'DELETE' ? 'delete' : method.toLowerCase()}(${JSON.stringify(elysiaPath(route.pattern))}, nextRouteHandler(appRoute${index}.${method}, ${routeInfo(route.pattern)}))`
+	const actionEntries = [...actionIds].map(([path, id], index) => ({
+		id,
+		index,
+		target: moved.get(path) ?? path
+	}));
+	imports.push(
+		...actionEntries.map(
+			(entry) =>
+				`import * as nextActions${entry.index} from '${relativeSpecifier(entryPath, entry.target)}';`
 		)
 	);
+	const mounts = [
+		...routes.flatMap((route, index) =>
+			route.methods.map(
+				(method) =>
+					`\t.${method === 'DELETE' ? 'delete' : method.toLowerCase()}(${JSON.stringify(elysiaPath(route.pattern))}, nextRouteHandler(appRoute${index}.${method}, ${routeInfo(route.pattern)}))`
+			)
+		),
+		...(actionEntries.length > 0
+			? [
+					`\t.use(nextServerActions({ ${actionEntries.map((entry) => `${JSON.stringify(entry.id)}: nextActions${entry.index}`).join(', ')} }))`
+				]
+			: [])
+	];
+	const nextAdapters = [
+		...(actionEntries.length > 0 ? ['nextServerActions'] : []),
+		...(routes.length > 0 ? ['nextRouteHandler'] : [])
+	].sort();
 	if (files.has(entryPath))
 		findings.push({
 			file: entryPath,
@@ -880,8 +961,8 @@ export const planAppRouterConversion = ({
 	else {
 		writes[entryPath] = [
 			`import { fileRoutes, networking, prepare } from '@absolutejs/absolute';`,
-			...(routes.length > 0
-				? [`import { nextRouteHandler } from '${NEXT}';`]
+			...(nextAdapters.length > 0
+				? [`import { ${nextAdapters.join(', ')} } from '${NEXT}';`]
 				: []),
 			`import { Elysia } from 'elysia';`,
 			`import { routeTree } from '${relativeSpecifier(entryPath, 'src/routes.gen.ts')}';`,
@@ -918,12 +999,29 @@ export const planAppRouterConversion = ({
 		if (rewritten.changed) writes[path] = rewritten.text;
 	}
 
-	// Server modules outside app/ that a server-only route renders.
-	for (const path of fallbackModules) {
+	// Modules outside app/ that pages render.
+	for (const path of new Set([...fallbackModules, ...pageSide])) {
 		if (moved.has(path)) continue;
 		const text = writes[path] ?? files.get(path) ?? '';
-		const redirected = redirectIslands(path, text);
+		const redirected = redirectImports(path, text);
 		if (redirected !== text) writes[path] = redirected;
+	}
+
+	// The server actions' stand-ins, beside their modules.
+	const actionMoves = new Map<string, string>();
+	for (const [path, names] of actionNames) {
+		const target = islandPathOf(
+			moved.get(path) ?? path,
+			routesDir,
+			'action'
+		);
+		actionMoves.set(islandPathOf(path, undefined, 'action'), target);
+		writes[target] = actionStandInText({
+			id: actionIds.get(path) ?? '',
+			modulePath: moved.get(path) ?? path,
+			names,
+			typed: /\.tsx?$/.test(path)
+		});
 	}
 
 	/* The island modules, beside their client modules, and the registry.
@@ -989,8 +1087,12 @@ export const planAppRouterConversion = ({
 	}
 	for (const [path, text] of rebaseImports(
 		entries,
-		new Set([...files.keys(), ...islandMoves.keys()]),
-		new Map([...moved, ...islandMoves]),
+		new Set([
+			...files.keys(),
+			...islandMoves.keys(),
+			...actionMoves.keys()
+		]),
+		new Map([...moved, ...islandMoves, ...actionMoves]),
 		sources.aliases
 	))
 		writes[path] = text;

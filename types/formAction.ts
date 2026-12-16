@@ -122,7 +122,7 @@ export type ActionCsrfOptions = {
  * `data` / `result` with its handler's real type (the option is typed
  * before the handler, so it can't infer it). */
 type RedirectTarget = {
-	target(data: unknown): string;
+	target(data: unknown): string | undefined;
 }['target'];
 
 /** `form: { body, …options }`: the schema plus the action's options. */
@@ -152,7 +152,8 @@ export type FormActionOptions<Schema extends TObject = TObject> = {
 	 *  never echoed). Default true. */
 	preserveValues?: boolean;
 	/** Where to send the browser after success. Default: back to the page
-	 *  the form was on. A function gets the handler's return value. */
+	 *  the form was on. A function gets the handler's return value, and
+	 *  returning undefined from it means that default. */
 	redirect?: string | RedirectTarget;
 };
 

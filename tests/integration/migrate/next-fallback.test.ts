@@ -39,6 +39,42 @@ export default function About() {
 	return <main id="about"><Counter start={5} /></main>;
 }
 `,
+	'src/app/actions.ts': `'use server';
+import { revalidatePath } from 'next/cache';
+import { addTodoItem } from '../lib/todos';
+
+export async function addTodo(formData: FormData) {
+	addTodoItem(String(formData.get('title')));
+	revalidatePath('/');
+}
+
+export const like = async (count: number) => count + 1;
+`,
+	'src/app/like.tsx': `'use client';
+import { useState } from 'react';
+import { like } from './actions';
+
+export const LikeButton = () => {
+	const [likes, setLikes] = useState(0);
+
+	return <button id="like" onClick={async () => setLikes(await like(likes))}>likes {likes}</button>;
+};
+`,
+	'src/app/todos.tsx': `import { getTodos } from '../lib/todos';
+
+export async function Todos() {
+	const todos = await getTodos();
+
+	return <ul id="todos">{todos.map((todo) => <li key={todo}>{todo}</li>)}</ul>;
+}
+`,
+	'src/lib/todos.ts': `const todos: string[] = [];
+
+export const getTodos = async () => [...todos];
+export const addTodoItem = (title: string) => {
+	todos.push(title);
+};
+`,
 	'src/app/counter.tsx': `'use client';
 import { useState } from 'react';
 
@@ -59,14 +95,23 @@ export const Counter = ({ start }: { start: number }) => {
 }
 `,
 	'src/app/page.tsx': `import Panel from '@/components/Panel';
+import { addTodo } from './actions';
 import { Counter } from './counter';
 import { Feed } from './feed';
+import { LikeButton } from './like';
+import { Todos } from './todos';
 
 export default function Home() {
 	return (
 		<main id="home">
 			<Panel title="Feed"><Feed /></Panel>
 			<Counter start={1} />
+			<Todos />
+			<form action={addTodo}>
+				<input id="title" name="title" />
+				<button id="add" type="submit">Add</button>
+			</form>
+			<LikeButton />
 		</main>
 	);
 }
@@ -212,6 +257,54 @@ describe('a converted Next.js app, through the fallback', () => {
 			'data-absolute-slot-name="children"><ul id="feed"><li>FEED_ITEM</li></ul>'
 		);
 		expect(home.body).not.toContain('__INITIAL_PROPS__');
+	});
+
+	test("a server action's form posts without JavaScript, and the page shows its result", async () => {
+		const response = await fetch(
+			`http://localhost:${PORT}/_next/action/app-actions/addTodo`,
+			{
+				body: 'title=FROM_POST',
+				headers: {
+					'content-type': 'application/x-www-form-urlencoded',
+					referer: `http://localhost:${PORT}/`
+				},
+				method: 'POST',
+				redirect: 'manual'
+			}
+		);
+		expect(response.status).toBe(303);
+		const home = await get('/');
+		expect(home.body).toContain('<li>FROM_POST</li>');
+		expect(home.body).toContain(
+			'action="/_next/action/app-actions/addTodo"'
+		);
+		expect(home.body).toContain('data-absolute-action=""');
+	});
+
+	test('in the browser a server action submits in place, and an island calls one', async () => {
+		const { close, page } = await openPage(`http://localhost:${PORT}/`);
+		try {
+			const likeButton = page.locator('#like');
+			// A click before the island hydrates is lost: click until one lands.
+			for (let attempt = 0; attempt < CLICK_ATTEMPTS; attempt += 1) {
+				if ((await likeButton.textContent()) !== 'likes 0') break;
+				await likeButton.click();
+				await Bun.sleep(READY_INTERVAL_MS);
+			}
+			expect(await likeButton.textContent()).not.toBe('likes 0');
+
+			await page.locator('#title').fill('FROM_BROWSER');
+			await page.locator('#add').click();
+			await page.waitForFunction(() =>
+				[...document.querySelectorAll('#todos li')].some(
+					(item) => item.textContent === 'FROM_BROWSER'
+				)
+			);
+			// In place: the island kept its state through the refresh.
+			expect(await likeButton.textContent()).not.toBe('likes 0');
+		} finally {
+			await close();
+		}
 	});
 
 	test('a page that hydrates without the fallback still does', async () => {
