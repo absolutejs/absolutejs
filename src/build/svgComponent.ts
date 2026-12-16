@@ -172,19 +172,8 @@ const escapeAttribute = (value: string) =>
 	value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
 /** The element an Angular template writes for `logo.svg`: `<logo-svg>`. */
-export const angularSvgSelector = (fileName: string) =>
-	`${
-		fileName
-			.replace(/\.svg$/i, '')
-			.replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-			.replace(/[^A-Za-z0-9]+/g, '-')
-			.replace(/^-+|-+$/g, '')
-			.toLowerCase() || 'image'
-	}-svg`;
-
-/** A standalone Angular component, partially compiled (the form Angular
- *  libraries publish), for the Angular linker to finish. Its host element
- *  is `<logo-svg>` for `logo.svg`, holding the `<svg>`. */
+export const reactSvgModule = reactModule;
+export const vueSvgModule = vueModule;
 export const angularSvgModule = (
 	{ attributes, inner }: ParsedSvg,
 	fileName: string,
@@ -203,6 +192,12 @@ class SvgComponent {
 export default SvgComponent;
 `;
 };
-
-export const reactSvgModule = reactModule;
-export const vueSvgModule = vueModule;
+export const angularSvgSelector = (fileName: string) =>
+	`${
+		fileName
+			.replace(/\.svg$/i, '')
+			.replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+			.replace(/[^A-Za-z0-9]+/g, '-')
+			.replace(/^-+|-+$/g, '')
+			.toLowerCase() || 'image'
+	}-svg`;
