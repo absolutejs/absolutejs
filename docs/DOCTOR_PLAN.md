@@ -89,7 +89,13 @@ These figures include CLI startup. Additional providers and files with actual Qu
 - [x] Require `--fix --install` for downloads and reinstalls. Stage stale copies in a temporary backup and gate override changes and Bun installation together. Announce this behavior change and test it before enabling provider repairs. On failure report affected paths, restore owned edits where safe and explain any partial installation. Never promise to undo external package scripts.
 - [x] Update `~/abs/docs` Doctor and CLI reference pages, search index, starter examples and each package README. Document trusted execution, standalone use, CI exit codes and flags. Defer live service probes, remote agents, editor integrations and broader custom providers until both initial providers pass the same conformance suite.
 
-Validated the local repair engine on Linux, macOS and Windows. Disposable Bun projects exercised a successful forced install and a failing postinstall script. The latter pruned empty dependency directories before failing. Doctor recreates those directories when safe and restores displaced packages. Failed installs preserve a recovery directory at the reported path. Lockfiles and script effects require review. Package selection excludes framework fixes and install permission.
+Validated the local repair engine on Linux, macOS and Windows. Package selection excludes framework fixes and install permission.
+
+### Lifecycle scripts during dependency repair
+
+From beta.517, `absolute doctor --fix --install` uses `bun install --force --ignore-scripts`. Preview and execution share the same argument list. There is no fallback that enables scripts. Packages requiring lifecycle setup may need a separate, reviewed step. Framework configuration and diagnostic providers still execute as trusted code.
+
+In a disposable project with a workspace and a trusted local dependency, ordinary forced installs ran the fixture hooks on Bun 1.4.4 and 1.4.5+absolute.2. The same installs with script suppression created a lockfile and installed the dependency without producing hook markers. A missing local dependency exercised failure recovery. Doctor restores its original manifest and displaced copies where safe and retains a backup on failure. Bun can still leave other package and lockfile changes.
 
 ## Release discipline
 

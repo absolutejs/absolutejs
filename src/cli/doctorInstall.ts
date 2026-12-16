@@ -20,8 +20,12 @@ const regular = (path: string) => {
 
 	return file?.isFile() && file.nlink === 1;
 };
+// Never run project, workspace or trusted dependency hooks during repairs.
+// Keep the preview and failure report tied to the exact arguments we execute.
+const installArgs = ['install', '--force', '--ignore-scripts'];
+const installCommand = `bun ${installArgs.join(' ')}`;
 const installDependencies = (cwd: string) =>
-	Bun.spawnSync([process.execPath, 'install', '--force'], {
+	Bun.spawnSync([process.execPath, ...installArgs], {
 		cwd,
 		stderr: 'ignore',
 		stdout: 'ignore'
@@ -50,7 +54,7 @@ const tryRestore = (restore: () => void) => {
 		return false;
 	}
 };
-// A forced install can prune an empty node_modules or scope directory before a lifecycle script fails.
+// A forced install can prune an empty node_modules or scope directory before it fails.
 const restoreParent = (path: string) => {
 	const missing: string[] = [];
 	let dir = dirname(path);
@@ -117,7 +121,7 @@ const applyPlan = (plan: Plan, install: typeof installDependencies) => {
 		throw new DoctorError(
 			[
 				started
-					? 'bun install --force failed. Installation may be partial. Check bun.lock, bun.lockb, node_modules and lifecycle script effects.'
+					? `${installCommand} failed. Installation may be partial. Check bun.lock, bun.lockb and node_modules.`
 					: 'Could not stage dependency repair.',
 				restored
 					? 'Doctor restored its own edits.'
@@ -173,7 +177,7 @@ export const repairTypeGraph = (
 	for (const target of paths)
 		result.push({ action: 'Replace stale package', status, target });
 	result.push({
-		action: 'Run bun install --force and refresh lockfile',
+		action: `Run ${installCommand} and refresh lockfile. Lifecycle scripts are disabled.`,
 		status,
 		target: root
 	});
