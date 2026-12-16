@@ -1,0 +1,47 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "One-time local key. No CI trust is granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAL2JagfdzWOEqHDvv0tJY18/4eU0G1mG8TSQy/SKLzlU=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "package": "@absolutejs/absolute",
+    "version": "0.20.0-beta.514",
+    "commit": "e74279cbfba7ff029da160694648c5507afcee0a",
+    "tree": "a66358d8aa6092533cecd326b33484cf87469896",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.5+absolute.2",
+    "scope": "Local npm package. The npm publisher builds separately.",
+    "environment": {
+      "ABSOLUTE_BUILD_WORKERS": 2,
+      "TELEMETRY_OFF": 1,
+      "BUN_RUNTIME_TRANSPILER_CACHE_PATH": 0,
+      "ABSOLUTE_TEST_PUBLISHED_BROWSER": 1,
+      "LINT_CONCURRENCY": 1,
+      "NODE_OPTIONS": "--max-old-space-size=2830"
+    },
+    "checkReceipt": {
+      "bun": "1.4.5+absolute.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail; unset PORT; umask 022; git archive HEAD | tar -xC \"$BUILD_TEMP\"; cd \"$BUILD_TEMP\"; bun install --frozen-lockfile; bash .github/scripts/link-self.sh; for step in format:check lint build verify:client-bundle check:package typecheck test:packed-compile test:unit; do echo \"RUN $step\"; bun run \"$step\"; done; bun pm pack --ignore-scripts --filename \"$BUILD_TEMP.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-16T01:51:21.428Z",
+      "sourceTree": "a66358d8aa6092533cecd326b33484cf87469896",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "3806edf2ae2bfe6ba1b53fe74a7d022a3ed849424cac2cc3af03f90e7e62350a",
+        "signature": "GmxieLjbnxKwJTKa8JuFecPdsVdtKwGvIO5qnRfJYCwQZnhnvDoLq35/+pSSirCWqXIaEns2cyNYYEQ8NAl1DQ=="
+      }
+    },
+    "logsSha256": "f9bd50a482393a6c267e655d1720610e77ab88ae1fe30a6212dd7d387c40fbbb",
+    "artifact": {
+      "name": "absolutejs-absolute-0.20.0-beta.514.tgz",
+      "sha256": "a2daaa3230ef998fa5ef458fb24f156297270ed584d6765bba586abc2cdde34a",
+      "bytes": 13667523,
+      "signature": "K50BAtzMrLrV7YzgpuBeDyqSDtMGRPsbzeG4o1akW93hDF+ho4Vmsz658Lbcv89R10lTeenGmT+kTRwuv9TXDg=="
+    }
+  },
+  "signatureOfCompactJson": "+9m3KaMTpuwfoYxem9mv5jJxVpewF+LFBUaNeQ5+rB0la/ePeaHW/DCUBaJyPi3rmpRkAuY2AlDep5lYS4gaCw=="
+}
