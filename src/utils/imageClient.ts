@@ -19,12 +19,20 @@ export const DEFAULT_QUALITY = IMAGE_DEFAULT_QUALITY;
 
 export const OPTIMIZATION_ENDPOINT = '/_absolute/image';
 
+/* An imported image (`import hero from './hero.jpg'`) is a path Bun wrote
+ * relative to the importing chunk (`./hero-x1.jpg`, `../../hero-x1.jpg`),
+ * while the file itself is emitted at the build root, where it is served.
+ * The optimizer takes app paths, so a relative one names that root file. */
+const bundledAssetPath = (src: string) =>
+	/^\.\.?\//.test(src) ? `/${src.replace(/^(?:\.\.?\/)+/, '')}` : src;
+
 export const buildOptimizedUrl = (
 	src: string,
 	width: number,
 	quality: number,
 	basePath = OPTIMIZATION_ENDPOINT
-) => `${basePath}?url=${encodeURIComponent(src)}&w=${width}&q=${quality}`;
+) =>
+	`${basePath}?url=${encodeURIComponent(bundledAssetPath(src))}&w=${width}&q=${quality}`;
 
 export const getAllSizes = (deviceSizes?: number[], imageSizes?: number[]) => {
 	const device = deviceSizes ?? DEFAULT_DEVICE_SIZES;
