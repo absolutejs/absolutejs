@@ -181,10 +181,30 @@ Built 2026-12-15. A `'use server'` module stays where it is and runs only on the
   keeps the module. Called, a stand-in posts its arguments (FormData included) and resolves to
   the action's result; `bind(null, id)` works; passed to an island it travels as
   `{ __nextAction: path }` and is a stand-in again inside it.
-- **Forms.** `<form action={create}>` (also `create.bind(…)`, `actions.create`) becomes
-  `<form {...nextForm(create)}>`; `formAction={create}` becomes the route with
-  `formMethod="post"`. A form `useActionState` hands an action keeps React's own handling, which
-  calls the stand-in.
+- **Forms.** Where React runs in the browser, `<form action={create}>` stays as written: the
+  stand-in carries React's `$$FORM_ACTION`, as Next's server references do, so the form renders
+  posting to the action's route (it works before hydration and without JavaScript) and React
+  calls the stand-in once hydrated, with `useFormStatus`, the form reset and `useOptimistic`
+  as in Next. Code only the server renders (a route with nothing to hydrate) gets
+  `<form {...nextForm(create)}>` (also for `create.bind(…)`, `actions.create`), and
+  `formAction={create}` the route with `formMethod="post"`, which the page's form runtime
+  enhances in place.
+- **`useActionState` without JavaScript.** The form React renders for it carries the hook's key
+  (`$ACTION_KEY`); the route flashes the result back with it, and the page renders and
+  hydrates with React's `formState`, so the hook shows the result after the round trip and keeps
+  it once hydrated, as in Next.
+- **Cookies.** `cookies().set()` and `.delete()` in an action or a route handler become
+  `Set-Cookie` on its answer, through a redirect too; reads after them in the same action see
+  them. Outside one they throw, as in Next.
+- **Values.** Arguments, results, bound arguments and captured values keep what JSON cannot
+  hold: `undefined`, `Date`, `Map`, `Set`, `BigInt`, `NaN`/`Infinity`/`-0`, `URL`, `RegExp`,
+  typed arrays and `ArrayBuffer`, and `Blob`/`File`/`FormData` as arguments (sent as multipart).
+  An action that returns JSX (React Server Components) is not supported.
+- **Order.** Called from the browser, a page's actions run one at a time in the order called,
+  as Next runs them.
+- **`useFormAction`.** React's, Vue's, Svelte's (`formAction`) and Angular's form binding take
+  a stand-in as well as a route's path: `useFormAction(create)` posts to the action's route,
+  and its `data` is the action's result, typed from the action.
 - **Revalidation.** `revalidatePath`, `revalidateTag`, `updateTag` and `refresh` mark the running
   action, and the stand-in refreshes the page in place (`invalidate()`) after it.
 
@@ -192,9 +212,9 @@ Built 2026-12-15. A `'use server'` module stays where it is and runs only on the
   `'use server'` module beside its file (`page.actions.ts`), with what it captured from the
   component as its first parameters (typed as they were where the type is global; `any`
   otherwise, named in the finding). Where it was, `const remove = nextCapture(removeAction, id)`
-  (`@absolutejs/absolute/next`) binds the captured values, signed with `ABSOLUTE_SECRET` for that
-  action, as Next binds and encrypts them: the browser can neither change them nor move them to
-  another action (403). The module then converts like any other, and a route with one renders on
+  (`@absolutejs/absolute/next`) binds the captured values, encrypted for that action with a key
+  from `ABSOLUTE_SECRET` (AES-GCM), as Next encrypts them: the browser can neither read them,
+  change them nor move them to another action (403). The module then converts like any other, and a route with one renders on
   the server only, since only the server can sign. Imports only the action used leave the page,
   and the conversion adds `ABSOLUTE_SECRET` to `.env.example` and a note to the README.
 - **What an inline action uses.** The file's functions, classes, types and constants (primitives,
@@ -206,14 +226,13 @@ Built 2026-12-15. A `'use server'` module stays where it is and runs only on the
   actions becomes a call (`hits += 1` → `setHits(hits + 1)`; `hits++` read as a value keeps the
   old value). The component's functions and classes are
   copied into the action, and what they capture becomes the action's.
-  Next's captures are encrypted as well as signed; here they are signed only, so they are
-  readable in the page.
 
 - **Default exports.** A module's default export is the action named `default`, as it is keyed
   on the module: routed at `/_next/action/<module>/default`, its stand-in the stand-in module's
   default export, and `import save from './actions'` counts as an action in forms.
 
-Limits: an action's result reaches the browser as JSON.
+Limits: an action cannot return JSX (that needs React Server Components, which AbsoluteJS does
+not have).
 
 ## How we know it works
 
