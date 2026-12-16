@@ -550,7 +550,8 @@ const readTodos = () => {
 - **How it refreshes.** In place, as `invalidate()` does when it can keep
   the page: the mounted page is given new props (React, Svelte, Vue, and
   Angular pages that read their data with `usePageData()`), islands get
-  new props, `<Hydrate never>` regions are rendered again, and a page with
+  new props, `<Hydrate never>` regions (Angular's `@defer (hydrate never)`
+  blocks) are rendered again on the server, and a page with
   no framework is morphed. What was typed and what is open stays. A page
   that cannot be refreshed in place is left as it is rather than
   reloaded under the visitor. Changes in quick succession are one

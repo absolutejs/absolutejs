@@ -195,6 +195,9 @@ export type Context = { todos: string[] };
 				<li>{{ todo }}</li>
 			}
 		</ul>
+		@defer (hydrate never) {
+			<p id="never-count">{{ data().todos.length }} todos</p>
+		}
 	\`
 })
 export class AngularTodosComponent {
@@ -462,6 +465,23 @@ describe('live pages', () => {
 		await Bun.sleep(QUIET_MS);
 		expect(await other.page.locator('#renders').textContent()).toBe(before);
 		await other.page.context().close();
+	}, 60_000);
+
+	test("an Angular page's hydrate-never block is rendered again on the server", async () => {
+		const { errors, page } = await open('/angular');
+		const count = page.locator('#never-count');
+		const before = await count.textContent();
+		await addTodo('counted');
+		await page.waitForFunction(
+			(previous) =>
+				document.querySelector('#never-count')?.textContent !==
+				previous,
+			before
+		);
+		expect(await count.textContent()).toMatch(/^\d+ todos$/);
+		expect(await itemsOf(page)).toContain('counted');
+		expect(errors).toEqual([]);
+		await page.context().close();
 	}, 60_000);
 
 	test('revalidatePath refreshes the open pages at that path', async () => {

@@ -7,7 +7,9 @@ HTML/HTMX alike. Order below; each is its own PR.
 ## 1. Live pages
 
 **Status 2026-12-16: built** (core/livePages.ts, client/livePages.ts; docs/REVALIDATION.md "Live
-pages"). Still open from this section: Angular `<Hydrate never>` regions.
+pages"). Angular regions built too: the build wraps each `@defer (hydrate never)` block in the
+region element (`HydrateRegionComponent`), and the Angular handler renders the regions for a
+refresh, so the block's markup is replaced as in every other framework.
 
 **Goal.** A change on the server shows up on every open page that shows that data, in every
 tab and for every user, without the app writing any client code, polling, or a third-party
