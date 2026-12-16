@@ -4,7 +4,8 @@ import type {
 	HoleContext,
 	RouteHoles
 } from '../../types/routeHoles';
-import type { StreamingSlot } from '../utils/streamingSlots';
+import type { IslandHole, StreamingSlot } from '../utils/streamingSlots';
+import { renderIslandHole } from './dynamicIslands';
 import { logWarn } from '../utils/logger';
 import {
 	isUnresolvedSlot,
@@ -236,12 +237,21 @@ const renderComponent = (
 	);
 };
 
-const renderContent = (content: HoleContent, id: string) => {
+const renderContent = (
+	content: HoleContent,
+	id: string,
+	island: IslandHole | undefined
+) => {
 	if (typeof content === 'string') return content;
 	if (isHoleComponent(content)) return renderComponent(content, id);
+	// A dynamic island's hole: the island's props (dynamicIslands.ts).
+	if (island && typeof content === 'object' && content !== null)
+		return renderIslandHole(island, content);
 
 	throw new TypeError(
-		`Hole "${id}" resolved to neither HTML nor a holeComponent.`
+		island
+			? `Hole "${id}" fills a dynamic island, and resolved to neither its props, HTML nor a holeComponent.`
+			: `Hole "${id}" resolved to neither HTML nor a holeComponent. Props are only for the hole of an <absolute-island dynamic>.`
 	);
 };
 
@@ -326,7 +336,8 @@ const slotFor = (
 	const slot: StreamingSlot = {
 		...base,
 		id,
-		resolve: async () => renderContent(await resolver(context), id)
+		resolve: async () =>
+			renderContent(await resolver(context), id, base.island)
 	};
 
 	return slot;
@@ -347,7 +358,11 @@ const warnPartlyDeclared = (pathname: string, missing: string[]) => {
 /** @internal The slots that fill a shell's holes without running its
  *  route — or undefined when the route has not declared every one of
  *  them, and the page has to be rendered to reach the rest. */
-export const routeHoleSlots = async (request: Request, ids: string[]) => {
+export const routeHoleSlots = async (
+	request: Request,
+	ids: string[],
+	islands?: ReadonlyMap<string, IslandHole>
+) => {
 	if (!hasRouteHoles()) return undefined;
 	const matched = await matchRouteHoles(request);
 	if (!matched) return undefined;
@@ -358,7 +373,12 @@ export const routeHoleSlots = async (request: Request, ids: string[]) => {
 		return undefined;
 	}
 
-	return ids.flatMap((id) => slotFor(id, matched) ?? []);
+	// A dynamic island's hole renders the island the shell recorded for it.
+	return ids.flatMap((id) => {
+		const island = islands?.get(id);
+
+		return slotFor(id, matched, island ? { island } : {}) ?? [];
+	});
 };
 
 /** @internal `slots` as a page registered them, with the resolver of

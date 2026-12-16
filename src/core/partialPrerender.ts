@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { existsSync, readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import type { StreamingSlot } from '../utils/streamingSlots';
+import type { IslandHole, StreamingSlot } from '../utils/streamingSlots';
 
 /* Partial prerendering: the render-side half.
  *
@@ -58,16 +58,63 @@ export const collectPartialHoles = async (
 	return { response, slots: sink.slots };
 };
 
+/* One entry per hole: its URI-encoded id, and for a dynamic island's hole
+ * (core/dynamicIslands.ts), a space and the URI-encoded island it renders.
+ * Neither part can hold a comma or a space once encoded. */
+const entriesOf = (value: string | null | undefined) =>
+	value ? value.split(',').filter(Boolean) : [];
+
 export const decodePartialHoles = (value: string | null | undefined) =>
-	value
-		? value
-				.split(',')
-				.filter(Boolean)
-				.map((id) => decodeURIComponent(id))
-		: [];
+	entriesOf(value).map((entry) =>
+		decodeURIComponent(entry.split(' ')[0] ?? '')
+	);
+
+const ISLAND_FRAMEWORKS = ['angular', 'ember', 'react', 'svelte', 'vue'];
+
+const isIslandHole = (value: unknown): value is IslandHole =>
+	typeof value === 'object' &&
+	value !== null &&
+	'component' in value &&
+	typeof value.component === 'string' &&
+	'framework' in value &&
+	ISLAND_FRAMEWORKS.some((framework) => framework === value.framework);
+
+const parseIslandHole = (encoded: string) => {
+	try {
+		const parsed: unknown = JSON.parse(decodeURIComponent(encoded));
+
+		return isIslandHole(parsed) ? parsed : undefined;
+	} catch {
+		return undefined;
+	}
+};
+
+/** The island each dynamic island hole renders, by hole id. */
+export const decodePartialHoleIslands = (value: string | null | undefined) => {
+	const islands = new Map<string, IslandHole>();
+	entriesOf(value).forEach((entry) => {
+		const [id, encoded] = entry.split(' ');
+		const island =
+			encoded === undefined ? undefined : parseIslandHole(encoded);
+		if (id !== undefined && island)
+			islands.set(decodeURIComponent(id), island);
+	});
+
+	return islands;
+};
 
 export const encodePartialHoles = (ids: string[]) =>
 	ids.map((id) => encodeURIComponent(id)).join(',');
+
+/** The holes header for a shell's dynamic slots, islands included. */
+export const encodePartialHoleSlots = (slots: StreamingSlot[]) =>
+	slots
+		.map(({ id, island }) =>
+			island
+				? `${encodeURIComponent(id)} ${encodeURIComponent(JSON.stringify(island))}`
+				: encodeURIComponent(id)
+		)
+		.join(',');
 
 export const isDynamicStreamingSlot = (slot: StreamingSlot) =>
 	slot.dynamic === true;
@@ -81,29 +128,30 @@ const holesPath = (htmlPath: string) => htmlPath.replace(/\.html$/, '.holes');
 
 /** Dynamic slot ids a shell was captured with; none for a fully
  *  pre-rendered page. */
-export const readPartialHoles = (htmlPath: string) => {
+const readHoleEntries = (htmlPath: string) => {
 	const path = holesPath(htmlPath);
-	if (!existsSync(path)) return [];
+	if (!existsSync(path)) return '';
 
-	return decodePartialHoles(
-		readFileSync(path, 'utf-8').trim().split('\n').join(',')
-	);
+	return readFileSync(path, 'utf-8').trim().split('\n').join(',');
 };
 
-/** Stores (or clears) the holes a shell render reported, returning them. */
+/** Dynamic slot ids a shell was captured with; none for a fully
+ *  pre-rendered page. */
+export const readPartialHoleIslands = (htmlPath: string) =>
+	decodePartialHoleIslands(readHoleEntries(htmlPath));
+export const readPartialHoles = (htmlPath: string) =>
+	decodePartialHoles(readHoleEntries(htmlPath));
 export const writePartialHoles = async (
 	htmlPath: string,
 	response: Response
 ) => {
-	const ids = decodePartialHoles(response.headers.get(PARTIAL_HOLES_HEADER));
-	if (ids.length > 0) {
-		await Bun.write(
-			holesPath(htmlPath),
-			`${encodePartialHoles(ids).split(',').join('\n')}\n`
-		);
+	const header = response.headers.get(PARTIAL_HOLES_HEADER);
+	const entries = entriesOf(header);
+	if (entries.length > 0) {
+		await Bun.write(holesPath(htmlPath), `${entries.join('\n')}\n`);
 	} else {
 		await rm(holesPath(htmlPath), { force: true });
 	}
 
-	return ids;
+	return decodePartialHoles(header);
 };

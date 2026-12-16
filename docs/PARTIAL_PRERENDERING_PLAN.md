@@ -210,8 +210,8 @@ thing in each framework.
 | Svelte | `StreamSlot`/`AwaitSlot` `dynamic`, `<!-- absolute:stream dynamic -->` | 1 (done) |
 | Vue | `StreamSlot`/`SuspenseSlot` `dynamic` | 2 ✅ |
 | Angular | `StreamSlot`/`DeferSlot` `dynamic`, `<!-- absolute:stream dynamic -->` before a native `@defer` | 2 ✅ |
-| HTML | islands only; a dynamic island is Phase 4 | 4 |
-| HTMX | deferred fragment fetch (below) | 3 |
+| HTML | `<absolute-island dynamic id>` (see "Dynamic islands") | 4 ✅ |
+| HTMX | deferred fragment fetch (below), or `<absolute-island dynamic id>` | 3, 4 ✅ |
 
 Vue and Angular go through the same `withRegisteredStreamingSlots`. For them,
 Phase 2 is mostly about passing the prop through and adding tests:
@@ -467,6 +467,49 @@ What to know:
 - The holes are data, not `<script>` patches, so they need no nonce. A slot
   that fails keeps its fallback, as it does in the single response.
 - A resolver sees the visitor's address without the loader's marker.
+
+## Dynamic islands
+
+An HTML or HTMX page has no component to put a slot in, so its hole is an
+island marked `dynamic`:
+
+```html
+<absolute-island dynamic id="cart" framework="react" component="Cart"
+	props='{"items":0}'>
+	<p>Loading your cart…</p>
+</absolute-island>
+```
+
+The element's content is the fallback. The pre-rendered shell keeps it, and
+each request renders the island server-side and hydrates it, with its props
+coming from the route's hole of that `id`:
+
+```ts
+defineHoles('/shop', {
+	cart: async ({ request }) => ({ items: await cartCount(request) })
+});
+```
+
+- A hole that fills a dynamic island resolves to the island's props. It may
+  still return HTML or a `holeComponent` instead.
+- Without a hole of that id, the island renders with the props written on
+  the element.
+- A page that isn't pre-rendered streams the island in the same way, so it
+  shows the same thing either way.
+- The shell's `.holes` file records which island each hole renders, so a
+  declared hole is filled without rendering the page (the route never runs).
+- `id`, `framework` and `component` are required.
+- A dynamic island's content is its fallback, so it takes no
+  `<absolute-slot>` children.
+- Only a top-level island can be dynamic, not one inside another island's
+  slot.
+- HTML and HTMX pages now go through the same slot registry as framework
+  pages (`withRegisteredStreamingSlots`). Their explicit `streamingSlots`
+  marked `dynamic` become holes too, and route holes fill them.
+
+Internal: `extractDynamicIslands` (build/staticIslandPages.ts),
+`renderIslandHole` (core/dynamicIslands.ts), `encodePartialHoleSlots` and
+`readPartialHoleIslands` (core/partialPrerender.ts).
 
 ## HTMX pages
 
