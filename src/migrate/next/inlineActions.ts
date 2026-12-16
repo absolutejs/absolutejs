@@ -183,8 +183,14 @@ type Uses = {
 	captured: { name: string; type: string }[];
 	/** Local names of imports it uses. */
 	imports: Set<string>;
+	/** The component's functions and classes it uses, copied into it. */
+	local: TypeScript.Statement[];
 	/** Why it cannot move, if it cannot. */
 	problems: string[];
+	/** The file's state it uses: moved to a module the file shares. */
+	shared: TypeScript.Statement[];
+	/** The file's declarations it uses, copied into the module. */
+	topLevel: TypeScript.Statement[];
 };
 
 const SAFE_TYPE_WORDS = new Set([
@@ -244,36 +250,222 @@ const typeOf = (
 		)
 	);
 
-/* One thing the action reads from outside itself, sorted into where it
- * comes from. */
-const recordUse = (
-	uses: Uses,
-	node: TypeScript.Identifier,
-	symbol: TypeScript.Symbol,
-	declaration: TypeScript.Declaration,
-	checker: TypeScript.TypeChecker
-) => {
-	if (isImportDeclarationNode(declaration)) uses.imports.add(node.text);
-	else if (isModuleScoped(declaration))
-		uses.problems.push(`\`${node.text}\`, declared at the top of the file`);
-	else if (
-		ts.isFunctionDeclaration(declaration) ||
-		ts.isClassDeclaration(declaration)
-	)
-		uses.problems.push(
-			`\`${node.text}\`, a function or class of the component`
-		);
-	else
-		uses.captured.push({
-			name: node.text,
-			type: typeOf(symbol, node, checker)
-		});
+/* The statement that declares `declaration`: a variable's statement, or
+ * the function, class or type itself. */
+const statementOf = (declaration: TypeScript.Node) => {
+	let node: TypeScript.Node | undefined = declaration;
+	while (node && !ts.isSourceFile(node.parent) && !ts.isBlock(node.parent))
+		node = node.parent;
+
+	return node && ts.isStatement(node) ? node : undefined;
 };
 
-const usesOf = (action: FunctionLike, checker: TypeScript.TypeChecker) => {
-	const uses: Uses = { captured: [], imports: new Set(), problems: [] };
-	const seen = new Set<string>();
+const isFunctionValue = (expression: TypeScript.Expression | undefined) =>
+	expression !== undefined &&
+	(ts.isArrowFunction(expression) ||
+		ts.isFunctionExpression(expression) ||
+		ts.isClassExpression(expression));
+
+const unwrapped = (expression: TypeScript.Expression): TypeScript.Expression =>
+	ts.isParenthesizedExpression(expression) ||
+	ts.isAsExpression(expression) ||
+	ts.isSatisfiesExpression(expression)
+		? unwrapped(expression.expression)
+		: expression;
+
+/* A value a copy cannot split: written out in full, holding nothing. */
+const isPlainValue = (input: TypeScript.Expression): boolean => {
+	const expression = unwrapped(input);
+	if (
+		ts.isStringLiteral(expression) ||
+		ts.isNumericLiteral(expression) ||
+		ts.isBigIntLiteral(expression) ||
+		ts.isNoSubstitutionTemplateLiteral(expression) ||
+		expression.kind === ts.SyntaxKind.TrueKeyword ||
+		expression.kind === ts.SyntaxKind.FalseKeyword ||
+		expression.kind === ts.SyntaxKind.NullKeyword
+	)
+		return true;
+	if (ts.isPrefixUnaryExpression(expression))
+		return isPlainValue(expression.operand);
+	if (ts.isArrayLiteralExpression(expression))
+		return expression.elements.every(isPlainValue);
+	if (ts.isObjectLiteralExpression(expression))
+		return expression.properties.every(
+			(property) =>
+				ts.isPropertyAssignment(property) &&
+				!ts.isComputedPropertyName(property.name) &&
+				isPlainValue(property.initializer)
+		);
+
+	return false;
+};
+
+/* A constant a copy cannot split: a primitive, or a literal frozen by
+ * `as const`. A plain array or object can be changed, so it is state. */
+const isFixedValue = (expression: TypeScript.Expression): boolean => {
+	if (ts.isParenthesizedExpression(expression))
+		return isFixedValue(expression.expression);
+	if (
+		ts.isAsExpression(expression) &&
+		ts.isTypeReferenceNode(expression.type) &&
+		expression.type.typeName.getText() === 'const'
+	)
+		return isPlainValue(expression.expression);
+	const inner = unwrapped(expression);
+
+	return (
+		!ts.isArrayLiteralExpression(inner) &&
+		!ts.isObjectLiteralExpression(inner) &&
+		isPlainValue(inner)
+	);
+};
+
+const isConst = (statement: TypeScript.VariableStatement) =>
+	(statement.declarationList.flags & ts.NodeFlags.Const) !== 0;
+
+const isTypeOrCode = (statement: TypeScript.Statement) =>
+	ts.isFunctionDeclaration(statement) ||
+	ts.isClassDeclaration(statement) ||
+	ts.isInterfaceDeclaration(statement) ||
+	ts.isTypeAliasDeclaration(statement) ||
+	ts.isEnumDeclaration(statement);
+
+/* A top-level declaration the module can hold a copy of: code and types,
+ * or a constant written out in full. Shared state (a `let`, a `new Map()`,
+ * a client) would split in two, so it cannot. */
+const isCopyableTopLevel = (statement: TypeScript.Statement) =>
+	isTypeOrCode(statement) ||
+	(ts.isVariableStatement(statement) &&
+		isConst(statement) &&
+		statement.declarationList.declarations.every(
+			(declaration) =>
+				declaration.initializer !== undefined &&
+				(isFixedValue(declaration.initializer) ||
+					isFunctionValue(declaration.initializer))
+		));
+
+/* A component's function or class: copied into the action, its own
+ * captures becoming the action's. */
+const isLocalCode = (statement: TypeScript.Statement) =>
+	isTypeOrCode(statement) ||
+	(ts.isVariableStatement(statement) &&
+		isConst(statement) &&
+		statement.declarationList.declarations.every((declaration) =>
+			isFunctionValue(declaration.initializer)
+		));
+
+/* The identifiers a variable statement declares, destructured ones too. */
+const bindingIdentifiersOf = (statement: TypeScript.Statement) => {
+	const names: TypeScript.Identifier[] = [];
+	const bind = (name: TypeScript.BindingName) => {
+		if (ts.isIdentifier(name)) {
+			names.push(name);
+
+			return;
+		}
+		name.elements
+			.filter((element) => !ts.isOmittedExpression(element))
+			.forEach((element) => {
+				if (ts.isBindingElement(element)) bind(element.name);
+			});
+	};
+	if (ts.isVariableStatement(statement))
+		statement.declarationList.declarations.forEach((declaration) =>
+			bind(declaration.name)
+		);
+
+	return names;
+};
+
+const declaredNames = (statement: TypeScript.Statement) =>
+	bindingIdentifiersOf(statement).map((name) => name.text);
+
+const isExported = (statement: TypeScript.Statement) =>
+	(ts.canHaveModifiers(statement)
+		? (ts.getModifiers(statement) ?? [])
+		: []
+	).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
+
+const ASSIGNMENTS = new Set<TypeScript.SyntaxKind>();
+const isAssignment = (kind: TypeScript.SyntaxKind) => {
+	if (ASSIGNMENTS.size === 0)
+		for (
+			let assignment: number = ts.SyntaxKind.FirstAssignment;
+			assignment <= ts.SyntaxKind.LastAssignment;
+			assignment += 1
+		)
+			ASSIGNMENTS.add(assignment);
+
+	return ASSIGNMENTS.has(kind);
+};
+
+/* What the file assigns again after declaring it: state another module
+ * could read but never write, so it cannot move. */
+const reassignedIn = (
+	source: TypeScript.SourceFile,
+	checker: TypeScript.TypeChecker
+) => {
+	const reassigned = new Set<TypeScript.Symbol>();
+	const target = (expression: TypeScript.Expression) => {
+		const symbol = ts.isIdentifier(expression)
+			? checker.getSymbolAtLocation(expression)
+			: undefined;
+		if (symbol) reassigned.add(symbol);
+	};
+	const visitNode = (node: TypeScript.Node) => {
+		if (
+			ts.isBinaryExpression(node) &&
+			isAssignment(node.operatorToken.kind)
+		)
+			target(node.left);
+		if (
+			(ts.isPrefixUnaryExpression(node) ||
+				ts.isPostfixUnaryExpression(node)) &&
+			(node.operator === ts.SyntaxKind.PlusPlusToken ||
+				node.operator === ts.SyntaxKind.MinusMinusToken)
+		)
+			target(node.operand);
+		node.forEachChild(visitNode);
+	};
+	source.forEachChild(visitNode);
+
+	return reassigned;
+};
+
+/* File state that can move to a shared module: variables nothing assigns
+ * again. */
+const isShareable = (
+	statement: TypeScript.Statement,
+	reassigned: ReadonlySet<TypeScript.Symbol>,
+	checker: TypeScript.TypeChecker
+) =>
+	ts.isVariableStatement(statement) &&
+	bindingIdentifiersOf(statement).every((name) => {
+		const symbol = checker.getSymbolAtLocation(name);
+
+		return symbol === undefined || !reassigned.has(symbol);
+	});
+
+const usesOf = (
+	roots: readonly TypeScript.Node[],
+	checker: TypeScript.TypeChecker,
+	reassigned: ReadonlySet<TypeScript.Symbol>
+) => {
+	const uses: Uses = {
+		captured: [],
+		imports: new Set(),
+		local: [],
+		problems: [],
+		shared: [],
+		topLevel: []
+	};
+	const [first] = roots;
+	if (!first) return uses;
+	const seen = new Set<TypeScript.Symbol>();
 	const kinds = declarationKinds();
+	const inside: TypeScript.Node[] = [...roots];
+	const pending: TypeScript.Node[] = [...roots];
 	const outsideDeclaration = (node: TypeScript.Identifier) => {
 		const symbol = ts.isShorthandPropertyAssignment(node.parent)
 			? checker.getShorthandAssignmentValueSymbol(node.parent)
@@ -284,13 +476,58 @@ const usesOf = (action: FunctionLike, checker: TypeScript.TypeChecker) => {
 		if (
 			!symbol ||
 			!declaration ||
-			declaration.getSourceFile() !== action.getSourceFile() ||
-			isWithin(declaration, action) ||
-			seen.has(symbol.name)
+			declaration.getSourceFile() !== first.getSourceFile() ||
+			inside.some((container) => isWithin(declaration, container)) ||
+			seen.has(symbol)
 		)
 			return undefined;
 
 		return { declaration, symbol };
+	};
+	const copy = (
+		statement: TypeScript.Statement,
+		into: TypeScript.Statement[]
+	) => {
+		into.push(statement);
+		inside.push(statement);
+		pending.push(statement);
+	};
+	const record = (
+		node: TypeScript.Identifier,
+		symbol: TypeScript.Symbol,
+		declaration: TypeScript.Declaration
+	) => {
+		const statement = statementOf(declaration);
+		if (isImportDeclarationNode(declaration)) uses.imports.add(node.text);
+		else if (
+			isModuleScoped(declaration) &&
+			statement &&
+			isCopyableTopLevel(statement)
+		)
+			copy(statement, uses.topLevel);
+		else if (
+			isModuleScoped(declaration) &&
+			statement &&
+			isShareable(statement, reassigned, checker)
+		) {
+			// Not read here: the shared module carries what it needs.
+			uses.shared.push(statement);
+			inside.push(statement);
+		} else if (isModuleScoped(declaration))
+			uses.problems.push(
+				`\`${node.text}\`, which the file assigns again at the top, so another module cannot share it`
+			);
+		else if (
+			statement &&
+			!ts.isParameter(declaration) &&
+			isLocalCode(statement)
+		)
+			copy(statement, uses.local);
+		else
+			uses.captured.push({
+				name: node.text,
+				type: typeOf(symbol, node, checker)
+			});
 	};
 	const read = (node: TypeScript.Node) => {
 		const outside =
@@ -298,15 +535,46 @@ const usesOf = (action: FunctionLike, checker: TypeScript.TypeChecker) => {
 				? outsideDeclaration(node)
 				: undefined;
 		if (outside && ts.isIdentifier(node)) {
-			seen.add(outside.symbol.name);
-			recordUse(uses, node, outside.symbol, outside.declaration, checker);
+			seen.add(outside.symbol);
+			record(node, outside.symbol, outside.declaration);
 		}
 		node.forEachChild(read);
 	};
-	action.forEachChild(read);
+	for (let next = pending.shift(); next; next = pending.shift())
+		next.forEachChild(read);
+	const byPosition = (one: TypeScript.Node, other: TypeScript.Node) =>
+		one.getStart() - other.getStart();
+	uses.local.sort(byPosition);
+	uses.topLevel.sort(byPosition);
 
 	return uses;
 };
+
+/* The shared state with everything it in turn needs, and how to build
+ * its module. */
+const sharedClosureOf = (
+	statements: readonly TypeScript.Statement[],
+	checker: TypeScript.TypeChecker,
+	reassigned: ReadonlySet<TypeScript.Symbol>
+): Uses => {
+	const shared = [...new Set(statements)];
+	const uses = usesOf(shared, checker, reassigned);
+	const more = uses.shared.filter((statement) => !shared.includes(statement));
+	if (more.length > 0)
+		return sharedClosureOf([...shared, ...more], checker, reassigned);
+
+	return {
+		...uses,
+		shared: shared.sort((one, other) => one.getStart() - other.getStart())
+	};
+};
+
+/* A copied top-level declaration, no longer exported: a 'use server'
+ * module exports its actions alone. */
+const topLevelText = (
+	statement: TypeScript.Statement,
+	source: TypeScript.SourceFile
+) => statement.getText(source).replace(/^export\s+(?:default\s+)?/, '');
 
 /* ---- One file's actions. */
 
@@ -317,6 +585,7 @@ type Extracted = {
 	name: string;
 	/** The generated module's function. */
 	text: string;
+	topLevel: TypeScript.Statement[];
 };
 
 const nameOf = (action: FunctionLike, index: number) => {
@@ -347,7 +616,7 @@ const paramText = (
 const functionText = (
 	action: FunctionLike,
 	name: string,
-	captured: Uses['captured'],
+	{ captured, local }: Pick<Uses, 'captured' | 'local'>,
 	source: TypeScript.SourceFile,
 	checker: TypeScript.TypeChecker,
 	typed: boolean
@@ -362,19 +631,24 @@ const functionText = (
 	];
 	const body =
 		action.body && ts.isBlock(action.body) ? action.body : undefined;
-	const lines = (body?.statements ?? [])
-		.slice(1)
-		.map((statement) => statement.getFullText(source).replace(/^\n+/, ''))
-		.join('\n')
-		.split('\n');
-	const indents = lines
-		.filter((line) => line.trim() !== '')
-		.map((line) => /^[\t ]*/.exec(line)?.[0].length ?? 0);
-	const cut = Math.min(...indents);
-	const statements = lines.map((line) =>
-		line.trim() === ''
-			? ''
-			: `\t${line.slice(Number.isFinite(cut) ? cut : 0)}`
+	const statements = [...local, ...(body?.statements ?? []).slice(1)].flatMap(
+		(statement) => {
+			const lines = statement
+				.getFullText(source)
+				.replace(/^\n+/, '')
+				.split('\n');
+			const cut = Math.min(
+				...lines
+					.filter((line) => line.trim() !== '')
+					.map((line) => /^[\t ]*/.exec(line)?.[0].length ?? 0)
+			);
+
+			return lines.map((line) =>
+				line.trim() === ''
+					? ''
+					: `\t${line.slice(Number.isFinite(cut) ? cut : 0)}`
+			);
+		}
 	);
 
 	return [
@@ -497,6 +771,111 @@ const replacementOf = (action: FunctionLike, extracted: Extracted) => {
 		: value;
 };
 
+const siblingPathOf = (
+	path: string,
+	suffix: string,
+	files: ReadonlyMap<string, string>
+) => {
+	const stem = path.replace(/\.[cm]?[jt]sx?$/, '');
+	const extension = /\.[cm]?tsx?$/.test(path) ? '.ts' : '.js';
+	let candidate = `${stem}.${suffix}${extension}`;
+	for (let count = 2; files.has(candidate); count += 1)
+		candidate = `${stem}.${suffix}${count}${extension}`;
+
+	return candidate;
+};
+
+const specifierOf = (path: string) =>
+	`./${path.slice(path.lastIndexOf('/') + 1).replace(/\.[cm]?[jt]s$/, '')}`;
+
+/* The file's state its actions use, moved to one module the file and the
+ * actions both import: one instance still, as before. */
+const sharedModuleOf = (
+	path: string,
+	source: TypeScript.SourceFile,
+	closure: Uses,
+	files: ReadonlyMap<string, string>
+) => {
+	if (closure.shared.length === 0) return undefined;
+	const modulePath = siblingPathOf(path, 'shared', files);
+	const names = closure.shared.flatMap(declaredNames);
+	const exported = closure.shared.filter(isExported).flatMap(declaredNames);
+	const imports = source.statements
+		.filter(ts.isImportDeclaration)
+		.flatMap(
+			(statement) => importText(statement, source, closure.imports) ?? []
+		);
+	const text = [
+		`// Moved by the Next.js conversion from ${path.slice(path.lastIndexOf('/') + 1)}: its state, which it shares with its inline server actions.`,
+		...imports,
+		'',
+		...closure.topLevel.map(
+			(statement) => `${topLevelText(statement, source)}\n`
+		),
+		...closure.shared.map(
+			(statement) => `export ${topLevelText(statement, source)}\n`
+		)
+	].join('\n');
+	const importLine = `import { ${names.join(', ')} } from '${specifierOf(modulePath)}';`;
+
+	return {
+		edits: closure.shared.map((statement) => ({
+			end:
+				statement.getEnd() +
+				(source.text[statement.getEnd()] === '\n' ? 1 : 0),
+			start: statement.getStart(source),
+			text: ''
+		})),
+		importLine,
+		pageExports:
+			exported.length > 0 ? [`export { ${exported.join(', ')} };`] : [],
+		pageLines: [importLine],
+		path: modulePath,
+		text
+	};
+};
+
+const SECRET_EXAMPLE = [
+	'# Signs the values inline server actions capture (nextCapture), so the browser',
+	'# cannot alter them. Required in production: a long random string, the same on',
+	'# every instance (openssl rand -hex 32).',
+	'ABSOLUTE_SECRET=',
+	''
+].join('\n');
+
+const SECRET_README = [
+	'## ABSOLUTE_SECRET',
+	'',
+	"The Next.js conversion moved this app's inline server actions to modules. What each one captured from its component travels to the browser with it, signed with `ABSOLUTE_SECRET` so it cannot be altered (it can be read). Set it in production to a long random string, the same on every instance (`openssl rand -hex 32`); without it, the pages that bind those actions fail to render. See `.env.example`.",
+	''
+].join('\n');
+
+const appended = (text: string | undefined, block: string) =>
+	text === undefined || text === ''
+		? block
+		: `${text.replace(/\n*$/, '')}\n\n${block}`;
+
+/** `.env.example` and the README, naming `ABSOLUTE_SECRET`, which the
+ *  signed captures need in production. Left as they are when they already
+ *  name it. */
+export const secretSetupWrites = (files: ReadonlyMap<string, string>) => {
+	const writes: Record<string, string> = {};
+	const example = files.get('.env.example');
+	if (!example?.includes('ABSOLUTE_SECRET'))
+		writes['.env.example'] = appended(example, SECRET_EXAMPLE);
+	const readmePath =
+		[...files.keys()].find((path) => /^readme\.md$/i.test(path)) ??
+		'README.md';
+	const readme = files.get(readmePath);
+	if (!readme?.includes('ABSOLUTE_SECRET'))
+		writes[readmePath] = appended(
+			readme ?? '# Converted from Next.js\n',
+			SECRET_README
+		);
+
+	return writes;
+};
+
 export type InlineActionResult = {
 	files: Map<string, string>;
 	findings: NextFinding[];
@@ -547,11 +926,15 @@ export const extractInlineActions = (
 		};
 		source.forEachChild(collect);
 		const typed = /\.[cm]?tsx?$/.test(path);
+		const reassigned = reassignedIn(source, checker);
 		const edits: TextEdit[] = [];
+		const sharedStatements: TypeScript.Statement[] = [];
 		const extracted: Extracted[] = [];
 		actions.forEach((action, index) => {
 			const name = nameOf(action, index);
-			const uses = usesOf(action, checker);
+			const uses = usesOf([action], checker, reassigned);
+			const sharing = sharedClosureOf(uses.shared, checker, reassigned);
+			uses.problems.push(...sharing.problems);
 			if (uses.problems.length > 0) {
 				result.findings.push({
 					file: path,
@@ -566,16 +949,11 @@ export const extractInlineActions = (
 				importName: uniqueName(`${name}Action`, text),
 				imports: uses.imports,
 				name,
-				text: functionText(
-					action,
-					name,
-					uses.captured,
-					source,
-					checker,
-					typed
-				)
+				text: functionText(action, name, uses, source, checker, typed),
+				topLevel: uses.topLevel
 			};
 			extracted.push(entry);
+			sharedStatements.push(...sharing.shared);
 			edits.push({
 				end: action.getEnd(),
 				start: action.getStart(source),
@@ -584,6 +962,16 @@ export const extractInlineActions = (
 		});
 		if (extracted.length === 0) continue;
 		const modulePath = actionsPathOf(path, result.files);
+		const sharedModule = sharedModuleOf(
+			path,
+			source,
+			sharedClosureOf(sharedStatements, checker, reassigned),
+			result.files
+		);
+		if (sharedModule)
+			result.files.set(sharedModule.path, sharedModule.text);
+		if (sharedModule) result.generated.add(sharedModule.path);
+		edits.push(...(sharedModule?.edits ?? []));
 		const used = new Set(extracted.flatMap((entry) => [...entry.imports]));
 		const imports = source.statements
 			.filter(ts.isImportDeclaration)
@@ -595,17 +983,23 @@ export const extractInlineActions = (
 				'',
 				`// Moved by the Next.js conversion from ${path.slice(path.lastIndexOf('/') + 1)}: its inline server actions, with what they captured first.`,
 				...imports,
+				...(sharedModule ? [sharedModule.importLine] : []),
 				'',
+				...[...new Set(extracted.flatMap((entry) => entry.topLevel))]
+					.sort((one, other) => one.getStart() - other.getStart())
+					.map((statement) => `${topLevelText(statement, source)}\n`),
 				extracted.map((entry) => entry.text).join('\n\n'),
 				''
 			].join('\n')
 		);
 		const specifier = `./${modulePath.slice(modulePath.lastIndexOf('/') + 1).replace(/\.[cm]?[jt]s$/, '')}`;
 		const bindings = [
+			...(sharedModule ? sharedModule.pageLines : []),
 			`import { ${extracted.map((entry) => `${entry.name} as ${entry.importName}`).join(', ')} } from '${specifier}';`,
 			...(extracted.some((entry) => entry.captured.length > 0)
 				? [`import { nextCapture } from '${NEXT}';`]
-				: [])
+				: []),
+			...(sharedModule ? sharedModule.pageExports : [])
 		];
 		result.files.set(
 			path,

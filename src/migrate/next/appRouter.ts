@@ -33,7 +33,7 @@ import {
 	type RegisteredIsland,
 	routeGraphOf
 } from './fallback';
-import { extractInlineActions } from './inlineActions';
+import { extractInlineActions, secretSetupWrites } from './inlineActions';
 import {
 	dirOf,
 	pathAliasesOf,
@@ -596,7 +596,8 @@ export const planAppRouterConversion = ({
 	const inline = extractInlineActions(input, aliases);
 	const { files } = inline;
 	const findings: NextFinding[] = [...inline.findings];
-	const writes: Record<string, string> = {};
+	const writes: Record<string, string> =
+		inline.modules.size > 0 ? secretSetupWrites(input) : {};
 	const deletes: string[] = [];
 	const copies: Record<string, string> = {};
 	const fontFiles: Record<string, string> = {};

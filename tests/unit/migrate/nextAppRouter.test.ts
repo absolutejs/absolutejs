@@ -257,7 +257,7 @@ export default function Home() { return <main><Counter /></main>; }
 			'app/[id]/page.tsx': [
 				"import { revalidatePath } from 'next/cache';",
 				"import { removeTodo } from '../../lib/todos';",
-				'const LIMIT = 3;',
+				'let hits = 0;',
 				'export default async function Page({ params }: { params: Promise<{ id: string }> }) {',
 				'\tconst { id } = await params;',
 				'\tasync function remove(formData: FormData) {',
@@ -265,7 +265,7 @@ export default function Home() { return <main><Counter /></main>; }
 				"\t\tawait removeTodo(id, String(formData.get('why')));",
 				"\t\trevalidatePath('/');",
 				'\t}',
-				"\treturn <main><form action={remove}><button /></form><form action={async () => { 'use server'; console.log(LIMIT); }} /></main>;",
+				"\treturn <main><form action={remove}><button /></form><form action={async () => { 'use server'; hits += 1; }} /></main>;",
 				'}'
 			].join('\n'),
 			'lib/todos.ts':
@@ -300,9 +300,60 @@ export default function Home() { return <main><Counter /></main>; }
 			converted.findings.some(
 				(finding) =>
 					finding.severity === 'manual' &&
-					finding.message.includes('`inlineAction2` uses `LIMIT`')
+					finding.message.includes('`inlineAction2` uses `hits`')
 			)
 		).toBe(true);
+	});
+
+	test("inline server actions: the file's code and constants copied, its state shared, the component's functions brought along", () => {
+		const converted = plan({
+			'README.md': '# Shop\n',
+			'app/page.tsx': [
+				"const PREFIX = 'p-';",
+				"const LABELS = { a: 'A' } as const;",
+				'type Note = { text: string };',
+				'function clamp(n: number) { return Math.min(n, 3); }',
+				'export const cache = new Map<string, Note>();',
+				'export default function Page() {',
+				"\tconst id = 'x';",
+				'\tconst label = (n: number) => `${PREFIX}${LABELS.a}${clamp(n)}${id}`;',
+				'\tasync function save(formData: FormData) {',
+				"\t\t'use server';",
+				"\t\tcache.set(id, { text: label(Number(formData.get('n'))) });",
+				'\t}',
+				'\treturn <form action={save} />;',
+				'}'
+			].join('\n'),
+			'package.json': '{}',
+			'tsconfig.json': '{}'
+		});
+		expect(converted.writes['routes/page.shared.ts']).toBe(
+			[
+				'// Moved by the Next.js conversion from page.tsx: its state, which it shares with its inline server actions.',
+				'',
+				'type Note = { text: string };',
+				'',
+				'export const cache = new Map<string, Note>();',
+				''
+			].join('\n')
+		);
+		const actions = converted.writes['routes/page.actions.ts'];
+		expect(actions).toContain("import { cache } from './page.shared';");
+		expect(actions).toContain("const PREFIX = 'p-';");
+		expect(actions).toContain("const LABELS = { a: 'A' } as const;");
+		expect(actions).toContain('function clamp(n: number)');
+		expect(actions).toContain(
+			'export async function save(id: string, formData: FormData) {\n\tconst label = (n: number) =>'
+		);
+		const page = converted.writes['routes/index.tsx'];
+		expect(page).toContain("import { cache } from './page.shared';");
+		expect(page).toContain('export { cache };');
+		expect(page).not.toContain('new Map');
+		expect(page).toContain('nextCapture(saveAction, id)');
+		expect(converted.writes['.env.example']).toContain('ABSOLUTE_SECRET=');
+		expect(converted.writes['README.md']).toStartWith(
+			'# Shop\n\n## ABSOLUTE_SECRET'
+		);
 	});
 
 	test('a page whose inline actions all move renders on the server only, as their signing needs', () => {

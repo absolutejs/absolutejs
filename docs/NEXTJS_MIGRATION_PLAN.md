@@ -195,13 +195,20 @@ Built 2026-12-15. A `'use server'` module stays where it is and runs only on the
   (`@absolutejs/absolute/next`) binds the captured values, signed with `ABSOLUTE_SECRET` for that
   action, as Next binds and encrypts them: the browser can neither change them nor move them to
   another action (403). The module then converts like any other, and a route with one renders on
-  the server only, since only the server can sign. Imports only the action used leave the page.
+  the server only, since only the server can sign. Imports only the action used leave the page,
+  and the conversion adds `ABSOLUTE_SECRET` to `.env.example` and a note to the README.
+- **What an inline action uses.** The file's functions, classes, types and constants (primitives,
+  or literals `as const`) are copied into the module. The file's state (a `new Map()`, a client,
+  a plain array, a `let` nothing reassigns) moves to `page.shared.ts`, which the page and the
+  actions both import, so there is still one instance. The component's functions and classes are
+  copied into the action, and what they capture becomes the action's.
   Next's captures are encrypted as well as signed; here they are signed only, so they are
   readable in the page.
 
-Limits: an action's result reaches the browser as JSON; an inline action that uses something
-declared at the top of its file (other than an import), or a function or class of its
-component, is reported; a module's default export has no name to route and is reported.
+Limits: an action's result reaches the browser as JSON; an inline action that uses a top-level
+variable the file assigns again (`let count = 0` … `count += 1`) is reported, as another module
+can read an imported binding but never assign it; a module's default export has no name to
+route and is reported.
 
 ## How we know it works
 

@@ -104,19 +104,25 @@ export default function Home() {
 	'src/app/posts/[slug]/page.tsx': `import { notFound, redirect } from 'next/navigation';
 import { addTodoItem } from '../../../lib/todos';
 
+const SEPARATOR = ':';
+const notes: string[] = [];
+
 export default async function Post({ params }: { params: Promise<{ slug: string }> }) {
 	const { slug } = await params;
 	if (slug === 'missing') notFound();
 	if (slug === 'old') redirect('/');
 	if (slug === 'empty') return null;
+	const tagged = (text: string) => \`\${slug}\${SEPARATOR}\${text}\`;
 	async function note(formData: FormData) {
 		'use server';
-		addTodoItem(\`\${slug}:\${String(formData.get('note'))}\`);
+		notes.push(String(formData.get('note')));
+		addTodoItem(tagged(String(formData.get('note'))));
 	}
 
 	return (
 		<main>
 			<h1 id="post">POST_{slug}</h1>
+			<p id="notes">notes {notes.length}</p>
 			<form action={note}>
 				<input id="note" name="note" />
 				<button id="save" type="submit">Save</button>
@@ -315,6 +321,8 @@ describe('a converted Next.js app, through the fallback', () => {
 			});
 		expect((await submit(action ?? '')).status).toBe(303);
 		expect((await get('/')).body).toContain('<li>hello:INLINE</li>');
+		// The page and the action share one list, as before they moved apart.
+		expect((await get('/posts/hello')).body).toContain('notes <!-- -->1');
 
 		const altered = new URL(action ?? '', 'http://localhost');
 		altered.searchParams.set('c', JSON.stringify(['other']));
