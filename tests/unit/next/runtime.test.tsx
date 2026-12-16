@@ -193,6 +193,14 @@ describe('API routes', () => {
 		});
 	});
 
+	test('Set-Cookie reads back as a list, as from Next', async () => {
+		const response = await call((_req, res) => {
+			res.setHeader('Set-Cookie', 'a=1');
+			res.end(JSON.stringify(res.getHeader('Set-Cookie')));
+		}, 'http://x/api/x');
+		expect(await response.text()).toBe('["a=1"]');
+	});
+
 	test('res writes like ServerResponse and emits its events', async () => {
 		const events: string[] = [];
 		const response = await call((_req, res) => {

@@ -47,7 +47,7 @@ const headerRecord = (headers: Headers) => {
 /** Next's `res` for an API route: the part of ServerResponse Next code uses. */
 export type NextApiResponseShim = {
 	end: (body?: string | Uint8Array) => NextApiResponseShim;
-	getHeader: (name: string) => string | undefined;
+	getHeader: (name: string) => string | string[] | undefined;
 	readonly headersSent: boolean;
 	json: (value: unknown) => NextApiResponseShim;
 	redirect: (
@@ -141,7 +141,14 @@ export const createNextApiResponse = () => {
 
 			return res;
 		},
-		getHeader: (name: string) => headers.get(name) ?? undefined,
+		// `Set-Cookie` reads back as a list, as it does from Next's `res`.
+		getHeader: (name: string) => {
+			if (name.toLowerCase() !== 'set-cookie')
+				return headers.get(name) ?? undefined;
+			const cookies = headers.getSetCookie();
+
+			return cookies.length > 0 ? cookies : undefined;
+		},
 		get headersSent() {
 			return sent;
 		},
