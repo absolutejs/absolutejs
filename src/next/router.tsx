@@ -12,6 +12,11 @@ import { type ComponentType, createElement, useContext } from 'react';
 import { type Renderable, renderComponent } from './component';
 import { NextFonts } from './font';
 import { sharedContext } from './sharedContext';
+import {
+	linkBasePath,
+	withLinkBasePath,
+	withoutLinkBasePath
+} from '../utils/linkBasePath';
 import { NEXT_ROUTE_PROP, type NextParams, type NextRouteProp } from './route';
 
 type RouteState = {
@@ -23,10 +28,13 @@ type RouteState = {
 
 const NextRouteContext = sharedContext<RouteState | null>('route', null);
 
+/* Next's `asPath` and `pathname` leave the `basePath` off. */
 const currentUrl = () =>
 	typeof window === 'undefined'
 		? '/'
-		: `${window.location.pathname}${window.location.search}`;
+		: withoutLinkBasePath(
+				`${window.location.pathname}${window.location.search}`
+			);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null;
@@ -174,7 +182,8 @@ const events: RouterEvents = {
 };
 
 const navigateTo = (url: Url, asUrl: Url | undefined, replace: boolean) => {
-	const target = formatNextUrl(asUrl ?? url);
+	// The route under the app's `basePath`, as Next's router sends it.
+	const target = withLinkBasePath(formatNextUrl(asUrl ?? url));
 	if (typeof window === 'undefined') return Promise.resolve(false);
 	events.emit('routeChangeStart', target, { shallow: false });
 	if (replace) window.location.replace(target);
@@ -235,7 +244,7 @@ export type NextRouter = typeof actions & {
 const routerFor = (route: RouteState): NextRouter => ({
 	...actions,
 	asPath: route.url,
-	basePath: '',
+	basePath: linkBasePath(),
 	// A path with no locale prefix, as every path is here: the default.
 	defaultLocale: route.i18n?.defaultLocale,
 	isFallback: false,

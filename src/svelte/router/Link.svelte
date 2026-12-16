@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount, type Snippet } from 'svelte';
 	import type { RouteHref } from '../../../types/routeMap';
+	import { withLinkBasePath } from '../../utils/linkBasePath';
 	import type { LinkPrefetchMode } from '../../../types/svelteRouter';
 	import {
 		belongsToDocumentNavigation,
@@ -57,6 +58,10 @@
 		children,
 		...rest
 	}: LinkProps = $props();
+
+	// What the browser is sent to: the route under the app's `basePath`.
+	// The <Router> still navigates by the route itself.
+	const shown = $derived(withLinkBasePath(to));
 
 	let anchor: HTMLAnchorElement | null = null;
 	let hoverHandle: { cancel: () => void } | null = null;
@@ -117,7 +122,7 @@
 	const handlePointerEnter = () => {
 		if (resolvedMode() === 'none' || isExternal(to)) return;
 		hoverHandle?.cancel();
-		hoverHandle = scheduleHoverPrefetch(to, {
+		hoverHandle = scheduleHoverPrefetch(shown, {
 			onPrefetch: preloadLazyRoute,
 			prerender
 		});
@@ -132,16 +137,16 @@
 		if (resolvedMode() === 'none' || isExternal(to)) return;
 		hoverHandle?.cancel();
 		hoverHandle = null;
-		prefetch(to, { kind: 'route' });
+		prefetch(shown, { kind: 'route' });
 		preloadLazyRoute();
-		if (prerender) speculate(to);
+		if (prerender) speculate(shown);
 	};
 
 	onMount(() => {
 		if (resolvedMode() !== 'viewport' || !anchor) return;
 		if (isExternal(to)) return;
 
-		unobserveViewport = observeViewport(anchor, to, {
+		unobserveViewport = observeViewport(anchor, shown, {
 			onVisible: preloadLazyRoute
 		});
 	});
@@ -154,7 +159,7 @@
 
 <a
 	bind:this={anchor}
-	href={to}
+	href={shown}
 	class={classProp}
 	{target}
 	onclick={handleClick}

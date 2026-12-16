@@ -1,6 +1,7 @@
 import { defineComponent, getCurrentInstance, h } from 'vue';
 import type { PrefetchMode } from '../../../types/prefetch';
 import type { RouteHref } from '../../../types/routeMap';
+import { withLinkBasePath } from '../../utils/linkBasePath';
 import { isPrefetchableHref } from '../../client/prefetch';
 import { usePrefetch } from '../usePrefetch';
 
@@ -91,7 +92,7 @@ export const Link = defineComponent(
 			onPointerdown,
 			onPointerenter,
 			onPointerleave
-		} = usePrefetch(() => props.href, {
+		} = usePrefetch(() => withLinkBasePath(props.href), {
 			mode: () => props.prefetch,
 			prerender: () => props.prerender
 		});
@@ -117,7 +118,9 @@ export const Link = defineComponent(
 				'a',
 				{
 					download: props.download,
-					href: props.href,
+					// The route under the app's `basePath`; the page's router
+					// still navigates by the route itself.
+					href: withLinkBasePath(props.href),
 					onBlur,
 					onClick,
 					onFocus,

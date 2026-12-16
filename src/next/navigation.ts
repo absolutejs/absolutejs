@@ -3,6 +3,7 @@
  * `redirect` / `notFound`, over the same route context as router.tsx. */
 
 import { useMemo } from 'react';
+import { withLinkBasePath } from '../utils/linkBasePath';
 import { PAGE_SIGNAL, type PageSignal } from '../utils/pageSignalKey';
 import type { NextParams } from './route';
 import { formatNextUrl, useNextRoute } from './router';
@@ -38,10 +39,13 @@ export const useSearchParams = () => {
 	);
 };
 
+/* Every address these send the browser to is the route under the app's
+ * `basePath`, as Next's are (utils/linkBasePath.ts). */
 const navigate = (href: string, replace: boolean) => {
 	if (typeof window === 'undefined') return;
-	if (replace) window.location.replace(href);
-	else window.location.assign(href);
+	const target = withLinkBasePath(href);
+	if (replace) window.location.replace(target);
+	else window.location.assign(target);
 };
 
 type AppRouter = {
@@ -103,12 +107,14 @@ export const notFound: () => never = () => {
 	throw new NextNavigationSignal('not-found');
 };
 export const permanentRedirect: (url: string) => never = (url) => {
-	if (typeof window !== 'undefined') window.location.replace(url);
-	throw new NextNavigationSignal('redirect', url, 308);
+	const target = withLinkBasePath(url);
+	if (typeof window !== 'undefined') window.location.replace(target);
+	throw new NextNavigationSignal('redirect', target, 308);
 };
 export const redirect: (url: string) => never = (url) => {
-	if (typeof window !== 'undefined') window.location.replace(url);
-	throw new NextNavigationSignal('redirect', url, 307);
+	const target = withLinkBasePath(url);
+	if (typeof window !== 'undefined') window.location.replace(target);
+	throw new NextNavigationSignal('redirect', target, 307);
 };
 export const useRouter = () => appRouter;
 export const useSelectedLayoutSegment = () =>

@@ -8,6 +8,7 @@ import {
 } from 'react';
 import type { PrefetchMode } from '../../../types/prefetch';
 import type { RouteHref } from '../../../types/routeMap';
+import { withLinkBasePath } from '../../utils/linkBasePath';
 import { isPrefetchableHref } from '../../client/prefetch';
 import { usePrefetch } from '../hooks/usePrefetch';
 import { RouterNavigationContext } from './navigationContext';
@@ -74,6 +75,9 @@ export const Link = ({
 	...rest
 }: LinkProps) => {
 	const navigation = useContext(RouterNavigationContext);
+	// What the browser is sent to: the route under the app's `basePath`.
+	// A router in the page still navigates by the route itself.
+	const shownHref = withLinkBasePath(href);
 	const {
 		ref,
 		onBlur: prefetchBlur,
@@ -81,7 +85,10 @@ export const Link = ({
 		onPointerDown: prefetchPointerDown,
 		onPointerEnter: prefetchPointerEnter,
 		onPointerLeave: prefetchPointerLeave
-	} = usePrefetch<HTMLAnchorElement>(href, { mode: prefetchMode, prerender });
+	} = usePrefetch<HTMLAnchorElement>(shownHref, {
+		mode: prefetchMode,
+		prerender
+	});
 
 	const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
 		onClick?.(event);
@@ -125,7 +132,7 @@ export const Link = ({
 		<a
 			{...rest}
 			download={download}
-			href={href}
+			href={shownHref}
 			onBlur={handleBlur}
 			onClick={handleClick}
 			onFocus={handleFocus}

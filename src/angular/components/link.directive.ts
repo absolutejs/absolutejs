@@ -2,11 +2,14 @@ import {
 	DestroyRef,
 	Directive,
 	ElementRef,
+	HostAttributeToken,
 	type InputSignal,
 	type OnInit,
+	Renderer2,
 	inject,
 	input
 } from '@angular/core';
+import { withLinkBasePath } from '../../utils/linkBasePath';
 import {
 	requestPrefetch,
 	requestSpeculation,
@@ -60,6 +63,13 @@ const isAnchor = (value: unknown): value is HTMLAnchorElement =>
 export class AbsoluteLinkDirective implements OnInit {
 	private readonly destroyRef = inject(DestroyRef);
 	private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+	private readonly renderer = inject(Renderer2);
+	/* The `href` as the template wrote it, not as the element now has it:
+	 * after hydration the element carries the prefixed one, and prefixing
+	 * that again would double it. */
+	private readonly writtenHref = inject(new HostAttributeToken('href'), {
+		optional: true
+	});
 
 	/** Overrides the element's own `href`, for a link whose target is
 	 *  computed. */
@@ -75,6 +85,15 @@ export class AbsoluteLinkDirective implements OnInit {
 	private warmed = false;
 
 	ngOnInit() {
+		// The route under the app's `basePath`, on the server and in the
+		// browser alike so the two agree. A computed `[href]` is the
+		// template's to set; give it `absLink` too to have it warmed.
+		if (this.writtenHref)
+			this.renderer.setAttribute(
+				this.elementRef.nativeElement,
+				'href',
+				withLinkBasePath(this.writtenHref)
+			);
 		if (typeof window === 'undefined') return;
 		const mode = this.resolveMode();
 		if (mode === 'none') return;
@@ -86,7 +105,7 @@ export class AbsoluteLinkDirective implements OnInit {
 	/** The URL to warm: the explicit input, else the anchor's own href. */
 	private target() {
 		const explicit = this.absLink();
-		if (explicit) return explicit;
+		if (explicit) return withLinkBasePath(explicit);
 		const { nativeElement } = this.elementRef;
 
 		return isAnchor(nativeElement)
