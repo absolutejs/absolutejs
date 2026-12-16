@@ -702,7 +702,7 @@ const compileVueFileUncached = async (
 			path.startsWith('.') &&
 			!path.endsWith('.vue') &&
 			!isStylePath(path) &&
-			!isAssetImport(path)
+			!isAssetImport(path, dirname(sourceFilePath))
 	);
 
 	// Record JS → CSS-module imports for HMR dep tracking. When a Vue

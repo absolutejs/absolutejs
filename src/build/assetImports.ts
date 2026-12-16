@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { isStylePath } from './stylePreprocessor';
 
@@ -16,14 +17,27 @@ const pathOf = (specifier: string) => specifier.replace(/[?#].*$/, '');
 const isRelative = (specifier: string) =>
 	specifier.startsWith('./') || specifier.startsWith('../');
 
-/** A relative specifier naming a file that is neither code nor a
- *  stylesheet. */
-export const isAssetImport = (specifier: string) => {
+const isFile = (path: string) => {
+	try {
+		return statSync(path).isFile();
+	} catch {
+		return false;
+	}
+};
+
+/** A relative specifier naming a file, beside `sourceDir`, that is neither
+ *  code nor a stylesheet. The file has to exist as written: Angular names
+ *  modules `dropdown.component` and `user.service`, which read as
+ *  extensions but are imports of `.ts` files. */
+export const isAssetImport = (specifier: string, sourceDir: string) => {
 	if (!isRelative(specifier)) return false;
 	const path = pathOf(specifier);
 
 	return (
-		EXTENSION.test(path) && !CODE_EXTENSION.test(path) && !isStylePath(path)
+		EXTENSION.test(path) &&
+		!CODE_EXTENSION.test(path) &&
+		!isStylePath(path) &&
+		isFile(resolve(sourceDir, path))
 	);
 };
 

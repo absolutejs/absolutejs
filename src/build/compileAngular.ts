@@ -413,7 +413,7 @@ const rewriteRelativeJsSpecifier = (
 	// (build/assetImports.ts). JSON keeps its copy beside the output.
 	if (
 		sourceDir &&
-		isAssetImport(specifier) &&
+		isAssetImport(specifier, sourceDir) &&
 		!/\.json(?:[?#]|$)/.test(specifier)
 	)
 		return resolveAssetImport(specifier, sourceDir);

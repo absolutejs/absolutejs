@@ -15,7 +15,7 @@ import { getAvailablePort } from '../../helpers/ports';
 
 /* `import logo from './logo.png'` is the file's URL in every framework, on
  * the server and in the browser, under `absolute start` and `absolute dev`:
- * `/assets/logo-<hash>.png`, served, the same in the markup the server
+ * `/_assets/logo-<hash>.png`, served, the same in the markup the server
  * sends and the markup that hydrates.
  *
  * Before: Vue's build crashed (`logo.png.ts` read as a helper), Angular's
@@ -39,6 +39,7 @@ const FILES: Record<string, string> = {
 export default defineConfig({
 	angularDirectory: './angular',
 	buildDirectory: './build',
+	islands: { registry: './islands/registry.ts' },
 	reactDirectory: './react',
 	svelteDirectory: './svelte',
 	vueDirectory: './vue'
@@ -55,6 +56,51 @@ import logo from '../../assets/logo.png';
 export class NgLogo {
 	logo = logo;
 }
+`,
+	'islands/NgIslandLogo.ts': `import { Component } from '@angular/core';
+import logo from '../assets/logo.png';
+
+@Component({
+	selector: 'ng-island-logo',
+	standalone: true,
+	template: '<img class="island-logo" data-framework="angular" [src]="logo" alt="" />'
+})
+export class NgIslandLogo {
+	logo = logo;
+}
+`,
+	'islands/ReactIslandLogo.tsx': `import logo from '../assets/logo.png';
+
+export const ReactIslandLogo = () => (
+	<img alt="" className="island-logo" data-framework="react" src={logo} />
+);
+`,
+	'islands/SvelteIslandLogo.svelte': `<script lang="ts">
+	import logo from '../assets/logo.png';
+</script>
+
+<img alt="" class="island-logo" data-framework="svelte" src={logo} />
+`,
+	'islands/VueIslandLogo.vue': `<script setup lang="ts">
+import logo from '../assets/logo.png';
+</script>
+
+<template>
+	<img class="island-logo" data-framework="vue" :src="logo" alt="" />
+</template>
+`,
+	'islands/registry.ts': `import { defineIslandRegistry } from '@absolutejs/absolute/islands';
+import { NgIslandLogo } from './NgIslandLogo';
+import { ReactIslandLogo } from './ReactIslandLogo';
+import SvelteIslandLogo from './SvelteIslandLogo.svelte';
+import VueIslandLogo from './VueIslandLogo.vue';
+
+export const islandRegistry = defineIslandRegistry({
+	angular: { NgIslandLogo },
+	react: { ReactIslandLogo },
+	svelte: { SvelteIslandLogo },
+	vue: { VueIslandLogo }
+});
 `,
 	'react/pages/ReactLogo.tsx': `import logo from '../../assets/logo.png';
 
@@ -103,6 +149,13 @@ export const server = new Elysia()
 			request
 		})
 	)
+	.get('/islands', ({ request }) =>
+		handleSveltePageRequest({
+			indexPath: asset(manifest, 'IslandLogosIndex'),
+			pagePath: asset(manifest, 'IslandLogos'),
+			request
+		})
+	)
 	.get('/angular', ({ request }) =>
 		handleAngularPageRequest({
 			indexPath: asset(manifest, 'NgLogoIndex'),
@@ -111,6 +164,17 @@ export const server = new Elysia()
 		})
 	)
 	.use(networking);
+`,
+	'svelte/pages/IslandLogos.svelte': `<script lang="ts">
+	import Island from '@absolutejs/absolute/svelte/Island.svelte';
+</script>
+
+<main id="islands">
+	<Island component="ReactIslandLogo" framework="react" hydrate="load" props={{}} />
+	<Island component="SvelteIslandLogo" framework="svelte" hydrate="load" props={{}} />
+	<Island component="VueIslandLogo" framework="vue" hydrate="load" props={{}} />
+	<Island component="NgIslandLogo" framework="angular" hydrate="load" props={{}} />
+</main>
 `,
 	'svelte/pages/SvelteLogo.svelte': `<script lang="ts">
 	import logo from '../../assets/logo.png';
@@ -221,8 +285,8 @@ const startApp = async (mode: 'dev' | 'start') => {
 	// Every page answering: dev builds each on its first request.
 	const ready = async () => {
 		const statuses = await Promise.all(
-			FRAMEWORKS.map(async (framework) => {
-				const response = await fetch(`${baseUrl}/${framework}`);
+			[...FRAMEWORKS, 'islands'].map(async (path) => {
+				const response = await fetch(`${baseUrl}/${path}`);
 
 				return response.status;
 			})
@@ -246,7 +310,7 @@ const startApp = async (mode: 'dev' | 'start') => {
 
 type RunningApp = Awaited<ReturnType<typeof startApp>>;
 
-const ASSET_URL = /^\/assets\/logo-[a-z0-9]+\.png$/;
+const ASSET_URL = /^\/_assets\/logo-[a-z0-9]+\.png$/;
 
 const describeMode = (mode: 'dev' | 'start') => {
 	let app: RunningApp | undefined;
@@ -308,6 +372,76 @@ const describeMode = (mode: 'dev' | 'start') => {
 			},
 			60_000
 		);
+
+		test('an island of each framework: the server renders its URL, and hydration keeps it', async () => {
+			if (!app) throw new Error('app is not running');
+			const html = await (await fetch(`${app.baseUrl}/islands`)).text();
+			const sent = [
+				...html.matchAll(
+					/<img[^>]*\bdata-framework="(\w+)"[^>]*>|<img[^>]*>/g
+				)
+			]
+				.map(([tag]) => ({
+					framework: /data-framework="(\w+)"/.exec(tag)?.[1],
+					src: /\bsrc="([^"]+)"/.exec(tag)?.[1]
+				}))
+				.filter(({ framework }) => framework !== undefined)
+				.sort((left, right) =>
+					(left.framework ?? '').localeCompare(right.framework ?? '')
+				);
+			expect(sent.map(({ framework }) => framework)).toEqual([
+				'angular',
+				'react',
+				'svelte',
+				'vue'
+			]);
+			sent.forEach(({ src }) => expect(src).toMatch(ASSET_URL));
+
+			const problems: string[] = [];
+			const session = await openPage(`${app.baseUrl}/islands`, {
+				onPage: (page) => {
+					page.on('pageerror', (error) =>
+						problems.push(error.message)
+					);
+					page.on('console', (message) => {
+						if (message.type() === 'error')
+							problems.push(message.text());
+					});
+				},
+				waitUntil: 'load'
+			});
+			try {
+				const { page } = session;
+				await page.waitForTimeout(2000);
+				const images = await page.evaluate(() =>
+					[...document.querySelectorAll('img.island-logo')]
+						.filter(
+							(element) => element instanceof HTMLImageElement
+						)
+						.map((element) => ({
+							framework: element.getAttribute('data-framework'),
+							loaded:
+								element.complete && element.naturalWidth === 1,
+							src: element.getAttribute('src')
+						}))
+						.sort((left, right) =>
+							(left.framework ?? '').localeCompare(
+								right.framework ?? ''
+							)
+						)
+				);
+				expect(images).toEqual(
+					sent.map(({ framework, src }) => ({
+						framework: framework ?? null,
+						loaded: true,
+						src: src ?? null
+					}))
+				);
+				expect(problems).toEqual([]);
+			} finally {
+				await session.close();
+			}
+		}, 60_000);
 	});
 };
 

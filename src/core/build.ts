@@ -140,7 +140,7 @@ import {
 } from '../build/rewriteClientOutputs';
 import { writeBufferGlobal } from '../build/bufferGlobal';
 import { buildForgivingMissingExports } from '../build/missingExports';
-import { createAssetUrlPlugin } from '../build/assetUrlPlugin';
+import { createAssetUrlPlugin, pruneAssets } from '../build/assetUrlPlugin';
 import { maskLiterals } from '../build/maskLiterals';
 import { sendTelemetryEvent } from '../cli/telemetryEvent';
 import {
@@ -4498,6 +4498,10 @@ const buildUnlocked = async ({
 			)
 		)
 	);
+
+	// One copy per imported image or font, its current content
+	// (build/assetUrlPlugin.ts).
+	pruneAssets(buildPath);
 
 	// Every file the server pass wrote, so production static serving can
 	// keep them off the public routes (serverOnlyStaticFiles.ts). Their

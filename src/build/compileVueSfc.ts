@@ -30,8 +30,8 @@ import { stripHydrateRegionMarkup } from './stripHydrateRegions';
 const transpiler = new Transpiler({ loader: 'ts', target: 'browser' });
 
 const toJs = (filePath: string, sourceDir?: string) => {
-	if (isAssetImport(filePath))
-		return sourceDir ? resolveAssetImport(filePath, sourceDir) : filePath;
+	if (sourceDir && isAssetImport(filePath, sourceDir))
+		return resolveAssetImport(filePath, sourceDir);
 	if (filePath.endsWith('.vue')) return filePath.replace(/\.vue$/, '.js');
 	if (filePath.endsWith('.ts')) return filePath.replace(/\.ts$/, '.js');
 	// Style imports (.css / .module.scss / .less / .styl / etc.) keep their

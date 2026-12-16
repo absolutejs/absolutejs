@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
+import { createAssetUrlPlugin } from '../build/assetUrlPlugin';
 import { resolveAngularRuntimePath } from '../angular/resolveAngularPackage';
 import { rewriteImportsInContent } from '../build/rewriteImportsPlugin';
 import { createAngularJitTranspiler } from '../build/angularJitSourcemap';
@@ -114,7 +115,13 @@ const buildAngularServerModule = async (sourcePath: string) => {
 		entrypoints: [sourcePath],
 		format: 'esm',
 		packages: 'external',
-		plugins: [angularJitSourcePlugin()],
+		// An image the island imports is its URL, as everywhere else.
+		plugins: [
+			createAssetUrlPlugin(
+				resolve(process.env.ABSOLUTE_BUILD_DIR ?? 'build')
+			),
+			angularJitSourcePlugin()
+		],
 		target: 'bun',
 		throw: false
 	});
