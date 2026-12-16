@@ -102,14 +102,27 @@ export default function Home() {
 }
 `,
 	'src/app/posts/[slug]/page.tsx': `import { notFound, redirect } from 'next/navigation';
+import { addTodoItem } from '../../../lib/todos';
 
 export default async function Post({ params }: { params: Promise<{ slug: string }> }) {
 	const { slug } = await params;
 	if (slug === 'missing') notFound();
 	if (slug === 'old') redirect('/');
 	if (slug === 'empty') return null;
+	async function note(formData: FormData) {
+		'use server';
+		addTodoItem(\`\${slug}:\${String(formData.get('note'))}\`);
+	}
 
-	return <h1 id="post">POST_{slug}</h1>;
+	return (
+		<main>
+			<h1 id="post">POST_{slug}</h1>
+			<form action={note}>
+				<input id="note" name="note" />
+				<button id="save" type="submit">Save</button>
+			</form>
+		</main>
+	);
 }
 `,
 	'src/app/todos.tsx': `import { getTodos } from '../lib/todos';
@@ -208,6 +221,7 @@ beforeAll(async () => {
 			cwd: root,
 			env: {
 				...process.env,
+				ABSOLUTE_SECRET: 'next-fallback-test-secret',
 				FORCE_COLOR: '0',
 				NODE_ENV: 'production',
 				PORT: String(PORT),
@@ -279,6 +293,34 @@ describe('a converted Next.js app, through the fallback', () => {
 			'action="/_next/action/app-actions/addTodo"'
 		);
 		expect(home.body).toContain('data-absolute-action=""');
+	});
+
+	test('an inline server action keeps what it captured, signed, and refuses it altered', async () => {
+		const post = await get('/posts/hello');
+		const action = /<form[^>]* action="([^"]+)"/
+			.exec(post.body)?.[1]
+			?.replaceAll('&amp;', '&');
+		expect(action).toStartWith(
+			'/_next/action/app-posts-slug-page-actions/note?'
+		);
+		const submit = (path: string) =>
+			fetch(`http://localhost:${PORT}${path}`, {
+				body: 'note=INLINE',
+				headers: {
+					'content-type': 'application/x-www-form-urlencoded',
+					referer: `http://localhost:${PORT}/posts/hello`
+				},
+				method: 'POST',
+				redirect: 'manual'
+			});
+		expect((await submit(action ?? '')).status).toBe(303);
+		expect((await get('/')).body).toContain('<li>hello:INLINE</li>');
+
+		const altered = new URL(action ?? '', 'http://localhost');
+		altered.searchParams.set('c', JSON.stringify(['other']));
+		const refused = await submit(`${altered.pathname}${altered.search}`);
+		expect(refused.status).toBe(403);
+		expect((await get('/')).body).not.toContain('other:INLINE');
 	});
 
 	test('in the browser a server action submits in place, and an island calls one', async () => {

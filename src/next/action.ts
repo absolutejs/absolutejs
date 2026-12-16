@@ -100,16 +100,23 @@ const callAction = async (path: string, args: readonly unknown[]) => {
 	return answer.result;
 };
 
-const pathWith = (base: string, bound: readonly unknown[]) =>
-	bound.length === 0
-		? base
-		: `${base}?${NEXT_ACTION_BOUND_PARAM}=${encodeURIComponent(JSON.stringify(bound))}`;
+/* The action's path: its route, then the captured values its server
+ * component sealed (`nextCapture`: `c` and its signature `s`), then any
+ * bound arguments. */
+const pathWith = (base: string, sealed: string, bound: readonly unknown[]) => {
+	const query = new URLSearchParams(sealed);
+	if (bound.length > 0)
+		query.set(NEXT_ACTION_BOUND_PARAM, JSON.stringify(bound));
+	const encoded = query.toString();
 
-const standIn = (base: string, bound: readonly unknown[]) => {
-	const path = pathWith(base, bound);
+	return encoded ? `${base}?${encoded}` : base;
+};
+
+const standIn = (base: string, sealed: string, bound: readonly unknown[]) => {
+	const path = pathWith(base, sealed, bound);
 	const call = (...args: unknown[]) => callAction(path, [...bound, ...args]);
 	const bind = (_thisArg: unknown, ...more: unknown[]) =>
-		standIn(base, [...bound, ...more]);
+		standIn(base, sealed, [...bound, ...more]);
 
 	return Object.assign(call, {
 		bind,
@@ -123,14 +130,14 @@ export function nextAction<Action extends AnyAction>(
 	path: string
 ): NextAction<Action>;
 export function nextAction(path: string) {
-	const [base = path, query] = path.split('?');
-	const bound: unknown = query
-		? JSON.parse(
-				new URLSearchParams(query).get(NEXT_ACTION_BOUND_PARAM) ?? '[]'
-			)
-		: [];
+	const [base = path, query = ''] = path.split('?');
+	const params = new URLSearchParams(query);
+	const bound: unknown = JSON.parse(
+		params.get(NEXT_ACTION_BOUND_PARAM) ?? '[]'
+	);
+	params.delete(NEXT_ACTION_BOUND_PARAM);
 
-	return standIn(base, Array.isArray(bound) ? bound : []);
+	return standIn(base, params.toString(), Array.isArray(bound) ? bound : []);
 }
 
 const isStandIn = (value: unknown): value is { path: string } =>

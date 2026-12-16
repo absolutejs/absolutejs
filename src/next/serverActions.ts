@@ -17,20 +17,25 @@
  *   only. */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { Elysia, NotFound, t } from 'elysia';
+import { Elysia, NotFound, status, t } from 'elysia';
 import { formActionMacro, isCrossOriginRequest } from '../core/formActions';
 import { isProductionRuntime } from '../utils/runtimeMode';
+import { signingSecret, signValue, verifyValue } from '../utils/signingSecret';
+import { type NextAction, nextAction } from './action';
 import {
 	NEXT_ACTION_ARGS_FIELD,
 	NEXT_ACTION_BOUND_PARAM,
+	NEXT_ACTION_CAPTURED_PARAM,
 	NEXT_ACTION_FORM_ARG,
 	NEXT_ACTION_ROUTE_PREFIX,
 	NEXT_ACTION_SCOPE,
+	NEXT_ACTION_SIGNATURE_PARAM,
 	type NextActionAnswer
 } from './actionProtocol';
 import { NextNavigationSignal } from './navigation';
 
 const HTTP_FORBIDDEN = 403;
+const CAPTURE_PURPOSE = 'next-action-capture';
 const REDIRECT_KEY = '__nextRedirect';
 
 type ActionScope = { revalidated: boolean };
@@ -55,6 +60,65 @@ const runAction = async (
 
 	return { result, revalidated: scope.revalidated };
 };
+
+/* ---- Captured values (inline actions). */
+
+/* What an inline action's server component captured for it: signed for
+ * this action, so a visitor can neither edit them nor move them to
+ * another action. */
+const capturedOf = (
+	query: Record<string, string | undefined>,
+	action: string
+) => {
+	const captured = query[NEXT_ACTION_CAPTURED_PARAM];
+	if (captured === undefined) return [];
+	const signature = query[NEXT_ACTION_SIGNATURE_PARAM] ?? '';
+	if (
+		!verifyValue(
+			CAPTURE_PURPOSE,
+			`${action}:${captured}`,
+			signature,
+			signingSecret()
+		)
+	)
+		throw status(
+			HTTP_FORBIDDEN,
+			'The server action was given values this server did not sign.'
+		);
+	const values: unknown = JSON.parse(captured);
+
+	return Array.isArray(values) ? values : [];
+};
+
+type AnyAction = (...args: never[]) => unknown;
+
+/** An inline action's values from its server component, bound first and
+ *  signed (`ABSOLUTE_SECRET`), as Next binds and encrypts a closure. The
+ *  conversion writes it where an inline `'use server'` function was. */
+export function nextCapture<
+	Captured extends unknown[],
+	Rest extends unknown[],
+	Result
+>(
+	action: NextAction<(...args: [...Captured, ...Rest]) => Result>,
+	...captured: Captured
+): NextAction<(...args: Rest) => Result>;
+export function nextCapture(
+	action: NextAction<AnyAction>,
+	...captured: unknown[]
+) {
+	const [route = action.path, query = ''] = action.path.split('?');
+	const name = route.slice(NEXT_ACTION_ROUTE_PREFIX.length + 1);
+	const encoded = JSON.stringify(captured);
+	const params = new URLSearchParams(query);
+	params.set(NEXT_ACTION_CAPTURED_PARAM, encoded);
+	params.set(
+		NEXT_ACTION_SIGNATURE_PARAM,
+		signValue(CAPTURE_PURPOSE, `${name}:${encoded}`, signingSecret())
+	);
+
+	return nextAction(`${route}?${params.toString()}`);
+}
 
 /* ---- The form route. */
 
@@ -88,11 +152,13 @@ const boundArgsOf = (query: Record<string, string | undefined>) => {
 
 const runFormAction = async (
 	action: (...args: never[]) => unknown,
+	captured: readonly unknown[],
 	body: unknown,
 	query: Record<string, string | undefined>
 ) => {
 	try {
 		const { result } = await runAction(action, [
+			...captured,
 			...boundArgsOf(query),
 			formDataOf(body)
 		]);
@@ -170,13 +236,14 @@ const signalAnswer = (signal: NextNavigationSignal) => {
 
 const callAction = async (
 	action: (...args: never[]) => unknown,
+	captured: readonly unknown[],
 	body: unknown
 ) => {
 	try {
-		const { result, revalidated } = await runAction(
-			action,
-			callArgsOf(body)
-		);
+		const { result, revalidated } = await runAction(action, [
+			...captured,
+			...callArgsOf(body)
+		]);
 		const answer: NextActionAnswer = {
 			refresh: revalidated,
 			result: result ?? null,
@@ -216,11 +283,21 @@ export const nextServerActions = (
 						redirect: redirectOf
 					}
 				},
-				({ body, query }) => runFormAction(action, body, query)
+				({ body, query }) =>
+					runFormAction(
+						action,
+						capturedOf(query, `${id}/${name}`),
+						body,
+						query
+					)
 			);
-			app.post(`${path}/call`, ({ body, request, set }) => {
+			app.post(`${path}/call`, ({ body, query, request, set }) => {
 				if (!isCrossOriginRequest(request))
-					return callAction(action, body);
+					return callAction(
+						action,
+						capturedOf(query, `${id}/${name}`),
+						body
+					);
 				set.status = HTTP_FORBIDDEN;
 
 				return failedAnswer('a cross-origin call');
