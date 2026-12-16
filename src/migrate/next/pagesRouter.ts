@@ -1182,17 +1182,18 @@ export const projectFiles = ({
 	const postcssPath = [...files.keys()].find((path) =>
 		/^postcss\.config\.(?:[cm]?js|ts)$/.test(path)
 	);
-	// Tailwind v3 scans the files its `content` names: pages/ moved.
-	const tailwindPath = [...files.keys()].find((path) =>
-		/^tailwind\.config\.(?:[cm]?js|ts)$/.test(path)
-	);
-	const tailwindText = tailwindPath ? files.get(tailwindPath) : undefined;
-	if (tailwindPath && tailwindText) {
-		const moved = tailwindText.replace(
-			/(['"`])\.\/(src\/)?pages\//g,
-			'$1./$2{routes,shell}/'
-		);
-		if (moved !== tailwindText) writes[tailwindPath] = moved;
+	/* Tailwind v3's `content` and Panda's `include` name the files to scan
+	 * for class names, and pages/ and app/ moved: scanning the old folders
+	 * found no classes, so the styles were never generated (panda-css
+	 * rendered unstyled). app/ stays in the glob for what is left there. */
+	for (const scannerPath of [...files.keys()].filter((path) =>
+		/^(?:tailwind|panda)\.config\.(?:[cm]?js|ts)$/.test(path)
+	)) {
+		const scannerText = files.get(scannerPath) ?? '';
+		const moved = scannerText
+			.replace(/(['"`])(\.\/)?(src\/)?pages\//g, '$1$2$3{routes,shell}/')
+			.replace(/(['"`])(\.\/)?(src\/)?app\//g, '$1$2$3{app,routes}/');
+		if (moved !== scannerText) writes[scannerPath] = moved;
 	}
 	const entries = [
 		"buildDirectory: 'build'",

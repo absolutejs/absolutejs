@@ -138,6 +138,25 @@ export default function Home() { return <main><Counter /></main>; }
 		);
 	});
 
+	test("Panda's and Tailwind's scan globs follow app/ to routes/", () => {
+		const scanned = plan({
+			'app/layout.tsx':
+				'export default function L({ children }: { children: React.ReactNode }) { return <html><body>{children}</body></html>; }',
+			'app/page.tsx': 'export default function P() { return <p>Hi</p>; }',
+			'package.json': '{}',
+			'panda.config.ts':
+				'export default { include: ["./app/**/*.{js,jsx,ts,tsx}"] };',
+			'tailwind.config.ts':
+				"export default { content: ['./src/app/**/*.tsx', 'components/**/*.tsx'] };"
+		});
+		expect(scanned.writes['panda.config.ts']).toContain(
+			'"./{app,routes}/**/*.{js,jsx,ts,tsx}"'
+		);
+		expect(scanned.writes['tailwind.config.ts']).toContain(
+			"'./src/{app,routes}/**/*.tsx', 'components/**/*.tsx'"
+		);
+	});
+
 	test('a page whose server modules read the disk renders on the server only', () => {
 		const onDisk = plan({
 			'app/page.tsx':
