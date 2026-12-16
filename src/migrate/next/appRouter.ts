@@ -438,6 +438,14 @@ const hoistAsyncPage = (path: string, text: string): Hoist => {
 };
 
 /* A component that awaits: an async function that returns JSX. */
+/* A server module that reads what only the server has: a Node built-in
+ * (`fs` for the posts on disk, `path`, `node:*`) or `server-only`. Next
+ * runs such a component on the server alone; hydrating it would run it in
+ * the browser, where `fs` and `process` do not exist. */
+const NODE_ONLY_RE =
+	/(?:from\s*|import\s*|require\(\s*)['"](node:[\w/]+|fs|fs\/promises|path|os|child_process|crypto|zlib|stream|http|https|net|worker_threads|server-only)['"]/;
+const nodeOnlyImportOf = (text: string) => NODE_ONLY_RE.exec(text)?.[1];
+
 const hasAsyncComponent = (path: string, text: string) => {
 	if (!/\.[jt]sx$/.test(path)) return false;
 	let found = false;
@@ -655,7 +663,12 @@ export const planAppRouterConversion = ({
 						!roots.includes(path) &&
 						hasAsyncComponent(path, files.get(path) ?? '')
 				)
-				.map((path) => `${path} has an async component`)
+				.map((path) => `${path} has an async component`),
+			...[...graph.modules].flatMap((path) => {
+				const imported = nodeOnlyImportOf(files.get(path) ?? '');
+
+				return imported ? [`${path} imports \`${imported}\``] : [];
+			})
 		];
 		if (reasons.length === 0) continue;
 		serverOnlyRoutes.set(page.source, reasons);

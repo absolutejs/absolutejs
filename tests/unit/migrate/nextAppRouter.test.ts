@@ -138,6 +138,23 @@ export default function Home() { return <main><Counter /></main>; }
 		);
 	});
 
+	test('a page whose server modules read the disk renders on the server only', () => {
+		const onDisk = plan({
+			'app/page.tsx':
+				"import { getAllPosts } from '../lib/api';\nexport default function Index() { const posts = getAllPosts(); return <ul>{posts.map((post) => <li key={post}>{post}</li>)}</ul>; }",
+			'lib/api.ts':
+				"import fs from 'fs';\nexport const getAllPosts = () => fs.readdirSync(process.cwd() + '/_posts');",
+			'package.json': '{}'
+		});
+		expect(
+			onDisk.findings.find((entry) => entry.file === 'app/page.tsx')
+				?.message
+		).toContain('lib/api.ts imports `fs`');
+		expect(onDisk.writes['routes/index.server.ts']).toContain(
+			"export const client = 'none';"
+		);
+	});
+
 	test('an async component below a page: the route renders on the server only, its client components as islands', () => {
 		const deep = plan({
 			'app/about/page.tsx':
