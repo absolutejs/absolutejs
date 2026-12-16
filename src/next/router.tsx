@@ -70,13 +70,15 @@ export const useNextRoute = () => {
 export const withNextPage = <Props extends Record<string, unknown>>(
 	Page: ComponentType<Props>,
 	pattern: string,
-	App?: Renderable
+	App?: Renderable,
+	// next.config's `i18n`, for a page with no data function to bring it.
+	i18n?: NextRouteProp['i18n']
 ) => {
 	const NextPage = (props: Props) => {
 		const route = readRouteProp(props);
 		const url = typeof props.url === 'string' ? props.url : currentUrl();
 		const value: RouteState = {
-			i18n: route?.i18n,
+			i18n: route?.i18n ?? i18n,
 			params: route?.params ?? {},
 			pattern: route?.pattern ?? pattern,
 			url

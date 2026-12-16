@@ -405,6 +405,19 @@ describe('i18n', () => {
 			'i18n: {"defaultLocale":"en","locales":["en","de"]}'
 		);
 	});
+
+	test('a page with no data function is given them by withNextPage', () => {
+		const result = plan({
+			'next.config.js':
+				"module.exports = { i18n: { defaultLocale: 'en', locales: ['en', 'de'] } };",
+			'package.json': '{ "dependencies": { "next": "16.0.0" } }',
+			'pages/about.js':
+				'export default function About() { return <p />; }'
+		});
+		expect(result.writes['routes/about.jsx']).toContain(
+			'withNextPage(About, "/about", undefined, {"defaultLocale":"en","locales":["en","de"]})'
+		);
+	});
 });
 
 describe('styled-jsx/css', () => {

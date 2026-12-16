@@ -511,17 +511,24 @@ const defaultExportEdits = (
 	return defaultDeclarationEdits(statement, source, text, call);
 };
 
-/** `app`: the import specifier of the moved `_app`, from this page. */
+/** `app`: the import specifier of the moved `_app`, from this page.
+ *  `i18n`: next.config's, for `useRouter()`'s locales on a page with no
+ *  data function to bring them. */
 export const wrapDefaultExport = (
 	path: string,
 	text: string,
 	pattern: string,
 	findings: NextFinding[],
-	app?: string
+	app?: string,
+	i18n?: NextI18n
 ) => {
 	const source = parseSource(path, text);
+	const appArgument = app ? ', NextApp' : '';
+	const i18nArgument = i18n
+		? `${app ? '' : ', undefined'}, ${JSON.stringify(i18n)}`
+		: '';
 	const call = (expression: string) =>
-		`withNextPage(${expression}, ${JSON.stringify(pattern)}${app ? ', NextApp' : ''})`;
+		`withNextPage(${expression}, ${JSON.stringify(pattern)}${appArgument}${i18nArgument})`;
 	const edits: TextEdit[] = [];
 	let wrapped = false;
 	for (const statement of source.statements) {
@@ -790,7 +797,8 @@ export const planPagesRouterConversion = ({
 			split.page,
 			route.pattern,
 			findings,
-			appFrom(route.target)
+			appFrom(route.target),
+			i18n
 		);
 		const dynamic = route.pattern.includes('[');
 		if (split.dataFunctions.length > 0 || dynamic) {

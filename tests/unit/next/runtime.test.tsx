@@ -335,6 +335,19 @@ describe('router hooks', () => {
 		expect(html).toContain('en|en|en,fr');
 	});
 
+	test('a page with no data function gets the locales withNextPage was given', () => {
+		const Page = () => {
+			const { locale, locales } = useRouter();
+
+			return <p>{`${locale}|${locales?.join(',')}`}</p>;
+		};
+		const Wrapped = withNextPage(Page, '/', undefined, {
+			defaultLocale: 'en',
+			locales: ['en', 'nl']
+		});
+		expect(renderToString(<Wrapped url="/" />)).toContain('en|en,nl');
+	});
+
 	test('_app wraps the page with its props as pageProps, Component being the page', () => {
 		const Page = ({ title }: { title?: string; url?: string }) => (
 			<h1>{title}</h1>
