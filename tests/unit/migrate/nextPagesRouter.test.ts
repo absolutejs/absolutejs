@@ -417,4 +417,16 @@ describe('styled-jsx/css', () => {
 			"import css from '@absolutejs/absolute/next/styled-jsx-css';"
 		);
 	});
+
+	test('a helper module that imports only styled-jsx/css is rewritten', () => {
+		const result = plan({
+			'pages/index.jsx':
+				"import global from '../styles/global';\nexport default function Home() { return <p>Hi</p>; }",
+			'styles/global.js':
+				"import css from 'styled-jsx/css';\nexport default css.global`body { margin: 0 }`;"
+		});
+		expect(result.writes['styles/global.js']).toContain(
+			"import css from '@absolutejs/absolute/next/styled-jsx-css';"
+		);
+	});
 });

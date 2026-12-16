@@ -335,6 +335,13 @@ const unwrapHead = (node: JsxTarget, state: RewriteState) => {
 	});
 };
 
+/* A source file `rewriteNextSource` has imports to rewrite in: `next`,
+ * `next/*`, `@next/*` or `styled-jsx/css` (every key of RENAMED and the
+ * component modules). A shared helper module (`styles/global.js`) needs it
+ * as much as a page does. */
+export const importsNextModule = (text: string) =>
+	/from\s+['"](?:next(?:\/|['"])|@next\/|styled-jsx\/css['"])/.test(text);
+
 export const rewriteNextSource = (
 	path: string,
 	text: string

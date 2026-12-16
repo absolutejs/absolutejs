@@ -49,10 +49,14 @@ export const closeBrowser = async () => {
 
 const collapse = (text: string) => text.replace(/\s+/gu, ' ').trim();
 
-/** How alike two pages' visible text is: shared words over all words. */
+/** How alike two pages' visible text is: shared words over all words.
+ *  Digits are masked first, so a clock, a counter or a generated id that
+ *  differs between two loads of the same page is not a difference. */
 export const textSimilarity = (left: string, right: string) => {
 	const words = (text: string) =>
-		new Set(text.toLowerCase().split(' ').filter(Boolean));
+		new Set(
+			text.toLowerCase().replace(/\d+/gu, '#').split(' ').filter(Boolean)
+		);
 	const leftWords = words(left);
 	const rightWords = words(right);
 	if (leftWords.size === 0 && rightWords.size === 0) return 1;

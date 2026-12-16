@@ -40,7 +40,7 @@ import {
 	type RebaseEntry,
 	rebaseImports
 } from './imports';
-import { rewriteNextSource } from './jsx';
+import { importsNextModule, rewriteNextSource } from './jsx';
 import {
 	actionExportsOf,
 	actionModuleIdOf,
@@ -992,11 +992,7 @@ export const planAppRouterConversion = ({
 			/(^|\/)next\.config\./.test(path)
 		)
 			continue;
-		if (
-			!/from\s+['"](?:next(?:\/|['"])|@next\/env)/.test(text) &&
-			!/<style\s+jsx/.test(text)
-		)
-			continue;
+		if (!importsNextModule(text) && !/<style\s+jsx/.test(text)) continue;
 		const rewritten = rewriteNextSource(path, text);
 		findings.push(...rewritten.findings);
 		Object.assign(fontFiles, rewritten.fontFiles);

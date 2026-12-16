@@ -17,7 +17,7 @@ import type TypeScript from 'typescript';
 import { ts } from '../../utils/lazyTypescript';
 import { convertNextConfig, type NextI18n, nextI18nOf } from './config';
 import { pathAliasesOf, type RebaseEntry, rebaseImports } from './imports';
-import { rewriteNextSource } from './jsx';
+import { importsNextModule, rewriteNextSource } from './jsx';
 import {
 	declaredNames,
 	fullRange,
@@ -905,7 +905,7 @@ export const planPagesRouterConversion = ({
 			/(^|\/)next\.config\./.test(path)
 		)
 			continue;
-		if (!/from\s+['"]next(?:\/|['"])/.test(text)) continue;
+		if (!importsNextModule(text)) continue;
 		const rewritten = rewriteNextSource(path, text);
 		findings.push(...rewritten.findings);
 		Object.assign(fontFiles, rewritten.fontFiles);

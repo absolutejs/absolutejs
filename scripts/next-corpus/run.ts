@@ -151,7 +151,14 @@ const waitForServer = async (
 };
 
 /* One page as the browser saw it, without its text (kept for comparing). */
-type PageProof = Omit<PageVisit, 'text'> & { ttfbMs: number | null };
+/* The page's text is kept to its first TEXT_SAMPLE characters: enough to
+   see what a low similarity is about without serving the page again. */
+const TEXT_SAMPLE = 240;
+
+type PageProof = Omit<PageVisit, 'text'> & {
+	textSample: string;
+	ttfbMs: number | null;
+};
 
 type SideResult = {
 	build?: boolean;
@@ -215,6 +222,7 @@ const provePages = async (
 		texts[path] = text;
 		proof[path] = {
 			...visit,
+			textSample: text.slice(0, TEXT_SAMPLE),
 			ttfbMs: await timeToFirstByte(`${origin}${path}`)
 		};
 	}, Promise.resolve());
