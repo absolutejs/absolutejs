@@ -1116,7 +1116,19 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		 * a page a re-render produced is added to it, and one that is
 		 * no longer a page is taken out — before its file is deleted,
 		 * so no request is handed a file that has gone. */
-		const canCreate = createStaticRouteMatcher(config.static?.routes);
+		const matchesStaticRoute = createStaticRouteMatcher(
+			config.static?.routes
+		);
+		const {
+			currentLocaleResolver,
+			isLocaleCopyRoute,
+			localeCopyRoute,
+			parseLocaleCopy
+		} = await import('./prerenderLocaleCopies');
+		// A locale's copy of a page is covered when the page is
+		// (prerenderLocaleCopies.ts).
+		const canCreate = (route: string) =>
+			matchesStaticRoute(parseLocaleCopy(route)?.route ?? route);
 		const { createPrerenderLookup } = await import('./prerenderLookup');
 		const prerendered = createPrerenderLookup({
 			canCreate,
@@ -1185,9 +1197,23 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			bringUpToDate,
 			failedOutcome
 		);
+		/* Revalidating a page re-captures every locale's copy of it too
+		 * (prerenderLocaleCopies.ts). The page's own outcome is the
+		 * answer. */
+		const revalidateWithCopies = async (route: string) => {
+			const copies = [...prerenderMap.keys()].filter(
+				(key) => parseLocaleCopy(key)?.route === route
+			);
+			const [outcome] = await Promise.all([
+				revalidation.revalidate(route),
+				...copies.map((copy) => revalidation.revalidate(copy))
+			]);
+
+			return outcome;
+		};
 		registerRevalidator({
 			canCreate,
-			revalidate: revalidation.revalidate,
+			revalidate: revalidateWithCopies,
 			routes: () => [...prerenderMap.keys()],
 			routesTagged: (tags) => routesTagged(prerenderDir, tags)
 		});
@@ -1205,16 +1231,26 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		const { compressedPrerendered, compressedShell } =
 			await import('./prerenderCompression');
 		const cachePolicy = config.static?.cache;
+		/* One stored copy per locale (prerenderLocaleCopies.ts): under
+		 * `negotiate` or `domain` with `static.locales` on. */
+		const staticLocales = config.static?.locales;
+		const localeRouting =
+			typeof staticLocales === 'object'
+				? staticLocales
+				: staticLocales && config.i18n;
+		const localeCopies =
+			typeof localeRouting === 'object' &&
+			(localeRouting.strategy ?? 'prefix') !== 'prefix';
 		let appHandle: ((request: Request) => Promise<Response>) | undefined;
 
-		/* The stored page for this request. A guarded one is never
-		 * offered to a shared cache: a CDN keeping it would hand it to
-		 * the next visitor without the guards. */
+		/* The stored page for this request. A private one (guarded, or
+		 * picked per visitor) is never offered to a shared cache: a CDN
+		 * keeping it would hand it to the next visitor as it is. */
 		const serveStored = (
 			request: Request,
 			set: { headers: Record<string, unknown> },
 			filePath: string,
-			guarded: boolean
+			isPrivate: boolean
 		) => {
 			// Under secureHeaders(), swap the nonce the page was rendered
 			// with for this request's (prerenderNonce.ts).
@@ -1241,7 +1277,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 				// Edge mode: the shell alone, for a CDN to keep, and
 				// the holes in a request of their own
 				// (partialPrerenderEdge.ts).
-				const edge = guarded
+				const edge = isPrivate
 					? undefined
 					: edgeResponseFor(partial, edgeSetting);
 				if (edge) return edge;
@@ -1276,7 +1312,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			// With validators and a public policy, when asked for
 			// (prerenderValidators.ts).
 			if (
-				!guarded &&
+				!isPrivate &&
 				asksForSharedCaching(cachePolicy) &&
 				request.method === 'GET'
 			)
@@ -1299,6 +1335,57 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			);
 		};
 
+		/* A page captured past its guards is sent only once they let
+		 * this visitor through: the request runs through the app as far
+		 * as its page handler, and whatever a guard answers on the way is
+		 * the response (guardProbe.ts). Without the app's handler the
+		 * route renders in full, guards and all. `shareable` is whether a
+		 * shared cache may keep the page; one picked per visitor (a
+		 * locale's copy) may not. */
+		const serveGuarded = (
+			request: Request,
+			set: { headers: Record<string, unknown> },
+			filePath: string,
+			shareable: boolean
+		) => {
+			if (!isGuardedPrerender(filePath))
+				return serveStored(request, set, filePath, !shareable);
+			if (!appHandle) return undefined;
+
+			return probeGuards({
+				bypassHeader: PRERENDER_BYPASS_HEADER,
+				bypassValue: PRERENDER_BYPASS_TOKEN,
+				handle: appHandle,
+				request
+			}).then(async (refused) => {
+				if (refused) return refused;
+				const stored = await serveStored(request, set, filePath, true);
+				// Per visitor: what a guard let through is theirs alone.
+				stored?.headers.set('cache-control', 'private, no-cache');
+
+				return stored;
+			});
+		};
+
+		/* The same address answers in every locale, so a cache keys the
+		 * page by what picks the locale. A `domain` host is part of the
+		 * address already. */
+		const varyByLocale = async (
+			served: Response | Promise<Response | undefined> | undefined
+		) => {
+			const response = await served;
+			if (!response) return undefined;
+			const vary = response.headers.get('vary');
+			response.headers.set(
+				'vary',
+				vary
+					? `${vary}, Accept-Language, Cookie`
+					: 'Accept-Language, Cookie'
+			);
+
+			return response;
+		};
+
 		const prerenderPlugin = new Elysia({
 			name: 'prerendered-pages'
 		}).onRequest(({ request, set }) => {
@@ -1319,48 +1406,47 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			// this page down, or put one here (prerenderLookup.ts).
 			// A rewritten request is a page by the address the visitor
 			// asked for, which is the one it was pre-rendered at: a
-			// locale's own (`/fr/a-propos`), served by `/fr/about`.
+			// locale's own (`/fr/a-propos`), served by `/fr/about`. A
+			// locale's copy is reached through its page's address only.
+			if (isLocaleCopyRoute(url.pathname)) return undefined;
 			const asked = askedPathOf(request);
+			const askedFile =
+				asked === undefined ? undefined : prerendered.fileFor(asked);
+			const pagePath =
+				askedFile !== undefined && asked !== undefined
+					? asked
+					: url.pathname;
+			const pageFile = askedFile ?? prerendered.fileFor(url.pathname);
+			if (!pageFile) return undefined;
+
+			/* Under `negotiate` or `domain`, the copy in the visitor's
+			 * locale. One that was not stored (a page without that
+			 * locale, or one stored before copies were) renders for the
+			 * request rather than answer in the wrong language. */
+			const locale = localeCopies ? currentLocaleResolver() : undefined;
+			const visitorLocale = locale?.resolve(request);
+			const route =
+				locale && visitorLocale !== locale.defaultLocale
+					? localeCopyRoute(pagePath, visitorLocale ?? '')
+					: pagePath;
 			const filePath =
-				(asked === undefined
-					? undefined
-					: prerendered.fileFor(asked)) ??
-				prerendered.fileFor(url.pathname);
+				route === pagePath ? pageFile : prerendered.fileFor(route);
 			if (!filePath) return undefined;
 
 			// ISR: check if page is stale and trigger background re-render
 			const renderedAt =
-				revalidateMs > 0 && !revalidation.isBusy(url.pathname)
+				revalidateMs > 0 && !revalidation.isBusy(route)
 					? readTimestamp(filePath)
 					: 0;
 			const age = Date.now() - renderedAt;
 			// In the background: a failed re-render leaves the stale
 			// page, which is what this request is served either way.
 			if (revalidateMs > 0 && renderedAt > 0 && age > revalidateMs)
-				void revalidation.revalidate(url.pathname);
+				void revalidation.revalidate(route);
 
-			/* A page captured past its guards is sent only once they let
-			 * this visitor through: the request runs through the app as
-			 * far as its page handler, and whatever a guard answers on the
-			 * way is the response (guardProbe.ts). Without the app's
-			 * handler the route renders in full, guards and all. */
-			if (!isGuardedPrerender(filePath))
-				return serveStored(request, set, filePath, false);
-			if (!appHandle) return undefined;
+			const served = serveGuarded(request, set, filePath, !locale);
 
-			return probeGuards({
-				bypassHeader: PRERENDER_BYPASS_HEADER,
-				bypassValue: PRERENDER_BYPASS_TOKEN,
-				handle: appHandle,
-				request
-			}).then(async (refused) => {
-				if (refused) return refused;
-				const stored = await serveStored(request, set, filePath, true);
-				// Per visitor: what a guard let through is theirs alone.
-				stored?.headers.set('cache-control', 'private, no-cache');
-
-				return stored;
-			});
+			return locale ? varyByLocale(served) : served;
 		});
 		prerenderPlugin.onStart((app) => {
 			appHandle = (request) => app.handle(request);

@@ -492,7 +492,7 @@ export type TailwindConfig = {
  *  registered in `server.ts` is not in the route map — but the project's
  *  file routes are offered as completions, patterns included. */
 // `string & {}` keeps the literal union from being absorbed into `string`.
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+
 export type StaticRoutePath = AbsoluteRoutePath | (string & {});
 
 export type StaticConfig = {
@@ -504,11 +504,13 @@ export type StaticConfig = {
 	 *  `entries()` returns. Written as `route()` takes it: `:name`, and
 	 *  `:name?` for an `[[optional]]` segment. */
 	routes: StaticRoutePath[] | 'all';
-	/** Also pre-render each route at every locale's address: `/about`,
-	 *  and `/fr/a-propos`. `true` takes the locales from the config's
-	 *  `i18n` key, under the `prefix` strategy. A locale's address that
-	 *  no page answers is left out, since not every page has every
-	 *  locale. */
+	/** Also pre-render each route in every locale. Under the `prefix`
+	 *  strategy, at each locale's address: `/about`, and `/fr/a-propos`.
+	 *  Under `negotiate` and `domain`, where one address answers in every
+	 *  locale, as one stored copy per locale, each visitor sent the copy
+	 *  the i18n plugin picks for them (`Vary: Accept-Language, Cookie`).
+	 *  `true` takes the locales from the config's `i18n` key. A locale no
+	 *  page answers is left out, since not every page has every locale. */
 	locales?: boolean | I18nRoutingConfig;
 	/** Revalidation interval in seconds. When set, stale pages are re-rendered in the background (ISR). */
 	revalidate?: number;

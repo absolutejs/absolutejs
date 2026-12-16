@@ -1,22 +1,6 @@
 import { getAbsoluteRequestStore } from '../core/requestContext';
+import { isSignedCapture } from '../core/prerenderCapture';
 import { isPrerenderProcess } from '../core/prerenderProcess';
-
-const BYPASS_TOKEN_KEY = Symbol.for('absolutejs.prerenderBypassToken');
-const BYPASS_HEADER = 'X-Absolute-Prerender-Bypass';
-const SHELL_HEADER = 'X-Absolute-Partial-Shell';
-
-/* The running server's own re-capture of a page (an ISR re-render or
- * `revalidatePath`), made over loopback with the per-process token, which
- * a visitor cannot send. */
-const isSignedCapture = (request: Request) => {
-	const token: unknown = Reflect.get(globalThis, BYPASS_TOKEN_KEY);
-
-	return (
-		request.headers.get(SHELL_HEADER) === '1' &&
-		typeof token === 'string' &&
-		request.headers.get(BYPASS_HEADER) === token
-	);
-};
 
 /** True while a page is being pre-rendered: in the temporary server
  *  build/start/compile run to render pages, and, in the running server, for

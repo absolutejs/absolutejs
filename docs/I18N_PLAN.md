@@ -185,9 +185,24 @@ export default defineConfig({
 ```
 
 `/about` is rendered at `/about` and at `/fr/a-propos`, and each is served
-from its own copy. The locales are the config's `i18n` key's, under the
-`prefix` strategy, and the addresses are the ones `href()` writes, localized
+from its own copy. The locales are the config's `i18n` key's, and under the
+`prefix` strategy the addresses are the ones `href()` writes, localized
 pathnames included.
+
+Under `negotiate` and `domain` one address answers in every locale, so the
+page is stored once per locale instead: the default locale's copy at the
+page's own path, each other locale's under an internal route
+(`_prerendered/_locale/fr/about.html`), which is never served by its own
+address. A visitor is sent the copy the i18n plugin picks for them (a
+matching host, then the locale cookie, then Accept-Language), with `Vary:
+Accept-Language, Cookie`, and never through a shared cache's public policy
+or partial edge mode. A locale with no stored copy is rendered for the
+request rather than sent in the wrong language. `revalidatePath` and ISR
+re-capture every locale's copy. The pre-renderer asks for a copy with
+`X-Absolute-Prerender-Locale`, which the i18n plugin honours only on a
+capture (the build's pre-render server, or the running server's own signed
+re-capture). `absolute export` has no visitor to negotiate with, so a static
+host serves the default locale's copy.
 
 - It is opt-in because not every page has every locale. A page registered
   at `/pricing` alone has no `/fr/pricing`, and asking for one would report

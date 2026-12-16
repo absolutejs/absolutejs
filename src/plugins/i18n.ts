@@ -11,6 +11,10 @@ import type {
 } from '../../types/i18n';
 import { getCurrentAbsoluteRequest } from '../core/requestContext';
 import {
+	capturedLocale,
+	registerLocaleResolver
+} from '../core/prerenderLocaleCopies';
+import {
 	alternateLinks,
 	localeDirection,
 	localeFromPath,
@@ -234,6 +238,18 @@ export const defineI18n = <
 
 	/** Which locale `request` is in, and why. */
 	const resolve = (request: Request) => {
+		/* The pre-renderer capturing one locale's copy of a page
+		 * (prerenderLocaleCopies.ts): as if that locale's cookie had
+		 * been sent. Honoured only on a capture. */
+		const captured = capturedLocale(request);
+		if (strategy !== 'prefix' && isLocale(captured)) {
+			const resolution: LocaleResolution<Locale> = {
+				locale: captured,
+				source: 'cookie'
+			};
+
+			return resolution;
+		}
 		if (strategy === 'negotiate') return negotiate(request);
 		if (strategy === 'domain') return resolveDomain(request);
 		const fromPath = localeFromPath(new URL(request.url).pathname, locales);
@@ -358,6 +374,11 @@ export const i18nPlugin = <
 		(config.strategy ?? 'prefix') === 'prefix' &&
 		config.prefixDefault === true;
 	registerRequestLocaleGetter(getRequestLocale);
+	// Stored pages are picked by the same rules (prerenderLocaleCopies.ts).
+	registerLocaleResolver({
+		defaultLocale: i18n.defaultLocale,
+		resolve: (request) => i18n.resolve(request).locale
+	});
 	registerRequestTranslateGetter(getRequestTranslate);
 
 	const redirectToLocale = (request: Request) => {

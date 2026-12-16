@@ -108,13 +108,15 @@ swap runtime and the request's CSP nonce.
 - The captured file is stored with the same layout as before, plus
   `<route>.holes` (one encoded id per line). A page with no dynamic slot
   gets no `.holes` file and is served exactly as before.
-- **Per locale.** The i18n work is being designed in parallel. When it lands,
-  the shell key becomes `(route, locale)`: `_prerendered/<locale>/<route>.html`
-  and its sidecars, captured once per configured locale. The serving plugin
-  picks the locale the same way the i18n router does (path prefix first,
-  then the negotiated cookie or header). Locale stays part of the cache key,
-  never a hole, because nearly all of a localized shell differs between
-  locales.
+- **Per locale.** With `static.locales`, under `prefix` each locale has its
+  own address and so its own shell. Under `negotiate` and `domain` the shell
+  key is `(route, locale)`: each non-default locale's shell is captured into
+  `_prerendered/_locale/<locale>/<route>.html` with its own sidecars, and the
+  serving plugin picks the copy the way the i18n router does (a matching
+  host, then the cookie, then Accept-Language), with `Vary: Accept-Language,
+  Cookie`. Locale stays part of the cache key, never a hole, because nearly
+  all of a localized shell differs between locales. See docs/I18N_PLAN.md,
+  "Pre-rendering per locale".
 - **ETag and 304.** The composite document is per-request, because its holes
   are, so it can't be revalidated as a whole. Phase 1 sends
   `Cache-Control: private, no-cache`, no `ETag`, and never answers 304.
