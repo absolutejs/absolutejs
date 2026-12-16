@@ -653,6 +653,45 @@ export const elysiaPath = (pattern: string) =>
 		.replace(/\[\.\.\.[^\]]+\]/g, '*')
 		.replace(/\[([^\]]+)\]/g, ':$1');
 
+/* `_document` renders on the server only, as in Next, when the browser
+ * can hydrate the page without it: `<Main />` opens `<body>`, so the
+ * browser half of `nextRootLayout` (next/app.browser.tsx) matches the
+ * server's markup with `<body><div id="__next">`. Anything else in front
+ * of it (a wrapper, a `<noscript>`) keeps the Document in the browser. */
+const MAIN_OPENS_BODY = /<body\b[^>]*>\s*<Main\s*\/>/;
+
+const mainOpensBody = (source: string) => MAIN_OPENS_BODY.test(source);
+
+const rootLayoutSource = (
+	layoutPath: string,
+	document: { serverOnly: boolean; target: string } | undefined
+) => {
+	if (document === undefined)
+		return [
+			`import { nextRootLayout } from '${NEXT}/app';`,
+			'',
+			'export default nextRootLayout();',
+			''
+		].join('\n');
+	const specifier = relativeSpecifier(layoutPath, document.target);
+	if (document.serverOnly)
+		return [
+			`import { nextRootLayout } from '${NEXT}/app';`,
+			'',
+			'// Rendered on the server only, as in Next: the browser never loads it.',
+			`export default nextRootLayout({ document: () => import('${specifier}') });`,
+			''
+		].join('\n');
+
+	return [
+		`import { nextRootLayout } from '${NEXT}/app';`,
+		`import Document from '${specifier}';`,
+		'',
+		'export default nextRootLayout({ Document });',
+		''
+	].join('\n');
+};
+
 export const relativeSpecifier = (fromFile: string, toFile: string) => {
 	const from = fromFile.split('/').slice(0, -1);
 	const to = stripExtension(toFile).split('/');
@@ -881,17 +920,13 @@ export const planPagesRouterConversion = ({
 	// The root layout: the document (`_app` wraps each page instead).
 	const document = routes.find((route) => route.kind === 'document');
 	const layoutPath = join(base, 'routes', 'layout.tsx');
-	writes[layoutPath] = [
-		`import { nextRootLayout } from '${NEXT}/app';`,
-		...(document
-			? [
-					`import Document from '${relativeSpecifier(layoutPath, document.target)}';`
-				]
-			: []),
-		'',
-		`export default nextRootLayout(${document ? '{ Document }' : ''});`,
-		''
-	].join('\n');
+	writes[layoutPath] = rootLayoutSource(
+		layoutPath,
+		document && {
+			serverOnly: mainOpensBody(writes[document.target] ?? ''),
+			target: document.target
+		}
+	);
 
 	const apis = routes.filter((route) => route.kind === 'api');
 	const entryPath = 'src/backend/server.ts';

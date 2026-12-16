@@ -90,7 +90,7 @@ and adapters that run a Next data function or API handler unchanged:
 | `getStaticProps` / `getStaticPaths` | `load = fromGetStaticProps(…)`, `entries = fromGetStaticPaths(…)`; `revalidate` reported | mechanical + report |
 | `getInitialProps` | page: `load` calls it; `_app`'s: reported | partial |
 | `pages/_app.tsx` | `routes/layout.tsx`: `<Component {...pageProps} />` → `{children}` | mechanical when that is the only use |
-| `pages/_document.tsx` | folded into the root layout's `<html>`/`<head>`/`<body>`; no `_document` → a default shell | mechanical |
+| `pages/_document.tsx` | folded into the root layout's `<html>`/`<head>`/`<body>`; no `_document` → a default shell. Rendered on the server only, as in Next (`nextRootLayout({ document: () => import(…) })`), when `<Main />` opens `<body>`: the page hydrates inside `<div id="__next">` and the Document's imports never reach the browser | mechanical |
 | `pages/404.tsx`, `pages/500.tsx`, `_error` | `routes/not-found.tsx`, `routes/error.tsx` | move |
 | `pages/api/**` | Elysia routes in `server.ts` through `nextApiRoute` | mechanical |
 | `next/link` | framework `Link`; an `<a>` child's props move onto `Link`; `legacyBehavior`/`passHref` dropped; `prefetch` mapped | mechanical |

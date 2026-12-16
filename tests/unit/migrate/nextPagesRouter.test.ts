@@ -451,3 +451,43 @@ describe('styled-jsx/css', () => {
 		);
 	});
 });
+
+describe('_document', () => {
+	const page = 'export default function Home() { return <p>home</p>; }\n';
+	const withDocument = (body: string) =>
+		plan({
+			'package.json': '{ "dependencies": { "next": "16.0.0" } }',
+			'pages/_document.tsx': `import { Head, Html, Main, NextScript } from 'next/document';
+
+export default function MyDocument() {
+	return (
+		<Html lang="en">
+			<Head />
+			${body}
+		</Html>
+	);
+}
+`,
+			'pages/index.tsx': page
+		}).writes['routes/layout.tsx'];
+
+	test('renders on the server only when <Main /> opens <body>, as in Next', () => {
+		const layout = withDocument(
+			'<body className="dark">\n\t\t\t\t<Main />\n\t\t\t\t<NextScript />\n\t\t\t</body>'
+		);
+		expect(layout).toContain(
+			"export default nextRootLayout({ document: () => import('../shell/_document') });"
+		);
+		expect(layout).not.toContain('import Document');
+	});
+
+	test('stays in the browser when something comes before <Main />', () => {
+		const layout = withDocument(
+			'<body>\n\t\t\t\t<div className="frame"><Main /></div>\n\t\t\t\t<NextScript />\n\t\t\t</body>'
+		);
+		expect(layout).toContain("import Document from '../shell/_document';");
+		expect(layout).toContain(
+			'export default nextRootLayout({ Document });'
+		);
+	});
+});
