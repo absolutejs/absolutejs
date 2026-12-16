@@ -184,6 +184,8 @@ const SERVER_ENTRY_POINTS = [
 	'src/next/dynamic.tsx',
 	'src/next/error.tsx',
 	'src/next/app.tsx',
+	// Its browser half: a server-only `_document` is never loaded there.
+	'src/next/app.browser.tsx',
 	'src/next/document.tsx',
 	'src/next/server.ts',
 	'src/next/headers.ts',

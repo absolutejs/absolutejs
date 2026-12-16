@@ -363,6 +363,8 @@ export default defineConfig([
 		// modules must mirror Next's module shape with a default export.
 		files: [
 			'src/next/app.tsx',
+			// app.tsx's browser half, which exports the same `App`.
+			'src/next/app.browser.tsx',
 			'src/next/document.tsx',
 			'src/next/dynamic.tsx',
 			'src/next/error.tsx',

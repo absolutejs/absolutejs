@@ -199,6 +199,7 @@
 		},
 		"./next/app": {
 			"types": "./dist/src/next/app.d.ts",
+			"browser": "./dist/next/app.browser.js",
 			"import": "./dist/next/app.js"
 		},
 		"./next/cache": {
