@@ -1044,6 +1044,51 @@ const convertPackageJson = (
 	return `${JSON.stringify(next, null, indentOf(pkgText))}\n`;
 };
 
+const BABEL_CONFIGS = [
+	'.babelrc',
+	'.babelrc.json',
+	'.babelrc.js',
+	'.babelrc.cjs',
+	'babel.config.js',
+	'babel.config.json',
+	'babel.config.cjs',
+	'babel.config.mjs'
+];
+
+/* Bun builds the app and never runs Babel. A config holding only Next's
+   own preset did what Bun does anyway, so it goes; any other preset or
+   plugin (a syntax proposal, a CSS-in-JS transform, a macro) did something
+   the converted app no longer gets, so it is left for a person to redo. */
+const babelConfig = (
+	files: ReadonlyMap<string, string>,
+	findings: NextFinding[],
+	deletes: string[]
+) => {
+	for (const path of BABEL_CONFIGS) {
+		const text = files.get(path);
+		if (text === undefined) continue;
+		const named = [
+			...new Set(
+				[...text.matchAll(/['"]([@\w][^'"\s]*)['"]/g)]
+					.map((match) => match[1] ?? '')
+					.filter(
+						(name) =>
+							name !== 'presets' &&
+							name !== 'plugins' &&
+							name !== 'next/babel'
+					)
+			)
+		];
+		if (named.length === 0) deletes.push(path);
+		else
+			findings.push({
+				file: path,
+				message: `Babel does not run: Bun builds the app. Redo what these did (as a Bun plugin, or by rewriting the code that needs them): ${named.map((name) => `\`${name}\``).join(', ')}.`,
+				severity: 'manual'
+			});
+	}
+};
+
 export const projectFiles = ({
 	base,
 	elysiaVersion,
@@ -1064,6 +1109,7 @@ export const projectFiles = ({
 }) => {
 	const writes: Record<string, string> = {};
 	const deletes: string[] = [];
+	babelConfig(files, findings, deletes);
 	const pkgText = files.get('package.json');
 	if (pkgText)
 		writes['package.json'] = convertPackageJson(

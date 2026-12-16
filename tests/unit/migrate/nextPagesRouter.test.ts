@@ -362,3 +362,32 @@ describe('a page re-exporting data functions it imports or declares', () => {
 		);
 	});
 });
+
+describe('Babel config', () => {
+	test("only Next's preset: removed; anything else: left by hand, named", () => {
+		const plain = plan({
+			'.babelrc': '{ "presets": ["next/babel"] }',
+			'package.json': '{ "dependencies": { "next": "16.0.0" } }',
+			'pages/index.js': 'export default () => <p />;'
+		});
+		expect(plain.deletes).toContain('.babelrc');
+		expect(
+			plain.findings.filter((finding) => finding.file === '.babelrc')
+		).toHaveLength(0);
+
+		const custom = plan({
+			'.babelrc':
+				'{\n  "presets": ["next/babel"],\n  "plugins": ["@babel/plugin-proposal-do-expressions"]\n}',
+			'package.json': '{ "dependencies": { "next": "16.0.0" } }',
+			'pages/index.js': 'export default () => <p />;'
+		});
+		const finding = custom.findings.find(
+			(entry) => entry.file === '.babelrc'
+		);
+		expect(finding?.severity).toBe('manual');
+		expect(finding?.message).toContain(
+			'`@babel/plugin-proposal-do-expressions`'
+		);
+		expect(custom.deletes).not.toContain('.babelrc');
+	});
+});
