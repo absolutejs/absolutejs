@@ -23,8 +23,13 @@ export const renderAngularIslandToHtml = renderAngularIslandToHtmlInternal;
 // root) and hydration mismatches. Strip these leading hoisted tags so the SSR
 // fragment matches what the island root renders on the client. They're perf
 // hints; dropping them from the fragment doesn't affect the rendered UI.
+// Only what React hoists: a `<style>` it manages carries `data-precedence`,
+// and the only script it hoists is `<script async src>`. An inline script or
+// a plain `<style>` the island renders first is its content: stripped, the
+// fragment lost it, and hydration failed on the difference (a theme
+// switcher's no-flash script, then its button).
 const LEADING_HOISTED_RESOURCE_RE =
-	/^\s*(?:<link\b[^>]*\/?>|<meta\b[^>]*\/?>|<title\b[^>]*>[\s\S]*?<\/title>|<style\b[^>]*>[\s\S]*?<\/style>|<script\b[^>]*>[\s\S]*?<\/script>)/i;
+	/^\s*(?:<link\b[^>]*\/?>|<meta\b[^>]*\/?>|<title\b[^>]*>[\s\S]*?<\/title>|<style\b(?=[^>]*\sdata-precedence)[^>]*>[\s\S]*?<\/style>|<script\b(?=[^>]*\sasync)(?=[^>]*\ssrc=)[^>]*>[\s\S]*?<\/script>)/i;
 
 const stripLeadingHoistedResources = (html: string) => {
 	let result = html;
