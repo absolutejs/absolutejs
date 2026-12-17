@@ -14,8 +14,21 @@ import {
 	sourceLocationsEnabled
 } from './jsxSourceLocations';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, extname, join, resolve, relative } from 'node:path';
+import {
+	basename,
+	dirname,
+	extname,
+	isAbsolute,
+	join,
+	resolve,
+	relative
+} from 'node:path';
 import { decodeSrcPath, encodeSrcPath } from './srcPath';
+import {
+	type SvgComponentDirectories,
+	svgComponentFrameworkOf,
+	svgComponentModule
+} from '../build/svgComponentModule';
 import { inlineCssImports } from '../build/inlineCssImports';
 import { importFromProject } from '../build/importFromProject';
 import { resolvePackageImport } from '../build/resolvePackageImport';
@@ -484,6 +497,48 @@ const warnStubbedImport = (
 	);
 };
 
+/* `./logo.svg?component` (or the absolute path a compiler pointed it
+ * back at): the SVG as a component of the importing file's framework,
+ * served from `/@svg/<framework>/<path>`. The module server is handed the
+ * path alone, so the framework rides in it rather than in a query. */
+const SVG_PREFIX = '/@svg/';
+const SVG_COMPONENT_IMPORT =
+	/((?:from|import)\s*["'])([^"']+\.svg)\?component(["'])/gi;
+let svgComponentDirectories: SvgComponentDirectories = {};
+
+const rewriteSvgComponentImports = (
+	code: string,
+	filePath: string,
+	projectRoot: string
+) =>
+	code.replace(
+		SVG_COMPONENT_IMPORT,
+		(match, prefix: string, spec: string, suffix: string) => {
+			const framework = svgComponentFrameworkOf(
+				filePath,
+				svgComponentDirectories
+			);
+			if (!framework) {
+				logWarn(
+					`${relative(projectRoot, filePath)} imports ${spec}?component, but it is not a React, Svelte, Vue or Angular file, so there is no component for the SVG to become. Import it without ?component for its URL.`
+				);
+
+				return match;
+			}
+			const svgPath = isAbsolute(spec)
+				? spec
+				: resolve(dirname(filePath), spec);
+			const url = srcUrl(
+				relative(projectRoot, svgPath).replace(/\\/g, '/'),
+				projectRoot
+			).replace(SRC_PREFIX, `${SVG_PREFIX}${framework}/`);
+
+			return `${prefix}${url}${suffix}`;
+		}
+	);
+
+const SVG_FRAMEWORK_PATH = /^\/@svg\/(angular|react|svelte|vue)\/(.+)$/;
+
 /* An absolute path a compiled module imports: code, or an image or font
  * the Angular compiler pointed back at its source (build/assetImports.ts). */
 const ABSOLUTE_MODULE_IMPORT = new RegExp(
@@ -497,7 +552,7 @@ const rewriteImports = (
 	projectRoot: string,
 	rewriter: ReturnType<typeof buildImportRewriter>
 ) => {
-	let result = code;
+	let result = rewriteSvgComponentImports(code, filePath, projectRoot);
 
 	const realSpecifiers = scanRealImportSpecifiers(code);
 	const isRealImport = (specifier: string) =>
@@ -2045,6 +2100,7 @@ export const createModuleServer = (config: ModuleServerConfig) => {
 	const { projectRoot, vendorPaths, frameworkDirs, stylePreprocessors } =
 		config;
 	const rewriter = buildImportRewriter(vendorPaths);
+	svgComponentDirectories = { ...frameworkDirs };
 	if (frameworkDirs?.angular) {
 		configuredAngularUserRoot = frameworkDirs.angular;
 		cachedAngularUserRoot = undefined;
@@ -2056,6 +2112,26 @@ export const createModuleServer = (config: ModuleServerConfig) => {
 		if (pathname.startsWith('/@stub/')) return handleStubRequest(pathname);
 		if (pathname.startsWith('/@hmr/'))
 			return handleHmrBootstrap(pathname, vendorPaths);
+		const svgComponent = SVG_FRAMEWORK_PATH.exec(pathname);
+		const [, svgFramework, svgSource] = svgComponent ?? [];
+		if (
+			(svgFramework === 'angular' ||
+				svgFramework === 'react' ||
+				svgFramework === 'svelte' ||
+				svgFramework === 'vue') &&
+			svgSource !== undefined
+		) {
+			const svgPath = resolve(projectRoot, decodeSrcPath(svgSource));
+
+			return jsResponse(
+				rewriteImports(
+					await svgComponentModule(svgPath, svgFramework, false),
+					svgPath,
+					projectRoot,
+					rewriter
+				)
+			);
+		}
 		if (!pathname.startsWith(SRC_PREFIX)) return undefined;
 
 		const relPath = pathname.slice(SRC_PREFIX.length);

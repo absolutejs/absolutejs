@@ -1,7 +1,18 @@
 import { isAssetImport, resolveAssetImport } from './assetImports';
 import { resolveAbsoluteTypeFile } from '../utils/absoluteTypeFile';
 import { withLayoutIslandPersist } from './layoutIslandPersist';
-import { existsSync, readFileSync, promises as fs } from 'fs';
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	writeFileSync,
+	promises as fs
+} from 'fs';
+import type { SvgFramework } from './svgComponent';
+import {
+	svgComponentDeclarations,
+	svgComponentImportsIn
+} from './svgComponentModule';
 import { splitAngularRoutePages } from '../angular/splitRoutePages';
 import {
 	readAngularLayoutMeta,
@@ -682,6 +693,8 @@ const precomputeAotResourceTransforms = async (
 	stylePreprocessors?: StylePreprocessorConfig
 ) => {
 	const transformedSources = new Map<string, string>();
+	// `./logo.svg?component` imports, by file name, for their declarations.
+	const svgComponentFiles = new Set<string>();
 	const visited = new Set<string>();
 	const stats: AotResourceTransformStats = {
 		cacheHits: 0,
@@ -698,6 +711,9 @@ const precomputeAotResourceTransforms = async (
 		stats.filesVisited += 1;
 
 		const source = await readFileForAotTransform(resolvedPath, readFile);
+		svgComponentImportsIn(source).forEach((fileName) =>
+			svgComponentFiles.add(fileName)
+		);
 		const cachePath = await resolveResourceTransformCachePath(
 			resolvedPath,
 			source,
@@ -768,7 +784,31 @@ const precomputeAotResourceTransforms = async (
 
 	await Promise.all(inputPaths.map((inputPath) => transformFile(inputPath)));
 
-	return { stats, transformedSources };
+	return { stats, svgComponentFiles, transformedSources };
+};
+
+/* Angular's compiler reads an imported component's metadata from its
+ * declaration, so each `?component` SVG gets one: a component class with
+ * its selector (build/svgComponentModule.ts). Written only when it
+ * changes, beside the other generated Angular files. */
+const writeSvgComponentDeclarations = (svgComponentFiles: Set<string>) => {
+	if (svgComponentFiles.size === 0) return [];
+	const path = resolve(
+		process.cwd(),
+		'.absolutejs',
+		'generated',
+		'angular-svg-components.d.ts'
+	);
+	const angular = new Set<SvgFramework>(['angular']);
+	const source = svgComponentDeclarations(
+		new Map([...svgComponentFiles].map((fileName) => [fileName, angular]))
+	);
+	if (!existsSync(path) || readFileSync(path, 'utf-8') !== source) {
+		mkdirSync(dirname(path), { recursive: true });
+		writeFileSync(path, source);
+	}
+
+	return [path];
 };
 
 export const compileAngularFile = async (
@@ -948,17 +988,20 @@ export const compileAngularFiles = async (
 		emitted[relativePath] = text;
 	};
 	const originalReadFile = host.readFile;
-	const { stats: aotResourceTransformStats, transformedSources } =
-		await traceAngularPhase(
-			'aot/precompute-resources',
-			() =>
-				precomputeAotResourceTransforms(
-					inputPaths,
-					originalReadFile?.bind(host),
-					stylePreprocessors
-				),
-			{ entries: inputPaths.length }
-		);
+	const {
+		stats: aotResourceTransformStats,
+		svgComponentFiles,
+		transformedSources
+	} = await traceAngularPhase(
+		'aot/precompute-resources',
+		() =>
+			precomputeAotResourceTransforms(
+				inputPaths,
+				originalReadFile?.bind(host),
+				stylePreprocessors
+			),
+		{ entries: inputPaths.length }
+	);
 	await traceAngularPhase('aot/resource-cache-summary', () => undefined, {
 		cacheHits: aotResourceTransformStats.cacheHits,
 		cacheMisses: aotResourceTransformStats.cacheMisses,
@@ -1055,7 +1098,8 @@ export const compileAngularFiles = async (
 					// `import logo from './logo.png'` types as its URL.
 					rootNames: [
 						...inputPaths,
-						resolveAbsoluteTypeFile('asset-module-shim.d.ts')
+						resolveAbsoluteTypeFile('asset-module-shim.d.ts'),
+						...writeSvgComponentDeclarations(svgComponentFiles)
 					]
 				}),
 			{ entries: inputPaths.length }

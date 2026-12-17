@@ -1,3 +1,10 @@
+import type { SvgFramework } from '../../build/svgComponent';
+import {
+	type SvgComponentDirectories,
+	svgComponentDeclarations,
+	svgComponentFrameworkOf,
+	svgComponentImportsIn
+} from '../../build/svgComponentModule';
 import { resolveAbsoluteTypeFile } from '../../utils/absoluteTypeFile';
 import { dirname, join, parse, relative, resolve } from 'node:path';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -378,6 +385,68 @@ const prepareVueShim = async (cacheDir: string, vueFiles: string[]) => {
 	vueShimPath = shimPath;
 };
 
+/* `./logo.svg?component` imports, for every checker: one declaration
+ * per SVG file name, typed for the frameworks whose files import it
+ * (build/svgComponentModule.ts). */
+let svgComponentShimPath: string | null = null;
+
+const SVG_COMPONENT_SHIM_FILE = 'typecheck-svg-component-shim.d.ts';
+const SVG_IMPORTER = /\.(?:[cm]?[jt]sx?|svelte|vue)$/;
+
+const walkSvgImporters = (
+	dir: string,
+	skipped: ReadonlySet<string>
+): string[] => {
+	if (!existsSync(dir) || skipped.has(dir)) return [];
+
+	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory())
+			return isScannedDirectory(entry.name)
+				? walkSvgImporters(path, skipped)
+				: [];
+
+		return SVG_IMPORTER.test(entry.name) && !entry.name.endsWith('.d.ts')
+			? [path]
+			: [];
+	});
+};
+
+/** The project's `?component` SVG imports: each file name with the
+ *  frameworks of the files importing it. */
+export const collectSvgComponentImports = (
+	dir: string,
+	skipped: ReadonlySet<string>,
+	directories: SvgComponentDirectories
+) => {
+	const imports = new Map<string, Set<SvgFramework>>();
+	walkSvgImporters(dir, skipped).forEach((file) => {
+		const fileNames = svgComponentImportsIn(readFileSync(file, 'utf-8'));
+		const framework = svgComponentFrameworkOf(file, directories);
+		if (fileNames.length === 0 || !framework) return;
+		fileNames.forEach((fileName) => {
+			const frameworks = imports.get(fileName) ?? new Set();
+			frameworks.add(framework);
+			imports.set(fileName, frameworks);
+		});
+	});
+
+	return imports;
+};
+
+const prepareSvgComponentShim = async (
+	cacheDir: string,
+	imports: ReadonlyMap<string, ReadonlySet<SvgFramework>>
+) => {
+	if (imports.size === 0) return;
+	const shimPath = resolve(cacheDir, SVG_COMPONENT_SHIM_FILE);
+	await writeIfChanged(shimPath, svgComponentDeclarations(imports));
+	svgComponentShimPath = shimPath;
+};
+
+const svgComponentShimFiles = () =>
+	svgComponentShimPath === null ? [] : [svgComponentShimPath];
+
 /* `.svelte` imports, for the Vue checker. vue-check writes its own
  * `rootDirs` (the project joined to its generated Vue code), which replaces
  * the ones joining the project to the generated Svelte declarations, so a
@@ -551,7 +620,11 @@ const buildVueTscCheck = async (cacheDir: string) => {
 				},
 				exclude: getProjectTypecheckExcludes(),
 				extends: resolve('tsconfig.json'),
-				files: [...ABSOLUTE_TYPECHECK_FILES, ...generatedDeclarations],
+				files: [
+					...ABSOLUTE_TYPECHECK_FILES,
+					...svgComponentShimFiles(),
+					...generatedDeclarations
+				],
 				include: getProjectTypecheckIncludes()
 			},
 			null,
@@ -641,6 +714,7 @@ const buildAngularCheck = async (
 				 * of every framework, so it needs the shims as well. */
 				files: [
 					...registryFiles,
+					...svgComponentShimFiles(),
 					...generatedDeclarations,
 					...((registryFiles.length > 0 ||
 						generatedDeclarations.length > 0) &&
@@ -716,6 +790,7 @@ const writeTypecheckConfig = async (
 	const shimFiles = [
 		...ABSOLUTE_TYPECHECK_FILES,
 		...(shim === null ? [] : [shim]),
+		...svgComponentShimFiles(),
 		...generatedDeclarations
 	];
 	await writeIfChanged(
@@ -953,6 +1028,7 @@ const buildSvelteCheck = async (
 					...ABSOLUTE_TYPECHECK_FILES,
 					...(vueShimPath === null ? [] : [vueShimPath]),
 					...registryFiles,
+					...svgComponentShimFiles(),
 					...generatedDeclarations
 				],
 				include: [...getProjectDeclarationIncludes(), ...includes]
@@ -1195,6 +1271,16 @@ export const dedupeSvelteResult = (
 	});
 };
 
+const firstDirectory = (
+	targets: Awaited<ReturnType<typeof getTypecheckTargets>>,
+	key: 'reactDirectory' | 'vueDirectory'
+) => {
+	const target = targets.find((config) => Boolean(config[key]));
+	const directory = target?.[key];
+
+	return target && directory ? inService(target, directory) : undefined;
+};
+
 export const typecheck = async (configPath?: string) => {
 	const targets = await getTypecheckTargets(configPath);
 	setBuildOutputExcludes(targets);
@@ -1219,6 +1305,14 @@ export const typecheck = async (configPath?: string) => {
 	// The project's build output and its tsconfig outDir (a package's dist/,
 	// copies of its own components) are output, not source.
 	const outDir = getString(readProjectTsconfig().compilerOptions, 'outDir');
+	const scanSkipped = new Set([
+		...targets.flatMap((config) =>
+			config.buildDirectory
+				? [resolve(inService(config, config.buildDirectory))]
+				: []
+		),
+		...(outDir === null ? [] : [resolve(outDir)])
+	]);
 	const componentFiles = collectComponentFiles(
 		resolve('.'),
 		new Set([
@@ -1276,6 +1370,15 @@ export const typecheck = async (configPath?: string) => {
 	const plainCheck = useBunCheck ? buildBunCheck : buildTscCheck;
 	const vueCheck = useBunCheck ? buildVueCheck : buildVueTscCheck;
 	if (hasVue) await prepareVueShim(cacheDir, componentFiles.vue);
+	await prepareSvgComponentShim(
+		cacheDir,
+		collectSvgComponentImports(resolve('.'), scanSkipped, {
+			angular: angularDirs[0],
+			react: firstDirectory(targets, 'reactDirectory'),
+			svelte: configuredSvelteDirs[0],
+			vue: firstDirectory(targets, 'vueDirectory')
+		})
+	);
 	// The island registries: added to the checkers that see only part of
 	// the project, so the registry they declare reaches them.
 	const registryFiles = [

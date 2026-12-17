@@ -97,9 +97,14 @@ const extractRelativeImports = (code: string) =>
 
 /* The file a relative non-SFC import names, resolved from the island's
  * source, as Bun would resolve it there (extensions, index files). */
-const resolveFromSource = (spec: string, sourcePath: string) => {
+const resolveFromSource = (rawSpec: string, sourcePath: string) => {
+	// `./logo.svg?component`: resolved without its query, which goes back
+	// on for the asset plugin to read.
+	const queryAt = rawSpec.indexOf('?');
+	const spec = queryAt === -1 ? rawSpec : rawSpec.slice(0, queryAt);
+	const query = queryAt === -1 ? '' : rawSpec.slice(queryAt);
 	try {
-		return Bun.resolveSync(spec, dirname(sourcePath));
+		return `${Bun.resolveSync(spec, dirname(sourcePath))}${query}`;
 	} catch {
 		return null;
 	}
