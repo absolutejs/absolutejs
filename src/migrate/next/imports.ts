@@ -162,3 +162,27 @@ export const rebaseImports = (
 
 	return results;
 };
+
+const SVG_DEFAULT_IMPORT =
+	/(import\s+[A-Za-z_$][\w$]*\s+from\s*)(['"])([^'"]+\.svg)\2/g;
+const SVG_REACT_COMPONENT_IMPORT =
+	/import\s*\{\s*ReactComponent\s+as\s+([A-Za-z_$][\w$]*)\s*\}\s*from\s*(['"])([^'"]+\.svg)\2/g;
+
+/** With `@svgr`, a `.svg` import is a React component: here that is
+ *  `./logo.svg?component`. `import { ReactComponent as Logo }` (svgr's
+ *  named form) becomes the default import. */
+export const svgrImportsAsComponents = (text: string) =>
+	text
+		.replace(
+			SVG_REACT_COMPONENT_IMPORT,
+			(_match, name: string, quote: string, specifier: string) =>
+				`import ${name} from ${quote}${specifier}?component${quote}`
+		)
+		.replace(
+			SVG_DEFAULT_IMPORT,
+			(_match, lead: string, quote: string, specifier: string) =>
+				`${lead}${quote}${specifier}?component${quote}`
+		);
+/** `next.config` hands `.svg` imports to `@svgr`. */
+export const usesSvgr = (configText: string | undefined) =>
+	configText !== undefined && /@svgr\/webpack|\bsvgr\b/.test(configText);

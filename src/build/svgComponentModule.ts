@@ -135,41 +135,74 @@ export const svgComponentModule = async (
 	return (await linkAngular(svgPath, source, false)) ?? source;
 };
 
-const SVG_ATTRIBUTES: Record<Exclude<SvgFramework, 'angular'>, string> = {
-	react: "import('react').FunctionComponent<import('react').SVGProps<SVGSVGElement>>",
-	svelte: "import('svelte').Component<import('svelte/elements').SVGAttributes<SVGSVGElement>>",
-	vue: "import('vue').FunctionalComponent<import('vue').SVGAttributes>"
+/** The program a declaration is written for: Angular's checker (and its
+ *  compiler), svelte-check, vue-check, or the plain checker (bun check or
+ *  tsc), which reads React files and Angular's `.ts` files together. */
+export type SvgDeclarationTarget = 'angular' | 'plain' | 'svelte' | 'vue';
+
+const REACT_SVG_PROPS = "import('react').SVGProps<SVGSVGElement>";
+
+const REACT_SVG_COMPONENT = `new (props: ${REACT_SVG_PROPS}) => import('react').Component<${REACT_SVG_PROPS}>`;
+const VUE_SVG_COMPONENT =
+	"import('vue').FunctionalComponent<import('vue').SVGAttributes>";
+
+const declarationBody = (
+	type: SvgFramework,
+	fileName: string,
+	alsoReact: boolean
+) => {
+	if (type === 'angular')
+		return `\timport * as i0 from '@angular/core';\n\tclass SvgComponent {\n\t\tstatic ɵfac: i0.ɵɵFactoryDeclaration<SvgComponent, never>;\n\t\tstatic ɵcmp: i0.ɵɵComponentDeclaration<SvgComponent, ${JSON.stringify(angularSvgSelector(fileName))}, never, {}, {}, never, never, true, never>;\n\t}\n\texport default SvgComponent;\n`;
+	/* Typed as a class component so the same type is also an Angular
+	 * `Type` in a component's `imports`: the plain checker reads both. */
+	if (type === 'react')
+		return `\tconst component: ${REACT_SVG_COMPONENT};\n\texport default component;\n`;
+	if (type === 'svelte')
+		return "\tconst component: import('svelte').Component<import('svelte/elements').SVGAttributes<SVGSVGElement>>;\n\texport default component;\n";
+
+	/* vue-check reads the React and Angular files beside the Vue ones, so
+	 * a file they import too is both. */
+	return `\tconst component: ${alsoReact ? `${VUE_SVG_COMPONENT} & (${REACT_SVG_COMPONENT})` : VUE_SVG_COMPONENT};\n\texport default component;\n`;
 };
 
-/** Type declarations for the `?component` imports of a project: one per
- *  SVG file name, typed for the frameworks that import it. Angular's is a
- *  component class with its metadata, which Angular's compiler reads
- *  (`imports: [Logo]`, `<logo-svg>`); the others are typed as their
- *  framework types a component taking SVG attributes. */
+/* A checker's own framework when the file is imported from it; otherwise
+ * the form that also serves the others it reads (React's for the plain
+ * checker, which is an Angular `Type` too). */
+const declarationType = (
+	frameworks: ReadonlySet<SvgFramework>,
+	target: SvgDeclarationTarget
+) => {
+	if (target !== 'plain' && frameworks.has(target)) return target;
+	if (frameworks.has('react')) return 'react';
+	if (frameworks.has('angular')) return 'angular';
+	if (frameworks.has('svelte')) return 'svelte';
+
+	return 'vue';
+};
+
+/** Type declarations for the `?component` imports of a project, for one
+ *  checker: one per SVG file name. Angular's is a component class with its
+ *  metadata, which Angular's compiler reads (`imports: [Logo]`,
+ *  `<logo-svg>`); the others are their framework's component taking SVG
+ *  attributes. */
 export const svgComponentDeclarations = (
-	imports: ReadonlyMap<string, ReadonlySet<SvgFramework>>
+	imports: ReadonlyMap<string, ReadonlySet<SvgFramework>>,
+	target: SvgDeclarationTarget
 ) =>
 	[...imports]
 		.sort(([left], [right]) => left.localeCompare(right))
-		.map(([fileName, frameworks]) => {
-			const pattern = JSON.stringify(
-				`*/${fileName}${SVG_COMPONENT_QUERY}`
-			);
-			if (frameworks.has('angular'))
-				return `declare module ${pattern} {\n\timport * as i0 from '@angular/core';\n\tclass SvgComponent {\n\t\tstatic ɵfac: i0.ɵɵFactoryDeclaration<SvgComponent, never>;\n\t\tstatic ɵcmp: i0.ɵɵComponentDeclaration<SvgComponent, ${JSON.stringify(angularSvgSelector(fileName))}, never, {}, {}, never, never, true, never>;\n\t}\n\texport default SvgComponent;\n}\n`;
-			const type = FRAMEWORKS.filter(
-				(framework): framework is Exclude<SvgFramework, 'angular'> =>
-					framework !== 'angular' && frameworks.has(framework)
-			)
-				.map((framework) => SVG_ATTRIBUTES[framework])
-				.join(' & ');
-
-			return `declare module ${pattern} {\n\tconst component: ${type};\n\texport default component;\n}\n`;
-		})
+		.map(
+			([fileName, frameworks]) =>
+				`declare module ${JSON.stringify(`*/${fileName}${SVG_COMPONENT_QUERY}`)} {\n${declarationBody(
+					declarationType(frameworks, target),
+					fileName,
+					frameworks.has('react') || frameworks.has('angular')
+				)}}\n`
+		)
 		.join('\n');
 
 const SVG_COMPONENT_IMPORT =
-	/(?:from|import)\s*["']([^"']+\.svg)\?component["']/g;
+	/(?:from|import)\s*\(?\s*["']([^"']+\.svg)\?component["']/g;
 
 /** The `?component` imports in `source`, by SVG file name. */
 export const svgComponentImportsIn = (source: string) =>

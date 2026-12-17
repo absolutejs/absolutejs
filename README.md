@@ -1419,6 +1419,23 @@ production. Images, fonts, audio, video and `.wasm` all work this way, and
 `@absolutejs/absolute/asset-module-shim` types them (`absolute typecheck`
 includes it).
 
+`import Logo from './logo.svg?component'` is the SVG as a component of the
+importing file's framework instead, as `@svgr` gives a Next app:
+
+```tsx
+import Logo from '../assets/logo.svg?component';
+
+export const Header = () => <Logo className="logo" aria-label="Home" />;
+```
+
+React, Svelte and Vue get a component that renders the file's `<svg>`, its
+own attributes with yours over them (classes joined) and its contents
+inside. Angular gets a standalone component: add it to `imports` and write
+`<logo-svg>` (the file name, then `-svg`). Pages and islands, server and
+browser, dev and production all work, and `absolute typecheck` types each
+import for the framework importing it. A plain `./logo.svg` is still its
+URL, so one file can be both.
+
 ### Images a route serves
 
 `<Image src="/image-api/frog.png">` is optimized when a route serves that

@@ -16,7 +16,13 @@ import { posix } from 'node:path';
 import type TypeScript from 'typescript';
 import { ts } from '../../utils/lazyTypescript';
 import { convertNextConfig, type NextI18n, nextI18nOf } from './config';
-import { pathAliasesOf, type RebaseEntry, rebaseImports } from './imports';
+import {
+	pathAliasesOf,
+	type RebaseEntry,
+	rebaseImports,
+	svgrImportsAsComponents,
+	usesSvgr
+} from './imports';
 import { importsNextModule, rewriteNextSource } from './jsx';
 import {
 	declaredNames,
@@ -991,6 +997,23 @@ export const planPagesRouterConversion = ({
 		pathAliasesOf(files.get('tsconfig.json') ?? files.get('jsconfig.json'))
 	))
 		writes[path] = text;
+	// `@svgr` made each `.svg` import a component: `?component` here.
+	const svgrConfig = [...files].find(([path]) =>
+		/^next\.config\.(?:[cm]?js|ts)$/.test(path)
+	)?.[1];
+	if (usesSvgr(svgrConfig))
+		entries.forEach(({ newPath, text }) => {
+			const current = writes[newPath] ?? text;
+			const converted = svgrImportsAsComponents(current);
+			if (converted === current) return;
+			writes[newPath] = converted;
+			findings.push({
+				file: newPath,
+				message:
+					'`.svg` imports were `@svgr` components; they import as `./file.svg?component`.',
+				severity: 'converted'
+			});
+		});
 	pointAtServerModules(writes, [...serverOf.keys()]);
 	for (const [source, target] of moved) {
 		if (!(target in writes) && !(source in copies))

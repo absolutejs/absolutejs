@@ -503,7 +503,7 @@ const warnStubbedImport = (
  * path alone, so the framework rides in it rather than in a query. */
 const SVG_PREFIX = '/@svg/';
 const SVG_COMPONENT_IMPORT =
-	/((?:from|import)\s*["'])([^"']+\.svg)\?component(["'])/gi;
+	/((?:from|import)\s*\(?\s*["'])([^"']+\.svg)\?component(["'])/gi;
 let svgComponentDirectories: SvgComponentDirectories = {};
 
 const rewriteSvgComponentImports = (

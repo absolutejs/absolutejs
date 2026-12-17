@@ -801,7 +801,8 @@ const writeSvgComponentDeclarations = (svgComponentFiles: Set<string>) => {
 	);
 	const angular = new Set<SvgFramework>(['angular']);
 	const source = svgComponentDeclarations(
-		new Map([...svgComponentFiles].map((fileName) => [fileName, angular]))
+		new Map([...svgComponentFiles].map((fileName) => [fileName, angular])),
+		'angular'
 	);
 	if (!existsSync(path) || readFileSync(path, 'utf-8') !== source) {
 		mkdirSync(dirname(path), { recursive: true });

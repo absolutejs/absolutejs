@@ -1,6 +1,7 @@
 import type { SvgFramework } from '../../build/svgComponent';
 import {
 	type SvgComponentDirectories,
+	type SvgDeclarationTarget,
 	svgComponentDeclarations,
 	svgComponentFrameworkOf,
 	svgComponentImportsIn
@@ -388,9 +389,14 @@ const prepareVueShim = async (cacheDir: string, vueFiles: string[]) => {
 /* `./logo.svg?component` imports, for every checker: one declaration
  * per SVG file name, typed for the frameworks whose files import it
  * (build/svgComponentModule.ts). */
-let svgComponentShimPath: string | null = null;
+const svgComponentShimPaths = new Map<SvgDeclarationTarget, string>();
 
-const SVG_COMPONENT_SHIM_FILE = 'typecheck-svg-component-shim.d.ts';
+const SVG_DECLARATION_TARGETS: readonly SvgDeclarationTarget[] = [
+	'angular',
+	'plain',
+	'svelte',
+	'vue'
+];
 const SVG_IMPORTER = /\.(?:[cm]?[jt]sx?|svelte|vue)$/;
 
 const walkSvgImporters = (
@@ -439,13 +445,27 @@ const prepareSvgComponentShim = async (
 	imports: ReadonlyMap<string, ReadonlySet<SvgFramework>>
 ) => {
 	if (imports.size === 0) return;
-	const shimPath = resolve(cacheDir, SVG_COMPONENT_SHIM_FILE);
-	await writeIfChanged(shimPath, svgComponentDeclarations(imports));
-	svgComponentShimPath = shimPath;
+	await Promise.all(
+		SVG_DECLARATION_TARGETS.map(async (target) => {
+			const shimPath = resolve(
+				cacheDir,
+				`typecheck-svg-component-${target}.d.ts`
+			);
+			await writeIfChanged(
+				shimPath,
+				svgComponentDeclarations(imports, target)
+			);
+			svgComponentShimPaths.set(target, shimPath);
+		})
+	);
 };
 
-const svgComponentShimFiles = () =>
-	svgComponentShimPath === null ? [] : [svgComponentShimPath];
+/* Each checker reads the declarations written for it. */
+const svgComponentShimFiles = (target: SvgDeclarationTarget) => {
+	const path = svgComponentShimPaths.get(target);
+
+	return path === undefined ? [] : [path];
+};
 
 /* `.svelte` imports, for the Vue checker. vue-check writes its own
  * `rootDirs` (the project joined to its generated Vue code), which replaces
@@ -622,7 +642,7 @@ const buildVueTscCheck = async (cacheDir: string) => {
 				extends: resolve('tsconfig.json'),
 				files: [
 					...ABSOLUTE_TYPECHECK_FILES,
-					...svgComponentShimFiles(),
+					...svgComponentShimFiles('vue'),
 					...generatedDeclarations
 				],
 				include: getProjectTypecheckIncludes()
@@ -714,7 +734,7 @@ const buildAngularCheck = async (
 				 * of every framework, so it needs the shims as well. */
 				files: [
 					...registryFiles,
-					...svgComponentShimFiles(),
+					...svgComponentShimFiles('angular'),
 					...generatedDeclarations,
 					...((registryFiles.length > 0 ||
 						generatedDeclarations.length > 0) &&
@@ -790,7 +810,7 @@ const writeTypecheckConfig = async (
 	const shimFiles = [
 		...ABSOLUTE_TYPECHECK_FILES,
 		...(shim === null ? [] : [shim]),
-		...svgComponentShimFiles(),
+		...svgComponentShimFiles(checker === 'vue' ? 'vue' : 'plain'),
 		...generatedDeclarations
 	];
 	await writeIfChanged(
@@ -1028,7 +1048,7 @@ const buildSvelteCheck = async (
 					...ABSOLUTE_TYPECHECK_FILES,
 					...(vueShimPath === null ? [] : [vueShimPath]),
 					...registryFiles,
-					...svgComponentShimFiles(),
+					...svgComponentShimFiles('svelte'),
 					...generatedDeclarations
 				],
 				include: [...getProjectDeclarationIncludes(), ...includes]

@@ -491,3 +491,41 @@ export default function MyDocument() {
 		);
 	});
 });
+
+describe('@svgr', () => {
+	const files: Record<string, string> = {
+		'components/Header.tsx':
+			"import Logo from '../public/logo.svg';\nimport { ReactComponent as Mark } from './mark.svg';\nimport photo from './photo.png';\n\nexport const Header = () => <header><Logo /><Mark /><img src={photo.src} /></header>;\n",
+		'package.json': '{ "dependencies": { "next": "16.0.0" } }',
+		'pages/index.tsx':
+			"import { Header } from '../components/Header';\n\nexport default function Home() { return <Header />; }\n"
+	};
+
+	test('with @svgr in next.config, an .svg import becomes ?component', () => {
+		const result = plan({
+			...files,
+			'next.config.js':
+				"module.exports = {\n\twebpack(config) {\n\t\tconfig.module.rules.push({ test: /\\.svg$/, use: ['@svgr/webpack'] });\n\t\treturn config;\n\t}\n};\n"
+		});
+		const header = result.writes['components/Header.tsx'] ?? '';
+		expect(header).toContain(
+			"import Logo from '../public/logo.svg?component';"
+		);
+		expect(header).toContain("import Mark from './mark.svg?component';");
+		expect(header).toContain("import photo from './photo.png';");
+		expect(
+			result.findings.some(
+				(finding) =>
+					finding.file === 'components/Header.tsx' &&
+					finding.message.includes('?component')
+			)
+		).toBe(true);
+	});
+
+	test('without it, an .svg import stays the URL', () => {
+		const result = plan(files);
+		expect(result.writes['components/Header.tsx'] ?? '').not.toContain(
+			'?component'
+		);
+	});
+});
