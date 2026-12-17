@@ -17,12 +17,9 @@ import { ensureDistBuild } from '../../helpers/ensureDistBuild';
  * a Vue functional component, and for Angular a standalone component whose
  * metadata (its `<logo-svg>` selector) the Angular checker reads. One
  * file imported from all four passes every checker; a wrong use in each
- * framework is reported by that framework's checker.
- *
- * vue-check reads the React and Angular files too, so a file they share
- * with Vue is typed there to suit all three, which leaves its props in a
- * Vue template unchecked; the wrong Vue prop is on a file only Vue
- * imports. The fixture lives in the OS temp directory. */
+ * framework is reported by that framework's checker, the shared file's
+ * props in a Vue template included. The fixture lives in the OS temp
+ * directory. */
 
 const repoRoot = resolve(import.meta.dir, '..', '..', '..');
 const CLI_PATH = join(repoRoot, 'src', 'cli', 'index.ts');
@@ -70,7 +67,7 @@ const writeSources = async (broken: boolean) => {
 	);
 	await write(
 		'src/vue/pages/About.vue',
-		`<script setup lang="ts">\nimport Logo from '../../assets/logo.svg?component';\nimport Mark from '../../assets/mark.svg?component';\n</script>\n\n<template>\n\t<Logo class="logo" />\n\t<Mark class="mark" :viewBox="${broken ? '10' : "'0 0 10 10'"}" />\n</template>\n`
+		`<script setup lang="ts">\nimport Logo from '../../assets/logo.svg?component';\nimport Mark from '../../assets/mark.svg?component';\n</script>\n\n<template>\n\t<Logo class="logo" :viewBox="${broken ? '10' : "'0 0 10 10'"}" />\n\t<Mark class="mark" />\n</template>\n`
 	);
 	await write(
 		'src/angular/pages/home.component.ts',

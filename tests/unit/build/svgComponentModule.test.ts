@@ -125,9 +125,10 @@ describe('svgComponentDeclarations', () => {
 		expect(declarationFor(['vue'], 'vue')).toContain(
 			"const component: import('vue').FunctionalComponent<import('vue').SVGAttributes>;"
 		);
-		// vue-check reads React files too: a shared file suits both.
+		// vue-check's word on React and Angular files is dropped, so a file
+		// they share with Vue is Vue's type there.
 		expect(declarationFor(['vue', 'react'], 'vue')).toContain(
-			"import('vue').FunctionalComponent<import('vue').SVGAttributes> & (new (props"
+			"const component: import('vue').FunctionalComponent<import('vue').SVGAttributes>;"
 		);
 	});
 });

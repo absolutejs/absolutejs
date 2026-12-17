@@ -116,10 +116,22 @@ export const withoutReported = (
 	output: string,
 	reported: ReadonlySet<string>,
 	cwd = process.cwd()
+) => withoutDiagnostics(output, (key) => reported.has(key), cwd);
+
+/** The file a `file:line:column:code` key names. */
+export const diagnosticFile = (key: string) =>
+	key.split(':').slice(0, -3).join(':');
+
+/** A checker's output without the positioned errors `drop` picks out (by
+ *  their `file:line:column:code` key), counted as withoutReported counts. */
+export const withoutDiagnostics = (
+	output: string,
+	drop: (key: string) => boolean,
+	cwd = process.cwd()
 ) => {
 	const blocks = toBlocks(output, cwd);
 	const kept = blocks.filter(
-		(block) => block.key === null || !reported.has(block.key)
+		(block) => block.key === null || !drop(block.key)
 	);
 	const remaining = kept.filter((block) => block.key !== null).length;
 	const dropped = blocks.length - kept.length;

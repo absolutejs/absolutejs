@@ -146,11 +146,7 @@ const REACT_SVG_COMPONENT = `new (props: ${REACT_SVG_PROPS}) => import('react').
 const VUE_SVG_COMPONENT =
 	"import('vue').FunctionalComponent<import('vue').SVGAttributes>";
 
-const declarationBody = (
-	type: SvgFramework,
-	fileName: string,
-	alsoReact: boolean
-) => {
+const declarationBody = (type: SvgFramework, fileName: string) => {
 	if (type === 'angular')
 		return `\timport * as i0 from '@angular/core';\n\tclass SvgComponent {\n\t\tstatic ɵfac: i0.ɵɵFactoryDeclaration<SvgComponent, never>;\n\t\tstatic ɵcmp: i0.ɵɵComponentDeclaration<SvgComponent, ${JSON.stringify(angularSvgSelector(fileName))}, never, {}, {}, never, never, true, never>;\n\t}\n\texport default SvgComponent;\n`;
 	/* Typed as a class component so the same type is also an Angular
@@ -160,9 +156,10 @@ const declarationBody = (
 	if (type === 'svelte')
 		return "\tconst component: import('svelte').Component<import('svelte/elements').SVGAttributes<SVGSVGElement>>;\n\texport default component;\n";
 
-	/* vue-check reads the React and Angular files beside the Vue ones, so
-	 * a file they import too is both. */
-	return `\tconst component: ${alsoReact ? `${VUE_SVG_COMPONENT} & (${REACT_SVG_COMPONENT})` : VUE_SVG_COMPONENT};\n\texport default component;\n`;
+	/* vue-check reads React and Angular files too, but what it says about
+	 * them is dropped (cli/scripts/typecheck.ts: dedupeVueResult): their
+	 * own checkers read them. So this is Vue's type alone. */
+	return `\tconst component: ${VUE_SVG_COMPONENT};\n\texport default component;\n`;
 };
 
 /* A checker's own framework when the file is imported from it; otherwise
@@ -193,11 +190,7 @@ export const svgComponentDeclarations = (
 		.sort(([left], [right]) => left.localeCompare(right))
 		.map(
 			([fileName, frameworks]) =>
-				`declare module ${JSON.stringify(`*/${fileName}${SVG_COMPONENT_QUERY}`)} {\n${declarationBody(
-					declarationType(frameworks, target),
-					fileName,
-					frameworks.has('react') || frameworks.has('angular')
-				)}}\n`
+				`declare module ${JSON.stringify(`*/${fileName}${SVG_COMPONENT_QUERY}`)} {\n${declarationBody(declarationType(frameworks, target), fileName)}}\n`
 		)
 		.join('\n');
 

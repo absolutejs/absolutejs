@@ -591,3 +591,64 @@ describe('vueShimSource', () => {
 		expect(source).not.toContain('"*.vue"');
 	});
 });
+
+describe('dedupeVueResult: React and Angular files', () => {
+	const passedPlain: CheckerResult = {
+		exitCode: 0,
+		name: 'bun check',
+		output: ''
+	};
+	const sources: Record<string, string> = {
+		[join(process.cwd(), 'src/angular/home.component.ts')]:
+			"import { Component } from '@angular/core';\n",
+		[join(process.cwd(), 'src/islands/NgLogo.ts')]:
+			"import { Component } from '@angular/core';\n",
+		[join(process.cwd(), 'src/server.ts')]:
+			"import Profile from './vue/Profile.vue';\n"
+	};
+	const read = (file: string) => sources[file] ?? null;
+
+	test('what vue-check says about them is dropped, even when bun check passed', () => {
+		const [, vue] = dedupeVueResult(
+			[
+				passedPlain,
+				{
+					exitCode: 2,
+					name: 'vue-check',
+					output: [
+						"src/react/Home.tsx(3,28): error TS2786: 'Logo' cannot be used as a JSX component.",
+						"src/angular/home.component.ts(5,12): error TS2322: Type 'FunctionalComponent' is not assignable to type 'Type<any>'.",
+						"src/islands/NgLogo.ts(4,12): error TS2322: Type 'FunctionalComponent' is not assignable to type 'Type<any>'.",
+						"src/vue/About.vue(6,15): error TS2322: Type 'number' is not assignable to type 'string'.",
+						"src/server.ts(9,3): error TS2322: Type 'string' is not assignable to type 'number'."
+					].join('\n')
+				}
+			],
+			read
+		);
+
+		expect(vue?.exitCode).toBe(2);
+		expect(vue?.output).toBe(
+			[
+				"src/vue/About.vue(6,15): error TS2322: Type 'number' is not assignable to type 'string'.",
+				"src/server.ts(9,3): error TS2322: Type 'string' is not assignable to type 'number'."
+			].join('\n')
+		);
+	});
+
+	test('vue-check passes when all it found was in them', () => {
+		const [, vue] = dedupeVueResult(
+			[
+				passedPlain,
+				{
+					exitCode: 2,
+					name: 'vue-check',
+					output: "src/react/Home.tsx(3,28): error TS2786: 'Logo' cannot be used as a JSX component."
+				}
+			],
+			read
+		);
+
+		expect(vue?.exitCode).toBe(0);
+	});
+});

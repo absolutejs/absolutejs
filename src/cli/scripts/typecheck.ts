@@ -45,6 +45,8 @@ import { manifestKeysEditorHint } from './manifestKeysEditorHint';
 import {
 	diagnosticKeys,
 	svelteCheckReport,
+	diagnosticFile,
+	withoutDiagnostics,
 	withoutReported
 } from './typecheckDiagnostics';
 import type {
@@ -1238,19 +1240,53 @@ export const dedupeAngularResult = (
 	cacheDir: string
 ) => dedupeAgainstPlain(results, ANGULAR_CHECKERS, resolve(cacheDir));
 
-/* vue-check reads every .ts file bun check reads, so an error in plain
- * TypeScript (a React prop, say) is in both outputs. It is reported once,
- * under the plain checker; vue-check keeps the errors only it can see — in
- * .vue files, and in .ts code typed by a Vue component. */
-export const dedupeVueResult = (results: CheckerResult[]) =>
-	dedupeAgainstPlain(results, VUE_CHECKERS);
-
 const readSource = (file: string) => {
 	try {
 		return readFileSync(file, 'utf-8');
 	} catch {
 		return null;
 	}
+};
+
+const ANGULAR_IMPORT = /\bfrom\s*["']@angular\//;
+
+/* A React or Angular file: its own checker reads it (bun check, the
+ * Angular checker), with the types it is written against. */
+const isOtherFrameworksFile = (
+	file: string,
+	read: (file: string) => string | null
+) => /\.[cm]?[jt]sx$/.test(file) || ANGULAR_IMPORT.test(read(file) ?? '');
+
+/* vue-check reads every .ts file bun check reads, so an error in plain
+ * TypeScript is in both outputs: it is reported once, under the plain
+ * checker. vue-check keeps the errors only it can see, in .vue files and
+ * in .ts code typed by a Vue component, and says nothing about React and
+ * Angular files, which their own checkers read. A type written for Vue
+ * (an SVG imported `?component` from a Vue file and a React one) is wrong
+ * there by design, and right where it is checked. */
+export const dedupeVueResult = (
+	results: CheckerResult[],
+	read: (file: string) => string | null = readSource
+) => {
+	const plain = results.find((res) => PLAIN_CHECKERS.has(res.name));
+	const reported =
+		plain && plain.exitCode !== 0
+			? diagnosticKeys(plain.output)
+			: new Set<string>();
+
+	return results.map((res) => {
+		if (!VUE_CHECKERS.has(res.name) || res.exitCode === 0) return res;
+		const { dropped, output, remaining } = withoutDiagnostics(
+			res.output,
+			(key) =>
+				reported.has(key) ||
+				isOtherFrameworksFile(diagnosticFile(key), read)
+		);
+		if (dropped === 0) return res;
+		const passed = remaining === 0 && output.length === 0;
+
+		return { ...res, exitCode: passed ? 0 : res.exitCode, output };
+	});
 };
 
 /* svelte-check runs with machine-readable output: its errors are read,
