@@ -1,3 +1,4 @@
+import { browserChecks } from '../../../src/cli/browserDoctor';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -260,6 +261,18 @@ describe('a production React page with no mismatch', () => {
 });
 
 describe('a text mismatch on a production React page', () => {
+	test('Doctor detects recoverable production hydration failures', async () => {
+		const checks = await browserChecks({
+			url: new URL('/TextMismatch', baseUrl())
+		});
+		expect(checks).toContainEqual(
+			expect.objectContaining({
+				label: 'Browser hydration',
+				status: 'fail'
+			})
+		);
+	}, 90000);
+
 	test('re-renders the root on the client, and the page works', async () => {
 		await open('TextMismatch', async (page) => {
 			await page.waitForFunction(

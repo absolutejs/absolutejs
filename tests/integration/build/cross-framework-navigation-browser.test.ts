@@ -1,3 +1,4 @@
+import { browserChecks } from '../../../src/cli/browserDoctor';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { unservedPath } from '../../helpers/unservedPath';
 import { existsSync } from 'node:fs';
@@ -461,6 +462,20 @@ const roundTrip = async (page: Page, seen: PageObservations) => {
 };
 
 describe('cross-framework navigation', () => {
+	test('Doctor verifies both hydrated roots across a client link', async () => {
+		const url = new URL('/react', baseUrlOf(plain));
+		const checks = await browserChecks({
+			arrived: '#svelte-page[data-hydrated="true"]',
+			navigate: new URL('/svelte', url),
+			ready: '#react-page[data-hydrated="true"]',
+			url
+		});
+		expect(checks.filter((check) => check.status !== 'ok')).toEqual([]);
+		expect(checks).toContainEqual(
+			expect.objectContaining({ label: 'Destination readiness' })
+		);
+	}, 90000);
+
 	test('React → Svelte → React through <Link> swaps the page in place', async () => {
 		await withPage(plain, '/react', async (page, seen) => {
 			await roundTrip(page, seen);

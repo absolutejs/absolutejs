@@ -18,6 +18,7 @@ import {
 	findReplacements,
 	type ReplacementFinding
 } from '../../migrate/replacements';
+import { browserArgs, browserChecks } from '../browserDoctor';
 import { FRAMEWORK_FIELDS, frontendChecks } from '../frontendDoctor';
 import {
 	isWorkspaceConfig,
@@ -503,7 +504,7 @@ const frameworkReport = async (options: DoctorOptions, repairs: Repair[]) => {
 };
 
 const doctor = async (args: string[]) => {
-	const options = parseDoctorArgs(args, 'framework');
+	const { options, probe } = browserArgs(args);
 	if (options.list) {
 		const packages = listPackages(options);
 		console.log(
@@ -579,6 +580,8 @@ const doctor = async (args: string[]) => {
 	const framework = options.includeFramework
 		? await frameworkReport(options, repairs)
 		: null;
+	if (probe && framework)
+		framework.checks.push(...(await browserChecks(probe)));
 	const checks = [...(framework?.checks ?? []), ...(report?.checks ?? [])];
 	if (options.json) {
 		console.log(
