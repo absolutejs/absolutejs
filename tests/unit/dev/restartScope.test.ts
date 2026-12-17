@@ -20,6 +20,17 @@ describe('changeNeedsRestart', () => {
 		).toBe(false);
 	});
 
+	test('an .mdx file restarts the server only when this process imported it', () => {
+		/* A page or component when imported (build/mdx.ts); a document
+		 * otherwise. */
+		const imported = (path: string) =>
+			path === '/app/src/react/pages/Guide.mdx';
+		expect(
+			changeNeedsRestart('/app/src/react/pages/Guide.mdx', imported)
+		).toBe(true);
+		expect(changeNeedsRestart('/app/docs/notes.mdx', imported)).toBe(false);
+	});
+
 	test('code restarts the server only when this process loaded it', () => {
 		expect(changeNeedsRestart('/app/src/backend/routes.ts', isLoaded)).toBe(
 			true

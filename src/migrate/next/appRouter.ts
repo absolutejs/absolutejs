@@ -146,12 +146,26 @@ const classify = (
 
 		return undefined;
 	}
+	// `page.mdx` (`@next/mdx`) is the folder's MDX route, copied as written.
+	if (/^page\.mdx?$/.test(name))
+		return {
+			kind: 'asset',
+			pattern,
+			source: path,
+			target: join(routesDir, 'index.mdx')
+		};
+	// Any other `.mdx` is content a page imports: private to the file
+	// router, as a component is, or it would be a route of its own.
+	const privateMdx =
+		name.endsWith('.mdx') &&
+		!name.startsWith('_') &&
+		!dirs.some((dir) => dir.startsWith('_'));
 	if (!script)
 		return {
 			kind: 'asset',
 			pattern,
 			source: path,
-			target: join(routesDir, name)
+			target: join(routesDir, privateMdx ? `_${name}` : name)
 		};
 	if (stem === 'page')
 		return {

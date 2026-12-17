@@ -1876,22 +1876,22 @@ const buildUnlocked = async ({
 		}),
 		reactPagesPath
 			? tracePhase('scan/react-conventions', () =>
-					scanConventions(reactPagesPath, '*.tsx')
+					scanConventions(reactPagesPath, '*.{tsx,mdx}')
 				)
 			: emptyConventionResult,
 		sveltePagesPath
 			? tracePhase('scan/svelte-conventions', () =>
-					scanConventions(sveltePagesPath, '*.svelte')
+					scanConventions(sveltePagesPath, '*.{svelte,mdx}')
 				)
 			: emptyConventionResult,
 		vuePagesPath
 			? tracePhase('scan/vue-conventions', () =>
-					scanConventions(vuePagesPath, '*.vue')
+					scanConventions(vuePagesPath, '*.{vue,mdx}')
 				)
 			: emptyConventionResult,
 		angularPagesPath
 			? tracePhase('scan/angular-conventions', () =>
-					scanConventions(angularPagesPath, '**/*.ts')
+					scanConventions(angularPagesPath, '**/*.{ts,mdx}')
 				)
 			: emptyConventionResult,
 		emberPagesPath

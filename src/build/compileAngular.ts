@@ -1,3 +1,4 @@
+import { mdxSource } from './mdx';
 import { isAssetImport, resolveAssetImport } from './assetImports';
 import { resolveAbsoluteTypeFile } from '../utils/absoluteTypeFile';
 import { withLayoutIslandPersist } from './layoutIslandPersist';
@@ -483,7 +484,7 @@ const extractLocalImportSpecifiers = (source: string, fileName: string) => {
 const resolveLocalTsImport = (fromFile: string, specifier: string) => {
 	if (!isRelativeModuleSpecifier(specifier)) return null;
 	const basePath = resolve(dirname(fromFile), specifier);
-	const candidates = /\.[cm]?[tj]sx?$/.test(basePath)
+	const candidates = /\.(?:[cm]?[tj]sx?|mdx)$/.test(basePath)
 		? [basePath]
 		: [
 				`${basePath}.ts`,
@@ -710,7 +711,18 @@ const precomputeAotResourceTransforms = async (
 		if (!existsSync(resolvedPath) || resolvedPath.endsWith('.d.ts')) return;
 		stats.filesVisited += 1;
 
-		const source = await readFileForAotTransform(resolvedPath, readFile);
+		/* An `.mdx` file is the standalone component it is written as
+		 * (build/mdx.ts), given to the compiler as `<file>.mdx.ts`: the
+		 * name TypeScript tries for `./file.mdx`. */
+		const mdx = resolvedPath.endsWith('.mdx');
+		const sourcePath = mdx ? `${resolvedPath}.ts` : resolvedPath;
+		const source = mdx
+			? await mdxSource(
+					resolvedPath,
+					readFileSync(resolvedPath, 'utf-8'),
+					'angular'
+				)
+			: await readFileForAotTransform(resolvedPath, readFile);
 		svgComponentImportsIn(source).forEach((fileName) =>
 			svgComponentFiles.add(fileName)
 		);
@@ -765,12 +777,12 @@ const precomputeAotResourceTransforms = async (
 			);
 			await Promise.all(layoutPaths.map(transformFile));
 		}
-		if (transformedSource !== source) {
+		if (mdx || transformedSource !== source) {
 			stats.transformedFiles += 1;
-			transformedSources.set(resolvedPath, transformedSource);
+			transformedSources.set(sourcePath, transformedSource);
 		}
 
-		const imports = extractLocalImportSpecifiers(source, resolvedPath);
+		const imports = extractLocalImportSpecifiers(source, sourcePath);
 		await Promise.all(
 			imports.map(async (specifier) => {
 				const resolvedImport = resolveLocalTsImport(
@@ -1028,6 +1040,11 @@ export const compileAngularFiles = async (
 
 		return transformedSources.get(resolvedPath) ?? source;
 	};
+	/* `<file>.mdx.ts` exists only here (an `.mdx` file's component). */
+	const originalFileExists = host.fileExists;
+	host.fileExists = (fileName: string) =>
+		transformedSources.has(resolve(fileName)) ||
+		originalFileExists.call(host, fileName);
 	const originalGetSourceFileForCompile = host.getSourceFile;
 	host.getSourceFile = (
 		fileName: string,
@@ -1098,7 +1115,11 @@ export const compileAngularFiles = async (
 					options,
 					// `import logo from './logo.png'` types as its URL.
 					rootNames: [
-						...inputPaths,
+						...inputPaths.map((inputPath) =>
+							inputPath.endsWith('.mdx')
+								? `${inputPath}.ts`
+								: inputPath
+						),
 						resolveAbsoluteTypeFile('asset-module-shim.d.ts'),
 						...writeSvgComponentDeclarations(svgComponentFiles)
 					]
@@ -1915,7 +1936,7 @@ export const compileAngularFileJIT = async (
 	const tsconfigAliases = readTsconfigPathAliases();
 
 	const resolveJitSourceFile = (candidate: string) => {
-		const candidates = candidate.match(/\.(?:[cm]?[tj]sx?|json)$/)
+		const candidates = candidate.match(/\.(?:[cm]?[tj]sx?|json|mdx)$/)
 			? [candidate]
 			: [
 					`${candidate}.ts`,
@@ -1962,7 +1983,9 @@ export const compileAngularFileJIT = async (
 		// `.ts/.tsx/.js/.jsx` → `.js`. `.json` is preserved
 		// (the angular generated tree mirrors the source layout for
 		// JSON imports so `import x from './x.json'` resolves).
-		const fileBase = basename(sourcePath).replace(/\.[cm]?[tj]sx?$/, '.js');
+		const fileBase = basename(sourcePath)
+			.replace(/\.[cm]?[tj]sx?$/, '.js')
+			.replace(/\.mdx$/, '.mdx.js');
 
 		// In-place output when the source already lives under `outDir`.
 		// Defensive — none of the current entrypoints feed a file from
@@ -2099,12 +2122,20 @@ export const compileAngularFileJIT = async (
 			return;
 		}
 
-		// Only transpile .ts files that exist
+		// Only transpile .ts files that exist. An `.mdx` file is the
+		// component it is written as, under its AOT name (`<file>.mdx.ts`).
+		const mdx = resolved.endsWith('.mdx');
 		let actualPath = resolved;
 		if (!actualPath.endsWith('.ts')) actualPath += '.ts';
-		if (!existsSync(actualPath)) return;
+		if (!existsSync(mdx ? resolved : actualPath)) return;
 
-		const diskSource = await fs.readFile(actualPath, 'utf-8');
+		const diskSource = mdx
+			? await mdxSource(
+					resolved,
+					await fs.readFile(resolved, 'utf-8'),
+					'angular'
+				)
+			: await fs.readFile(actualPath, 'utf-8');
 
 		// Angular HMR Runtime Layer (Level 3) — Inline templateUrl and styleUrls
 		// This resolves external resources at transpile time so Angular JIT
@@ -2175,12 +2206,15 @@ export const compileAngularFileJIT = async (
 			.map((specifier) => {
 				const importedSource = resolveLocalImport(specifier, inputDir);
 				if (!importedSource) return null;
-				const relativeImport = relative(
+				// `x.mdx.js` keeps its `.js`: without it the import names
+				// the `.mdx` file again.
+				const relativeOutput = relative(
 					targetDir,
 					toOutputPath(importedSource)
-				)
-					.replace(/\\/g, '/')
-					.replace(/\.js$/, '');
+				).replace(/\\/g, '/');
+				const relativeImport = importedSource.endsWith('.mdx')
+					? relativeOutput
+					: relativeOutput.replace(/\.js$/, '');
 				const relativeRewrite = relativeImport.startsWith('.')
 					? relativeImport
 					: `./${relativeImport}`;
@@ -2575,10 +2609,9 @@ export const compileAngular = async (
 
 	const compileTasks = entryPoints.map(async (entry) => {
 		const resolvedEntry = resolve(entry);
-		const relativeEntry = relative(outRoot, resolvedEntry).replace(
-			/\.[tj]s$/,
-			'.js'
-		);
+		const relativeEntry = relative(outRoot, resolvedEntry)
+			.replace(/\.[tj]s$/, '.js')
+			.replace(/\.mdx$/, '.mdx.js');
 		const compileEntry = () =>
 			compileAngularFileJIT(
 				resolvedEntry,
@@ -2604,7 +2637,8 @@ export const compileAngular = async (
 		 * Angular compiler's own output, which is keyed on the source. */
 		const fileRoute = fileRouteFor(resolvedEntry);
 		const fileBase =
-			fileRoute?.name ?? basename(resolvedEntry).replace(/\.[tj]s$/, '');
+			fileRoute?.name ??
+			basename(resolvedEntry).replace(/\.(?:[tj]s|mdx)$/, '');
 		const jsName = `${fileBase}.js`;
 		const compiledFallbackPaths = [
 			join(compiledRoot, relativeEntry),

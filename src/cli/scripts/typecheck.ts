@@ -1,3 +1,4 @@
+import { mdxDeclarations, mdxImportsIn } from '../../build/mdxModule';
 import type { SvgFramework } from '../../build/svgComponent';
 import {
 	type SvgComponentDirectories,
@@ -420,16 +421,15 @@ const walkSvgImporters = (
 	});
 };
 
-/** The project's `?component` SVG imports: each file name with the
- *  frameworks of the files importing it. */
-export const collectSvgComponentImports = (
+const collectComponentImports = (
 	dir: string,
 	skipped: ReadonlySet<string>,
-	directories: SvgComponentDirectories
+	directories: SvgComponentDirectories,
+	importsIn: (source: string) => string[]
 ) => {
 	const imports = new Map<string, Set<SvgFramework>>();
 	walkSvgImporters(dir, skipped).forEach((file) => {
-		const fileNames = svgComponentImportsIn(readFileSync(file, 'utf-8'));
+		const fileNames = importsIn(readFileSync(file, 'utf-8'));
 		const framework = svgComponentFrameworkOf(file, directories);
 		if (fileNames.length === 0 || !framework) return;
 		fileNames.forEach((fileName) => {
@@ -442,11 +442,27 @@ export const collectSvgComponentImports = (
 	return imports;
 };
 
+/** The project's `.mdx` imports: each file name with the frameworks of
+ *  the files importing it (build/mdxModule.ts). */
+export const collectMdxImports = (
+	dir: string,
+	skipped: ReadonlySet<string>,
+	directories: SvgComponentDirectories
+) => collectComponentImports(dir, skipped, directories, mdxImportsIn);
+/** The project's `?component` SVG imports: each file name with the
+ *  frameworks of the files importing it. */
+export const collectSvgComponentImports = (
+	dir: string,
+	skipped: ReadonlySet<string>,
+	directories: SvgComponentDirectories
+) => collectComponentImports(dir, skipped, directories, svgComponentImportsIn);
+
 const prepareSvgComponentShim = async (
 	cacheDir: string,
-	imports: ReadonlyMap<string, ReadonlySet<SvgFramework>>
+	imports: ReadonlyMap<string, ReadonlySet<SvgFramework>>,
+	mdxImports: ReadonlyMap<string, ReadonlySet<SvgFramework>> = new Map()
 ) => {
-	if (imports.size === 0) return;
+	if (imports.size === 0 && mdxImports.size === 0) return;
 	await Promise.all(
 		SVG_DECLARATION_TARGETS.map(async (target) => {
 			const shimPath = resolve(
@@ -455,7 +471,12 @@ const prepareSvgComponentShim = async (
 			);
 			await writeIfChanged(
 				shimPath,
-				svgComponentDeclarations(imports, target)
+				[
+					svgComponentDeclarations(imports, target),
+					mdxDeclarations(mdxImports, target)
+				]
+					.filter((part) => part.length > 0)
+					.join('\n')
 			);
 			svgComponentShimPaths.set(target, shimPath);
 		})
@@ -1425,14 +1446,20 @@ export const typecheck = async (configPath?: string) => {
 	const plainCheck = useBunCheck ? buildBunCheck : buildTscCheck;
 	const vueCheck = useBunCheck ? buildVueCheck : buildVueTscCheck;
 	if (hasVue) await prepareVueShim(cacheDir, componentFiles.vue);
+	const componentDirectories: SvgComponentDirectories = {
+		angular: angularDirs[0],
+		react: firstDirectory(targets, 'reactDirectory'),
+		svelte: configuredSvelteDirs[0],
+		vue: firstDirectory(targets, 'vueDirectory')
+	};
 	await prepareSvgComponentShim(
 		cacheDir,
-		collectSvgComponentImports(resolve('.'), scanSkipped, {
-			angular: angularDirs[0],
-			react: firstDirectory(targets, 'reactDirectory'),
-			svelte: configuredSvelteDirs[0],
-			vue: firstDirectory(targets, 'vueDirectory')
-		})
+		collectSvgComponentImports(
+			resolve('.'),
+			scanSkipped,
+			componentDirectories
+		),
+		collectMdxImports(resolve('.'), scanSkipped, componentDirectories)
 	);
 	// The island registries: added to the checkers that see only part of
 	// the project, so the registry they declare reaches them.

@@ -1,3 +1,4 @@
+import { mdxSource } from './mdx';
 import { BASE_36_RADIX } from '../constants';
 import { lowerSvelteRoutePages } from '../svelte/lowerRoutePages';
 import { existsSync } from 'node:fs';
@@ -232,6 +233,9 @@ const resolveSvelte = async (spec: string, from: string) => {
 	}
 
 	const basePath = resolve(dirname(from), spec);
+	// An `.mdx` import is a Svelte component here (build/mdx.ts).
+	if (basePath.endsWith('.mdx'))
+		return (await exists(basePath)) ? basePath : null;
 	const explicit = /\.(svelte|svelte\.(?:ts|js))$/.test(basePath);
 
 	if (!explicit) {
@@ -313,7 +317,12 @@ export const compileSvelte = async (
 		const memoized = cache.get(src);
 		if (memoized) return memoized;
 
-		const onDisk = await file(src).text();
+		/* An `.mdx` page or import is compiled as the Svelte component it
+		 * is written as (build/mdx.ts). */
+		const text = await file(src).text();
+		const onDisk = src.endsWith('.mdx')
+			? await mdxSource(src, text, 'svelte')
+			: text;
 		/* A file route's layouts are wrapped around its markup in the
 		 * SOURCE, before anything else looks at it: Svelte renders from one
 		 * compiled module that both the server and the client load, so
@@ -434,7 +443,7 @@ export const compileSvelte = async (
 			: rawRel;
 		const baseName =
 			fileRoute?.name ??
-			basename(src).replace(/\.svelte(\.(ts|js))?$/, '');
+			basename(src).replace(/\.(?:svelte(\.(ts|js))?|mdx)$/, '');
 
 		const staticImportPaths = Array.from(
 			transpiledServer.matchAll(/from\s+['"]([^'"]+)['"]/g)
@@ -504,7 +513,7 @@ export const compileSvelte = async (
 			if (!childBuilt) continue;
 
 			const origSpec = rawSpec.replace(
-				/\.svelte(?:\.(?:ts|js))?$/,
+				/\.(?:svelte(?:\.(?:ts|js))?|mdx)$/,
 				'.js'
 			);
 			const toServer = relative(ssrOutputDir, childBuilt.ssr).replace(
@@ -576,7 +585,7 @@ export const compileSvelte = async (
 			const compiledJs = compiled.js;
 			let code = scopeClass
 				.apply(compiledJs.code)
-				.replace(/\.svelte(?:\.(?:ts|js))?(['"])/g, '.js$1');
+				.replace(/\.(?:svelte(?:\.(?:ts|js))?|mdx)(['"])/g, '.js$1');
 			// For client dev builds: replace import.meta.hot with our
 			// accept registry so $.hmr() wrapper + accept callback are
 			// both active. This enables component-level HMR swaps.
@@ -629,7 +638,10 @@ export const compileSvelte = async (
 				const resolvedChild =
 					resolvedImports[importPaths.indexOf(spec)];
 				if (!resolvedChild) return '';
-				const jsSpec = spec.replace(/\.svelte(?:\.(?:ts|js))?$/, '.js');
+				const jsSpec = spec.replace(
+					/\.(?:svelte(?:\.(?:ts|js))?|mdx)$/,
+					'.js'
+				);
 				const clientSpec =
 					externalRewrites.get(jsSpec)?.client ?? jsSpec;
 

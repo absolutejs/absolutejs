@@ -21,6 +21,7 @@ import {
 	type RebaseEntry,
 	rebaseImports,
 	svgrImportsAsComponents,
+	usesNextMdx,
 	usesSvgr
 } from './imports';
 import { importsNextModule, rewriteNextSource } from './jsx';
@@ -784,23 +785,33 @@ export const planPagesRouterConversion = ({
 	const moved = new Map(routes.map((route) => [route.source, route.target]));
 	let dataFunctions = 0;
 
-	// Non-script files under pages/ (CSS beside a page) move with it; MDX
-	// pages are a Next plugin's (Nextra, @next/mdx) and stay.
+	// Non-script files under pages/ (CSS beside a page) move with it. An
+	// MDX page under `@next/mdx` is an MDX route here (`.md` too, as
+	// `@next/mdx` reads it); Nextra's are its theme's, and stay.
 	const copies: Record<string, string> = {};
 	const fontFiles: Record<string, string> = {};
 	const pagesDir = join(base, 'pages');
 	const moveBesidePage = (path: string) => {
-		const target = join(base, 'routes', path.slice(pagesDir.length + 1));
+		const target = join(
+			base,
+			'routes',
+			path.slice(pagesDir.length + 1).replace(/\.md$/, '.mdx')
+		);
 		moved.set(path, target);
 		copies[path] = target;
 	};
+	const nextMdx = usesNextMdx(
+		[...files].find(([path]) =>
+			/^next\.config\.(?:[cm]?js|ts)$/.test(path)
+		)?.[1]
+	);
 	for (const path of files.keys()) {
 		if (!path.startsWith(`${pagesDir}/`) || SCRIPT_RE.test(path)) continue;
-		if (/\.mdx?$/.test(path))
+		if (/\.mdx?$/.test(path) && !nextMdx)
 			findings.push({
 				file: path,
 				message:
-					'An MDX page (Nextra or @next/mdx) was not converted; render it from a route with an MDX component.',
+					'An MDX page outside `@next/mdx` (Nextra) was not converted; move it under `routes/` as an `.mdx` route.',
 				severity: 'manual'
 			});
 		else moveBesidePage(path);
@@ -1070,7 +1081,8 @@ const convertPackageJson = (
 	pkgText: string,
 	elysiaVersion: string,
 	frameworkVersion: string,
-	findings: NextFinding[]
+	findings: NextFinding[],
+	mdx = false
 ) => {
 	const pkg: Record<string, Record<string, string> | undefined> =
 		JSON.parse(pkgText);
@@ -1085,6 +1097,9 @@ const convertPackageJson = (
 			if (NEXT_PACKAGES.test(name)) Reflect.deleteProperty(group, name);
 	dependencies['@absolutejs/absolute'] = frameworkVersion;
 	dependencies.elysia = elysiaVersion;
+	// MDX files compile with the project's own @mdx-js/mdx.
+	if (mdx && !dependencies['@mdx-js/mdx'])
+		devDependencies['@mdx-js/mdx'] = '^3.1.0';
 	// React 19: `<title>`/`<meta>`/`<link>` hoisting replaces next/head.
 	for (const name of ['react', 'react-dom']) dependencies[name] = '^19.2.0';
 	for (const name of ['@types/react', '@types/react-dom']) {
@@ -1195,7 +1210,14 @@ export const projectFiles = ({
 			pkgText,
 			elysiaVersion,
 			frameworkVersion,
-			findings
+			findings,
+			[...files].some(
+				([path, text]) =>
+					(path.endsWith('.mdx') &&
+						!path.includes('node_modules/')) ||
+					(/^next\.config\.(?:[cm]?js|ts)$/.test(path) &&
+						usesNextMdx(text))
+			)
 		);
 
 	const tsconfigText = files.get('tsconfig.json');

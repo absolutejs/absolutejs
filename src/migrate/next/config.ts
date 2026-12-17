@@ -283,12 +283,41 @@ const UNSUPPORTED: Record<string, string> = {
 		'a webpack customization; Bun builds the app, so redo it as a Bun plugin if it is still needed.'
 };
 
+/* Page extensions a route already has: scripts, and MDX (`@next/mdx`). */
+const ROUTE_EXTENSIONS = new Set(['js', 'jsx', 'md', 'mdx', 'ts', 'tsx']);
+
+/* `pageExtensions` adding only MDX, and `experimental: { mdxRs }`, are
+ * what `@next/mdx` needs; an `.mdx` route needs neither. */
+const onlyEnablesMdx = (
+	key: string,
+	property: TypeScript.ObjectLiteralElementLike
+) => {
+	if (!ts.isPropertyAssignment(property)) return false;
+	const value = literalValue(property.initializer);
+	if (key === 'pageExtensions')
+		return (
+			Array.isArray(value) &&
+			value.every((extension) => ROUTE_EXTENSIONS.has(String(extension)))
+		);
+
+	return (
+		key === 'experimental' &&
+		ts.isObjectLiteralExpression(property.initializer) &&
+		property.initializer.properties.length > 0 &&
+		property.initializer.properties.every(
+			(flag) =>
+				flag.name?.getText().replace(/^['"]|['"]$/g, '') === 'mdxRs'
+		)
+	);
+};
+
 const convertProperty = (
 	key: string,
 	property: TypeScript.ObjectLiteralElementLike,
 	unconverted: Unconverted
 ) => {
 	if (isRuleKey(key)) return convertRules(key, property, unconverted);
+	if (onlyEnablesMdx(key, property)) return undefined;
 	if (key === 'images' && ts.isPropertyAssignment(property))
 		return convertImages(property, unconverted);
 	unconverted(key, UNSUPPORTED[key] ?? 'no counterpart; review it.');

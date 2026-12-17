@@ -828,6 +828,21 @@ export const queueFileChange = async (
 	// that rebuild reads as already seen here, and the server kept the first
 	// save's version until the next edit. The hot runtime skips a source it
 	// already applied, so the repeated events of one save cost a file read.
+	// A React `.mdx` page or component the server has imported: the hot
+	// runtime manages JavaScript and TypeScript modules only, so the server
+	// restarts to render the edit (the browser reloads with it).
+	if (
+		framework === 'react' &&
+		filePath.endsWith('.mdx') &&
+		hasFileChanged(filePath, currentHash, state.fileHashes) &&
+		changeNeedsRestart(resolvePath(filePath))
+	) {
+		state.fileHashes.set(normalizePath(filePath), currentHash);
+		console.log(`[abs:restart] ${resolvePath(filePath)}`);
+
+		return;
+	}
+
 	if (framework === 'react' && globalThis.__absoluteBackendHmr === true)
 		void applyBackendEdit(resolvePath(filePath)).catch((error: unknown) =>
 			console.error('[hmr] server update for a React file failed:', error)
@@ -5629,11 +5644,16 @@ const performFullRebuild = async (
 	// are built only by the full build, so the framework fast paths cannot
 	// handle the batch. Leaving `allHandled` true here skipped the build
 	// entirely and kept serving the old island bundle.
+	// An `.mdx` file is compiled into its framework's component by the
+	// build (build/mdx.ts); no fast path swaps one in place, so an edit
+	// takes the build and the page reloads (below).
+	const mdxEdits = files.filter((file) => file.endsWith('.mdx'));
 	let allHandled =
 		!onDemandPage &&
 		files.length > 0 &&
 		hasManifest &&
-		!hasIslandSourceChanges;
+		!hasIslandSourceChanges &&
+		mdxEdits.length === 0;
 
 	if (allHandled) {
 		allHandled = await runFrameworkFastPaths(
@@ -5892,6 +5912,24 @@ const performFullRebuild = async (
 			manifest,
 			duration
 		);
+	}
+
+	const [mdxEdit] = mdxEdits;
+	if (mdxEdit) {
+		logHmrUpdate(
+			mdxEdit,
+			detectFramework(mdxEdit, state.resolvedPaths),
+			duration
+		);
+		broadcastToClients(state, {
+			data: {
+				framework: detectFramework(mdxEdit, state.resolvedPaths),
+				manifest,
+				serverDuration: duration,
+				sourceFile: resolvePath(mdxEdit)
+			},
+			type: 'full-reload'
+		});
 	}
 
 	broadcastFrameworkUpdates(

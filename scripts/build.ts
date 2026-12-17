@@ -269,7 +269,9 @@ const EXTERNALS = [
 	// Optional database drivers `absolute db` loads only for SQL Server
 	// and remote libSQL/Turso; they must resolve from the user's project.
 	'@libsql/client',
-	'mssql'
+	'mssql',
+	// Optional: MDX files compile with the project's own copy.
+	'@mdx-js/mdx'
 ];
 
 /* The config server bundles React (for SSR) so it works even in
@@ -555,6 +557,9 @@ const build = async () => {
 	const serverBootstrapBuild = await Bun.build({
 		define: RUNTIME_NODE_ENV_DEFINE,
 		entrypoints: ['src/dev/serverBootstrap.ts'],
+		// The asset plugin it installs loads the framework compilers (an
+		// MDX file or an SVG component); they resolve from the project.
+		external: EXTERNALS,
 		outdir: join(DIST, 'dev'),
 		target: 'bun'
 	});
