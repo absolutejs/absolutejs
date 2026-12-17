@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Check deployment probes, artifact integrity, migration status and rollback readiness with Doctor 0.27 and Deploy 0.35."
+				}
+			],
+			"date": "2026-12-17",
+			"version": "0.20.0-beta.544"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Check messaging delivery, push retry safety and notification storage with Doctor 0.26."
 				}
 			],

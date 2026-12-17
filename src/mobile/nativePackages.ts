@@ -6,7 +6,7 @@ export const ABSOLUTE_CAPACITOR_DEVICES_VERSION = '0.8.2';
 export const ABSOLUTE_CAPACITOR_SYNC_VERSION = '0.9.5';
 // The registry `absolute mobile` writes and an app's own release modules must
 // agree on one record format, so the CLI installs exactly the framework's pin.
-export const ABSOLUTE_DEPLOY_VERSION = '0.34.2';
+export const ABSOLUTE_DEPLOY_VERSION = '0.35.0';
 export const ABSOLUTE_DEVICES_VERSION = '0.7.2';
 export const ABSOLUTE_EXPO_DEVICES_VERSION = '0.0.13';
 export const ABSOLUTE_NATIVE_EXACT_PACKAGES = new Set([
