@@ -326,10 +326,14 @@ describe('a Vue component created while dev runs', () => {
 
 			// A fresh load: the server HTML carries the new component and its
 			// scoped styles (the CSS pipeline writes rgb(1, 2, 3) as #010203).
+			// The SSR bundle rebuild is debounced and, with the suite's other
+			// shards running, can take well past 20s; the state awaited is
+			// final, not timed.
 			const html = await waitFor(
 				() => pageHtml(path),
 				(body) =>
-					body.includes('NEW_BUTTON') && body.includes('#010203')
+					body.includes('NEW_BUTTON') && body.includes('#010203'),
+				60_000
 			);
 			expect(html).toContain('NEW_BUTTON');
 			expect(html).toContain('#010203');
