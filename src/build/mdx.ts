@@ -109,7 +109,7 @@ const PROPERTY_ATTRIBUTES: Record<string, string> = {
 	htmlFor: 'for',
 	httpEquiv: 'http-equiv'
 };
-const LAYOUT = '__MDXLayout';
+const LAYOUT = 'MDXLayout';
 
 /** An MDX file this compiler cannot write for a framework, naming it. */
 export class MdxError extends Error {
@@ -1136,7 +1136,7 @@ const readMapping = (file: string) => {
 		const value = mappedValue(property);
 		const from = value ? imported.get(value) : undefined;
 		if (!key || !value || !from) return;
-		const local = `__MDX_${key.replace(/\W/g, '_')}`;
+		const local = `MDX_${key.replace(/\W/g, '_')}`;
 		mapping.imports.set(local, {
 			from: rebaseSpecifier(from.from, mappingFile, file),
 			imported: from.imported
@@ -1318,7 +1318,7 @@ const vueSource = (parsed: Parsed, file: string) => {
  * (`<div {...attrs}>`): Angular templates have no spread. */
 const ATTRS_DIRECTIVE = [
 	"@__MdxDirective({ selector: '[mdxAttrs]', standalone: true })",
-	'class MdxAttrs implements __MdxOnChanges {',
+	'export class MdxAttrs implements __MdxOnChanges {',
 	'\t@__MdxInput() mdxAttrs: unknown[] = [];',
 	'\tprivate readonly element = __mdxInject(__MdxElementRef);',
 	'\tprivate readonly renderer = __mdxInject(__MdxRenderer2);',

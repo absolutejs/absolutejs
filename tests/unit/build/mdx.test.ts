@@ -260,11 +260,9 @@ describe('an MDX layout (`export default`)', () => {
 			"export { Frame as default } from './frame';\n\n# Hello\n",
 			'angular'
 		);
-		expect(out).toContain(
-			'import { Frame as __MDXLayout } from "./frame";'
-		);
+		expect(out).toContain('import { Frame as MDXLayout } from "./frame";');
 		expect(out).toContain('<app-frame><h1>Hello</h1></app-frame>');
-		expect(out).toContain('imports: [__MDXLayout]');
+		expect(out).toContain('imports: [MDXLayout]');
 	});
 
 	test('a layout written inside the MDX is refused outside React', async () => {
@@ -291,11 +289,14 @@ describe('mdx-components.ts', () => {
 			'# Title {props.n}\n\nText\n',
 			'svelte'
 		);
-		expect(out).toContain('import __MDX_h1 from "../Heading.svelte";');
-		expect(out).toContain('import __MDX_wrapper from "../Shell.svelte";');
+		expect(out).toContain('import MDX_h1 from "../Heading.svelte";');
+		expect(out).toContain('import MDX_wrapper from "../Shell.svelte";');
 		expect(out).toContain(
-			'<__MDX_wrapper {...props}><__MDX_h1>Title {props.n}</__MDX_h1>'
+			'<MDX_wrapper {...props}><MDX_h1>Title {props.n}</MDX_h1>'
 		);
+		expect(() =>
+			compileSvelte(out, { filename: 'post.svelte', generate: 'server' })
+		).not.toThrow();
 	});
 });
 

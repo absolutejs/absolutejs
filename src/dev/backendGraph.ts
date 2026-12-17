@@ -54,9 +54,16 @@ export const isProjectModule = (path: string, root = process.cwd()) =>
 	!VENDORED.test(path) &&
 	resolve(path).startsWith(resolve(root));
 
+/* A runtime plugin can resolve to a path with a query (an `.mdx` import is
+ * `page.mdx?mdx=react&v=…`): the edge is to the file. */
 const resolveImport = (specifier: string, fromFile: string) => {
 	try {
-		return realPath(Bun.resolveSync(specifier, dirname(fromFile)));
+		const [resolved = ''] = Bun.resolveSync(
+			specifier,
+			dirname(fromFile)
+		).split('?');
+
+		return realPath(resolved);
 	} catch {
 		return undefined;
 	}
