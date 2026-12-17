@@ -9,11 +9,11 @@
         "@absolutejs/auth": ">=0.101.0 <1",
         "@absolutejs/beacon": "^0.7.0-beta.42",
         "@absolutejs/bvm": "^0.1.1",
-        "@absolutejs/compute": "0.12.0",
+        "@absolutejs/compute": "0.12.2",
         "@absolutejs/deploy": "0.34.2",
         "@absolutejs/devices": "0.7.2",
         "@absolutejs/devices-capacitor": "0.8.2",
-        "@absolutejs/doctor": "0.19.0",
+        "@absolutejs/doctor": "0.20.0",
         "@absolutejs/http": "0.0.2",
         "@absolutejs/pwa": "^0.18.2",
         "@absolutejs/vue-check": ">=0.4.0 <0.5.0",
@@ -421,7 +421,7 @@
 
     "@absolutejs/changelog": ["@absolutejs/changelog@0.10.3", "", { "dependencies": { "typescript": "^5.8.3" }, "bin": { "absolute-changelog": "dist/cli.js" } }, "sha512-gmDppNrcxGyyymcGBQ4odDmL3vYxGTlRposTprIe4T8fjJ+PHL6YGr0USeB21wdrYPCReC+DC2RfQU/eb2QMmQ=="],
 
-    "@absolutejs/compute": ["@absolutejs/compute@0.12.0", "", { "peerDependencies": { "elysia": "^2.0.0-rc.0" }, "optionalPeers": ["elysia"], "bin": { "absolute-compute": "dist/cli.js" } }, "sha512-PlmpuO5toB5T+yd1qTOR0HlFCYVazjrdcunDQK/Cqj1ZIhhTSD0VlpbNkqOluvdITJuA0SjJnVRmFPDC0v6rDA=="],
+    "@absolutejs/compute": ["@absolutejs/compute@0.12.2", "", { "peerDependencies": { "elysia": "^2.0.0-rc.0" }, "optionalPeers": ["elysia"], "bin": { "absolute-compute": "dist/cli.js" } }, "sha512-i6rhbASMyJJSxRRMcNe4Sou3BBDpKf9l4+kqGOufihNjjN1MsFhOBcjU+11iOOptP0/AJVy6QQvrJatXG8MW6g=="],
 
     "@absolutejs/deploy": ["@absolutejs/deploy@0.34.2", "", { "dependencies": { "google-auth-library": "10.9.0" } }, "sha512-SQOEAGDA3qwyBOPj2b1pT7ehYNYasSLa77D9Ag2huOfWx4z7Ejg94gEkSHCq/FC7YfAWm5kjxEg6ObEKSEcxGQ=="],
 
@@ -433,7 +433,7 @@
 
     "@absolutejs/dispatch": ["@absolutejs/dispatch@0.9.5", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@absolutejs/reliability": "^0.1.2", "@absolutejs/telemetry": "^0.4.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/audit": ">=0.0.1 <0.3.0" }, "optionalPeers": ["@absolutejs/audit"] }, "sha512-C6L5wgf5+yYE4tMYBsTIG6wp7vDZhpljMf0udltcoOFR89gZ+/70MEcpB+RkqjWTmbhflUMld177fDz+8HsfBw=="],
 
-    "@absolutejs/doctor": ["@absolutejs/doctor@0.19.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@babel/parser": "7.29.20", "@babel/traverse": "7.29.20", "jsonc-parser": "3.3.1", "semver": "^7", "typebox": "^1.4.8" }, "bin": { "absolute-doctor": "dist/cli.js" } }, "sha512-S6nv4nLkcsJSGuUA4eSRQ79Z9SvOhzAs0gjlgsUmMNaIrDjAi8BVWpZ0q9eYckgwrhWLkv5kBUQ5yU7Q8A9lPw=="],
+    "@absolutejs/doctor": ["@absolutejs/doctor@0.20.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@babel/parser": "7.29.20", "@babel/traverse": "7.29.20", "jsonc-parser": "3.3.1", "semver": "^7", "typebox": "^1.4.8" }, "bin": { "absolute-doctor": "dist/cli.js" } }, "sha512-ghc86Dwc/2q4a1JjPF+dVj8UzYFHHwfVNGII6MbUMNcolqsCnvsflRXJS2DYHPJQJp8r3UNn3mHBOFlGMbv8jw=="],
 
     "@absolutejs/fixture-capacitor-android-authenticated-release": ["@absolutejs/fixture-capacitor-android-authenticated-release@workspace:tests/fixtures/capacitor-android-authenticated-release"],
 
