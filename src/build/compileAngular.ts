@@ -2206,12 +2206,15 @@ export const compileAngularFileJIT = async (
 			.map((specifier) => {
 				const importedSource = resolveLocalImport(specifier, inputDir);
 				if (!importedSource) return null;
-				const relativeImport = relative(
+				// `x.mdx.js` keeps its `.js`: without it the import names
+				// the `.mdx` file again.
+				const relativeOutput = relative(
 					targetDir,
 					toOutputPath(importedSource)
-				)
-					.replace(/\\/g, '/')
-					.replace(/\.js$/, '');
+				).replace(/\\/g, '/');
+				const relativeImport = importedSource.endsWith('.mdx')
+					? relativeOutput
+					: relativeOutput.replace(/\.js$/, '');
 				const relativeRewrite = relativeImport.startsWith('.')
 					? relativeImport
 					: `./${relativeImport}`;

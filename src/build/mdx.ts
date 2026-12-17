@@ -176,8 +176,10 @@ const parseMdx = async (file: string, text: string): Promise<Parsed> => {
 	const { createProcessor } = await loadMdx();
 	const source = withFrontmatterExport(text);
 	let tree: unknown;
+	// A copy: compiling goes on to turn the expressions' JSX into calls,
+	// in place, and an expression with JSX must still read as one here.
 	const capture = () => (root: unknown) => {
-		tree = root;
+		tree = structuredClone(root);
 	};
 	const processor = createProcessor({ rehypePlugins: [capture] });
 	await processor.process({ path: file, value: source });
