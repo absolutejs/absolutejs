@@ -18,8 +18,9 @@ import { ensureDistBuild } from '../../helpers/ensureDistBuild';
  * metadata (its `<logo-svg>` selector) the Angular checker reads. One
  * file imported from all four passes every checker; a wrong use in each
  * framework is reported by that framework's checker, the shared file's
- * props in a Vue template included. The fixture lives in the OS temp
- * directory. */
+ * props in a Vue template included. An `.mdx` file imported from each
+ * framework is typed the same way (Angular's as `<message-mdx>`), with its
+ * `frontmatter`. The fixture lives in the OS temp directory. */
 
 const repoRoot = resolve(import.meta.dir, '..', '..', '..');
 const CLI_PATH = join(repoRoot, 'src', 'cli', 'index.ts');
@@ -59,19 +60,19 @@ const write = (path: string, contents: string) =>
 const writeSources = async (broken: boolean) => {
 	await write(
 		'src/react/pages/Home.tsx',
-		`import Logo from '../../assets/logo.svg?component';\n\nexport const Home = () => <Logo className="logo" viewBox=${broken ? '{10}' : '"0 0 10 10"'} />;\n`
+		`import Logo from '../../assets/logo.svg?component';\nimport Message, { frontmatter } from '../../content/message.mdx';\n\nexport const Home = () => <><Logo className="logo" viewBox=${broken ? '{10}' : '"0 0 10 10"'} /><Message /><p>{String(frontmatter.title)}</p></>;\n`
 	);
 	await write(
 		'src/svelte/pages/Pricing.svelte',
-		`<script lang="ts">\n\timport Logo from '../../assets/logo.svg?component';\n</script>\n\n<Logo class="logo" viewBox={${broken ? '10' : "'0 0 10 10'"}} />\n`
+		`<script lang="ts">\n\timport Logo from '../../assets/logo.svg?component';\n\timport Message from '../../content/message.mdx';\n</script>\n\n<Logo class="logo" viewBox={${broken ? '10' : "'0 0 10 10'"}} />\n<Message />\n`
 	);
 	await write(
 		'src/vue/pages/About.vue',
-		`<script setup lang="ts">\nimport Logo from '../../assets/logo.svg?component';\nimport Mark from '../../assets/mark.svg?component';\n</script>\n\n<template>\n\t<Logo class="logo" :viewBox="${broken ? '10' : "'0 0 10 10'"}" />\n\t<Mark class="mark" />\n</template>\n`
+		`<script setup lang="ts">\nimport Logo from '../../assets/logo.svg?component';\nimport Mark from '../../assets/mark.svg?component';\nimport Message from '../../content/message.mdx';\n</script>\n\n<template>\n\t<Logo class="logo" :viewBox="${broken ? '10' : "'0 0 10 10'"}" />\n\t<Mark class="mark" />\n\t<Message />\n</template>\n`
 	);
 	await write(
 		'src/angular/pages/home.component.ts',
-		`import { Component } from '@angular/core';\nimport Logo from '../../assets/logo.svg?component';\n\n@Component({\n\timports: [Logo],\n\tselector: 'app-home',\n\tstandalone: true,\n\ttemplate: '<logo-svg${broken ? ' [size]="3"' : ''}></logo-svg>'\n})\nexport class HomeComponent {}\n`
+		`import { Component } from '@angular/core';\nimport Logo from '../../assets/logo.svg?component';\nimport Message from '../../content/message.mdx';\n\n@Component({\n\timports: [Logo, Message],\n\tselector: 'app-home',\n\tstandalone: true,\n\ttemplate: '<logo-svg${broken ? ' [size]="3"' : ''}></logo-svg><message-mdx${broken ? ' [tone]="3"' : ''}></message-mdx>'\n})\nexport class HomeComponent {}\n`
 	);
 };
 
@@ -166,6 +167,8 @@ beforeAll(async () => {
 		'assets/logo.svg',
 		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>\n'
 	);
+	await mkdir(join(projectRoot, 'content'), { recursive: true });
+	await write('content/message.mdx', '---\ntitle: Hi\n---\n\n# Hello\n');
 	await write(
 		'assets/mark.svg',
 		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle r="5"/></svg>\n'
@@ -206,6 +209,8 @@ describe('absolute typecheck: an SVG imported as a component', () => {
 		const angular = reported.get(ANGULAR) ?? '';
 		expect(angular).toContain('home.component.ts');
 		expect(angular).toContain("'size'");
+		// An imported `.mdx` is a component with no inputs to Angular.
+		expect(angular).toContain("'tone'");
 		expect(angular).not.toContain("'logo-svg' is not a known element");
 	}, 300_000);
 });

@@ -183,6 +183,10 @@ export const svgrImportsAsComponents = (text: string) =>
 			(_match, lead: string, quote: string, specifier: string) =>
 				`${lead}${quote}${specifier}?component${quote}`
 		);
+/** `next.config` serves MDX pages through `@next/mdx`. */
+export const usesNextMdx = (configText: string | undefined) =>
+	configText !== undefined && /@next\/mdx/.test(configText);
+
 /** `next.config` hands `.svg` imports to `@svgr`. */
 export const usesSvgr = (configText: string | undefined) =>
 	configText !== undefined && /@svgr\/webpack|\bsvgr\b/.test(configText);

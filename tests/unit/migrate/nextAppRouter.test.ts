@@ -496,3 +496,39 @@ export default function Home() { return <main><Counter /></main>; }
 		).toBe(true);
 	});
 });
+
+describe('App Router MDX', () => {
+	test('page.mdx is the folder’s MDX route, and an imported .mdx is private content', () => {
+		const result = plan({
+			'app/blog/hello-world/page.mdx': '# Hello World\n',
+			'app/layout.tsx':
+				'export default function RootLayout({ children }) { return <html><body>{children}</body></html>; }\n',
+			'app/message.mdx': '# MDX\n',
+			'app/page.tsx':
+				'import Content from "./message.mdx";\n\nexport default function Home() { return <Content />; }\n',
+			'next.config.js':
+				'const withMDX = require("@next/mdx")();\nmodule.exports = withMDX({ pageExtensions: ["ts", "tsx", "mdx"], experimental: { mdxRs: true } });\n',
+			'package.json':
+				'{ "dependencies": { "next": "16.0.0", "@next/mdx": "16.0.0" } }'
+		});
+		const copies = Object.entries(result.copies);
+		expect(copies).toContainEqual([
+			'app/blog/hello-world/page.mdx',
+			'routes/blog/hello-world/index.mdx'
+		]);
+		expect(copies).toContainEqual([
+			'app/message.mdx',
+			'routes/_message.mdx'
+		]);
+		expect(result.writes['routes/index.tsx'] ?? '').toContain(
+			'"./_message.mdx"'
+		);
+		expect(result.writes['package.json'] ?? '').toContain('"@mdx-js/mdx"');
+		// The config only enabled MDX: nothing in it is left to do.
+		expect(
+			result.findings.filter(
+				(finding) => finding.file === 'next.config.js'
+			)
+		).toEqual([]);
+	});
+});

@@ -82,21 +82,22 @@ const DEFAULT_DIRECTORY = 'routes';
 const DEFAULT_OUTPUT = join('src', 'routes.gen.ts');
 const HASH_LENGTH = 6;
 const HASH_RADIX = 36;
+/* An `.mdx` route is a page of its folder's framework (build/mdx.ts). */
 const PAGE_GLOBS: Record<FileRouteFramework, string> = {
-	angular: '**/*.ts',
+	angular: '**/*.{ts,mdx}',
 	html: '**/*.html',
 	htmx: '**/*.html',
-	react: '**/*.{tsx,jsx}',
-	svelte: '**/*.svelte',
-	vue: '**/*.vue'
+	react: '**/*.{tsx,jsx,mdx}',
+	svelte: '**/*.{svelte,mdx}',
+	vue: '**/*.{vue,mdx}'
 };
 const PAGE_EXTENSIONS: Record<FileRouteFramework, readonly string[]> = {
-	angular: ['.ts'],
+	angular: ['.ts', '.mdx'],
 	html: ['.html'],
 	htmx: ['.html'],
-	react: ['.tsx', '.jsx'],
-	svelte: ['.svelte'],
-	vue: ['.vue']
+	react: ['.tsx', '.jsx', '.mdx'],
+	svelte: ['.svelte', '.mdx'],
+	vue: ['.vue', '.mdx']
 };
 /* `.tsx`/`.jsx` for a server module that renders JSX itself (a
    converted Next `getStaticProps` that prefetches a component's data). */
@@ -259,7 +260,10 @@ export const layoutScopeFor = (root: FileRouteRoot, layoutPath: string) => {
 
 export const layoutsFor = (root: FileRouteRoot, relativePath: string) => {
 	const segments = relativePath.split('/').slice(0, -1);
-	const extensions = PAGE_EXTENSIONS[root.framework];
+	// A layout wraps its pages' content, which MDX has no way to place.
+	const extensions = PAGE_EXTENSIONS[root.framework].filter(
+		(extension) => extension !== '.mdx'
+	);
 	const chain: string[] = [];
 	for (let depth = 0; depth <= segments.length; depth += 1) {
 		const dir = join(root.dir, ...segments.slice(0, depth));
@@ -790,7 +794,8 @@ const importSpecifier = (outputDir: string, target: string) => {
 	const extension = extname(target);
 	// An SFC's extension is part of its module specifier; a `.tsx`/`.jsx`
 	// route is imported without one.
-	const keepsExtension = extension === '.svelte' || extension === '.vue';
+	const keepsExtension =
+		extension === '.svelte' || extension === '.vue' || extension === '.mdx';
 	const withoutExtension = keepsExtension
 		? target
 		: target.slice(0, target.length - extension.length);

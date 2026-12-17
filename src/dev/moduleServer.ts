@@ -1,3 +1,4 @@
+import { mdxFrameworkOf, mdxModule } from '../build/mdxModule';
 import {
 	ASSET_URL_EXTENSIONS,
 	ASSET_URL_FILTER,
@@ -2156,6 +2157,29 @@ export const createModuleServer = (config: ModuleServerConfig) => {
 					)
 				)
 			);
+
+		// An `.mdx` file: the component it is for its framework
+		// (build/mdxModule.ts), its imports served like any module's.
+		if (ext === '.mdx' && existsSync(filePath))
+			try {
+				const { contents } = await mdxModule(
+					filePath,
+					mdxFrameworkOf(filePath, filePath, svgComponentDirectories),
+					false
+				);
+				transformErrors.delete(resolve(filePath));
+
+				return jsResponse(
+					rewriteImports(contents, filePath, projectRoot, rewriter)
+				);
+			} catch (err) {
+				transformErrors.set(
+					resolve(filePath),
+					describeTransformError(err)
+				);
+
+				return transformErrorResponse(err);
+			}
 
 		try {
 			const response = await transformAndCache(
