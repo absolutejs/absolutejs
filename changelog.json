@@ -5,6 +5,21 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Check Voice adapters, session wiring, audio formats and readiness with Doctor 0.25."
+				},
+				{
+					"detail": "What MDX writes in JSX now works in Svelte, Vue and Angular as in React. An `export default` layout wraps the content: a Svelte snippet, a Vue slot, or Angular content projection. JSX inside an expression becomes Vue render calls, in any shape. In Svelte and Angular it becomes control flow: `cond && <X />` an if, a ternary an if/else, and `list.map((item) => <li key={item.id} />)` an each/for that tracks the key. A shape with no template counterpart is refused, with the file named. In Angular, a spread on an element goes through a small attribute directive, and a spread on a component goes through `ngComponentOutlet` inputs. A library component's selector is read from its compiled code (`button[mat-button]` included), so it takes children like your own components. An `mdx-components.ts` in a framework's directory maps markdown's elements (and a `wrapper`) to that framework's components, as `mdx-components.tsx` does for React. Under `absolute dev`, saving a React `.mdx` the server imported no longer restarts the server: the modules importing it re-run, and the page reloads.",
+					"kind": "added",
+					"summary": "MDX layouts, JSX in expressions, spreads and mapped elements in every framework; React MDX edits hot-swap"
+				}
+			],
+			"date": "2026-12-17",
+			"version": "0.20.0-beta.542"
+		},
+		{
+			"changes": [
+				{
 					"detail": "An `.mdx` file is a page or a component in React, Svelte, Vue and Angular, under `absolute dev` and in production. It works in `pages` directories and file routes (`routes/guide.mdx` serves `/guide`), and as an import: `import Message from './message.mdx'` is a component of the importing file's framework. It is compiled for that framework, from one parse with `@mdx-js/mdx` (an optional peer dependency): React's own MDX component, with `mdx-components.tsx` mapping tags, or a Svelte component, a Vue component, or a standalone Angular component, written `<message-mdx>`, whose components are written by their selectors. Front matter is exported as `frontmatter`; the page's props are `props`. Under `absolute dev`, saving an `.mdx` file rebuilds it and reloads the page; a React `.mdx` the server imported restarts the server first. JSX inside an expression and an `export default` layout are React-only and are refused elsewhere, with the file named. `absolute typecheck` types each `.mdx` import for its framework, and `absolute migrate` turns a Next app's `@next/mdx` pages (`pages/*.mdx`, `app/**/page.mdx`) into MDX routes and adds `@mdx-js/mdx`.",
 					"kind": "added",
 					"summary": "MDX pages and imports in every framework"
