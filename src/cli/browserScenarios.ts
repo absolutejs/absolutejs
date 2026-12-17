@@ -3,6 +3,7 @@ import { isRecord, getRecord } from './config/guards';
 
 export type BrowserStep = { navigate: URL; arrived?: string };
 export type BrowserJourney = {
+	probeObservability?: boolean;
 	name?: string;
 	url: URL;
 	ready?: string;

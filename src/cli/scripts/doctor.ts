@@ -628,6 +628,8 @@ const doctor = async (args: string[]) => {
 	const framework = options.includeFramework
 		? await frameworkReport(options, repairs)
 		: null;
+	if (plans && probe?.probeObservability && plans[0])
+		plans[0].probeObservability = true;
 	if (plans && framework)
 		framework.checks.push(...(await runBrowserJourneys(plans)));
 	else if (probe && framework)

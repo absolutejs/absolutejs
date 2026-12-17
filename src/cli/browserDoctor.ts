@@ -15,7 +15,9 @@ import {
 	type BrowserJourney
 } from './browserScenarios';
 
+import { probeObservability } from './observabilityProbe';
 type Probe = {
+	probeObservability?: boolean;
 	scenarios?: string[];
 	url: URL;
 	ready?: string;
@@ -42,6 +44,10 @@ const validUrl = (value: string) => {
 export const browserArgs = (args: string[]) => {
 	const rest: string[] = [];
 	const scenarios: string[] = [];
+	const probeFlag = '--probe-observability';
+	const live = args.includes(probeFlag);
+	if (live && args.indexOf(probeFlag) !== args.lastIndexOf(probeFlag))
+		throw new DoctorError('Supply --probe-observability once.');
 	const values = new Map<string, string>();
 	const take = (flag: string, value: string | undefined) => {
 		if (values.has(flag) || !value?.trim() || value.startsWith('-'))
@@ -52,11 +58,12 @@ export const browserArgs = (args: string[]) => {
 	};
 	for (let index = 0; index < args.length; index++) {
 		const flag = args[index] ?? '';
+		if (flag === probeFlag) continue;
 		if (flag === '--scenario') scenarios.push(args[++index] ?? '');
 		else if (!flags.has(flag)) rest.push(flag);
 		else take(flag, args[++index]);
 	}
-	if (!values.size && !scenarios.length)
+	if (!live && !values.size && !scenarios.length)
 		return { options: parseDoctorArgs(args, 'framework') };
 	const target = values.get('--browser');
 	if (!target)
@@ -69,6 +76,15 @@ export const browserArgs = (args: string[]) => {
 			'Browser diagnostics require a read-only framework scan.'
 		);
 	const url = validUrl(target);
+	if (
+		live &&
+		(!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
+			scenarios.length > 1 ||
+			scenarios.includes('all'))
+	)
+		throw new DoctorError(
+			'Use --probe-observability only on a loopback test app with at most one named scenario. It submits a synthetic error and replay.'
+		);
 	if (
 		scenarios.length &&
 		(values.size !== 1 ||
@@ -85,6 +101,7 @@ export const browserArgs = (args: string[]) => {
 		throw new DoctorError('Use --arrived with --navigate.');
 	const navigate = path ? browserPath(url, path, url) : undefined;
 	const probe: Probe = {
+		...(live ? { probeObservability: true } : {}),
 		...(scenarios.length ? { scenarios } : {}),
 		url,
 		...(navigate ? { navigate } : {}),
@@ -327,6 +344,13 @@ const inspect = async (page: Page, probe: BrowserJourney) => {
 		// eslint-disable-next-line no-await-in-loop -- Each link depends on the previous page.
 		checks.push(...(await follow(step, ++number)));
 	}
+	if (
+		probe.probeObservability &&
+		checks.every((entry) => entry.status === 'ok') &&
+		collect().every((entry) => entry.status === 'ok')
+	) {
+		checks.push(await probeObservability(page, probe.url));
+	}
 	if (!probe.name) checks.push(...collect());
 
 	return checks;
@@ -368,6 +392,7 @@ export const browserChecks = (probe: Probe) =>
 	runBrowserJourneys([
 		{
 			url: probe.url,
+			...(probe.probeObservability ? { probeObservability: true } : {}),
 			...(probe.ready ? { ready: probe.ready } : {}),
 			steps: probe.navigate
 				? [

@@ -120,3 +120,22 @@ test('validates all scenarios and paths before starting a browser', () => {
 	])
 		expect(() => browserArgs(args)).toThrow();
 });
+
+test('live reports require opt-in on a single local scenario', () => {
+	const flag = '--probe-observability';
+	expect(
+		browserArgs(['--browser', target, '--scenario', 'observability']).probe
+			?.probeObservability
+	).toBeUndefined();
+	expect(
+		browserArgs(['--browser', target, flag]).probe?.probeObservability
+	).toBe(true);
+	for (const args of [
+		[flag],
+		['--browser', 'https://example.com', flag],
+		['--browser', target, flag, '--scenario', 'all'],
+		['--browser', target, flag, flag],
+		['--browser', target, flag, '--scenario', 'a', '--scenario', 'b']
+	])
+		expect(() => browserArgs(args)).toThrow();
+});
