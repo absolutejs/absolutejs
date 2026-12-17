@@ -30,7 +30,10 @@ import { isTestSourcePath } from '../utils/isTestSourcePath';
  *     since it is read once at startup. */
 
 const MODULE_FILE = /\.(?:[cm]?[jt]sx?|mts|cts)$/;
-const DOCUMENT_FILE = /\.(?:md|mdx|markdown|txt|rst|adoc|log|csv)$/i;
+const DOCUMENT_FILE = /\.(?:md|markdown|txt|rst|adoc|log|csv)$/i;
+/* An `.mdx` file is a page or a component (build/mdx.ts) when something
+ * imports it, and a document when nothing does. */
+const MDX_FILE = /\.mdx$/i;
 const DATABASE_FILE = /\.(?:sqlite3?|db|db3)(?:-(?:wal|shm|journal))?$/i;
 const ENV_FILE = /(?:^|\/)\.env(?:\.[^/]*)?$/;
 
@@ -66,8 +69,17 @@ const isDirectory = (path: string) => {
 	}
 };
 
-const isLoadedByThisProcess = (path: string) =>
-	path in require.cache || realPath(path) in require.cache;
+/* An imported `.mdx` is loaded under its framework's module path
+ * (`<file>?mdx=react`, build/mdxModule.ts). */
+const isLoadedByThisProcess = (path: string) => {
+	const real = realPath(path);
+	if (path in require.cache || real in require.cache) return true;
+	if (!MDX_FILE.test(path)) return false;
+
+	return Object.keys(require.cache).some(
+		(key) => key.startsWith(`${path}?`) || key.startsWith(`${real}?`)
+	);
+};
 
 /* Whether the config's `i18n.catalogs` names this file. */
 const isDeclaredCatalog = (path: string) => {
@@ -115,6 +127,7 @@ export const changeNeedsRestart = (
 	isIgnored: (path: string) => boolean = gitIgnores
 ) => {
 	if (DOCUMENT_FILE.test(path) || isTestSourcePath(path)) return false;
+	if (MDX_FILE.test(path)) return isLoaded(path);
 	if (MODULE_FILE.test(path) || isDeclaredCatalog(path))
 		return isLoaded(path);
 	if (DATABASE_FILE.test(path) || isComputeRustSource(path)) return false;
