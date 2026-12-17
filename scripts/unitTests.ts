@@ -26,6 +26,9 @@ const UNIT_DIR = 'tests/unit';
 /** Files that get a process to themselves. Keep the reason with the
  *  entry: an isolated file is slower and easy to add by reflex. */
 const ISOLATED_TEST_FILES = new Set([
+	// Hydration installs HTMX listeners on a different happy-dom document.
+	// The process-wide installation flag survives unregistering that document.
+	'tests/unit/client/islandSwaps.test.ts',
 	// Registers happy-dom and mounts React through react-dom/client.
 	'tests/unit/react/useFormAction.test.ts',
 	// The same: happy-dom, and React mounted through react-dom/client.
