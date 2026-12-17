@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Use Doctor 0.30 for agent runtime, storage, authorization, tool registration and stack readiness checks."
+				}
+			],
+			"date": "2026-12-17",
+			"version": "0.20.0-beta.549"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Check observability wiring with Doctor 0.29 and verify correlated errors and masked replays with an explicit local browser probe."
 				}
 			],
