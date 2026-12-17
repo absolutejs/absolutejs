@@ -165,7 +165,7 @@ const declarationBody = (type: SvgFramework, fileName: string) => {
 /* A checker's own framework when the file is imported from it; otherwise
  * the form that also serves the others it reads (React's for the plain
  * checker, which is an Angular `Type` too). */
-const declarationType = (
+export const declarationType = (
 	frameworks: ReadonlySet<SvgFramework>,
 	target: SvgDeclarationTarget
 ) => {

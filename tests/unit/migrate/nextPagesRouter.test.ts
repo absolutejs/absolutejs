@@ -529,3 +529,43 @@ describe('@svgr', () => {
 		);
 	});
 });
+
+describe('MDX pages', () => {
+	const files: Record<string, string> = {
+		'components/button.js':
+			'export default function Button({ children }) { return <button>{children}</button>; }\n',
+		'package.json':
+			'{ "dependencies": { "next": "16.0.0", "@next/mdx": "16.0.0" } }',
+		'pages/about.md': '# About\n',
+		'pages/index.mdx':
+			'import Button from "../components/button.js";\n\n# MDX + Next.js\n\n<Button>Hello</Button>\n'
+	};
+
+	test('under @next/mdx, an MDX page is an MDX route, and @mdx-js/mdx is added', () => {
+		const result = plan({
+			...files,
+			'next.config.js':
+				'const withMDX = require("@next/mdx")();\nmodule.exports = withMDX({ pageExtensions: ["js", "jsx", "mdx"] });\n'
+		});
+		expect(result.copies['pages/index.mdx']).toBe('routes/index.mdx');
+		expect(result.copies['pages/about.md']).toBe('routes/about.mdx');
+		expect(result.writes['package.json'] ?? '').toContain('"@mdx-js/mdx"');
+		expect(
+			result.findings.some((finding) =>
+				finding.message.includes('MDX page')
+			)
+		).toBe(false);
+	});
+
+	test('without @next/mdx (Nextra), an MDX page is reported and stays', () => {
+		const result = plan(files);
+		expect(result.copies['pages/index.mdx']).toBeUndefined();
+		expect(
+			result.findings.some(
+				(finding) =>
+					finding.file === 'pages/index.mdx' &&
+					finding.severity === 'manual'
+			)
+		).toBe(true);
+	});
+});

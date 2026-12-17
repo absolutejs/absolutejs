@@ -1,3 +1,4 @@
+import { mdxSource } from './mdx';
 import { inlineCssImports } from './inlineCssImports';
 import type { VueCompileCacheMissReason } from '../../types/vueCompileCache';
 import { createBuildJournal } from './buildPerformance';
@@ -175,10 +176,18 @@ export const detectVueChangeType = (
 	// No changes detected (shouldn't happen in practice)
 	return 'full';
 };
+/* An `.mdx` file is compiled as the Vue component it is written as
+ * (build/mdx.ts), so it is a component wherever a `.vue` file is. */
+const isComponentPath = (path: string) =>
+	path.endsWith('.vue') || path.endsWith('.mdx');
+
+const componentStem = (path: string) =>
+	basename(path).replace(/\.(?:vue|mdx)$/, '');
+
 export const generateVueHmrId = (sourceFilePath: string, vueRootDir: string) =>
 	relative(vueRootDir, sourceFilePath)
 		.replace(/\\/g, '/')
-		.replace(/\.vue$/, '');
+		.replace(/\.(?:vue|mdx)$/, '');
 
 /* A file route's compiled module keeps its place in the mirrored source
  * tree but takes the route's flat page name as its FILE name, so every
@@ -602,14 +611,20 @@ const compileVueFileUncached = async (
 	runSfc: SfcRunner,
 	stylePreprocessors?: StylePreprocessorConfig
 ) => {
-	const fileBaseName = basename(sourceFilePath, '.vue');
+	const fileBaseName = componentStem(sourceFilePath);
 	const componentId = toKebab(fileBaseName);
 
 	vueCompileProfile.files += 1;
 	/* A layout's own islands get a derived `persist` key, so they keep
 	 * running across the routes under it (build/layoutIslandPersist.ts). */
 	const rawSourceContent = withLayoutIslandPersist(
-		await timed('readMs', () => file(sourceFilePath).text()),
+		await timed('readMs', async () => {
+			const text = await file(sourceFilePath).text();
+
+			return sourceFilePath.endsWith('.mdx')
+				? mdxSource(sourceFilePath, text, 'vue')
+				: text;
+		}),
 		sourceFilePath,
 		'vue'
 	);
@@ -684,7 +699,7 @@ const compileVueFileUncached = async (
 	}
 
 	const childComponentPaths = importPaths.filter(
-		(path) => path.startsWith('.') && path.endsWith('.vue')
+		(path) => path.startsWith('.') && isComponentPath(path)
 	);
 	const packageComponentPaths = Array.from(
 		resolvedPackageVueImports.entries()
@@ -700,7 +715,7 @@ const compileVueFileUncached = async (
 	const helperModulePaths = importPaths.filter(
 		(path) =>
 			path.startsWith('.') &&
-			!path.endsWith('.vue') &&
+			!isComponentPath(path) &&
 			!isStylePath(path) &&
 			!isAssetImport(path, dirname(sourceFilePath))
 	);
@@ -1142,7 +1157,7 @@ export const compileVue = async (
 			 * route's index is named after the route, like its page. */
 			const entryBaseName =
 				fileRouteFor(resolvedEntryPath)?.name ??
-				basename(entryPath, '.vue');
+				componentStem(entryPath);
 			const indexOutputFile = join(indexOutputDir, `${entryBaseName}.js`);
 			const clientOutputFile = result.clientPath;
 
@@ -1386,7 +1401,7 @@ export const compileVue = async (
 	const dependencies = new Map<string, string[]>();
 	const helperComponents = new Map<string, BuildResult>();
 	const readDependencies = async (path: string) => {
-		if (path.endsWith('.vue')) {
+		if (isComponentPath(path)) {
 			const component = await compileVueFile(
 				path,
 				{
@@ -1414,7 +1429,7 @@ export const compileVue = async (
 		return extractImports(source)
 			.filter((dep) => dep.startsWith('.') && !isStylePath(dep))
 			.map((dep) =>
-				dep.endsWith('.vue')
+				isComponentPath(dep)
 					? resolve(dirname(path), dep)
 					: resolveHelperTsPath(dirname(path), dep)
 			)
@@ -1471,7 +1486,7 @@ export const compileVue = async (
 				if (!extra.length) return;
 				const css = dedupeCssBlocks([...entry.cssCodes, ...extra]);
 				if (css.length === entry.cssCodes.length) return;
-				const name = toKebab(basename(page.sourcePath, '.vue'));
+				const name = toKebab(componentStem(page.sourcePath));
 				const output = join(cssOutputDir, `${name}-compiled.css`);
 				page.cssPaths = [output];
 				await write(output, css.join('\n'));

@@ -36,7 +36,7 @@ const UNRELATED_PREFIX = 'h-';
 /* A 64-bit hash is at most 13 base-36 digits. */
 const HASH_LENGTH = 13;
 
-const toOutputName = (path: string) => path.replace(/\.(vue|ts)$/, '.js');
+const toOutputName = (path: string) => path.replace(/\.(vue|ts|mdx)$/, '.js');
 
 const unrelatedMirrorPath = (absolutePath: string) => {
 	const directory = dirname(absolutePath);

@@ -16,6 +16,14 @@ import {
 	resolve
 } from 'node:path';
 import type { BunPlugin } from 'bun';
+import {
+	MDX_IMPORT,
+	MDX_MODULE,
+	mdxFrameworkOf,
+	mdxModule,
+	mdxModulePath,
+	parseMdxModulePath
+} from './mdxModule';
 import type { SvgFramework } from './svgComponent';
 import {
 	parseSvgComponentPath,
@@ -197,6 +205,42 @@ export const createAssetUrlPlugin = (
 				loader: 'js'
 			};
 		});
+		/* An `.mdx` file is a component of its importer's framework
+		 * (build/mdxModule.ts). */
+		build.onResolve({ filter: MDX_IMPORT }, (args) => {
+			// A dev module server URL (`/@src/…`) is the browser's to load.
+			if (args.path.startsWith('/@')) return undefined;
+			const file = isAbsolute(args.path)
+				? args.path
+				: resolve(dirname(args.importer), args.path);
+			const framework = mdxFrameworkOf(
+				args.importer,
+				file,
+				directories,
+				onlyFramework
+			);
+
+			return { path: mdxModulePath(file, framework) };
+		});
+		build.onLoad({ filter: MDX_MODULE }, async (args) => {
+			const parsed = parseMdxModulePath(args.path);
+			if (!parsed) return undefined;
+
+			return mdxModule(parsed.file, parsed.framework, server);
+		});
+		/* An entry point, which no importer resolved. */
+		build.onLoad({ filter: MDX_IMPORT }, async (args) =>
+			mdxModule(
+				args.path,
+				mdxFrameworkOf(
+					args.path,
+					args.path,
+					directories,
+					onlyFramework
+				),
+				server
+			)
+		);
 		build.onLoad({ filter: ASSET_URL_FILTER }, (args) => ({
 			contents: assetUrlModule(emitAsset(args.path, buildPath)),
 			loader: 'js'

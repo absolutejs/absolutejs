@@ -76,6 +76,7 @@ type ReactIndexPage = {
 };
 
 const toImportPath = (fromDir: string, source: string) => {
+	// An `.mdx` page keeps its extension: the MDX plugin loads it by it.
 	const withoutExtension = source.replace(/\.[jt]sx$/, '');
 	const path = relative(resolve(fromDir), withoutExtension)
 		.split(sep)
@@ -95,7 +96,7 @@ export const generateReactIndexFiles = async (
 	}
 
 	const CONVENTION_RE = /^(?:(.+)\.)?(error|loading|not-found)\.[^.]+$/;
-	const pagesGlob = new Glob('*.{jsx,tsx}');
+	const pagesGlob = new Glob('*.{jsx,tsx,mdx}');
 	const files: string[] = [];
 	// A file-routes app may have no pages/ folder at all.
 	const pageFiles = existsSync(reactPagesDirectory)
@@ -149,11 +150,15 @@ export const generateReactIndexFiles = async (
 	const pages: ReactIndexPage[] = [
 		...files.map((file) => {
 			const componentName = basename(file).split('.')[0] ?? '';
+			const mdx = file.endsWith('.mdx') ? '.mdx' : '';
 
 			return {
 				componentName,
-				importPath: `${pagesRelPath}/${componentName}`,
-				source: resolve(reactPagesDirectory, `${componentName}.tsx`)
+				importPath: `${pagesRelPath}/${componentName}${mdx}`,
+				source: resolve(
+					reactPagesDirectory,
+					`${componentName}${mdx || '.tsx'}`
+				)
 			};
 		}),
 		...extraPages.map((page) => ({
