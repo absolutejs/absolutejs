@@ -96,7 +96,11 @@ describe('the asset URL module', () => {
 	const originalBase = process.env.ABSOLUTE_BASE_PATH;
 
 	afterEach(async () => {
-		process.env.ABSOLUTE_BASE_PATH = originalBase;
+		// Assigning undefined would store the string "undefined", and every
+		// later test in the process would render under `/undefined`.
+		if (originalBase === undefined)
+			Reflect.deleteProperty(process.env, 'ABSOLUTE_BASE_PATH');
+		else process.env.ABSOLUTE_BASE_PATH = originalBase;
 		Reflect.deleteProperty(globalThis, 'window');
 		await rm(scratch, { force: true, recursive: true });
 	});

@@ -75,6 +75,19 @@ export const ReactIslandLogo = () => (
 	<img alt="" className="island-logo" data-framework="react" src={logo} />
 );
 `,
+	'islands/registry.ts': `import { defineIslandRegistry } from '@absolutejs/absolute/islands';
+import { NgIslandLogo } from './NgIslandLogo';
+import { ReactIslandLogo } from './ReactIslandLogo';
+import SvelteIslandLogo from './SvelteIslandLogo.svelte';
+import VueIslandLogo from './VueIslandLogo.vue';
+
+export const islandRegistry = defineIslandRegistry({
+	angular: { NgIslandLogo },
+	react: { ReactIslandLogo },
+	svelte: { SvelteIslandLogo },
+	vue: { VueIslandLogo }
+});
+`,
 	'islands/SvelteIslandLogo.svelte': `<script lang="ts">
 	import logo from '../assets/logo.png';
 </script>
@@ -88,19 +101,6 @@ import logo from '../assets/logo.png';
 <template>
 	<img class="island-logo" data-framework="vue" :src="logo" alt="" />
 </template>
-`,
-	'islands/registry.ts': `import { defineIslandRegistry } from '@absolutejs/absolute/islands';
-import { NgIslandLogo } from './NgIslandLogo';
-import { ReactIslandLogo } from './ReactIslandLogo';
-import SvelteIslandLogo from './SvelteIslandLogo.svelte';
-import VueIslandLogo from './VueIslandLogo.vue';
-
-export const islandRegistry = defineIslandRegistry({
-	angular: { NgIslandLogo },
-	react: { ReactIslandLogo },
-	svelte: { SvelteIslandLogo },
-	vue: { VueIslandLogo }
-});
 `,
 	'react/pages/ReactLogo.tsx': `import logo from '../../assets/logo.png';
 
@@ -399,6 +399,7 @@ const describeMode = (mode: 'dev' | 'start') => {
 
 			const problems: string[] = [];
 			const session = await openPage(`${app.baseUrl}/islands`, {
+				waitUntil: 'load',
 				onPage: (page) => {
 					page.on('pageerror', (error) =>
 						problems.push(error.message)
@@ -407,8 +408,7 @@ const describeMode = (mode: 'dev' | 'start') => {
 						if (message.type() === 'error')
 							problems.push(message.text());
 					});
-				},
-				waitUntil: 'load'
+				}
 			});
 			try {
 				const { page } = session;
