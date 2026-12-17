@@ -1,0 +1,45 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Temporary local signing key. No CI trust granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEApytLSFAz118nAUjh6TszAGdZzXnEDaQBwIYsxo4TRiw=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "348180f1f6beed7190191a7b45ea54e5d3ca0dad",
+    "tree": "c083c68956d483255c791c30fc87d0ac9fe3d06c",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.5+absolute.2",
+    "scope": "Test runner verification only. No npm release.",
+    "environment": {
+      "ABSOLUTE_BUILD_WORKERS": "2",
+      "TELEMETRY_OFF": "1",
+      "BUN_RUNTIME_TRANSPILER_CACHE_PATH": "0",
+      "LINT_CONCURRENCY": "1",
+      "NODE_OPTIONS": "--max-old-space-size=2460",
+      "ABSOLUTE_TEST_PUBLISHED_BROWSER": "1"
+    },
+    "checkReceipt": {
+      "bun": "1.4.5+absolute.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail; unset PORT; umask 022; git archive HEAD | tar -xC \"$BUILD_TEMP\"; cd \"$BUILD_TEMP\"; bun install --frozen-lockfile; bash .github/scripts/link-self.sh; for step in format:check lint build verify:client-bundle check:package typecheck test:packed-compile test:unit; do echo \"RUN $step\"; bun run \"$step\"; done; for file in islandHydrationTriggers islandSwaps islandSwaps islandHydrationTriggers;do bun test \"tests/unit/client/$file.test.ts\";done; bun pm pack --ignore-scripts --filename \"$BUILD_TEMP.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-17T12:22:54.144Z",
+      "sourceTree": "c083c68956d483255c791c30fc87d0ac9fe3d06c",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "704d0d81855454a9c207ca3d9dad21eff5e5f17deef4af299bf1899d8dd072bb",
+        "signature": "oo8478D15+c+ysGtsg7ktnUfrua3VB3ZDTZ7mbUt2naRg8mGarYjhsWOB0q9dXI0fmPDE33cl5WgI7376KP0Bw=="
+      }
+    },
+    "logsSha256": "803b90ebd134a12426adddeae85ebc1515b7d7223dedf31f542206e29371679e",
+    "artifact": {
+      "name": "absolutejs-absolute-0.20.0-beta.549.tgz",
+      "sha256": "66f19194ea3ed15d6605a7fed2a389a5ef39094c873074dd5be98ae17680cb3d",
+      "bytes": 14690930,
+      "signature": "pp0RLQlPpeHXPL6A7x7DcFguyEQc8u8gGLhcEOySU48LoGBg//Y0AmOX0yeR4t7cBz1k/B7YrtGkUJ/EzGkBBQ=="
+    }
+  },
+  "signatureOfCompactJson": "LInZvEJvR+c3R2wRl11V4d70rNBMLBiY9Oh15AOTavZDjssDTEKObUfVf+YJ3LUS9FjkPRd8NqqiqLITJJxoCg=="
+}
