@@ -34,9 +34,7 @@ const DOCUMENT_FILE = /\.(?:md|mdx|markdown|txt|rst|adoc|log|csv)$/i;
 const DATABASE_FILE = /\.(?:sqlite3?|db|db3)(?:-(?:wal|shm|journal))?$/i;
 const ENV_FILE = /(?:^|\/)\.env(?:\.[^/]*)?$/;
 
-/* Whether git ignores the path in the project being served. Not a
- * repository, no git, or a path outside it: not ignored. */
-const gitIgnores = (path: string) => {
+const checkIgnore = (path: string) => {
 	try {
 		return (
 			Bun.spawnSync(['git', 'check-ignore', '-q', '--', path], {
@@ -49,6 +47,27 @@ const gitIgnores = (path: string) => {
 		return false;
 	}
 };
+
+/* A project whose own root an enclosing repository ignores (an app kept in
+ * a monorepo's ignored folder, a hosting platform's checkout of a customer
+ * app, a test copy under `.test-shards/`) is not governed by that
+ * repository's ignore rules: every file in it would read as ignored, and no
+ * edit would restart it. Asked once per project root. */
+const ignoredRoots = new Map<string, boolean>();
+const projectRootIgnored = () => {
+	const root = process.cwd();
+	const known = ignoredRoots.get(root);
+	if (known !== undefined) return known;
+	const ignored = checkIgnore(root);
+	ignoredRoots.set(root, ignored);
+
+	return ignored;
+};
+
+/* Whether git ignores the path in the project being served. Not a
+ * repository, no git, a path outside it, or a project the repository
+ * ignores as a whole: not ignored. */
+const gitIgnores = (path: string) => !projectRootIgnored() && checkIgnore(path);
 
 const realPath = (path: string) => {
 	try {

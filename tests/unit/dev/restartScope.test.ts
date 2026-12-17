@@ -150,6 +150,29 @@ describe('changeNeedsRestart', () => {
 			rmSync(project, { force: true, recursive: true });
 		}
 	});
+
+	test('a project an enclosing repository ignores keeps its own rules', () => {
+		/* An app inside a folder its parent repository ignores (a copy under
+		 * `.test-shards/`, a platform's checkout of a customer app): the
+		 * parent's rules made every file in it read as ignored. */
+		const parent = mkdtempSync(join(tmpdir(), 'restart-scope-parent-'));
+		const project = join(parent, 'apps', 'site');
+		const cwd = process.cwd();
+		try {
+			Bun.spawnSync(['git', 'init', '-q'], { cwd: parent });
+			writeFileSync(join(parent, '.gitignore'), '/apps/\n');
+			mkdirSync(join(project, 'config'), { recursive: true });
+			writeFileSync(join(project, 'package.json'), '{}');
+			process.chdir(project);
+
+			expect(
+				changeNeedsRestart(join(project, 'package.json'), isLoaded)
+			).toBe(true);
+		} finally {
+			process.chdir(cwd);
+			rmSync(parent, { force: true, recursive: true });
+		}
+	});
 });
 
 test('only Rust siblings of native Compute tasks bypass the restart fallback', () => {

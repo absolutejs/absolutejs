@@ -3181,8 +3181,10 @@ const runSvelteBundleRebuild = async (
 	logBundleFailure('svelte server', serverResult);
 	logBundleFailure('svelte client', clientResult);
 	await rewriteClientVendorImports(clientResult, clientVendorPaths);
-	handleServerManifestUpdate(state, serverResult);
+	// The server bundle last, once its client index is in place (see the
+	// Vue bundle path).
 	await handleClientManifestUpdate(state, clientResult, buildDir);
+	handleServerManifestUpdate(state, serverResult);
 	await pruneStaleHashedSiblings(serverResult?.outputs);
 	await pruneStaleHashedSiblings(clientResult?.outputs);
 	clearDevSsrCssCaches();
@@ -3388,8 +3390,8 @@ const handleSvelteFastPath = async (
 		logBundleFailure('svelte server', serverResult);
 		logBundleFailure('svelte client', clientResult);
 		await rewriteClientVendorImports(clientResult, clientVendorPaths);
-		handleServerManifestUpdate(state, serverResult);
 		await handleClientManifestUpdate(state, clientResult, buildDir);
+		handleServerManifestUpdate(state, serverResult);
 		await pruneStaleHashedSiblings(serverResult?.outputs);
 		await pruneStaleHashedSiblings(clientResult?.outputs);
 		clearDevSsrCssCaches();
@@ -3647,10 +3649,14 @@ const runVueBundleRebuild = async (
 	logBundleFailure('vue client', clientResult);
 	logBundleFailure('vue css', cssResult);
 	await rewriteClientVendorImports(clientResult, clientVendorPaths);
-	handleServerManifestUpdate(state, serverResult);
 	await handleClientManifestUpdate(state, clientResult, buildDir);
 	await handleClientManifestUpdate(state, cssResult, buildDir);
 	await copyVueServerSiblingCss(state, serverResult, cssResult);
+	// The server bundle last: a request renders it only once its client
+	// index and its CSS sidecar are in place. Pointing the manifest at it
+	// first served the new page without its styles until the rest landed
+	// (seconds, under load) — and cached that miss.
+	handleServerManifestUpdate(state, serverResult);
 	await pruneStaleHashedSiblings(serverResult?.outputs);
 	await pruneStaleHashedSiblings(clientResult?.outputs);
 	await pruneStaleHashedSiblings(cssResult?.outputs);
