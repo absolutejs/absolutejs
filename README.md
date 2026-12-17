@@ -1436,6 +1436,45 @@ browser, dev and production all work, and `absolute typecheck` types each
 import for the framework importing it. A plain `./logo.svg` is still its
 URL, so one file can be both.
 
+### MDX pages
+
+An `.mdx` file is a page in any framework: put it in a `pages` directory or
+a file route (`routes/guide.mdx` serves `/guide`), or import it as a
+component. It is compiled for its framework: as React's own MDX
+component, as a Svelte component, as a Vue component, or as a standalone
+Angular component. Install `@mdx-js/mdx` to use it.
+
+```mdx
+---
+title: Getting started
+---
+
+import { Counter } from '../components/Counter';
+export const answer = 2 + 3;
+
+# {frontmatter.title}
+
+The answer is {answer}.
+
+<Counter start={2} />
+```
+
+Front matter is exported as `frontmatter`, and the page's props are
+`props`. An imported `.mdx` is a component of the file importing it, so
+one file can be shared by all four frameworks. In Angular, add it to
+`imports` and write `<message-mdx>` (the file name, then `-mdx`).
+Components inside the MDX are written as tags. Angular finds each
+component's selector, and `props` there is the request context. A React
+project can map tags to components in `mdx-components.tsx`. `absolute
+typecheck` types each import for its framework, and `absolute migrate`
+turns `@next/mdx` pages into MDX routes.
+
+Two things only React can express: JSX inside `{expressions}`, and an
+`export default` layout. A route layout does that job in the other
+frameworks. Angular also refuses spread attributes. A component it cannot
+find a selector for renders through `ngComponentOutlet`, which takes
+inputs but no children.
+
 ### Images a route serves
 
 `<Image src="/image-api/frog.png">` is optimized when a route serves that

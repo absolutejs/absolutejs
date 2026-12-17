@@ -507,7 +507,7 @@ describe('App Router MDX', () => {
 			'app/page.tsx':
 				'import Content from "./message.mdx";\n\nexport default function Home() { return <Content />; }\n',
 			'next.config.js':
-				'const withMDX = require("@next/mdx")();\nmodule.exports = withMDX({});\n',
+				'const withMDX = require("@next/mdx")();\nmodule.exports = withMDX({ pageExtensions: ["ts", "tsx", "mdx"], experimental: { mdxRs: true } });\n',
 			'package.json':
 				'{ "dependencies": { "next": "16.0.0", "@next/mdx": "16.0.0" } }'
 		});
@@ -524,5 +524,11 @@ describe('App Router MDX', () => {
 			'"./_message.mdx"'
 		);
 		expect(result.writes['package.json'] ?? '').toContain('"@mdx-js/mdx"');
+		// The config only enabled MDX: nothing in it is left to do.
+		expect(
+			result.findings.filter(
+				(finding) => finding.file === 'next.config.js'
+			)
+		).toEqual([]);
 	});
 });

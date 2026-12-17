@@ -14,6 +14,7 @@ import {
 	mdxFrameworkOf,
 	mdxImportsIn
 } from '../../../src/build/mdxModule';
+import type { SvgComponentDirectories } from '../../../src/build/svgComponentModule';
 
 const directory = mkdtempSync(join(tmpdir(), 'absolute-mdx-unit-'));
 const file = join(directory, 'guide.mdx');
@@ -149,7 +150,10 @@ describe('selectors, frameworks and declarations', () => {
 	});
 
 	test("an import is compiled for its importer's framework, else its folder's, else React", () => {
-		const directories = { svelte: '/app/svelte', vue: '/app/vue' };
+		const directories: SvgComponentDirectories = {
+			svelte: '/app/svelte',
+			vue: '/app/vue'
+		};
 		expect(
 			mdxFrameworkOf(
 				'/app/vue/Page.vue',

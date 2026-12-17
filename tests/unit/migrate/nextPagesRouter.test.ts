@@ -550,9 +550,12 @@ describe('MDX pages', () => {
 		expect(result.copies['pages/index.mdx']).toBe('routes/index.mdx');
 		expect(result.copies['pages/about.md']).toBe('routes/about.mdx');
 		expect(result.writes['package.json'] ?? '').toContain('"@mdx-js/mdx"');
+		// `pageExtensions` only enabled MDX, which a route already reads.
 		expect(
-			result.findings.some((finding) =>
-				finding.message.includes('MDX page')
+			result.findings.some(
+				(finding) =>
+					finding.message.includes('MDX page') ||
+					finding.message.includes('pageExtensions')
 			)
 		).toBe(false);
 	});
