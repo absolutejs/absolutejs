@@ -22,6 +22,7 @@ import {
 	mdxFrameworkOf,
 	mdxModule,
 	mdxModulePath,
+	mdxRuntimeModulePath,
 	parseMdxModulePath
 } from './mdxModule';
 import type { SvgFramework } from './svgComponent';
@@ -179,6 +180,7 @@ export const createAssetUrlPlugin = (
 				? (Reflect.get(config, 'target') ?? 'browser')
 				: 'bun';
 		const server = target !== 'browser';
+		const runtime = typeof config !== 'object' || config === null;
 		build.onResolve({ filter: SVG_COMPONENT_IMPORT }, (args) => {
 			const framework =
 				svgComponentFrameworkOf(args.importer, directories) ??
@@ -220,7 +222,11 @@ export const createAssetUrlPlugin = (
 				onlyFramework
 			);
 
-			return { path: mdxModulePath(file, framework) };
+			return {
+				path: runtime
+					? mdxRuntimeModulePath(file, framework)
+					: mdxModulePath(file, framework)
+			};
 		});
 		build.onLoad({ filter: MDX_MODULE }, async (args) => {
 			const parsed = parseMdxModulePath(args.path);

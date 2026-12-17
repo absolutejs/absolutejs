@@ -21,13 +21,15 @@ const FRAMEWORKS: readonly MdxFramework[] = [
 	'vue'
 ];
 
-const MDX_MODULE_PATH = /^(.*\.mdx)\?mdx=(angular|react|svelte|vue)$/i;
+const MDX_MODULE_PATH =
+	/^(.*\.mdx)\?mdx=(angular|react|svelte|vue)(?:&v=[a-z0-9]+)?$/i;
 
 /** An `.mdx` import, as written. */
 export const MDX_IMPORT = /\.mdx$/i;
 
 /** An `.mdx` import resolved for a framework. */
-export const MDX_MODULE = /\.mdx\?mdx=(?:angular|react|svelte|vue)$/i;
+export const MDX_MODULE =
+	/\.mdx\?mdx=(?:angular|react|svelte|vue)(?:&v=[a-z0-9]+)?$/i;
 
 const isFramework = (value: string | undefined): value is MdxFramework =>
 	value !== undefined && FRAMEWORKS.some((framework) => framework === value);
@@ -59,6 +61,20 @@ export const mdxFrameworkOf = (
  *  two frameworks importing one file get two modules. */
 export const mdxModulePath = (file: string, framework: MdxFramework) =>
 	`${file}?mdx=${framework}`;
+
+/** The path a module the server's runtime imports resolves to: the file's
+ *  content is in it, so an importer re-run after an edit (backend HMR)
+ *  imports the new content rather than the module Bun already holds. */
+export const mdxRuntimeModulePath = (file: string, framework: MdxFramework) => {
+	let version = 'missing';
+	try {
+		version = Bun.hash(readFileSync(file)).toString(36);
+	} catch {
+		// A missing file fails in the load, with its own error.
+	}
+
+	return `${mdxModulePath(file, framework)}&v=${version}`;
+};
 
 /** The file and framework a resolved `.mdx` path names. */
 export const parseMdxModulePath = (path: string) => {

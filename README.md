@@ -1464,19 +1464,29 @@ Front matter is exported as `frontmatter`, and the page's props are
 one file can be shared by all four frameworks. In Angular, add it to
 `imports` and write `<message-mdx>` (the file name, then `-mdx`).
 Components inside the MDX are written as tags. Angular finds each
-component's selector, and `props` there is the request context. A React
-project can map tags to components in `mdx-components.tsx`. `absolute
-typecheck` types each import for its framework, and `absolute migrate`
-turns `@next/mdx` pages into MDX routes. Under `absolute dev`, saving an
-`.mdx` file rebuilds it and reloads the page. A React `.mdx` the server
-imported restarts the server first, because backend hot reload handles
-JavaScript and TypeScript modules only.
+component's selector, in your source or in a library's compiled code, and
+`props` there is the request context. `absolute typecheck` types each
+import for its framework, and `absolute migrate` turns `@next/mdx` pages
+into MDX routes. Under `absolute dev`, saving an `.mdx` file rebuilds it
+and reloads the page. For a React `.mdx` the server imported, the modules
+importing it re-run first, without a restart.
 
-Two things only React can express: JSX inside `{expressions}`, and an
-`export default` layout. A route layout does that job in the other
-frameworks. Angular also refuses spread attributes. A component it cannot
-find a selector for renders through `ngComponentOutlet`, which takes
-inputs but no children.
+What MDX writes in JSX works in every framework:
+
+- `export default Layout` wraps the content. The layout receives it as a
+  Svelte snippet (`children`), a Vue slot, or Angular `<ng-content>`.
+- JSX inside `{expressions}` becomes Vue render calls, in any shape. In
+  Svelte and Angular it becomes control flow: `cond && <X />`,
+  `cond ? <A /> : <B />` and `list.map((item) => <li key={item.id} />)`.
+  Any other shape is refused, with the file named.
+- `{...attrs}` spreads. In Angular, a spread on an element goes through a
+  small attribute directive, and a spread on a component through
+  `ngComponentOutlet` inputs. A component rendered that way (a spread, or
+  no selector to read) takes no children.
+- Markdown's elements map to components: `mdx-components.tsx` at the
+  project root for React, and `mdx-components.ts` in a framework's
+  directory for the others
+  (`export const components = { h2: Heading, wrapper: Shell }`).
 
 ### Images a route serves
 
