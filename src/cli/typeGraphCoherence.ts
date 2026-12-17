@@ -55,7 +55,7 @@ export type TypeGraphReport = {
 	unresolved: { consumer: string; packageName: string }[];
 };
 
-const readManifest = (path: string) => {
+export const readManifest = (path: string) => {
 	try {
 		const parsed: unknown = JSON.parse(readFileSync(path, 'utf-8'));
 
@@ -109,7 +109,7 @@ const packageJsonFromEntry = (entry: string, expectedName: string) => {
 	}
 };
 
-const resolvePackageJson = (
+export const resolvePackageJson = (
 	requireFromConsumer: PackageRequire,
 	name: string
 ) => {

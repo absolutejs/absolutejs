@@ -18,7 +18,12 @@ import {
 	findReplacements,
 	type ReplacementFinding
 } from '../../migrate/replacements';
-import { loadRawConfig } from '../../utils/loadConfig';
+import { FRAMEWORK_FIELDS, frontendChecks } from '../frontendDoctor';
+import {
+	isWorkspaceConfig,
+	loadConfig,
+	loadRawConfig
+} from '../../utils/loadConfig';
 import { isPortInUse, portListenerPids } from '../../utils/portInUse';
 import {
 	describeDuplicate,
@@ -39,15 +44,6 @@ import { diskReader } from './replacements';
 type CheckStatus = 'fail' | 'ok' | 'warn';
 
 type Check = { detail: string; label: string; status: CheckStatus };
-
-const FRAMEWORK_FIELDS = [
-	'reactDirectory',
-	'vueDirectory',
-	'svelteDirectory',
-	'angularDirectory',
-	'htmlDirectory',
-	'htmxDirectory'
-];
 
 const projectRequire = createRequire(join(process.cwd(), 'package.json'));
 
@@ -89,24 +85,13 @@ const checkAbsolute = () => {
 
 const loadConfigOrNull = async () => {
 	try {
-		return await loadRawConfig();
+		return process.env.ABSOLUTE_WORKSPACE_SERVICE_NAME
+			? await loadConfig()
+			: await loadRawConfig();
 	} catch {
 		return null;
 	}
 };
-
-const frameworkChecks = (config: object) =>
-	FRAMEWORK_FIELDS.flatMap((field) => {
-		const dir = readString(config, field);
-		if (dir === undefined) return [];
-		const label = `${field.replace('Directory', '')} pages`;
-
-		return [
-			existsSync(join(process.cwd(), dir))
-				? check('ok', label, dir)
-				: check('fail', label, `${dir} (missing)`)
-		];
-	});
 
 const envCheck = async () => {
 	const vars = await collectEnvVars();
@@ -416,12 +401,25 @@ export const typeCostChecks = (report: TypeCostReport) => {
 	return checks;
 };
 
-const frameworkChecksForProject = async () => {
+const frameworkChecksForProject = async (production = false) => {
 	const config = await loadConfigOrNull();
 	const configCheck =
 		config === null
 			? check('fail', 'Config', 'absolute.config.ts not found or invalid')
 			: check('ok', 'Config', 'absolute.config.ts loaded');
+	const reviewFrontend = async () => {
+		if (config === null) return [];
+		if (isWorkspaceConfig(config))
+			return [
+				check(
+					'warn',
+					'Frontend workspace',
+					'Select an app with ABSOLUTE_WORKSPACE_SERVICE_NAME to review its frontend.'
+				)
+			];
+
+		return frontendChecks(config, process.cwd(), production);
+	};
 	const [env, port, replacements] = await Promise.all([
 		envCheck(),
 		portCheck(config),
@@ -435,7 +433,7 @@ const frameworkChecksForProject = async () => {
 		absolutePackagesCheck(),
 		...(usesAngular(config) ? [angularRuntimeCheck()] : []),
 		configCheck,
-		...(config === null ? [] : frameworkChecks(config)),
+		...(await reviewFrontend()),
 		env,
 		port,
 		secureHeadersCheck(),
@@ -465,7 +463,7 @@ const frameworkRepairs = async (options: DoctorOptions) => {
 	if (config)
 		for (const field of FRAMEWORK_FIELDS) {
 			const dir = readString(config, field);
-			if (!dir || existsSync(join(cwd, dir))) continue;
+			if (!dir?.trim() || existsSync(join(cwd, dir))) continue;
 			const path = dir
 				.replaceAll('\\', '/')
 				.replace(/^\.\//u, '')
@@ -492,7 +490,7 @@ const frameworkReport = async (options: DoctorOptions, repairs: Repair[]) => {
 		: null;
 	const types = options.types ? measureTypeCost(process.cwd()) : null;
 	const checks = [
-		...(await frameworkChecksForProject()),
+		...(await frameworkChecksForProject(options.production)),
 		...(types ? typeCostChecks(types) : [])
 	];
 

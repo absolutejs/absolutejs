@@ -50,20 +50,26 @@ type FileSize = {
  * served path (`/react/vendor/react.js`) is under the build directory; a
  * relative one is beside the importer. Anything else (a full URL, a bare
  * specifier left for an import map) is not part of this build. */
+export const localModulePath = (
+	buildDir: string,
+	file: string,
+	path: string
+) => {
+	const clean = path.split(/[?#]/)[0] ?? path;
+	if (clean.startsWith('//')) return undefined;
+	if (clean.startsWith('/')) return join(buildDir, clean);
+	if (clean.startsWith('.')) return resolve(dirname(file), clean);
+
+	return undefined;
+};
+
 const readFile = (buildDir: string, file: string) => {
 	const code = readFileSync(file, 'utf-8');
-	const toDisk = (path: string) => {
-		const clean = path.split(/[?#]/)[0] ?? path;
-		if (clean.startsWith('/')) return join(buildDir, clean);
-		if (clean.startsWith('.')) return resolve(dirname(file), clean);
-
-		return undefined;
-	};
 	const scanned = transpiler.scanImports(code);
 	const onDisk = (kind: string) =>
 		scanned
 			.filter((entry) => entry.kind === kind)
-			.map((entry) => toDisk(entry.path))
+			.map((entry) => localModulePath(buildDir, file, entry.path))
 			.filter(
 				(path): path is string =>
 					path !== undefined &&

@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Check frontend runtimes, server rendering, hydration and production assets with Doctor 0.28."
+				}
+			],
+			"date": "2026-12-17",
+			"version": "0.20.0-beta.545"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Check deployment probes, artifact integrity, migration status and rollback readiness with Doctor 0.27 and Deploy 0.35."
 				}
 			],

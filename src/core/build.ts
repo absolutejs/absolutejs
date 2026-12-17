@@ -55,7 +55,11 @@ import { transformStaticPagesWithIslands } from '../build/staticIslandPages';
 import { outputLogs } from '../build/outputLogs';
 import { scanEntryPoints } from '../build/scanEntryPoints';
 import { createStampedFileCache } from '../build/stampedFileCache';
-import { isConventionFile, scanConventions } from '../build/scanConventions';
+import {
+	isConventionFile,
+	PAGE_PATTERNS,
+	scanConventions
+} from '../build/scanConventions';
 import { routeMetadataWarnings } from '../build/routeMetadataWarnings';
 import { generateRobots } from '../utils/generateRobots';
 import { scanRouteFolderConventions } from '../build/routeFolderConventions';
@@ -1881,27 +1885,29 @@ const buildUnlocked = async ({
 			: emptyConventionResult,
 		sveltePagesPath
 			? tracePhase('scan/svelte-conventions', () =>
-					scanConventions(sveltePagesPath, '*.{svelte,mdx}')
+					scanConventions(sveltePagesPath, PAGE_PATTERNS.svelte)
 				)
 			: emptyConventionResult,
 		vuePagesPath
 			? tracePhase('scan/vue-conventions', () =>
-					scanConventions(vuePagesPath, '*.{vue,mdx}')
+					scanConventions(vuePagesPath, PAGE_PATTERNS.vue)
 				)
 			: emptyConventionResult,
 		angularPagesPath
 			? tracePhase('scan/angular-conventions', () =>
-					scanConventions(angularPagesPath, '**/*.{ts,mdx}')
+					scanConventions(angularPagesPath, PAGE_PATTERNS.angular)
 				)
 			: emptyConventionResult,
 		emberPagesPath
 			? tracePhase('scan/ember-conventions', () =>
-					scanConventions(emberPagesPath, '*.{gjs,gts,ts}')
+					scanConventions(emberPagesPath, PAGE_PATTERNS.ember)
 				)
 			: emptyConventionResult,
 		tracePhase('scan/html-conventions', async () =>
 			Promise.all(
-				htmlConventionDirs.map((dir) => scanConventions(dir, '*.html'))
+				htmlConventionDirs.map((dir) =>
+					scanConventions(dir, PAGE_PATTERNS.html)
+				)
 			)
 		),
 		stylesDir
@@ -4196,7 +4202,7 @@ const buildUnlocked = async ({
 		 * A route tree has to recurse, because nesting is the whole point
 		 * of it — `routes/(site)/handbook.html` and `routes/docs/intro.html`
 		 * are the ordinary shapes. */
-		pattern = '*.html'
+		pattern: string = PAGE_PATTERNS[framework]
 	) => {
 		/* An app may have `routes/` and no `pages/`, which file routing
 		 * makes an ordinary shape — and `cpSync` throws ENOENT on a source

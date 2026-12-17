@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from 'fs';
 import { readdir, rm, writeFile } from 'fs/promises';
 import { basename, join, relative, resolve, sep } from 'path';
-import { Glob } from 'bun';
+import { scanConventions, PAGE_PATTERNS } from './scanConventions';
 import { toPascal } from '../utils/stringModifiers';
 import { REACT_PAGE_ROOT_EVENT } from '../core/islandManifest';
 import { withNavigationAutoEnable } from './navigationAutoEnable';
@@ -95,17 +95,11 @@ export const generateReactIndexFiles = async (
 		mkdirSync(reactIndexesDirectory, { recursive: true });
 	}
 
-	const CONVENTION_RE = /^(?:(.+)\.)?(error|loading|not-found)\.[^.]+$/;
-	const pagesGlob = new Glob('*.{jsx,tsx,mdx}');
-	const files: string[] = [];
-	// A file-routes app may have no pages/ folder at all.
-	const pageFiles = existsSync(reactPagesDirectory)
-		? pagesGlob.scan({ cwd: reactPagesDirectory })
-		: [];
-	for await (const file of pageFiles) {
-		if (CONVENTION_RE.test(file)) continue;
-		files.push(file);
-	}
+	const { pageFiles } = await scanConventions(
+		reactPagesDirectory,
+		PAGE_PATTERNS.react
+	);
+	const files = pageFiles.map((file) => basename(file));
 
 	// Remove stale indexes whose source pages no longer exist
 	const currentPageNames = new Set([

@@ -201,3 +201,45 @@ test('Doctor previews and applies only project-local repairs', async () => {
 		close();
 	}
 }, 30000);
+
+test('production mode checks the configured frontend without building or executing browser code', () => {
+	const { close, root, run } = fixture();
+	try {
+		mkdirSync(join(root, 'web/pages'), { recursive: true });
+		writeFileSync(join(root, 'web/pages/example.html'), '');
+		writeFileSync(
+			join(root, 'absolute.config.ts'),
+			"export default {htmlDirectory:'web',buildDirectory:'output'}"
+		);
+		const report = (...args: string[]) =>
+			JSON.parse(
+				run('--framework-only', '--json', ...args).stdout.toString()
+			).checks;
+		const missing = expect.objectContaining({
+			label: 'Production manifest',
+			status: 'fail'
+		});
+		expect(report()).not.toContainEqual(missing);
+		expect(report('--production')).toContainEqual(missing);
+		expect(existsSync(join(root, 'output'))).toBe(false);
+		mkdirSync(join(root, 'output'));
+		const example = join(root, 'output/example.html');
+		writeFileSync(example, '<script src="/main.js"></script>');
+		writeFileSync(
+			join(root, 'output/main.js'),
+			"throw Error('browser only')"
+		);
+		writeFileSync(
+			join(root, 'output/manifest.json'),
+			JSON.stringify({ example })
+		);
+		expect(report('--production')).toContainEqual(
+			expect.objectContaining({
+				label: 'Production frontend',
+				status: 'ok'
+			})
+		);
+	} finally {
+		close();
+	}
+});

@@ -7,6 +7,17 @@ import type {
 	FrameworkConventions
 } from '../../types/conventions';
 
+// The build and Doctor must agree on nesting, MDX and convention files.
+export const PAGE_PATTERNS = {
+	angular: '**/*.{ts,mdx}',
+	ember: '*.{gjs,gts,ts}',
+	html: '*.html',
+	htmx: '*.html',
+	react: '*.{jsx,tsx,mdx}',
+	svelte: '*.{svelte,mdx}',
+	vue: '*.{vue,mdx}'
+} as const;
+
 const CONVENTION_RE = /^(?:(.+)\.)?(error|loading|not-found)\.[^.]+$/;
 
 /** Whether `fileName` is an error/loading/not-found convention file
