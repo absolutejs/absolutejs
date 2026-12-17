@@ -283,7 +283,7 @@ const startApp = async (mode: 'dev' | 'start') => {
 	for (let attempt = 0; attempt < 360; attempt++) {
 		if (proc.exitCode !== null) break;
 		try {
-			if (await ready()) return { baseUrl, stop };
+			if (await ready()) return { baseUrl, root, stop };
 		} catch {
 			// not listening yet
 		}
@@ -408,6 +408,45 @@ const describeMode = (mode: 'dev' | 'start') => {
 			},
 			60_000
 		);
+
+		// Editing an `.mdx` file reaches the page open in the browser,
+		// by a hot update or a reload: either way, without a restart.
+		if (mode === 'dev')
+			test.each([...FRAMEWORKS])(
+				'%s: an edit to the .mdx page reaches the open page',
+				async (framework) => {
+					if (!app) throw new Error('app is not running');
+					const file = `${framework}/routes/${framework}-doc.mdx`;
+					const { problems, session } = await openWatched(
+						`${app.baseUrl}/${framework}-doc`
+					);
+					try {
+						const { page } = session;
+						await page.waitForSelector('[data-counter]');
+						await page.waitForTimeout(1500);
+						const original = FILES[file] ?? '';
+						await writeFile(
+							join(app.root, file),
+							original.replace(
+								'and *markdown* works',
+								'and *edits* arrive'
+							)
+						);
+						await page.waitForFunction(
+							() =>
+								document.querySelector('h1 + p')
+									?.textContent ===
+								'The answer is 5, and edits arrive.',
+							undefined,
+							{ timeout: 30_000 }
+						);
+						expect(problems).toEqual([]);
+					} finally {
+						await session.close();
+					}
+				},
+				60_000
+			);
 	});
 };
 
