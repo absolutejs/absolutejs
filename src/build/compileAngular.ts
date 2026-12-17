@@ -1,3 +1,5 @@
+import { isAssetImport, resolveAssetImport } from './assetImports';
+import { resolveAbsoluteTypeFile } from '../utils/absoluteTypeFile';
 import { withLayoutIslandPersist } from './layoutIslandPersist';
 import { existsSync, readFileSync, promises as fs } from 'fs';
 import { splitAngularRoutePages } from '../angular/splitRoutePages';
@@ -404,8 +406,17 @@ const splitSpecifierAndQuery = (specifier: string) => {
 const rewriteRelativeJsSpecifier = (
 	importerOutputPath: string,
 	specifier: string,
-	outputFiles?: Set<string>
+	outputFiles?: Set<string>,
+	sourceDir?: string
 ) => {
+	// An image, font or other file is loaded by Bun from its source
+	// (build/assetImports.ts). JSON keeps its copy beside the output.
+	if (
+		sourceDir &&
+		isAssetImport(specifier, sourceDir) &&
+		!/\.json(?:[?#]|$)/.test(specifier)
+	)
+		return resolveAssetImport(specifier, sourceDir);
 	const { path, query } = splitSpecifierAndQuery(specifier);
 	if (path.endsWith('.ts')) return `${path.replace(/\.ts$/, '.js')}${query}`;
 	if (hasJsLikeExtension(path)) return `${path}${query}`;
@@ -1041,7 +1052,11 @@ export const compileAngularFiles = async (
 					emitFlags: EmitFlags.Default,
 					host,
 					options,
-					rootNames: inputPaths
+					// `import logo from './logo.png'` types as its URL.
+					rootNames: [
+						...inputPaths,
+						resolveAbsoluteTypeFile('asset-module-shim.d.ts')
+					]
 				}),
 			{ entries: inputPaths.length }
 		));
@@ -1076,7 +1091,11 @@ export const compileAngularFiles = async (
 						const rewritten = rewriteRelativeJsSpecifier(
 							target,
 							path,
-							outputFiles
+							outputFiles,
+							// The output mirrors the source from rootDir.
+							dirname(
+								resolve(process.cwd(), relative(outDir, target))
+							)
 						);
 						if (rewritten !== path) {
 							return `from ${quote}${rewritten}${quote}`;
@@ -1977,7 +1996,12 @@ export const compileAngularFileJIT = async (
 		processedContent = processedContent.replace(
 			/from\s+(['"])(\.\.?\/[^'"]+)(\1)/g,
 			(match, quote, path) => {
-				const rewritten = rewriteRelativeJsSpecifier(outputPath, path);
+				const rewritten = rewriteRelativeJsSpecifier(
+					outputPath,
+					path,
+					undefined,
+					dirname(actualPath)
+				);
 				if (rewritten !== path) {
 					return `from ${quote}${rewritten}${quote}`;
 				}

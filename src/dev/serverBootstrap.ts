@@ -208,6 +208,16 @@ if (importCostRecorder !== undefined) {
 	importCostRecorder.rootModule = import.meta.path;
 }
 
+// An image, font or media file a server module imports is its URL, as in
+// the build, never Bun's absolute path on disk (build/assetUrlPlugin.ts).
+if (!isHotReevaluation) {
+	const { installAssetUrlRuntimePlugin } =
+		await import('../build/assetUrlPlugin');
+	installAssetUrlRuntimePlugin(
+		resolve(process.env.ABSOLUTE_BUILD_DIR ?? 'build')
+	);
+}
+
 // Backend HMR: serve the app's server modules through the hot runtime so an
 // edit re-runs only what changed (docs/BACKEND_HMR.md). Installed before the
 // entry's first import, which is what it transforms.

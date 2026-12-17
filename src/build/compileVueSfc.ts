@@ -22,6 +22,7 @@ import { loadVueCompiler } from '../utils/vueCompiler';
 import { buildLineRemap, remapGeneratedLines } from './chainInlineSourcemaps';
 import { isStylePath } from './stylePreprocessor';
 import { hashContent } from './vueCompileCache';
+import { isAssetImport, resolveAssetImport } from './assetImports';
 import { inlineSourceMapComment } from './inlineSourceMapComment';
 import { vueMirrorImport } from './vueModuleOutputPath';
 import { stripHydrateRegionMarkup } from './stripHydrateRegions';
@@ -29,6 +30,8 @@ import { stripHydrateRegionMarkup } from './stripHydrateRegions';
 const transpiler = new Transpiler({ loader: 'ts', target: 'browser' });
 
 const toJs = (filePath: string, sourceDir?: string) => {
+	if (sourceDir && isAssetImport(filePath, sourceDir))
+		return resolveAssetImport(filePath, sourceDir);
 	if (filePath.endsWith('.vue')) return filePath.replace(/\.vue$/, '.js');
 	if (filePath.endsWith('.ts')) return filePath.replace(/\.ts$/, '.js');
 	// Style imports (.css / .module.scss / .less / .styl / etc.) keep their

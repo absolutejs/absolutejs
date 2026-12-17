@@ -1,3 +1,4 @@
+import { installAssetUrlRuntimePlugin } from '../build/assetUrlPlugin';
 import { CLIENT_MODULE_PREFIX } from '../dev/clientModuleHmr';
 import { withPathnameRules } from '../utils/i18nPathnameRules';
 import { setCompression } from '../utils/compressionRef';
@@ -956,6 +957,9 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		process.env.ABSOLUTE_BUILD_DIR ?? config.buildDirectory ?? 'build'
 	);
 	registerIconVersioning(buildDir);
+	// Island sources load at runtime, outside every bundle: an image one
+	// imports is its URL there too (build/assetUrlPlugin.ts).
+	installAssetUrlRuntimePlugin(buildDir);
 
 	if (isDev) {
 		stepStartedAt = performance.now();

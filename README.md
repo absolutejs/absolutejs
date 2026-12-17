@@ -1409,6 +1409,16 @@ Pass `fontAssets(manifest)` as the `fonts` option of `Head` or
 family gets a `--font-poppins` variable and a `.font-poppins` class. See
 [docs/FONTS.md](docs/FONTS.md).
 
+### Imported images and fonts
+
+`import logo from './logo.png'` gives the file's URL, in React, Svelte, Vue
+and Angular alike: `/_assets/logo-<hash>.png`, with the app's `basePath`.
+The file is copied once, named by its content, and the server's markup and
+the hydrated markup carry the same URL, under `absolute dev` and in
+production. Images, fonts, audio, video and `.wasm` all work this way, and
+`@absolutejs/absolute/asset-module-shim` types them (`absolute typecheck`
+includes it).
+
 ### Images a route serves
 
 `<Image src="/image-api/frog.png">` is optimized when a route serves that
