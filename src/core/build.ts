@@ -141,6 +141,7 @@ import {
 import { writeBufferGlobal } from '../build/bufferGlobal';
 import { buildForgivingMissingExports } from '../build/missingExports';
 import { createAssetUrlPlugin, pruneAssets } from '../build/assetUrlPlugin';
+import type { SvgComponentDirectories } from '../build/svgComponentModule';
 import { maskLiterals } from '../build/maskLiterals';
 import { sendTelemetryEvent } from '../cli/telemetryEvent';
 import {
@@ -1542,7 +1543,7 @@ const buildUnlocked = async ({
 		typeof stylesConfig === 'object' ? stylesConfig.ignore : undefined;
 	const stylesDir = stylesPath && validateSafePath(stylesPath, projectRoot);
 	// Which framework's component a `?component` SVG import becomes.
-	const svgComponentDirectories = {
+	const svgComponentDirectories: SvgComponentDirectories = {
 		angular: angularDir || undefined,
 		react: reactDir || undefined,
 		svelte: svelteDir || undefined,
