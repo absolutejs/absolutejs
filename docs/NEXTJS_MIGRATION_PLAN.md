@@ -138,6 +138,7 @@ actions. Never React Server Components — see `docs/WHY_NO_RSC.md`.
 | parallel `@slot`, intercepting `(.)`, `template.tsx`, `global-error` | reported |
 | `revalidatePath`/`revalidateTag`/`refresh` | pages render on each request; inside an action called from the browser, the page refreshes in place |
 | `'use cache'` | reported (no counterpart yet) |
+| `.svg` imports under `@svgr` (next.config) | `./file.svg?component`, a React component (imports rewritten, svgr's `ReactComponent` named form included) |
 
 ### The fallback
 

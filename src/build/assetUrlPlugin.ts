@@ -7,8 +7,24 @@ import {
 	rmSync,
 	writeFileSync
 } from 'node:fs';
-import { basename, extname, join } from 'node:path';
+import {
+	basename,
+	dirname,
+	extname,
+	isAbsolute,
+	join,
+	resolve
+} from 'node:path';
 import type { BunPlugin } from 'bun';
+import type { SvgFramework } from './svgComponent';
+import {
+	parseSvgComponentPath,
+	type SvgComponentDirectories,
+	svgComponentFrameworkOf,
+	svgComponentImporterError,
+	svgComponentModule,
+	svgComponentPath
+} from './svgComponentModule';
 
 /* `import logo from './logo.png'` is the file's URL, in every framework
  * and on both sides: `/_assets/logo-<hash>.png`, with the app's basePath.
@@ -30,7 +46,10 @@ import type { BunPlugin } from 'bun';
  * its copy rather than adding one beside it, and a full build drops the
  * copies of files that are gone (pruneAssets). Which copy is whose is kept
  * in `asset-sources.json` in the build directory, never served
- * (core/serverOnlyStaticFiles.ts): it holds paths on disk. */
+ * (core/serverOnlyStaticFiles.ts): it holds paths on disk.
+ *
+ * `./logo.svg?component` is the SVG as a component of the importing
+ * file's framework instead (build/svgComponentModule.ts). */
 
 type AssetSources = Record<string, string>;
 
@@ -88,6 +107,10 @@ export const ASSET_URL_FILTER = new RegExp(
 	'i'
 );
 
+const SVG_COMPONENT_IMPORT = /\.svg\?component$/i;
+const SVG_COMPONENT_IMPORT_QUERY = /\?component$/i;
+const SVG_COMPONENT_MODULE = /\.svg\?component=(?:angular|react|svelte|vue)$/i;
+
 /* Not `assets/`: the build copies the app's own assets directory there
  * (core/build.ts), and pruning would take its files. */
 export const ASSETS_DIRECTORY = '_assets';
@@ -130,9 +153,50 @@ export const assetUrlModule = (assetName: string) => `${BASE_PATH_SOURCE}
 export default readBase() + ${JSON.stringify(`/${ASSETS_DIRECTORY}/${assetName}`)};
 `;
 
-export const createAssetUrlPlugin = (buildPath: string): BunPlugin => ({
+export const createAssetUrlPlugin = (
+	buildPath: string,
+	directories?: SvgComponentDirectories,
+	/** For a build of one framework's files only: the framework of an
+	 *  importer nothing else names. */
+	onlyFramework?: SvgFramework
+): BunPlugin => ({
 	name: 'absolute-asset-url',
 	setup(build) {
+		/* A server pass, or a module Bun's runtime loads (no build config),
+		 * gets the server's form of a Svelte component. `Bun.build` targets
+		 * the browser unless told otherwise. */
+		const config: unknown = Reflect.get(build, 'config');
+		const target =
+			typeof config === 'object' && config !== null
+				? (Reflect.get(config, 'target') ?? 'browser')
+				: 'bun';
+		const server = target !== 'browser';
+		build.onResolve({ filter: SVG_COMPONENT_IMPORT }, (args) => {
+			const framework =
+				svgComponentFrameworkOf(args.importer, directories) ??
+				onlyFramework;
+			if (!framework)
+				throw svgComponentImporterError(args.importer, args.path);
+			const spec = args.path.replace(SVG_COMPONENT_IMPORT_QUERY, '');
+			const svgPath = isAbsolute(spec)
+				? spec
+				: resolve(dirname(args.importer), spec);
+
+			return { path: svgComponentPath(svgPath, framework) };
+		});
+		build.onLoad({ filter: SVG_COMPONENT_MODULE }, async (args) => {
+			const parsed = parseSvgComponentPath(args.path);
+			if (!parsed) return undefined;
+
+			return {
+				contents: await svgComponentModule(
+					parsed.svgPath,
+					parsed.framework,
+					server
+				),
+				loader: 'js'
+			};
+		});
 		build.onLoad({ filter: ASSET_URL_FILTER }, (args) => ({
 			contents: assetUrlModule(emitAsset(args.path, buildPath)),
 			loader: 'js'

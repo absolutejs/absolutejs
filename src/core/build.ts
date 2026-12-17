@@ -141,6 +141,7 @@ import {
 import { writeBufferGlobal } from '../build/bufferGlobal';
 import { buildForgivingMissingExports } from '../build/missingExports';
 import { createAssetUrlPlugin, pruneAssets } from '../build/assetUrlPlugin';
+import type { SvgComponentDirectories } from '../build/svgComponentModule';
 import { maskLiterals } from '../build/maskLiterals';
 import { sendTelemetryEvent } from '../cli/telemetryEvent';
 import {
@@ -1541,6 +1542,13 @@ const buildUnlocked = async ({
 	const stylesIgnore =
 		typeof stylesConfig === 'object' ? stylesConfig.ignore : undefined;
 	const stylesDir = stylesPath && validateSafePath(stylesPath, projectRoot);
+	// Which framework's component a `?component` SVG import becomes.
+	const svgComponentDirectories: SvgComponentDirectories = {
+		angular: angularDir || undefined,
+		react: reactDir || undefined,
+		svelte: svelteDir || undefined,
+		vue: vueDir || undefined
+	};
 
 	const reactIndexesPath =
 		reactDir && join(getFrameworkGeneratedDir('react'), 'indexes');
@@ -2620,7 +2628,10 @@ const buildUnlocked = async ({
 						naming: `${idx}-[name].[ext]`,
 						outdir: destDir,
 						plugins: [
-							createAssetUrlPlugin(buildPath),
+							createAssetUrlPlugin(
+								buildPath,
+								svgComponentDirectories
+							),
 							conventionReactRuntime,
 							...devServerExternalsPlugins,
 							stylePreprocessorPlugin,
@@ -2720,7 +2731,10 @@ const buildUnlocked = async ({
 						naming: `${idx}-${name}.[ext]`,
 						outdir: destDir,
 						plugins: [
-							createAssetUrlPlugin(buildPath),
+							createAssetUrlPlugin(
+								buildPath,
+								svgComponentDirectories
+							),
 							...devServerExternalsPlugins,
 							createBunStringRawUnicodePlugin()
 						],
@@ -3153,7 +3167,10 @@ const buildUnlocked = async ({
 	);
 	// An imported image, font or media file is its URL, the same in every
 	// pass (build/assetUrlPlugin.ts).
-	const assetUrlPlugin = createAssetUrlPlugin(buildPath);
+	const assetUrlPlugin = createAssetUrlPlugin(
+		buildPath,
+		svgComponentDirectories
+	);
 	const clientBoundaryPlugins = (define: Record<string, string>) => [
 		createServerOnlyPlugin(projectRoot),
 		assetUrlPlugin,

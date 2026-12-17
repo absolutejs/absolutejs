@@ -1,3 +1,11 @@
+import type { SvgFramework } from '../../build/svgComponent';
+import {
+	type SvgComponentDirectories,
+	type SvgDeclarationTarget,
+	svgComponentDeclarations,
+	svgComponentFrameworkOf,
+	svgComponentImportsIn
+} from '../../build/svgComponentModule';
 import { resolveAbsoluteTypeFile } from '../../utils/absoluteTypeFile';
 import { dirname, join, parse, relative, resolve } from 'node:path';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -37,6 +45,8 @@ import { manifestKeysEditorHint } from './manifestKeysEditorHint';
 import {
 	diagnosticKeys,
 	svelteCheckReport,
+	diagnosticFile,
+	withoutDiagnostics,
 	withoutReported
 } from './typecheckDiagnostics';
 import type {
@@ -378,6 +388,87 @@ const prepareVueShim = async (cacheDir: string, vueFiles: string[]) => {
 	vueShimPath = shimPath;
 };
 
+/* `./logo.svg?component` imports, for every checker: one declaration
+ * per SVG file name, typed for the frameworks whose files import it
+ * (build/svgComponentModule.ts). */
+const svgComponentShimPaths = new Map<SvgDeclarationTarget, string>();
+
+const SVG_DECLARATION_TARGETS: readonly SvgDeclarationTarget[] = [
+	'angular',
+	'plain',
+	'svelte',
+	'vue'
+];
+const SVG_IMPORTER = /\.(?:[cm]?[jt]sx?|svelte|vue)$/;
+
+const walkSvgImporters = (
+	dir: string,
+	skipped: ReadonlySet<string>
+): string[] => {
+	if (!existsSync(dir) || skipped.has(dir)) return [];
+
+	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory())
+			return isScannedDirectory(entry.name)
+				? walkSvgImporters(path, skipped)
+				: [];
+
+		return SVG_IMPORTER.test(entry.name) && !entry.name.endsWith('.d.ts')
+			? [path]
+			: [];
+	});
+};
+
+/** The project's `?component` SVG imports: each file name with the
+ *  frameworks of the files importing it. */
+export const collectSvgComponentImports = (
+	dir: string,
+	skipped: ReadonlySet<string>,
+	directories: SvgComponentDirectories
+) => {
+	const imports = new Map<string, Set<SvgFramework>>();
+	walkSvgImporters(dir, skipped).forEach((file) => {
+		const fileNames = svgComponentImportsIn(readFileSync(file, 'utf-8'));
+		const framework = svgComponentFrameworkOf(file, directories);
+		if (fileNames.length === 0 || !framework) return;
+		fileNames.forEach((fileName) => {
+			const frameworks = imports.get(fileName) ?? new Set();
+			frameworks.add(framework);
+			imports.set(fileName, frameworks);
+		});
+	});
+
+	return imports;
+};
+
+const prepareSvgComponentShim = async (
+	cacheDir: string,
+	imports: ReadonlyMap<string, ReadonlySet<SvgFramework>>
+) => {
+	if (imports.size === 0) return;
+	await Promise.all(
+		SVG_DECLARATION_TARGETS.map(async (target) => {
+			const shimPath = resolve(
+				cacheDir,
+				`typecheck-svg-component-${target}.d.ts`
+			);
+			await writeIfChanged(
+				shimPath,
+				svgComponentDeclarations(imports, target)
+			);
+			svgComponentShimPaths.set(target, shimPath);
+		})
+	);
+};
+
+/* Each checker reads the declarations written for it. */
+const svgComponentShimFiles = (target: SvgDeclarationTarget) => {
+	const path = svgComponentShimPaths.get(target);
+
+	return path === undefined ? [] : [path];
+};
+
 /* `.svelte` imports, for the Vue checker. vue-check writes its own
  * `rootDirs` (the project joined to its generated Vue code), which replaces
  * the ones joining the project to the generated Svelte declarations, so a
@@ -551,7 +642,11 @@ const buildVueTscCheck = async (cacheDir: string) => {
 				},
 				exclude: getProjectTypecheckExcludes(),
 				extends: resolve('tsconfig.json'),
-				files: [...ABSOLUTE_TYPECHECK_FILES, ...generatedDeclarations],
+				files: [
+					...ABSOLUTE_TYPECHECK_FILES,
+					...svgComponentShimFiles('vue'),
+					...generatedDeclarations
+				],
 				include: getProjectTypecheckIncludes()
 			},
 			null,
@@ -641,6 +736,7 @@ const buildAngularCheck = async (
 				 * of every framework, so it needs the shims as well. */
 				files: [
 					...registryFiles,
+					...svgComponentShimFiles('angular'),
 					...generatedDeclarations,
 					...((registryFiles.length > 0 ||
 						generatedDeclarations.length > 0) &&
@@ -716,6 +812,7 @@ const writeTypecheckConfig = async (
 	const shimFiles = [
 		...ABSOLUTE_TYPECHECK_FILES,
 		...(shim === null ? [] : [shim]),
+		...svgComponentShimFiles(checker === 'vue' ? 'vue' : 'plain'),
 		...generatedDeclarations
 	];
 	await writeIfChanged(
@@ -953,6 +1050,7 @@ const buildSvelteCheck = async (
 					...ABSOLUTE_TYPECHECK_FILES,
 					...(vueShimPath === null ? [] : [vueShimPath]),
 					...registryFiles,
+					...svgComponentShimFiles('svelte'),
 					...generatedDeclarations
 				],
 				include: [...getProjectDeclarationIncludes(), ...includes]
@@ -1142,13 +1240,6 @@ export const dedupeAngularResult = (
 	cacheDir: string
 ) => dedupeAgainstPlain(results, ANGULAR_CHECKERS, resolve(cacheDir));
 
-/* vue-check reads every .ts file bun check reads, so an error in plain
- * TypeScript (a React prop, say) is in both outputs. It is reported once,
- * under the plain checker; vue-check keeps the errors only it can see — in
- * .vue files, and in .ts code typed by a Vue component. */
-export const dedupeVueResult = (results: CheckerResult[]) =>
-	dedupeAgainstPlain(results, VUE_CHECKERS);
-
 const readSource = (file: string) => {
 	try {
 		return readFileSync(file, 'utf-8');
@@ -1156,6 +1247,15 @@ const readSource = (file: string) => {
 		return null;
 	}
 };
+
+const ANGULAR_IMPORT = /\bfrom\s*["']@angular\//;
+
+/* A React or Angular file: its own checker reads it (bun check, the
+ * Angular checker), with the types it is written against. */
+const isOtherFrameworksFile = (
+	file: string,
+	read: (file: string) => string | null
+) => /\.[cm]?[jt]sx$/.test(file) || ANGULAR_IMPORT.test(read(file) ?? '');
 
 /* svelte-check runs with machine-readable output: its errors are read,
  * the ones the plain checker already reported are dropped (a plain
@@ -1194,6 +1294,47 @@ export const dedupeSvelteResult = (
 		};
 	});
 };
+/* vue-check reads every .ts file bun check reads, so an error in plain
+ * TypeScript is in both outputs: it is reported once, under the plain
+ * checker. vue-check keeps the errors only it can see, in .vue files and
+ * in .ts code typed by a Vue component, and says nothing about React and
+ * Angular files, which their own checkers read. A type written for Vue
+ * (an SVG imported `?component` from a Vue file and a React one) is wrong
+ * there by design, and right where it is checked. */
+export const dedupeVueResult = (
+	results: CheckerResult[],
+	read: (file: string) => string | null = readSource
+) => {
+	const plain = results.find((res) => PLAIN_CHECKERS.has(res.name));
+	const reported =
+		plain && plain.exitCode !== 0
+			? diagnosticKeys(plain.output)
+			: new Set<string>();
+
+	return results.map((res) => {
+		if (!VUE_CHECKERS.has(res.name) || res.exitCode === 0) return res;
+		const { dropped, output, remaining } = withoutDiagnostics(
+			res.output,
+			(key) =>
+				reported.has(key) ||
+				isOtherFrameworksFile(diagnosticFile(key), read)
+		);
+		if (dropped === 0) return res;
+		const passed = remaining === 0 && output.length === 0;
+
+		return { ...res, exitCode: passed ? 0 : res.exitCode, output };
+	});
+};
+
+const firstDirectory = (
+	targets: Awaited<ReturnType<typeof getTypecheckTargets>>,
+	key: 'reactDirectory' | 'vueDirectory'
+) => {
+	const target = targets.find((config) => Boolean(config[key]));
+	const directory = target?.[key];
+
+	return target && directory ? inService(target, directory) : undefined;
+};
 
 export const typecheck = async (configPath?: string) => {
 	const targets = await getTypecheckTargets(configPath);
@@ -1219,6 +1360,14 @@ export const typecheck = async (configPath?: string) => {
 	// The project's build output and its tsconfig outDir (a package's dist/,
 	// copies of its own components) are output, not source.
 	const outDir = getString(readProjectTsconfig().compilerOptions, 'outDir');
+	const scanSkipped = new Set([
+		...targets.flatMap((config) =>
+			config.buildDirectory
+				? [resolve(inService(config, config.buildDirectory))]
+				: []
+		),
+		...(outDir === null ? [] : [resolve(outDir)])
+	]);
 	const componentFiles = collectComponentFiles(
 		resolve('.'),
 		new Set([
@@ -1276,6 +1425,15 @@ export const typecheck = async (configPath?: string) => {
 	const plainCheck = useBunCheck ? buildBunCheck : buildTscCheck;
 	const vueCheck = useBunCheck ? buildVueCheck : buildVueTscCheck;
 	if (hasVue) await prepareVueShim(cacheDir, componentFiles.vue);
+	await prepareSvgComponentShim(
+		cacheDir,
+		collectSvgComponentImports(resolve('.'), scanSkipped, {
+			angular: angularDirs[0],
+			react: firstDirectory(targets, 'reactDirectory'),
+			svelte: configuredSvelteDirs[0],
+			vue: firstDirectory(targets, 'vueDirectory')
+		})
+	);
 	// The island registries: added to the checkers that see only part of
 	// the project, so the registry they declare reaches them.
 	const registryFiles = [

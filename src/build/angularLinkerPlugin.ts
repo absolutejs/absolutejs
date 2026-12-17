@@ -23,6 +23,58 @@ const CACHE_ROOT = resolve('.absolutejs', 'cache', 'angular-linker');
 export const ANGULAR_LINKER_CANDIDATE_RE =
 	/(?:[\\/]node_modules[\\/]|[\\/]dist[\\/]angular[\\/]).*\.m?js$/;
 
+type LinkerState = {
+	babelTransform?: (
+		source: string,
+		options: Record<string, unknown>
+	) => { code?: string } | null;
+	linkerPlugin?: unknown;
+	needsLinking?: (path: string, source: string) => boolean;
+};
+
+const linkerStates = new Map<boolean, LinkerState>();
+
+const linkerState = (linkerJitMode: boolean) => {
+	const existing = linkerStates.get(linkerJitMode);
+	if (existing) return existing;
+	const state: LinkerState = {};
+	linkerStates.set(linkerJitMode, state);
+
+	return state;
+};
+
+const loadLinker = async (state: LinkerState, linkerJitMode: boolean) => {
+	if (!state.babelTransform) {
+		const babelSpecifier = '@babel/core';
+		const babel = await import(babelSpecifier);
+		state.babelTransform = babel.transformSync;
+	}
+	if (state.linkerPlugin) return;
+	const linkerSpecifier = '@angular/compiler-cli/linker/babel';
+	const mod = await import(linkerSpecifier);
+	state.linkerPlugin = mod.createEs2015LinkerPlugin({
+		fileSystem: {
+			dirname,
+			exists: existsSync,
+			readFile: readFileSync,
+			relative,
+			resolve
+		},
+		linkerJitMode,
+		logger: {
+			error: console.error,
+			level: 1,
+			warn: console.warn,
+			debug: () => {
+				/* noop */
+			},
+			info: () => {
+				/* noop */
+			}
+		}
+	});
+};
+
 /**
  * Bun bundler plugin that runs the Angular Linker on partially compiled
  * Angular libraries at build time. Converts ɵɵngDeclare* declarations
@@ -50,97 +102,49 @@ export const createAngularLinkerPlugin = (
 ): BunPlugin => ({
 	name: 'angular-linker',
 	setup(bld) {
-		let needsLinking:
-			((path: string, source: string) => boolean) | undefined;
-		let babelTransform:
-			| ((
-					source: string,
-					options: Record<string, unknown>
-			  ) => { code?: string } | null)
-			| undefined;
-		let linkerPlugin: unknown;
-
-		const cacheDir = join(CACHE_ROOT, linkerJitMode ? 'jit' : 'aot');
-
 		bld.onLoad({ filter: ANGULAR_LINKER_CANDIDATE_RE }, async (args) => {
 			const source = await Bun.file(args.path).text();
+			const linked = await linkAngular(args.path, source, linkerJitMode);
 
-			if (!needsLinking) {
-				const specifier = '@angular/compiler-cli/linker';
-				const mod = await import(specifier);
-				({ needsLinking } = mod);
-			}
-
-			const checkLink = needsLinking;
-			if (!checkLink || !checkLink(args.path, source)) {
-				return undefined;
-			}
-
-			const hash = createHash('md5').update(source).digest('hex');
-			const cachePath = join(cacheDir, `${hash}.js`);
-
-			if (existsSync(cachePath)) {
-				return {
-					contents: readFileSync(cachePath, 'utf-8'),
-					loader: 'js'
-				};
-			}
-
-			if (!babelTransform) {
-				const babelSpecifier = '@babel/core';
-				const babel = await import(babelSpecifier);
-				babelTransform = babel.transformSync;
-			}
-			if (!linkerPlugin) {
-				const linkerSpecifier = '@angular/compiler-cli/linker/babel';
-				const mod = await import(linkerSpecifier);
-				linkerPlugin = mod.createEs2015LinkerPlugin({
-					fileSystem: {
-						dirname,
-						exists: existsSync,
-						readFile: readFileSync,
-						relative,
-						resolve
-					},
-					linkerJitMode,
-					logger: {
-						error: console.error,
-						level: 1,
-						warn: console.warn,
-						debug: () => {
-							/* noop */
-						},
-						info: () => {
-							/* noop */
-						}
-					}
-				});
-			}
-
-			const transform = babelTransform;
-			if (!transform) {
-				return { contents: source, loader: 'js' };
-			}
-
-			const result = transform(source, {
-				compact: false,
-				filename: args.path,
-				filenameRelative: args.path,
-				plugins: [linkerPlugin],
-				sourceMaps: false
-			});
-
-			const linked = result?.code ?? source;
-
-			mkdirSync(cacheDir, { recursive: true });
-			writeFileSync(cachePath, linked, 'utf-8');
-
-			return { contents: linked, loader: 'js' };
+			return linked === undefined
+				? undefined
+				: { contents: linked, loader: 'js' };
 		});
 	}
 });
+/** `source` with its partial Angular declarations (`ɵɵngDeclare*`) linked,
+ *  or undefined when it has none. Cached by content and mode. */
+export const linkAngular = async (
+	path: string,
+	source: string,
+	linkerJitMode: boolean
+) => {
+	const state = linkerState(linkerJitMode);
+	if (!state.needsLinking) {
+		const specifier = '@angular/compiler-cli/linker';
+		const mod = await import(specifier);
+		state.needsLinking = mod.needsLinking;
+	}
+	if (!state.needsLinking?.(path, source)) return undefined;
 
-/** Default AOT-mode plugin instance — keep for callers that don't need
- *  to choose. Production AOT builds and any callsite that AOT-compiles
- *  user components alongside vendor should use this. */
-export const angularLinkerPlugin = createAngularLinkerPlugin(false);
+	const cacheDir = join(CACHE_ROOT, linkerJitMode ? 'jit' : 'aot');
+	const hash = createHash('md5').update(source).digest('hex');
+	const cachePath = join(cacheDir, `${hash}.js`);
+	if (existsSync(cachePath)) return readFileSync(cachePath, 'utf-8');
+
+	await loadLinker(state, linkerJitMode);
+	const transform = state.babelTransform;
+	if (!transform) return source;
+	const result = transform(source, {
+		compact: false,
+		filename: path,
+		filenameRelative: path,
+		plugins: [state.linkerPlugin],
+		sourceMaps: false
+	});
+	const linked = result?.code ?? source;
+	mkdirSync(cacheDir, { recursive: true });
+	writeFileSync(cachePath, linked, 'utf-8');
+
+	return linked;
+};

@@ -115,10 +115,13 @@ const buildAngularServerModule = async (sourcePath: string) => {
 		entrypoints: [sourcePath],
 		format: 'esm',
 		packages: 'external',
-		// An image the island imports is its URL, as everywhere else.
+		// An image the island imports is its URL, as everywhere else, and an
+		// SVG imported `?component` is an Angular component.
 		plugins: [
 			createAssetUrlPlugin(
-				resolve(process.env.ABSOLUTE_BUILD_DIR ?? 'build')
+				resolve(process.env.ABSOLUTE_BUILD_DIR ?? 'build'),
+				undefined,
+				'angular'
 			),
 			angularJitSourcePlugin()
 		],

@@ -103,23 +103,19 @@ const toBlocks = (output: string, cwd: string) =>
 		return blocks;
 	}, []);
 
-/**
- * A checker's output without the errors another checker already reported.
- * Only positioned errors are matched; anything else the checker printed
- * (a crash, a config error, its own notes) is kept, and so is its failure.
- *
- * Returns the remaining output and how many errors it still holds. A
- * checker whose every error was a duplicate passed: everything it found is
- * already on screen under the other checker's name.
- */
-export const withoutReported = (
+/** The file a `file:line:column:code` key names. */
+export const diagnosticFile = (key: string) =>
+	key.split(':').slice(0, -3).join(':');
+/** A checker's output without the positioned errors `drop` picks out (by
+ *  their `file:line:column:code` key), counted as withoutReported counts. */
+export const withoutDiagnostics = (
 	output: string,
-	reported: ReadonlySet<string>,
+	drop: (key: string) => boolean,
 	cwd = process.cwd()
 ) => {
 	const blocks = toBlocks(output, cwd);
 	const kept = blocks.filter(
-		(block) => block.key === null || !reported.has(block.key)
+		(block) => block.key === null || !drop(block.key)
 	);
 	const remaining = kept.filter((block) => block.key !== null).length;
 	const dropped = blocks.length - kept.length;
@@ -133,6 +129,20 @@ export const withoutReported = (
 		remaining
 	};
 };
+/**
+ * A checker's output without the errors another checker already reported.
+ * Only positioned errors are matched; anything else the checker printed
+ * (a crash, a config error, its own notes) is kept, and so is its failure.
+ *
+ * Returns the remaining output and how many errors it still holds. A
+ * checker whose every error was a duplicate passed: everything it found is
+ * already on screen under the other checker's name.
+ */
+export const withoutReported = (
+	output: string,
+	reported: ReadonlySet<string>,
+	cwd = process.cwd()
+) => withoutDiagnostics(output, (key) => reported.has(key), cwd);
 
 /* svelte-check, run with `--output machine-verbose`, prints one line per
  * event, each after a timestamp:

@@ -127,10 +127,15 @@ const resolveOriginalSourcePath = async (sourcePath: string) => {
 	return nextPath;
 };
 
-const resolveRelativeModule = async (spec: string, from: string) => {
-	if (!spec.startsWith('.')) {
+const resolveRelativeModule = async (rawSpec: string, from: string) => {
+	if (!rawSpec.startsWith('.')) {
 		return null;
 	}
+	// `./logo.svg?component`: found without its query, which goes back on
+	// for the asset plugin to read.
+	const queryAt = rawSpec.indexOf('?');
+	const spec = queryAt === -1 ? rawSpec : rawSpec.slice(0, queryAt);
+	const query = queryAt === -1 ? '' : rawSpec.slice(queryAt);
 
 	const basePath = resolve(dirname(from), spec);
 	const extensions = [
@@ -155,7 +160,9 @@ const resolveRelativeModule = async (spec: string, from: string) => {
 	);
 	const foundIndex = existResults.indexOf(true);
 
-	return foundIndex >= 0 ? (candidates[foundIndex] ?? null) : null;
+	const found = foundIndex >= 0 ? candidates[foundIndex] : undefined;
+
+	return found === undefined ? null : `${found}${query}`;
 };
 
 const getCachedModulePath = (sourcePath: string) => {

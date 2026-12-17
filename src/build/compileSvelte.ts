@@ -186,8 +186,13 @@ const exists = async (path: string) => {
 	}
 };
 
-const resolveRelativeModule = async (spec: string, from: string) => {
-	if (!spec.startsWith('.')) return null;
+const resolveRelativeModule = async (rawSpec: string, from: string) => {
+	if (!rawSpec.startsWith('.')) return null;
+	// `./logo.svg?component`: the file is found without its query, which
+	// goes back on for the bundler's plugin to read.
+	const queryAt = rawSpec.indexOf('?');
+	const spec = queryAt === -1 ? rawSpec : rawSpec.slice(0, queryAt);
+	const query = queryAt === -1 ? '' : rawSpec.slice(queryAt);
 
 	const basePath = resolve(dirname(from), spec);
 	const candidates = [
@@ -211,8 +216,9 @@ const resolveRelativeModule = async (spec: string, from: string) => {
 	];
 
 	const checks = await Promise.all(candidates.map(exists));
+	const found = candidates.find((_, index) => checks[index]);
 
-	return candidates.find((_, index) => checks[index]) ?? null;
+	return found === undefined ? null : `${found}${query}`;
 };
 
 const resolveSvelte = async (spec: string, from: string) => {
@@ -522,9 +528,13 @@ export const compileSvelte = async (
 		) => {
 			let result = code;
 
+			// The whole quoted specifier: rewriting `./logo.svg` must not
+			// take the front of `./logo.svg?component`.
 			for (const [origSpec, paths] of externalRewrites) {
 				const target = mode === 'server' ? paths.server : paths.client;
-				result = result.replace(origSpec, target);
+				result = result
+					.replaceAll(`'${origSpec}'`, `'${target}'`)
+					.replaceAll(`"${origSpec}"`, `"${target}"`);
 			}
 
 			return result;
