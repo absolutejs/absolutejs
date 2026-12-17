@@ -48,6 +48,8 @@ export const lazyBootstrap = (props: ScriptProps) => {
 
 	return `(function(a,c){var f=function(){if(a["${SCRIPT_MARKER}"]&&document.querySelector('script[${SCRIPT_MARKER}="'+a["${SCRIPT_MARKER}"]+'"]'))return;var s=document.createElement("script");for(var k in a)s.setAttribute(k,a[k]);if(c)s.text=c;document.head.appendChild(s)};if(document.readyState==="complete")setTimeout(f,0);else addEventListener("load",f,{once:true})})(${inlineJson(attributes)},${inlineJson(props.code ?? '')})`;
 };
+/** The attributes to render, or `undefined` when the strategy renders
+ *  nothing into the document — `lazyOnload`, which is added later. */
 export const scriptAttributes = (props: ScriptProps) => {
 	const { crossOrigin, data, integrity, referrerPolicy, src, type } = props;
 	const { strategy = DEFAULT_STRATEGY } = props;
@@ -70,7 +72,13 @@ export const scriptAttributes = (props: ScriptProps) => {
 		...loadingAttributes(props, strategy)
 	};
 };
+/** The identity of a script: what makes two tags on two pages the same
+ *  script. An explicit `id` wins, then `src`. An inline script with
+ *  neither has no identity and behaves like any other inline script,
+ *  which is to run per page. */
 export const scriptIdentity = ({ id, src }: ScriptProps) => id ?? src;
+/** The same tag as a string, for a head rendered without a component:
+ *  `generateHeadElement`, a static HTML page, an HTMX fragment. */
 export const scriptTag = (props: ScriptProps, nonce?: string) => {
 	const attributes = scriptAttributes(props);
 	const nonceAttribute =

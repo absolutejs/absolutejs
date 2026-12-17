@@ -14,7 +14,7 @@
 
 import type { IslandHydrate, IslandHydrateMode } from '../../types/island';
 
-/** The query for `{ media: … }`, or undefined for every other strategy. */
+/** Every word `data-hydrate` can carry. */
 export const ISLAND_HYDRATE_MODES: readonly IslandHydrateMode[] = [
 	'idle',
 	'interaction',
@@ -23,9 +23,14 @@ export const ISLAND_HYDRATE_MODES: readonly IslandHydrateMode[] = [
 	'never',
 	'visible'
 ];
+/** The query for `{ media: … }`, or undefined for every other strategy. */
 export const hydrateMediaOf = (
 	hydrate: IslandHydrate | IslandHydrateMode | undefined
 ) => (typeof hydrate === 'object' ? hydrate.media : undefined);
+/** The word `data-hydrate` carries. `{ media: … }` renders as `media`,
+ *  with the query in `data-hydrate-media`: a media query contains colons,
+ *  parentheses and spaces, and none of that should have to survive being
+ *  packed into one attribute and parsed back out. */
 export const hydrateModeOf = (
 	hydrate: IslandHydrate | IslandHydrateMode | undefined
 ) => {

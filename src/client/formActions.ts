@@ -311,6 +311,8 @@ const enhancedForms = () => {
 	return created;
 };
 
+/** Submits `form` with fetch instead of a page load. Returns a function
+ *  that removes the enhancement. */
 export const enhanceForm = (form: HTMLFormElement) => {
 	const enhanced = enhancedForms().get(form);
 	if (enhanced) return enhanced;

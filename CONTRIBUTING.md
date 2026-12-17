@@ -37,9 +37,9 @@ A few notes that save time:
 - **Check gates by their exit code.** `absolute typecheck` prints diagnostics
   as `<error code="TS…">`, so grepping its output for `error TS` reads a
   failing run as clean.
-- **`src/build/` is not linted** (it is in ESLint's ignore list), so run
-  `bun run lint` over the whole project rather than trusting a per-file run
-  there.
+- **Check what `--fix` removed.** Auto-fixes reorder keys and exports; read
+  the diff for removed comment lines before committing (see
+  `LINT-BACKLOG.md`). The whole of `src/` is linted, `src/build/` included.
 - **Unit tests must not depend on `dist/`.** CI runs the unit job _before_ the
   build, so a test that reads a built file passes locally and fails there with
   `Cannot find module`. Reproduce the CI condition with

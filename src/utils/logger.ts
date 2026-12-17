@@ -137,10 +137,9 @@ export const logError = (message: string, error?: Error | string) => {
 	console.error(`${timestamp} ${tag} ${fullMessage}`);
 };
 
-/**
- * HMR update message
- * Format: "10:30:45 AM [hmr] hmr update /pages/App.tsx"
- */
+/** An HMR update as a client applied it: where it ran (the browser, a
+ *  simulator, a device), what it did, and how long the server and the
+ *  client took. */
 export const logHmrClientUpdate = (
 	path: string,
 	framework: string | undefined,
@@ -170,6 +169,10 @@ export const logHmrClientUpdate = (
 	);
 };
 
+/**
+ * HMR update message
+ * Format: "10:30:45 AM [hmr] hmr update /pages/App.tsx"
+ */
 export const logHmrUpdate = (
 	path: string,
 	framework?: string,
