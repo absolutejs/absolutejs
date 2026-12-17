@@ -171,9 +171,15 @@ const angularTemplateText = (markup: string) =>
 const escapeAttribute = (value: string) =>
 	value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
-/** The element an Angular template writes for `logo.svg`: `<logo-svg>`. */
+/** A React component module: the `<svg>` with the caller's props over the
+ *  file's attributes (`className` joined, `style` merged). */
 export const reactSvgModule = reactModule;
+/** A Vue functional component module: the `<svg>` with the caller's
+ *  attributes over the file's (classes and styles joined). */
 export const vueSvgModule = vueModule;
+/** A standalone Angular component, partially compiled (the form Angular
+ *  libraries publish), for the Angular linker to finish. Its host element
+ *  is `<logo-svg>` for `logo.svg`, holding the `<svg>`. */
 export const angularSvgModule = (
 	{ attributes, inner }: ParsedSvg,
 	fileName: string,
@@ -192,6 +198,7 @@ class SvgComponent {
 export default SvgComponent;
 `;
 };
+/** The element an Angular template writes for `logo.svg`: `<logo-svg>`. */
 export const angularSvgSelector = (fileName: string) =>
 	`${
 		fileName
