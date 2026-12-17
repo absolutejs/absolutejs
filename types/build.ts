@@ -659,7 +659,28 @@ export type ServiceShutdownConfig =
 
 export type ServiceVisibility = 'public' | 'internal';
 
+export type DoctorBrowserStep = {
+	/** Same-origin link path. A full document reload fails the check. */
+	navigate: string;
+	/** Visible CSS marker expected after client navigation. */
+	arrived?: string;
+};
+
+export type DoctorBrowserScenario = {
+	/** Root-relative starting path on the origin supplied to --browser. */
+	path: string;
+	/** Visible CSS marker expected after initial client startup. */
+	ready?: string;
+	steps?: readonly DoctorBrowserStep[];
+};
+
+export type DoctorConfig = {
+	browser?: Readonly<Record<string, DoctorBrowserScenario>>;
+};
+
 export type BaseBuildConfig = {
+	/** Named browser journeys. Only run by absolute doctor --browser with --scenario. */
+	doctor?: DoctorConfig;
 	/**
 	 * The URL prefix the app is served under (`/studio/projects/abc`).
 	 * Every URL the framework hands the browser carries it, and an import

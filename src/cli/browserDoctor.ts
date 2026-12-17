@@ -9,8 +9,14 @@ import type {
 } from 'playwright';
 import { DoctorError, parseDoctorArgs } from '@absolutejs/doctor';
 import type { Finding } from './frontendDoctor';
+import {
+	browserPath,
+	type BrowserStep,
+	type BrowserJourney
+} from './browserScenarios';
 
 type Probe = {
+	scenarios?: string[];
 	url: URL;
 	ready?: string;
 	navigate?: URL;
@@ -35,6 +41,7 @@ const validUrl = (value: string) => {
 
 export const browserArgs = (args: string[]) => {
 	const rest: string[] = [];
+	const scenarios: string[] = [];
 	const values = new Map<string, string>();
 	const take = (flag: string, value: string | undefined) => {
 		if (values.has(flag) || !value?.trim() || value.startsWith('-'))
@@ -45,10 +52,12 @@ export const browserArgs = (args: string[]) => {
 	};
 	for (let index = 0; index < args.length; index++) {
 		const flag = args[index] ?? '';
-		if (!flags.has(flag)) rest.push(flag);
+		if (flag === '--scenario') scenarios.push(args[++index] ?? '');
+		else if (!flags.has(flag)) rest.push(flag);
 		else take(flag, args[++index]);
 	}
-	if (!values.size) return { options: parseDoctorArgs(args, 'framework') };
+	if (!values.size && !scenarios.length)
+		return { options: parseDoctorArgs(args, 'framework') };
 	const target = values.get('--browser');
 	if (!target)
 		throw new DoctorError('Browser options require --browser <url>.');
@@ -60,26 +69,23 @@ export const browserArgs = (args: string[]) => {
 			'Browser diagnostics require a read-only framework scan.'
 		);
 	const url = validUrl(target);
+	if (
+		scenarios.length &&
+		(values.size !== 1 ||
+			url.href !== `${url.origin}/` ||
+			scenarios.some((name) => !name || name.startsWith('-')))
+	)
+		throw new DoctorError(
+			'Use --scenario <name> with --browser <origin> and no inline steps.'
+		);
 	const ready = values.get('--ready');
 	const arrived = values.get('--arrived');
 	const path = values.get('--navigate');
 	if (arrived && !path)
 		throw new DoctorError('Use --arrived with --navigate.');
-	const navigate = path ? URL.parse(path, url) : undefined;
-	if (
-		path &&
-		(!path.startsWith('/') ||
-			path.startsWith('//') ||
-			!navigate ||
-			navigate.origin !== url.origin ||
-			navigate.username ||
-			navigate.password ||
-			navigate.pathname + navigate.search === url.pathname + url.search)
-	)
-		throw new DoctorError(
-			'Use a different same-origin route beginning with / for --navigate.'
-		);
+	const navigate = path ? browserPath(url, path, url) : undefined;
 	const probe: Probe = {
+		...(scenarios.length ? { scenarios } : {}),
 		url,
 		...(navigate ? { navigate } : {}),
 		...(ready ? { ready } : {}),
@@ -252,12 +258,16 @@ const navigateTo = async (page: Page, destination: URL) => {
 	}
 };
 
-const inspect = async (page: Page, probe: Probe) => {
+const inspect = async (page: Page, probe: BrowserJourney) => {
 	page.setDefaultTimeout(TIMEOUT);
 	page.setDefaultNavigationTimeout(TIMEOUT);
 	const { collect, inspectIslands } = observe(page);
 	const response = await page.goto(probe.url.href, { waitUntil: 'load' });
-	if (!response?.ok() || new URL(page.url()).origin !== probe.url.origin)
+	if (
+		!response?.ok() ||
+		new URL(page.url()).origin !== probe.url.origin ||
+		(probe.name && page.url() !== probe.url.href)
+	)
 		return [
 			finding(
 				'Browser page',
@@ -272,29 +282,57 @@ const inspect = async (page: Page, probe: Probe) => {
 		checks.push(await readyCheck(page, probe.ready, 'Client readiness'));
 	await Bun.sleep(SETTLE);
 	await inspectIslands();
-	if (new URL(page.url()).origin !== probe.url.origin)
+	if (
+		new URL(page.url()).origin !== probe.url.origin ||
+		(probe.name && page.url() !== probe.url.href)
+	)
 		checks.push(
 			finding(
 				'Browser origin',
 				false,
-				'The page left the requested origin.'
+				'The page left the requested location.'
 			)
 		);
-	if (probe.navigate && checks.every((check) => check.status === 'ok')) {
-		const navigation = await navigateTo(page, probe.navigate);
-		checks.push(navigation);
-		if (navigation.status === 'ok' && probe.arrived)
-			checks.push(
-				await readyCheck(page, probe.arrived, 'Destination readiness')
+	if (probe.name) checks.push(...collect());
+	const follow = async (step: BrowserStep, number: number) => {
+		const result = [await navigateTo(page, step.navigate)];
+		if (result[0]?.status === 'ok' && step.arrived)
+			result.push(
+				await readyCheck(page, step.arrived, 'Destination readiness')
 			);
 		await inspectIslands();
+		if (page.url() !== step.navigate.href && result[0]?.status === 'ok')
+			result.push(
+				finding(
+					'Client navigation',
+					false,
+					'The page left the expected route.'
+				)
+			);
+		if (probe.name) result.push(...collect());
+
+		return result.map((entry) =>
+			probe.name
+				? {
+						...entry,
+						label: `Step ${String(number)} ${entry.label}`,
+						step: number
+					}
+				: entry
+		);
+	};
+	let number = 0;
+	for (const step of probe.steps) {
+		if (checks.some((check) => check.status === 'fail')) break;
+		// eslint-disable-next-line no-await-in-loop -- Each link depends on the previous page.
+		checks.push(...(await follow(step, ++number)));
 	}
-	checks.push(...collect());
+	if (!probe.name) checks.push(...collect());
 
 	return checks;
 };
 
-const boundedInspection = async (page: Page, probe: Probe) => {
+const boundedInspection = async (page: Page, probe: BrowserJourney) => {
 	// Bound the session even if a page blocks JavaScript evaluation indefinitely.
 	const watchdog = setTimeout(() => {
 		void page.close().catch(() => undefined);
@@ -305,7 +343,66 @@ const boundedInspection = async (page: Page, probe: Probe) => {
 		clearTimeout(watchdog);
 	}
 };
-export const browserChecks = async (probe: Probe) => {
+const runJourney = async (browser: Browser, probe: BrowserJourney) => {
+	const page = await browser.newPage({ acceptDownloads: false });
+	try {
+		return await boundedInspection(page, probe);
+	} finally {
+		await page.close().catch(() => undefined);
+	}
+};
+const reportJourney = async (browser: Browser, probe: BrowserJourney) => {
+	try {
+		return await runJourney(browser, probe);
+	} catch {
+		return [
+			finding(
+				'Browser page',
+				false,
+				'Chromium could not finish the check. Verify the server, TLS and page load time.'
+			)
+		];
+	}
+};
+export const browserChecks = (probe: Probe) =>
+	runBrowserJourneys([
+		{
+			url: probe.url,
+			...(probe.ready ? { ready: probe.ready } : {}),
+			steps: probe.navigate
+				? [
+						{
+							navigate: probe.navigate,
+							...(probe.arrived ? { arrived: probe.arrived } : {})
+						}
+					]
+				: []
+		}
+	]);
+const runSerially = async (browser: Browser, plans: BrowserJourney[]) => {
+	const checks: Finding[] = [];
+	const run = async (plan: BrowserJourney) => {
+		const results = await reportJourney(browser, plan);
+
+		return results.map((entry) =>
+			plan.name
+				? {
+						...entry,
+						label: `${plan.name} / ${entry.label}`,
+						scenario: plan.name
+					}
+				: entry
+		);
+	};
+	for (const plan of plans) {
+		// eslint-disable-next-line no-await-in-loop -- Use one isolated context at a time.
+		checks.push(...(await run(plan)));
+	}
+
+	return checks;
+};
+
+export const runBrowserJourneys = async (plans: BrowserJourney[]) => {
 	let chromium: BrowserType;
 	try {
 		const fromProject = createRequire(join(process.cwd(), 'package.json'));
@@ -322,24 +419,14 @@ export const browserChecks = async (probe: Probe) => {
 	let browser: Browser | undefined;
 	try {
 		browser = await chromium.launch({ headless: true, timeout: TIMEOUT });
-		const page = await browser.newPage({ acceptDownloads: false });
 
-		return await boundedInspection(page, probe);
+		return await runSerially(browser, plans);
 	} catch {
-		if (!browser)
-			return [
-				finding(
-					'Browser driver',
-					false,
-					'Chromium could not start. Run bunx playwright install chromium and check system dependencies.'
-				)
-			];
-
 		return [
 			finding(
-				'Browser page',
+				'Browser driver',
 				false,
-				'Chromium could not finish the check. Verify the server, TLS and page load time.'
+				'Chromium could not start. Run bunx playwright install chromium and check system dependencies.'
 			)
 		];
 	} finally {

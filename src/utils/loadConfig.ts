@@ -20,6 +20,7 @@ const RESERVED_TOP_LEVEL_KEYS = new Set([
 	'cwd',
 	'dependsOn',
 	'dev',
+	'doctor',
 	'emberDirectory',
 	'entry',
 	'env',

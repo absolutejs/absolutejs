@@ -18,7 +18,12 @@ import {
 	findReplacements,
 	type ReplacementFinding
 } from '../../migrate/replacements';
-import { browserArgs, browserChecks } from '../browserDoctor';
+import { browserScenarios } from '../browserScenarios';
+import {
+	browserArgs,
+	browserChecks,
+	runBrowserJourneys
+} from '../browserDoctor';
 import { FRAMEWORK_FIELDS, frontendChecks } from '../frontendDoctor';
 import {
 	isWorkspaceConfig,
@@ -503,8 +508,51 @@ const frameworkReport = async (options: DoctorOptions, repairs: Repair[]) => {
 	};
 };
 
+const configuredJourneys = async (url: URL, names: string[]) => {
+	const config = await loadConfigOrNull();
+	if (!config)
+		throw new DoctorError(
+			'Cannot load browser scenarios. Check the app configuration.'
+		);
+	if (isWorkspaceConfig(config))
+		throw new DoctorError(
+			'Select an app with ABSOLUTE_WORKSPACE_SERVICE_NAME to load browser scenarios.'
+		);
+
+	return browserScenarios(config, url, names);
+};
+const listScenarios = async (args: string[]) => {
+	if (args.some((arg) => arg !== '--list-scenarios' && arg !== '--json'))
+		throw new DoctorError('Use --list-scenarios alone or with --json.');
+	const plans = await configuredJourneys(new URL('http://localhost'), [
+		'all'
+	]);
+	const scenarios = plans.map((plan) => ({
+		name: plan.name,
+		steps: plan.steps.length
+	}));
+	console.log(
+		args.includes('--json')
+			? JSON.stringify({ scenarios, schemaVersion: 1 })
+			: scenarios
+					.map(
+						(entry) =>
+							`${entry.name} (${String(entry.steps)} links)`
+					)
+					.join('\n')
+	);
+};
 const doctor = async (args: string[]) => {
+	if (args.includes('--list-scenarios')) {
+		await listScenarios(args);
+
+		return;
+	}
+
 	const { options, probe } = browserArgs(args);
+	const plans = probe?.scenarios
+		? await configuredJourneys(probe.url, probe.scenarios)
+		: undefined;
 	if (options.list) {
 		const packages = listPackages(options);
 		console.log(
@@ -580,7 +628,9 @@ const doctor = async (args: string[]) => {
 	const framework = options.includeFramework
 		? await frameworkReport(options, repairs)
 		: null;
-	if (probe && framework)
+	if (plans && framework)
+		framework.checks.push(...(await runBrowserJourneys(plans)));
+	else if (probe && framework)
 		framework.checks.push(...(await browserChecks(probe)));
 	const checks = [...(framework?.checks ?? []), ...(report?.checks ?? [])];
 	if (options.json) {

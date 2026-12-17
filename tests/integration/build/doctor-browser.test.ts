@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
-import { browserChecks } from '../../../src/cli/browserDoctor';
+import { browserScenarios } from '../../../src/cli/browserScenarios';
+import {
+	browserChecks,
+	runBrowserJourneys
+} from '../../../src/cli/browserDoctor';
 test('Doctor catches runtime, network and island errors without revealing private content', async () => {
 	const server = Bun.serve({
 		hostname: '127.0.0.1',
@@ -51,6 +55,59 @@ test('Doctor detects a full document load even when the address is correct', asy
 				status: 'fail'
 			})
 		);
+	} finally {
+		server.stop(true);
+	}
+}, 30000);
+
+test('a failed step stops that journey and the next scenario has fresh storage', async () => {
+	const server = Bun.serve({
+		hostname: '127.0.0.1',
+		port: 0,
+		fetch(request) {
+			const path = new URL(request.url).pathname;
+			const html =
+				path === '/clean'
+					? '<script>if(localStorage.getItem("first"))throw Error("leak")</script>'
+					: "<a href=\"/first\" onclick=\"event.preventDefault();localStorage.setItem('first','yes');history.pushState({},'',this.href)\">Start</a>";
+
+			return new Response(html, {
+				headers: { 'content-type': 'text/html' }
+			});
+		}
+	});
+	try {
+		const plans = browserScenarios(
+			{
+				doctor: {
+					browser: {
+						broken: {
+							path: '/',
+							steps: [
+								{ navigate: '/first' },
+								{ navigate: '/absent' },
+								{ navigate: '/never' }
+							]
+						},
+						clean: { path: '/clean' }
+					}
+				}
+			},
+			server.url,
+			['all']
+		);
+		const checks = await runBrowserJourneys(plans);
+		expect(checks.filter((entry) => entry.status === 'fail')).toEqual([
+			expect.objectContaining({ scenario: 'broken', step: 2 })
+		]);
+		expect(checks).toContainEqual(
+			expect.objectContaining({
+				label: 'clean / Browser runtime',
+				scenario: 'clean',
+				status: 'ok'
+			})
+		);
+		expect(checks).not.toContainEqual(expect.objectContaining({ step: 3 }));
 	} finally {
 		server.stop(true);
 	}

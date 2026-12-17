@@ -243,3 +243,31 @@ test('production mode checks the configured frontend without building or executi
 		close();
 	}
 });
+
+test('lists scenarios offline and rejects invalid selections before launch', () => {
+	const { root, run, close } = fixture();
+	try {
+		writeFileSync(
+			join(root, 'absolute.config.ts'),
+			"export default {doctor:{browser:{store:{path:'/private',steps:[{navigate:'/next'}]}}}}"
+		);
+		const result = run('--list-scenarios', '--json');
+		expect(result.exitCode).toBe(0);
+		expect(JSON.parse(result.stdout.toString())).toEqual({
+			scenarios: [{ name: 'store', steps: 1 }],
+			schemaVersion: 1
+		});
+		expect(run('--list-scenarios', '--fix').exitCode).toBe(2);
+		const missing = run(
+			'--browser',
+			'http://localhost:3000',
+			'--scenario',
+			'missing',
+			'--json'
+		);
+		expect(missing.exitCode).toBe(2);
+		expect(missing.stdout.toString()).toContain('--list-scenarios');
+	} finally {
+		close();
+	}
+});

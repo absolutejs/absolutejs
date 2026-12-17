@@ -37,6 +37,7 @@ export const CONFIG_KEYS = [
 	'cwd',
 	'dependsOn',
 	'dev',
+	'doctor',
 	'emberDirectory',
 	'entry',
 	'env',
