@@ -1,3 +1,4 @@
+import { resolveAbsoluteTypeFile } from '../../utils/absoluteTypeFile';
 import { dirname, join, parse, relative, resolve } from 'node:path';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -214,21 +215,9 @@ const setBuildOutputExcludes = (targets: AbsoluteServiceConfig[]) => {
 	);
 };
 
-const resolveAbsoluteTypeFile = (fileName: string) => {
-	const candidates = [
-		resolve('node_modules/@absolutejs/absolute/dist/types', fileName),
-		resolve(import.meta.dir, '../types', fileName),
-		resolve(import.meta.dir, '../../types', fileName),
-		resolve(import.meta.dir, '../../../types', fileName)
-	];
-
-	return (
-		candidates.find((candidate) => existsSync(candidate)) ?? candidates[0]
-	);
-};
-
 const ABSOLUTE_TYPECHECK_FILES = [
-	resolveAbsoluteTypeFile('style-module-shim.d.ts')
+	resolveAbsoluteTypeFile('style-module-shim.d.ts'),
+	resolveAbsoluteTypeFile('asset-module-shim.d.ts')
 ];
 
 const EMPTY_TSCONFIG: Record<string, unknown> = {};

@@ -306,6 +306,9 @@
 			"types": "./dist/src/serverOnly.d.ts",
 			"import": "./dist/serverOnly.js"
 		},
+		"./asset-module-shim": {
+			"types": "./dist/types/asset-module-shim.d.ts"
+		},
 		"./style-module-shim": {
 			"types": "./dist/types/style-module-shim.d.ts"
 		},

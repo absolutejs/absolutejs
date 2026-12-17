@@ -1,3 +1,9 @@
+import {
+	ASSET_URL_EXTENSIONS,
+	ASSET_URL_FILTER,
+	assetUrlModule,
+	emitAsset
+} from '../build/assetUrlPlugin';
 import { isAbsoluteCustomElement } from '../utils/vueCustomElements';
 import { CLIENT_MODULE_PREFIX, clientModuleBootstrap } from './clientModuleHmr';
 import { BASE_36_RADIX, UNFOUND_INDEX } from '../constants';
@@ -478,6 +484,13 @@ const warnStubbedImport = (
 	);
 };
 
+/* An absolute path a compiled module imports: code, or an image or font
+ * the Angular compiler pointed back at its source (build/assetImports.ts). */
+const ABSOLUTE_MODULE_IMPORT = new RegExp(
+	`((?:from|import)\\s*["'])(\\/[^"']+\\.(tsx?|jsx?|${ASSET_URL_EXTENSIONS.join('|')}))(["'])`,
+	'gi'
+);
+
 const rewriteImports = (
 	code: string,
 	filePath: string,
@@ -624,10 +637,7 @@ const rewriteImports = (
 
 		return `${prefix}${srcUrl(rel, projectRoot)}${suffix}`;
 	};
-	result = result.replace(
-		/((?:from|import)\s*["'])(\/[^"']+\.(tsx?|jsx?|ts))(["'])/g,
-		rewriteAbsoluteToSrc
-	);
+	result = result.replace(ABSOLUTE_MODULE_IMPORT, rewriteAbsoluteToSrc);
 	// Same rewrite for dynamic `import('/abs/path.js')` so HMR-injected
 	// vendor imports (e.g. `import('@angular/core')` after vendor pass)
 	// share the SAME module URL as the static top-level import. Without
@@ -2058,6 +2068,18 @@ export const createModuleServer = (config: ModuleServerConfig) => {
 		if (virtualCssResponse) return virtualCssResponse;
 
 		const { filePath, ext } = resolveSourcePath(relPath, projectRoot);
+
+		// An imported image, font or media file: its URL, as the build gives
+		// it (build/assetUrlPlugin.ts).
+		if (ASSET_URL_FILTER.test(filePath) && existsSync(filePath))
+			return jsResponse(
+				assetUrlModule(
+					emitAsset(
+						filePath,
+						resolve(process.env.ABSOLUTE_BUILD_DIR ?? 'build')
+					)
+				)
+			);
 
 		try {
 			const response = await transformAndCache(

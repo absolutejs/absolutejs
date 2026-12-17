@@ -29,6 +29,7 @@ import {
 } from '../../mobile/nativeAuth';
 import { normalizeAbsoluteMobileConfig } from '../../mobile/config';
 import { buildForgivingMissingExports } from '../../build/missingExports';
+import { createAssetUrlPlugin } from '../../build/assetUrlPlugin';
 import {
 	cpSync,
 	openSync,
@@ -1790,6 +1791,9 @@ export default server;
 		external: resolveServerBundleExternals(buildConfig),
 		outdir: resolvedOutdir,
 		plugins: [
+			// React pages are bundled from source here: their imported
+			// images and fonts are URLs, as in the build (assetUrlPlugin.ts).
+			createAssetUrlPlugin(resolvedOutdir),
 			compute.plugin,
 			createOptionalPeerPlugin(),
 			createReactShimAliasPlugin(),

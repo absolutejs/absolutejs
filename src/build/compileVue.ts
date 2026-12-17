@@ -45,6 +45,7 @@ import {
 	isStylePath
 } from './stylePreprocessor';
 import type { StylePreprocessorConfig } from '../../types/build';
+import { isAssetImport } from './assetImports';
 import {
 	hashParts,
 	readVueCompileCacheEntry,
@@ -694,9 +695,14 @@ const compileVueFileUncached = async (
 	// are handled by the bun-side style preprocessor plugin and must not be
 	// treated as TS helpers — otherwise we'd try to read the source as a `.ts`
 	// file and crash at build time.
+	// An image, font or other file is loaded by Bun from its source path
+	// (build/assetImports.ts), never compiled.
 	const helperModulePaths = importPaths.filter(
 		(path) =>
-			path.startsWith('.') && !path.endsWith('.vue') && !isStylePath(path)
+			path.startsWith('.') &&
+			!path.endsWith('.vue') &&
+			!isStylePath(path) &&
+			!isAssetImport(path, dirname(sourceFilePath))
 	);
 
 	// Record JS → CSS-module imports for HMR dep tracking. When a Vue

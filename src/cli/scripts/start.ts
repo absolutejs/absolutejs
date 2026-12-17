@@ -57,6 +57,7 @@ import {
 	stopDatabase
 } from '../utils';
 import { buildForgivingMissingExports } from '../../build/missingExports';
+import { createAssetUrlPlugin } from '../../build/assetUrlPlugin';
 
 const cliTag = (color: string, message: string) =>
 	`\x1b[2m${formatTimestamp()}\x1b[0m ${color}[cli]\x1b[0m ${color}${message}\x1b[0m`;
@@ -780,6 +781,9 @@ export const start = async (
 		],
 		outdir: resolvedOutdir,
 		plugins: [
+			// React pages are bundled from source here: their imported
+			// images and fonts are URLs, as in the build (assetUrlPlugin.ts).
+			createAssetUrlPlugin(resolvedOutdir),
 			compute.plugin,
 			createOptionalPeerPlugin(),
 			createReactShimAliasPlugin(),

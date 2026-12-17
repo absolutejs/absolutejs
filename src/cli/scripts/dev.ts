@@ -2062,6 +2062,10 @@ export const dev = async (
 		const childEnv: NodeJS.ProcessEnv = {
 			...process.env,
 			...readDotenvFiles(),
+			// The app's server modules load before `prepare()` names it: an
+			// imported image needs it to land where it is served
+			// (build/assetUrlPlugin.ts).
+			ABSOLUTE_BUILD_DIR: buildDirectory,
 			ABSOLUTE_HOST: resolvedDev.host,
 			// The parent CLI owns this server's registry entry, so the
 			// child's runtime (networking plugin) must not self-register.

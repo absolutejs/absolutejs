@@ -817,7 +817,11 @@ const fixSvelteEntryPoints = async () => {
 	await fixSvelteEntryPoint(join(DIST, 'svelte', 'browser.js'));
 };
 
-const PUBLISHED_AMBIENT_TYPE_FILES = ['globals.d.ts', 'style-module-shim.d.ts'];
+const PUBLISHED_AMBIENT_TYPE_FILES = [
+	'asset-module-shim.d.ts',
+	'globals.d.ts',
+	'style-module-shim.d.ts'
+];
 
 const SVELTE_ROUTER_PUBLIC_TYPE_FILES = ['svelteRouter.ts'];
 
