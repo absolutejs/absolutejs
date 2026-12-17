@@ -491,6 +491,75 @@ const readSource = (path: string) => {
 	}
 };
 
+/** A file the hot runtime does not manage, but its importers do (a React
+ *  `.mdx`, which the MDX plugin compiles under a path that names its
+ *  content): re-run every importer as a new version, so each imports the
+ *  file's new content, and on from there as for any edit. `unmanaged` when
+ *  nothing loaded imports it, or an importer is not managed either. */
+export const applyImportedFileChange = (path: string, entryPath: string) =>
+	enqueue(async (): Promise<ServerChangeOutcome> => {
+		const entry = realPath(entryPath);
+		const importers = importersOf(realPath(path), entry);
+		if (
+			importers.length === 0 ||
+			importers.some(
+				(importer) =>
+					importer !== entry &&
+					(!moduleRecord(importer) || !isHotManaged(importer))
+			)
+		)
+			return { status: 'unmanaged' };
+		const startedAt = performance.now();
+		const modules: string[] = [];
+		const reran = await importers
+			.filter((importer) => importer !== entry)
+			.reduce<Promise<ServerChangeOutcome | undefined>>(
+				(previous, importer) =>
+					previous.then(async (failed) => {
+						if (failed) return failed;
+						const outcome = await applyOnce(
+							importer,
+							entryPath,
+							true,
+							true
+						);
+						if (outcome.status === 'applied')
+							modules.push(...outcome.modules);
+
+						return outcome.status === 'failed'
+							? outcome
+							: undefined;
+					}),
+				Promise.resolve(undefined)
+			);
+		if (reran) return reran;
+		const entryImports = importers.includes(entry);
+		if (entryImports) {
+			const reloaded = await globalThis.__absoluteReloadEntry?.(
+				`${display(path)} changed`
+			);
+			if (reloaded === false)
+				return {
+					error: new Error('server entry failed to re-run'),
+					status: 'failed'
+				};
+		}
+		const elapsed = Math.round(performance.now() - startedAt);
+		console.log(
+			`[hmr] server: ${display(path)} updated in ${elapsed}ms (re-ran: ${[
+				...modules.map(display),
+				...(entryImports ? [display(entry)] : [])
+			].join(', ')})`
+		);
+
+		return {
+			entry: entryImports,
+			modules,
+			ms: elapsed,
+			status: 'applied'
+		};
+	});
+
 /** Before the server entry re-runs for its own edit: apply every module it
  *  imports whose file changed since it was loaded but whose edit never
  *  arrived (a missed or misrouted watcher event). The entry re-runs next

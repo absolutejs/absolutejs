@@ -828,19 +828,32 @@ export const queueFileChange = async (
 	// that rebuild reads as already seen here, and the server kept the first
 	// save's version until the next edit. The hot runtime skips a source it
 	// already applied, so the repeated events of one save cost a file read.
-	// A React `.mdx` page or component the server has imported: the hot
-	// runtime manages JavaScript and TypeScript modules only, so the server
-	// restarts to render the edit (the browser reloads with it).
+	// A React `.mdx` page or component the server has imported: its
+	// importers re-run, importing the new content (the MDX plugin names it
+	// in the module's path), and the browser reloads once they have. With
+	// an importer the hot runtime does not manage, the server restarts.
 	if (
 		framework === 'react' &&
 		filePath.endsWith('.mdx') &&
 		hasFileChanged(filePath, currentHash, state.fileHashes) &&
 		changeNeedsRestart(resolvePath(filePath))
 	) {
-		state.fileHashes.set(normalizePath(filePath), currentHash);
-		console.log(`[abs:restart] ${resolvePath(filePath)}`);
+		const mdxFile = resolvePath(filePath);
+		// One save arrives as several watcher events: one swap per content.
+		const known = swappedMdx.get(mdxFile);
+		const swap =
+			known?.hash === currentHash
+				? known.swap
+				: applyImportedEdit(mdxFile);
+		swappedMdx.set(mdxFile, { hash: currentHash, swap });
+		pendingMdxSwaps.set(mdxFile, swap);
+		const outcome = await swap;
+		if (outcome !== 'applied' && outcome !== 'failed') {
+			state.fileHashes.set(normalizePath(filePath), currentHash);
+			console.log(`[abs:restart] ${mdxFile}`);
 
-		return;
+			return;
+		}
 	}
 
 	if (framework === 'react' && globalThis.__absoluteBackendHmr === true)
@@ -5915,6 +5928,11 @@ const performFullRebuild = async (
 	}
 
 	const [mdxEdit] = mdxEdits;
+	// The server renders a React edit only once its importers re-ran.
+	await Promise.all(
+		mdxEdits.map((file) => pendingMdxSwaps.get(resolvePath(file)))
+	);
+	mdxEdits.forEach((file) => pendingMdxSwaps.delete(resolvePath(file)));
 	if (mdxEdit) {
 		logHmrUpdate(
 			mdxEdit,
@@ -6122,6 +6140,23 @@ export const triggerRebuild = async (
 const isAbsoluteConfig = (filePath: string) =>
 	filePath ===
 	resolvePath(process.env.ABSOLUTE_CONFIG ?? 'absolute.config.ts');
+
+/* React `.mdx` edits whose importers are re-running on the server. */
+const pendingMdxSwaps = new Map<string, Promise<string>>();
+type MdxSwap = { hash: number; swap: Promise<string> };
+const swappedMdx = new Map<string, MdxSwap>();
+
+/** Re-run the server modules importing a file the hot runtime does not
+ *  manage (a React `.mdx`). `unmanaged` when backend HMR is off or an
+ *  importer is not managed. */
+const applyImportedEdit = async (filePath: string) => {
+	if (globalThis.__absoluteBackendHmr !== true) return 'unmanaged';
+	const entry = process.env.ABSOLUTE_SERVER_ENTRY ?? Bun.main;
+	const { applyImportedFileChange } = await import('./hot/reload');
+	const outcome = await applyImportedFileChange(filePath, entry);
+
+	return outcome.status;
+};
 
 /** Apply an edit to server code through the hot runtime. `unmanaged` when
  *  backend HMR is off or the file is not a module it serves. */

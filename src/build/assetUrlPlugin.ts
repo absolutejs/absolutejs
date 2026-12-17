@@ -5,6 +5,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	writeFileSync
 } from 'node:fs';
 import {
@@ -22,6 +23,7 @@ import {
 	mdxFrameworkOf,
 	mdxModule,
 	mdxModulePath,
+	mdxRuntimeModulePath,
 	parseMdxModulePath
 } from './mdxModule';
 import type { SvgFramework } from './svgComponent';
@@ -161,6 +163,17 @@ export const assetUrlModule = (assetName: string) => `${BASE_PATH_SOURCE}
 export default readBase() + ${JSON.stringify(`/${ASSETS_DIRECTORY}/${assetName}`)};
 `;
 
+/* The directory an import is relative to. `Bun.resolveSync(path, dir)`
+ * runs runtime plugins with the directory itself as the importer (the
+ * backend import graph resolves that way), a build with the file. */
+const importerDirectory = (importer: string) => {
+	try {
+		return statSync(importer).isDirectory() ? importer : dirname(importer);
+	} catch {
+		return dirname(importer);
+	}
+};
+
 export const createAssetUrlPlugin = (
 	buildPath: string,
 	directories?: SvgComponentDirectories,
@@ -179,6 +192,7 @@ export const createAssetUrlPlugin = (
 				? (Reflect.get(config, 'target') ?? 'browser')
 				: 'bun';
 		const server = target !== 'browser';
+		const runtime = typeof config !== 'object' || config === null;
 		build.onResolve({ filter: SVG_COMPONENT_IMPORT }, (args) => {
 			const framework =
 				svgComponentFrameworkOf(args.importer, directories) ??
@@ -188,7 +202,7 @@ export const createAssetUrlPlugin = (
 			const spec = args.path.replace(SVG_COMPONENT_IMPORT_QUERY, '');
 			const svgPath = isAbsolute(spec)
 				? spec
-				: resolve(dirname(args.importer), spec);
+				: resolve(importerDirectory(args.importer), spec);
 
 			return { path: svgComponentPath(svgPath, framework) };
 		});
@@ -212,7 +226,7 @@ export const createAssetUrlPlugin = (
 			if (args.path.startsWith('/@')) return undefined;
 			const file = isAbsolute(args.path)
 				? args.path
-				: resolve(dirname(args.importer), args.path);
+				: resolve(importerDirectory(args.importer), args.path);
 			const framework = mdxFrameworkOf(
 				args.importer,
 				file,
@@ -220,7 +234,11 @@ export const createAssetUrlPlugin = (
 				onlyFramework
 			);
 
-			return { path: mdxModulePath(file, framework) };
+			return {
+				path: runtime
+					? mdxRuntimeModulePath(file, framework)
+					: mdxModulePath(file, framework)
+			};
 		});
 		build.onLoad({ filter: MDX_MODULE }, async (args) => {
 			const parsed = parseMdxModulePath(args.path);
