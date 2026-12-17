@@ -84,6 +84,7 @@ const requireBridge = () => {
 	return provider;
 };
 
+/** Installs only capabilities implemented by the versioned Expo WebView bridge. */
 export const createAbsoluteExpoBridgeFetch =
 	() => async (input: RequestInfo | URL, init?: RequestInit) => {
 		const request = new Request(input, init);

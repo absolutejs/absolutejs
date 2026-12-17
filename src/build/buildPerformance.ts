@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 
 import { resources } from '@absolutejs/compute/budget';
 
+/** Available memory is a scheduling hint, never a hard allocation limit. */
 export const availableBuildMemory = (
 	readText?: (path: string) => string,
 	fallbackBytes?: number

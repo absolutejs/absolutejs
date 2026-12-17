@@ -57,9 +57,10 @@ let activeMode: RouterMode = 'history';
 let navigationToken = 0;
 let ignoredPopStates = 0;
 
+/** The URL strategy goto() writes, as the mounted Router set it. */
+export const activeRouterMode = () => activeMode;
 /** @internal Router.svelte: make a router's guards and lazy routes
  *  visible to navigation. Returns the deregistration. */
-export const activeRouterMode = () => activeMode;
 export const registerRouter = (handle: RouterNavigationHandle) => {
 	routers.add(handle);
 
@@ -67,6 +68,7 @@ export const registerRouter = (handle: RouterNavigationHandle) => {
 		routers.delete(handle);
 	};
 };
+/** @internal Router.svelte: which URL strategy goto() writes. */
 export const setRouterMode = (mode: RouterMode) => {
 	activeMode = mode;
 };

@@ -333,13 +333,16 @@ export const createBuildWorkerPool = (
 
 let sharedPool: BuildWorkerPool | undefined;
 
-/** Process-wide pool sized from the environment. */
+/** The shared pool's stats; undefined until a build creates the pool. */
 export const currentBuildWorkerStats = () => sharedPool?.stats();
+/** Process-wide pool sized from the environment. */
 export const getBuildWorkerPool = () => {
 	sharedPool ??= createBuildWorkerPool();
 
 	return sharedPool;
 };
+/** Tear down the shared pool (tests, or after changing
+ *  `ABSOLUTE_BUILD_WORKERS`); the next `getBuildWorkerPool` re-creates it. */
 export const resetBuildWorkerPool = async () => {
 	const pool = sharedPool;
 	sharedPool = undefined;
