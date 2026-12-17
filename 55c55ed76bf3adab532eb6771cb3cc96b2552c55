@@ -1,0 +1,45 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Temporary local signing key. No CI trust granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAF7p9hmg2DPUQjKnct5UzEqhEq4ynHxUbUKI13xrEOu4=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "55c55ed76bf3adab532eb6771cb3cc96b2552c55",
+    "tree": "0249652c7f467a20d7034bb99ffe968fb0262b52",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.5+absolute.2",
+    "scope": "Local package. npm publisher builds separately.",
+    "environment": {
+      "ABSOLUTE_BUILD_WORKERS": "2",
+      "TELEMETRY_OFF": "1",
+      "BUN_RUNTIME_TRANSPILER_CACHE_PATH": "0",
+      "LINT_CONCURRENCY": "1",
+      "NODE_OPTIONS": "--max-old-space-size=2460",
+      "ABSOLUTE_TEST_PUBLISHED_BROWSER": "1"
+    },
+    "checkReceipt": {
+      "bun": "1.4.5+absolute.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail; unset PORT; umask 022; git archive HEAD | tar -xC \"$BUILD_TEMP\"; cd \"$BUILD_TEMP\"; bun install --frozen-lockfile; bash .github/scripts/link-self.sh; for step in format:check lint build verify:client-bundle check:package typecheck test:packed-compile test:unit; do echo \"RUN $step\"; bun run \"$step\"; done; echo RUN browser-diagnostics; bun test tests/integration/build/doctor-browser.test.ts tests/integration/build/cross-framework-navigation-browser.test.ts tests/integration/build/react-production-hydration-mismatch-browser.test.ts; bun pm pack --ignore-scripts --filename \"$BUILD_TEMP.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-17T09:41:57.251Z",
+      "sourceTree": "0249652c7f467a20d7034bb99ffe968fb0262b52",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "db367ce5fc799e09807bb7887d1d1baa8880253647e61ecb5ea6d1e207ccc561",
+        "signature": "IG6aRyrxjsGiwKKi8tFnOMOctJevE8DpDAx1S9J4vo+G57ya6+nHcrTlk1yLHtIy4QkCnJcKLyjgPpkFyqVRCQ=="
+      }
+    },
+    "logsSha256": "6899031ba34eec2f635e3900729f51a0d7a74487f2b883ff628b3a6b643d6daa",
+    "artifact": {
+      "name": "absolutejs-absolute-0.20.0-beta.547.tgz",
+      "sha256": "c47433cb8d82b5599b203f59bf4d64538c5dd314777faabe372eabb20602fd1c",
+      "bytes": 14688767,
+      "signature": "4ogL4eAOH6Z9bEtvfySfV5FQK9ffGjDez1WP3Ad9vUhyCokvhyoAwqK+Rlfttcf75FVxHu/q9tO0TTrrYuykDw=="
+    }
+  },
+  "signatureOfCompactJson": "l/6/PkmChUaW6FKXWgmCRzwYmevUqsa74Y0Wq57npnbjDDCe9IRkjLcg0Y3jpM2R+RH3AdabK9N/tDf0lgR0Dw=="
+}
