@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Use Doctor 0.34 for checkout, wallet and billing diagnostics."
+				}
+			],
+			"date": "2026-12-17",
+			"version": "0.20.0-beta.553"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Use Doctor 0.33 for MCP, A2A and WebMCP transport, authorization and capability checks."
 				}
 			],
