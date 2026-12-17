@@ -1467,7 +1467,10 @@ Components inside the MDX are written as tags. Angular finds each
 component's selector, and `props` there is the request context. A React
 project can map tags to components in `mdx-components.tsx`. `absolute
 typecheck` types each import for its framework, and `absolute migrate`
-turns `@next/mdx` pages into MDX routes.
+turns `@next/mdx` pages into MDX routes. Under `absolute dev`, saving an
+`.mdx` file rebuilds it and reloads the page. A React `.mdx` the server
+imported restarts the server first, because backend hot reload handles
+JavaScript and TypeScript modules only.
 
 Two things only React can express: JSX inside `{expressions}`, and an
 `export default` layout. A route layout does that job in the other
