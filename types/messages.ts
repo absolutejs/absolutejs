@@ -1,6 +1,6 @@
 /* HMR message types for client-server communication */
 
-/* Client-to-server message types */
+/* Where an HMR client runs. */
 export type HMRClientTarget =
 	| 'capacitor-android'
 	| 'capacitor-ios'
@@ -15,6 +15,7 @@ export type HMRApplyKind =
 
 export type HMRApplyOutcome = 'applied' | 'failed' | 'reloaded';
 
+/* Client-to-server message types */
 export type PingMessage = {
 	type: 'ping';
 };

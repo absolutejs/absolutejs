@@ -347,12 +347,20 @@ export const getVueIslandServerData = (create: () => unknown) => {
 export const peekVueIslandServerData = () =>
 	getRequestStorage()?.getStore()?.vueIslandServerData;
 
+/** Called by `asset()` when a key is missing in dev. */
 export const recordMissingAsset = (name: string) => {
 	const store = getRequestStorage()?.getStore();
 	if (!store) return;
 	store.missingAssets ??= [];
 	store.missingAssets.push(name);
 };
+/** Handler miss path. When a page asset came back `''` from `asset()`,
+ *  build the page those keys belong to and return accessors for the
+ *  fresh manifest values. Returns `null` when the keys are not a deferred
+ *  page's (production, `--eager`, no recorded misses, unknown key) and a
+ *  `failed` result when the build did not produce the page; either way
+ *  the caller falls through to its existing "not found in manifest"
+ *  error. */
 export const resolveDeferredPageAssets = async () => {
 	const warmer = getDevPageWarmer();
 	if (!warmer) return null;
@@ -395,6 +403,8 @@ export const setPageEntry = (entry: string) => {
 	if (store) store.pageEntry = entry;
 };
 
+/** Append `<link rel="stylesheet">` tags for the deferred page's CSS to a
+ *  `<head>…</head>` string (or head fragment). No-op without hrefs. */
 export const withDeferredStylesheets = (
 	head: string,
 	assets: DeferredPageAssets | null

@@ -176,6 +176,8 @@ export const usageLines = () => [
 	'Global flags:',
 	...GLOBAL_FLAG_USAGE
 ];
+/** Whether this command's flags are checked. False for a command that
+ *  forwards its arguments to something else. */
 export const validatesFlags = (command: string) =>
 	Object.hasOwn(COMMAND_FLAGS, command);
 

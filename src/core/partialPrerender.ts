@@ -135,12 +135,15 @@ const readHoleEntries = (htmlPath: string) => {
 	return readFileSync(path, 'utf-8').trim().split('\n').join(',');
 };
 
-/** Dynamic slot ids a shell was captured with; none for a fully
- *  pre-rendered page. */
+/** The island each dynamic island hole of a captured shell renders, by
+ *  hole id. */
 export const readPartialHoleIslands = (htmlPath: string) =>
 	decodePartialHoleIslands(readHoleEntries(htmlPath));
+/** Dynamic slot ids a shell was captured with; none for a fully
+ *  pre-rendered page. */
 export const readPartialHoles = (htmlPath: string) =>
 	decodePartialHoles(readHoleEntries(htmlPath));
+/** Stores (or clears) the holes a shell render reported, returning them. */
 export const writePartialHoles = async (
 	htmlPath: string,
 	response: Response
