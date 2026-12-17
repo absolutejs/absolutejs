@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Verify worker fleet availability and recovery of a specific Queue job with Doctor 0.21."
+				}
+			],
+			"date": "2026-12-17",
+			"version": "0.20.0-beta.538"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Review Queue and Compute worker health with Doctor 0.20 and include Compute 0.12.2."
 				}
 			],
