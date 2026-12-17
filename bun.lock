@@ -13,7 +13,7 @@
         "@absolutejs/deploy": "0.35.0",
         "@absolutejs/devices": "0.7.2",
         "@absolutejs/devices-capacitor": "0.8.2",
-        "@absolutejs/doctor": "0.31.0",
+        "@absolutejs/doctor": "0.32.0",
         "@absolutejs/http": "0.0.2",
         "@absolutejs/pwa": "^0.18.2",
         "@absolutejs/vue-check": ">=0.4.0 <0.5.0",
@@ -400,6 +400,8 @@
 
     "@absolutejs/absolute": ["@absolutejs/absolute@root:", {}],
 
+    "@absolutejs/agent-conformance": ["@absolutejs/agent-conformance@0.16.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-P2WwU+uKrjG4E4tim6zst+qi44icD5dsX72gyuzNvQjQV10O6GtN7tpYcgKMdtAgI1AdNXr38CIzi8B0LucwXQ=="],
+
     "@absolutejs/angular-check": ["@absolutejs/angular-check@0.1.1", "", { "peerDependencies": { "@angular/compiler-cli": ">=22.2.0 <23.0.0", "typescript": ">=5.9.0" }, "bin": { "angular-check": "src/cli.ts" } }, "sha512-DlCpcMLbheN3oQXYWe7wXyhxN//kUqbhYENHdSY/59BNcn3Wsr5P3H3Bzz6vN/uYe2ijgVnkg4gsxjvWkxAPQg=="],
 
     "@absolutejs/auth": ["@absolutejs/auth@0.101.0", "", { "dependencies": { "@absolutejs/linked-providers": "0.0.6", "@absolutejs/manifest": "^0.10.0", "@neondatabase/serverless": "1.0.0", "@opentelemetry/api": "1.9.1", "@simplewebauthn/browser": "13.3.0", "citra": "0.31.0", "typebox": "^1.3.16" }, "peerDependencies": { "@node-saml/node-saml": ">=5.1.0 <6", "@simplewebauthn/server": ">=13.3.2 <14", "drizzle-orm": ">=1.0.0-rc.4 <2", "elysia": "^2.0.0-rc.0", "react": ">=18 <20", "solid-js": ">=1.9.14 <2", "svelte": ">=5.56.7 <6", "vue": ">=3.5.40 <4" }, "optionalPeers": ["@node-saml/node-saml", "@simplewebauthn/server", "react", "solid-js", "svelte", "vue"], "bin": { "absolute-auth": "dist/cli/migrate.js" } }, "sha512-OZWoMcMAEoX83x8szFRD5WGvMAiYEMklks6nyhQYAMc3cYxRlWEjsAaCuRXIbYYoLHGfOwwRW9+0rB8H38QzGw=="],
@@ -436,7 +438,7 @@
 
     "@absolutejs/dispatch": ["@absolutejs/dispatch@0.9.5", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@absolutejs/reliability": "^0.1.2", "@absolutejs/telemetry": "^0.4.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/audit": ">=0.0.1 <0.3.0" }, "optionalPeers": ["@absolutejs/audit"] }, "sha512-C6L5wgf5+yYE4tMYBsTIG6wp7vDZhpljMf0udltcoOFR89gZ+/70MEcpB+RkqjWTmbhflUMld177fDz+8HsfBw=="],
 
-    "@absolutejs/doctor": ["@absolutejs/doctor@0.31.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@babel/parser": "7.29.20", "@babel/traverse": "7.29.20", "jsonc-parser": "3.3.1", "semver": "^7", "typebox": "^1.4.8" }, "bin": { "absolute-doctor": "dist/cli.js" } }, "sha512-+3cUw1HHa1I8NqRka1rn3wCcmw7uFGn+ISOGhluW/u07z9P1U0qhTWMHXtWE3gInkUpGCcPvGfcEAimkNUJ+Mg=="],
+    "@absolutejs/doctor": ["@absolutejs/doctor@0.32.0", "", { "dependencies": { "@absolutejs/agent-conformance": "0.16.0", "@absolutejs/manifest": "^0.10.0", "@babel/parser": "7.29.20", "@babel/traverse": "7.29.20", "jsonc-parser": "3.3.1", "semver": "^7", "typebox": "^1.4.8" }, "bin": { "absolute-doctor": "dist/cli.js" } }, "sha512-/c3JIMLBebMpX6O+LYKnVBvJBTa4hTABKSRO0PqsUAqVvmyPAOHJCv+qbZDdhz0dtZTzNLPyx1TVpP1v+X5YUQ=="],
 
     "@absolutejs/fixture-capacitor-android-authenticated-release": ["@absolutejs/fixture-capacitor-android-authenticated-release@workspace:tests/fixtures/capacitor-android-authenticated-release"],
 
