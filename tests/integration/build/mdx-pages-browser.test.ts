@@ -440,7 +440,18 @@ const describeMode = (mode: 'dev' | 'start') => {
 							undefined,
 							{ timeout: 30_000 }
 						);
-						expect(problems).toEqual([]);
+						// A React `.mdx` the server imported restarts it, and
+						// the browser logs the HMR socket's reconnect attempts
+						// while it is down, as it does for any restart.
+						const reconnecting =
+							/^WebSocket connection to '[^']*\/hmr' failed: .*503$/;
+						expect(
+							problems.filter(
+								(problem) =>
+									framework !== 'react' ||
+									!reconnecting.test(problem)
+							)
+						).toEqual([]);
 					} finally {
 						await session.close();
 					}
