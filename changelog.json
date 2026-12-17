@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Check messaging delivery, push retry safety and notification storage with Doctor 0.26."
+				}
+			],
+			"date": "2026-12-17",
+			"version": "0.20.0-beta.543"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Check Voice adapters, session wiring, audio formats and readiness with Doctor 0.25."
 				},
 				{
