@@ -1665,7 +1665,9 @@ const buildUnlocked = async ({
 		mkdirSync(buildPath, { recursive: true })
 	);
 
-	if (publicPath) {
+	// Like the assets folder: a public folder that isn't there has nothing
+	// to copy, not a reason to fail.
+	if (publicPath && existsSync(publicPath)) {
 		await tracePhase('public/copy', () =>
 			cpSync(publicPath, buildPath, { force: true, recursive: true })
 		);
@@ -1748,9 +1750,13 @@ const buildUnlocked = async ({
 		);
 	}
 
-	// Copy assets on full builds or if assets changed
+	// Copy assets on full builds or if assets changed. A configured folder
+	// that isn't there is an empty one: Git keeps no empty folders, so a
+	// fresh clone of an app whose asset folders hold nothing has none, and
+	// cpSync's ENOENT failed the whole build.
 	if (
 		assetsPath &&
+		existsSync(assetsPath) &&
 		(!isIncremental ||
 			normalizedIncrementalFiles?.some((f) => f.includes('/assets/')))
 	) {
