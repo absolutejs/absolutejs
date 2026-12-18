@@ -31,6 +31,8 @@ const ISOLATED_TEST_FILES = new Set([
 	'tests/unit/client/islandSwaps.test.ts',
 	// Registers happy-dom and mounts React through react-dom/client.
 	'tests/unit/react/useFormAction.test.ts',
+	// The router transition needs its own React scheduler and document.
+	'tests/unit/react/link.test.tsx',
 	// The same: happy-dom, and React mounted through react-dom/client.
 	'tests/unit/react/useResource.test.ts'
 ]);
