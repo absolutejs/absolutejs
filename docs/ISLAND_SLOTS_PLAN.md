@@ -269,9 +269,13 @@ refresh depends on.
    hydrates decides for itself, as before. Enhancing a form twice is now
    a no-op (an app's own `enhanceForms()`, a soft navigation re-running
    the bootstrap), since a form enhanced twice submitted twice.
-6. **An island inside slot content that renders later** (a tab not shown
-   at first): check it hydrates when it appears; the runtime's observer
-   should find it.
+6. **Checked: an island inside slot content that renders later** (a tab
+   not shown at first) works when it appears, with no change needed. On a
+   React page the island waits in the hidden holder and moves into the
+   tab; on an HTML or Angular page it comes out of its template and the
+   runtime's observer hydrates it. Either way it keeps its state when the
+   tab is switched away and back. The React and HTML/Angular host suites
+   check it in dev and production.
 7. **An opt-in `<noscript>` fallback** that places slot content exactly
    without JavaScript (React, Vue and Svelte pages; HTML and Angular
    pages place it on the server already).
