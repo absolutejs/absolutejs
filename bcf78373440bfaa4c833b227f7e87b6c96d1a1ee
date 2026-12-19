@@ -1,0 +1,42 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Temporary local signing key. No CI trust granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAsYylV9duRMe7u6Q2pN62qECXHHqi15Swuo2uoLhyM70=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "bcf78373440bfaa4c833b227f7e87b6c96d1a1ee",
+    "tree": "7b6cfaffddc61f6f81a74a34261c393a7a5c7272",
+    "repository": "https://github.com/absolutejs/absolutejs.git",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.5+absolute.2",
+    "scope": "Local package. npm publisher builds separately.",
+    "environment": {
+      "ABSOLUTE_BUILD_WORKERS": "2",
+      "TELEMETRY_OFF": "1",
+      "BUN_RUNTIME_TRANSPILER_CACHE_PATH": "0",
+      "ABSOLUTE_TEST_PUBLISHED_BROWSER": "1",
+      "LINT_CONCURRENCY": "1",
+      "NODE_OPTIONS": "--max-old-space-size=2460"
+    },
+    "artifact": "absolutejs-absolute-0.20.0-beta.562.tgz",
+    "artifactSha256": "cd6fa20bcdb436b92c9c8c1e062328859b2b864550ca14479256805d3763e47c",
+    "logSha256": "b5640c2228f9f7f50311ce3299287cdcb20836cc2fa6bcce60fbfa31a45e26af",
+    "proof": {
+      "bun": "1.4.5+absolute.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail; unset PORT; umask 022; git archive HEAD | tar -xC \"$BUILD_TEMP\"; cd \"$BUILD_TEMP\"; bun install --frozen-lockfile; bash .github/scripts/link-self.sh; for step in format:check lint build verify:client-bundle check:package typecheck test:packed-compile test:unit; do echo \"RUN $step\"; bun run \"$step\"; done; echo RUN browser-diagnostics; bun test tests/integration/build/doctor-browser.test.ts tests/integration/build/cross-framework-navigation-browser.test.ts tests/integration/build/react-production-hydration-mismatch-browser.test.ts; bun pm pack --ignore-scripts --filename \"$BUILD_TEMP.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-19T04:49:11.381Z",
+      "sourceTree": "7b6cfaffddc61f6f81a74a34261c393a7a5c7272",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "127eceedad7ef72cb1f510cb01a49f0be790ef7186ffccc449419d86104a1145",
+        "signature": "pIUcHW0XM3rXer/dz4jy7Dvpir7nw/nb4qBduGIR9104QCow6Kr6bt30eyN6BasfwCfSkXDcJQKU5I5rZD59AQ=="
+      }
+    }
+  },
+  "signatureOfCompactJson": "ZF/8Jf4lPpWoyQGR1lAsGGtk9BPk27EV4WwVWGNHC1/pfpTJ1QYaQx608YnBnQ+crGKh5O6GXi0H4S3Z1caLBQ=="
+}
