@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Use Doctor 0.41 to check return quantities, inspection and exchange wiring."
+				}
+			],
+			"date": "2026-12-19",
+			"version": "0.20.0-beta.561"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Use Doctor 0.40 to check loyalty migration, referral wiring, redemption and refund reviews."
 				}
 			],
