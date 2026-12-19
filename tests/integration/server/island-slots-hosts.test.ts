@@ -41,7 +41,10 @@ const slotsFor = (prefix: string, binding: string) => `
 			<absolute-island component="Counter" framework="react" hydrate="load"></absolute-island>
 		</article>
 	</absolute-slot>
-	<absolute-slot name="second"><p data-testid="${prefix}-second">${prefix.toUpperCase()}_SECOND</p></absolute-slot>`;
+	<absolute-slot name="second">
+		<p data-testid="${prefix}-second">${prefix.toUpperCase()}_SECOND</p>
+		<absolute-island component="Later" framework="react" hydrate="load"></absolute-island>
+	</absolute-slot>`;
 
 const FILES: Record<string, string> = {
 	'absolute.config.ts': `import { defineConfig } from '@absolutejs/absolute';
@@ -112,12 +115,21 @@ export const Counter = () => {
 	return <button data-testid="counter" onClick={() => setClicks(clicks + 1)} type="button">CLICKS {clicks}</button>;
 };
 `,
+	'src/islands/Later.tsx': `import { useState } from 'react';
+
+export const Later = () => {
+	const [clicks, setClicks] = useState(0);
+
+	return <button data-testid="later" onClick={() => setClicks(clicks + 1)} type="button">LATER {clicks}</button>;
+};
+`,
 	'src/islands/registry.ts': `import { defineIslandRegistry } from '@absolutejs/absolute/islands';
 import { Counter } from './Counter';
+import { Later } from './Later';
 import Tabs from './Tabs.svelte';
 
 export const islandRegistry = defineIslandRegistry({
-	react: { Counter },
+	react: { Counter, Later },
 	svelte: { Tabs }
 });
 `,
@@ -262,7 +274,8 @@ describe(`island slots from HTML and Angular pages (${MODE})`, () => {
 
 			expect(html).toContain(article);
 			expect(html).not.toContain('<absolute-island');
-			expect(markers.length).toBe(ISLANDS_PER_PAGE);
+			// The second tab's island too, waiting in its template.
+			expect(markers.length).toBe(ISLANDS_PER_PAGE + 1);
 			// The article sits inside the Tabs island's own slot.
 			expect(html).toMatch(
 				new RegExp(
@@ -307,6 +320,23 @@ describe(`island slots from HTML and Angular pages (${MODE})`, () => {
 					await page.getByTestId(`${prefix}-article`).isVisible()
 				).toBe(true);
 				expect(await textOf(page, 'counter')).toBe('CLICKS 1');
+
+				// The island in the second tab came out of its template when
+				// the tab was first shown: it works, and keeps its state.
+				await page.getByTestId('tab-1').click();
+				await page.waitForFunction(
+					() =>
+						document.querySelector('[data-testid="later"]') !== null
+				);
+				await page.getByTestId('later').click();
+				await page.waitForFunction(
+					() =>
+						document.querySelector('[data-testid="later"]')
+							?.textContent === 'LATER 1'
+				);
+				await page.getByTestId('tab-0').click();
+				await page.getByTestId('tab-1').click();
+				expect(await textOf(page, 'later')).toBe('LATER 1');
 				expect(
 					messages.filter((message) =>
 						/hydrat|mismatch|error|NG0/i.test(message)

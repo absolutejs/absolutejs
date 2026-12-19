@@ -106,7 +106,12 @@ export const Showcase = () => {
 					props={{ labels: ['Article', 'Table'] }}
 					slots={{
 						first: <Article />,
-						second: <table data-testid="table"><tbody><tr><td>TABLE_ROW</td></tr></tbody></table>
+						second: (
+							<div>
+								<table data-testid="table"><tbody><tr><td>TABLE_ROW</td></tr></tbody></table>
+								<Island component="Later" framework="react" props={{}} />
+							</div>
+						)
 					}}
 				/>
 				<Island component="ReactTabs" framework="react" props={{}} slots={two('r')} />
@@ -143,6 +148,14 @@ export class AngularTabs {
 	active = signal(0);
 }
 `,
+	'src/islands/Later.tsx': `import { useState } from 'react';
+
+export const Later = () => {
+	const [clicks, setClicks] = useState(0);
+
+	return <button data-testid="later" onClick={() => setClicks(clicks + 1)} type="button">LATER {clicks}</button>;
+};
+`,
 	'src/islands/Like.tsx': `import { useState } from 'react';
 
 export const Like = ({ start }: { start: number }) => {
@@ -167,6 +180,7 @@ export const ReactTabs = () => {
 `,
 	'src/islands/registry.ts': `import { defineIslandRegistry } from '@absolutejs/absolute/islands';
 import { AngularTabs } from './AngularTabs';
+import { Later } from './Later';
 import { Like } from './Like';
 import { ReactTabs } from './ReactTabs';
 import Tabs from './Tabs.svelte';
@@ -174,7 +188,7 @@ import VueTabs from './VueTabs.vue';
 
 export const islandRegistry = defineIslandRegistry({
 	angular: { AngularTabs },
-	react: { Like, ReactTabs },
+	react: { Later, Like, ReactTabs },
 	svelte: { Tabs },
 	vue: { VueTabs }
 });
@@ -326,7 +340,7 @@ const waitForIslands = (page: Page) =>
 		(expected) =>
 			document.querySelectorAll(
 				'[data-island="true"][data-hydrated="true"]'
-			).length === expected,
+			).length >= expected,
 		ISLAND_COUNT
 	);
 
@@ -420,6 +434,34 @@ describe(`server-rendered children in islands (${MODE})`, () => {
 			expect(await page.getByTestId('article').isVisible()).toBe(true);
 			expect(await page.getByTestId('table').count()).toBe(0);
 			expect(await textOf(page, 'like')).toBe('LIKES 6');
+		});
+	}, 60_000);
+
+	/* The second tab's content waits, hidden inside the Tabs island, until
+	 * the tab is first shown; the island inside it has to work once it is,
+	 * and keep its state through later switches. */
+	test('an island in a slot rendered later works once it is shown', async () => {
+		await onHydratedPage(async (page) => {
+			await page.getByTestId('tab-1').click();
+			await page.waitForFunction(
+				() => document.querySelector('[data-testid="later"]') !== null
+			);
+			await page.getByTestId('later').click();
+			await page.waitForFunction(
+				() =>
+					document.querySelector('[data-testid="later"]')
+						?.textContent === 'LATER 1'
+			);
+			await page.getByTestId('tab-0').click();
+			await page.getByTestId('tab-1').click();
+			expect(await textOf(page, 'later')).toBe('LATER 1');
+			expect(
+				await page.evaluate(
+					() =>
+						document.querySelectorAll('[data-testid="later"]')
+							.length
+				)
+			).toBe(1);
 		});
 	}, 60_000);
 
