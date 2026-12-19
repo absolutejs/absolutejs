@@ -108,6 +108,32 @@ const resolveDevAssetResponse = async (
 		});
 	}
 
+	// A stylesheet asked for by a hash a rebuild has since replaced: the
+	// current build of it, under the name asked for. A server that captured
+	// `asset(manifest, 'StylesCSS')` once at startup links the boot hash on
+	// every page it renders, so this is every page load after the first
+	// edit, not a rare race. The bytes are served, not a redirect to them:
+	// a proxy in front of the dev server may refuse to pass a redirect on
+	// (Studio's preview answers one with a 502), and that left the whole page
+	// unstyled. Checked before the disk fallback, whose copy of the old file
+	// is stale and, put back in the store, would outlive the current one.
+	const currentStylesheet = currentStylesheetFor(
+		hmrState.assetStore,
+		pathname
+	);
+	const currentBytes =
+		currentStylesheet === null
+			? undefined
+			: lookupAsset(hmrState.assetStore, currentStylesheet);
+	if (currentBytes) {
+		return new Response(new Uint8Array(currentBytes).buffer, {
+			headers: {
+				'Cache-Control': 'no-store',
+				'Content-Type': getMimeType(pathname)
+			}
+		});
+	}
+
 	// In-memory miss: try disk fallback. The asset store evicts old
 	// hashed entries on rebuild (a new chunk replaces the old in
 	// memory), but the on-disk file usually still exists for a few
@@ -126,24 +152,6 @@ const resolveDevAssetResponse = async (
 				'Cache-Control': 'no-store',
 				'Content-Type': getMimeType(pathname)
 			}
-		});
-	}
-
-	// A stylesheet asked for by a hash a rebuild has since replaced (and
-	// removed from disk): the current build of it, not a 404 that leaves
-	// the page unstyled.
-	const currentStylesheet = currentStylesheetFor(
-		hmrState.assetStore,
-		pathname
-	);
-	if (currentStylesheet) {
-		return new Response(null, {
-			headers: {
-				'Cache-Control': 'no-store',
-				// The browser is outside the base's proxy otherwise.
-				Location: withBasePath(currentStylesheet)
-			},
-			status: 302
 		});
 	}
 

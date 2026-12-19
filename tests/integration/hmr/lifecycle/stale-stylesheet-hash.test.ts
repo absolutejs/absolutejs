@@ -24,11 +24,15 @@ afterAll(async () => {
 });
 
 /* A page rendered just before a stylesheet rebuild (a reload during an
- * edit) asks for the stylesheet by its previous hash. The rebuild removed
- * that file, and a 404 left the whole page unstyled. The dev server now
- * answers an old stylesheet hash with the current build of it. */
+ * edit) asks for the stylesheet by its previous hash, and so does every page
+ * of a server that captured `asset(manifest, 'XCSS')` once at startup. The
+ * rebuild removed that file, and a 404 left the whole page unstyled. The dev
+ * server answers an old stylesheet hash with the current build of it, under
+ * the old name: a redirect is not enough, because a proxy in front of the dev
+ * server may refuse to pass one on (Studio's preview answers it with a 502,
+ * and the page rendered unstyled until the dev server restarted). */
 describe('a stylesheet asked for by a hash a rebuild replaced', () => {
-	test('redirects to the current build instead of 404', async () => {
+	test('is served as the current build, without a redirect', async () => {
 		server = await startDevServer();
 		const before = await (await fetch(`${server.baseUrl}/react`)).text();
 		const oldHref = before.match(LINK)?.[1];
@@ -38,24 +42,45 @@ describe('a stylesheet asked for by a hash a rebuild replaced', () => {
 		await client.waitFor('connected');
 		client.drain();
 
-		mutateFile(
-			STYLESHEET,
-			(css) => `${css}\n.stale-hash-probe { color: rebeccapurple; }\n`
-		);
-		await client.waitFor('style-update', 30_000);
+		const edit = async (probe: string) => {
+			client.drain();
+			mutateFile(
+				STYLESHEET,
+				(css) => `${css}\n.${probe} { color: rebeccapurple; }\n`
+			);
+			await client.waitFor('style-update', 30_000);
+		};
+		const fetchOld = async () => {
+			const response = await fetch(
+				new URL(oldHref ?? '', server.baseUrl),
+				{
+					redirect: 'manual'
+				}
+			);
 
+			return {
+				body: await response.text(),
+				status: response.status,
+				type: response.headers.get('content-type')
+			};
+		};
+
+		await edit('stale-hash-probe');
 		const after = await (await fetch(`${server.baseUrl}/react`)).text();
 		const newHref = after.match(LINK)?.[1];
 		expect(newHref).toBeTruthy();
 		expect(newHref).not.toBe(oldHref);
 
-		const stale = await fetch(new URL(oldHref ?? '', server.baseUrl), {
-			redirect: 'manual'
-		});
-		expect(stale.status).toBe(302);
-		expect(stale.headers.get('location')).toBe(newHref ?? '');
-		const followed = await fetch(new URL(oldHref ?? '', server.baseUrl));
-		expect(followed.status).toBe(200);
-		expect(await followed.text()).toContain('stale-hash-probe');
+		const stale = await fetchOld();
+		expect(stale.status).toBe(200);
+		expect(stale.type).toContain('text/css');
+		expect(stale.body).toContain('stale-hash-probe');
+
+		// A second edit: the boot hash follows the newest build, not the
+		// first one it was answered with.
+		await edit('second-stale-hash-probe');
+		const second = await fetchOld();
+		expect(second.status).toBe(200);
+		expect(second.body).toContain('second-stale-hash-probe');
 	}, 90_000);
 });

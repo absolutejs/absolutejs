@@ -353,6 +353,21 @@ export const refreshStaticAsset = (assetUrl: string) => {
 	}
 };
 
+/* A stylesheet a JS module imported, whose file has since been deleted: its
+   rules are gone from the project, so they go from the page too, and the
+   update that found it gone applied. Anything else (a syntax error the
+   server answers with a 500) stays a failure, and the `<style>` keeps its
+   last good rules. */
+const dropDeletedImportedStylesheet = async (
+	style: HTMLStyleElement,
+	href: string
+) => {
+	if (!(await isStylesheetGone(href))) return false;
+	style.remove();
+
+	return true;
+};
+
 /** Refresh CSS imported by JS as well as linked bundles. Update the original
  * style nodes in place so overrides keep their cascade order. */
 export const reloadImportedStylesheets = async (
@@ -376,9 +391,11 @@ export const reloadImportedStylesheets = async (
 					'hmr',
 					`${Date.now()}-${++styleReloadSequence}`
 				);
-				await load(url.href);
 
-				return true;
+				return await load(url.href).then(
+					() => true,
+					() => dropDeletedImportedStylesheet(style, url.href)
+				);
 			} catch {
 				return false;
 			}
@@ -387,6 +404,7 @@ export const reloadImportedStylesheets = async (
 
 	return results.every(Boolean);
 };
+
 let styleReloadSequence = 0;
 
 export const reloadCSSStylesheets = (manifest: Record<string, string>) => {
