@@ -1,0 +1,42 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Temporary local signing key. No CI trust granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAavEw9XN42kIpLapRgaC6zhUcA1isg1Sh27RymOtwfpg=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "bed47b1b599dd2faf44f1f2749b322fe62733c64",
+    "tree": "0e88e1fbda15e820057cb703f4c011229f69da6d",
+    "repository": "https://github.com/absolutejs/absolutejs.git",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.5+absolute.2",
+    "scope": "Local package. npm publisher builds separately.",
+    "environment": {
+      "ABSOLUTE_BUILD_WORKERS": "2",
+      "TELEMETRY_OFF": "1",
+      "BUN_RUNTIME_TRANSPILER_CACHE_PATH": "0",
+      "ABSOLUTE_TEST_PUBLISHED_BROWSER": "1",
+      "LINT_CONCURRENCY": "1",
+      "NODE_OPTIONS": "--max-old-space-size=2460"
+    },
+    "artifact": "absolutejs-absolute-0.20.0-beta.563.tgz",
+    "artifactSha256": "c5d36b73c2ad8c686745ea80d4f480d6fb675a773f2d05caa4351e6044f8e620",
+    "logSha256": "62a433a945a745ef340e205b282a08e54ebda56fc9e8f1372fae1f104bad6d15",
+    "proof": {
+      "bun": "1.4.5+absolute.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail; unset PORT; umask 022; git archive HEAD | tar -xC \"$BUILD_TEMP\"; cd \"$BUILD_TEMP\"; bun install --frozen-lockfile; bash .github/scripts/link-self.sh; for step in format:check lint build verify:client-bundle check:package typecheck test:packed-compile test:unit; do echo \"RUN $step\"; bun run \"$step\"; done; echo RUN browser-diagnostics; bun test tests/integration/build/doctor-browser.test.ts tests/integration/build/cross-framework-navigation-browser.test.ts tests/integration/build/react-production-hydration-mismatch-browser.test.ts; bun test tests/integration/hmr/lifecycle/deleted-imported-stylesheet-browser.test.ts tests/integration/hmr/lifecycle/stale-stylesheet-hash.test.ts; bun pm pack --ignore-scripts --filename \"$BUILD_TEMP.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-19T06:02:16.327Z",
+      "sourceTree": "0e88e1fbda15e820057cb703f4c011229f69da6d",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "5e4c36aaf09dd471865fa4288956b5c9cbbe99fd59aaf0d003738b34b948806d",
+        "signature": "KSBfDZMUXPKA9YVH3CJs8bkZ+xGw5EZt2GB9JahsrN1N8OIgm++H5F5eZWP0h1jfshkfWgW7debKuUiV/0VcBg=="
+      }
+    }
+  },
+  "signatureOfCompactJson": "VhyWhvN5uX+Z3PoPn48SCX3FuGQY5+c965FJybOAf6NHFVcHOP0eybIfav8xFZ7kGaLHbrP8k09MBSTKP/iiAw=="
+}
