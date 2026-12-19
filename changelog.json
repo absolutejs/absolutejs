@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Use Doctor 0.38 to check discount reservations, stacking and paid orders awaiting review."
+				}
+			],
+			"date": "2026-12-19",
+			"version": "0.20.0-beta.558"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Use Doctor 0.37 to check counted stock, checkout holds and paid orders awaiting inventory review."
 				}
 			],
