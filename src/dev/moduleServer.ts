@@ -7,7 +7,11 @@ import {
 } from '../build/assetUrlPlugin';
 import { isAbsoluteCustomElement } from '../utils/vueCustomElements';
 import { CLIENT_MODULE_PREFIX, clientModuleBootstrap } from './clientModuleHmr';
-import { BASE_36_RADIX, UNFOUND_INDEX } from '../constants';
+import {
+	BASE_36_RADIX,
+	HTTP_STATUS_NOT_FOUND,
+	UNFOUND_INDEX
+} from '../constants';
 import { lowerSvelteRoutePages } from '../svelte/lowerRoutePages';
 import { transformReactRouteSource } from '../build/reactRouteSource';
 import {
@@ -41,7 +45,8 @@ import { toKebab } from '../utils/stringModifiers';
 import { loadVueCompiler } from '../utils/vueCompiler';
 import {
 	compileStyleSource,
-	createSvelteStylePreprocessor
+	createSvelteStylePreprocessor,
+	isStylePath
 } from '../build/stylePreprocessor';
 import {
 	createAwaitScopeClassCapture,
@@ -2180,6 +2185,16 @@ export const createModuleServer = (config: ModuleServerConfig) => {
 
 				return transformErrorResponse(err);
 			}
+
+		// A stylesheet whose file was deleted: gone, not a transform error.
+		// The page still holds the `<style>` a JS import of it injected, and
+		// the HMR client refreshes those on every style update; a 404 tells
+		// it to drop that one rather than fail every update after it.
+		if (isStylePath(filePath) && !existsSync(filePath))
+			return new Response('Not found', {
+				headers: { 'Cache-Control': 'no-store' },
+				status: HTTP_STATUS_NOT_FOUND
+			});
 
 		try {
 			const response = await transformAndCache(

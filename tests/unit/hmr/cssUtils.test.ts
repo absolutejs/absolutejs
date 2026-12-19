@@ -251,6 +251,18 @@ describe('JS-imported stylesheet refresh', () => {
 		).toBe(false);
 		expect(document.head.textContent).toContain('red');
 	});
+	test('drops the style of a stylesheet whose file was deleted', async () => {
+		statusByPath.set('/@src/deleted.css', 404);
+		document.head.innerHTML =
+			'<style data-hmr-src="/@src/deleted.css">.gone { color: red }</style>';
+		expect(
+			await reloadImportedStylesheets(async () => {
+				throw new Error('Failed to fetch dynamically imported module');
+			})
+		).toBe(true);
+		expect(document.head.querySelector('style')).toBeNull();
+		statusByPath.delete('/@src/deleted.css');
+	});
 	test('never imports off-origin or non-source module URLs', async () => {
 		document.head.innerHTML =
 			'<style data-hmr-src="https://example.com/a.js"></style><style data-hmr-src="/api/action"></style>';
