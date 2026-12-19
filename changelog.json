@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Use Doctor 0.40 to check loyalty migration, referral wiring, redemption and refund reviews."
+				}
+			],
+			"date": "2026-12-19",
+			"version": "0.20.0-beta.560"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Use Doctor 0.39 to check gift card balances, payment holds and original-source refunds."
 				}
 			],
