@@ -1,7 +1,7 @@
 # Graceful shutdown
 
-A production server finishes the requests already in flight before it
-exits. On by default.
+A production server finishes the requests already in flight and runs your
+app's `onStop` hooks before it exits. On by default.
 
 ## What it fixes
 
@@ -20,6 +20,7 @@ downstream reads a clean shutdown as a crash).
 ```ts
 // absolute.config.ts
 shutdown: {
+	cleanupTimeoutMs: 10_000,
 	drainTimeoutMs: 10_000,
 	readinessGraceMs: 5_000
 }
@@ -27,16 +28,35 @@ shutdown: {
 
 | Option | Default | |
 | --- | --- | --- |
-| `drainTimeoutMs` | `10000` | How long in-flight requests get before the server is stopped anyway |
+| `drainTimeoutMs` | `10000` | How long in-flight requests get before their connections are closed |
+| `cleanupTimeoutMs` | `10000` | How long `onStop` hooks get after that |
 | `readinessGraceMs` | `0` | How long to keep serving *after* readiness flips, before refusing new connections |
 
 `shutdown: false` restores the old behaviour — the process stops the
 instant it is signalled.
 
-Keep `drainTimeoutMs` comfortably under whatever grace period your
-orchestrator allows before `SIGKILL` (Kubernetes defaults to 30s). A
-deadline longer than that one is not a longer drain; it is a drain that
-gets killed halfway.
+Keep the two together comfortably under whatever grace period your
+orchestrator allows before `SIGKILL` (Kubernetes defaults to 30s, `docker
+stop` to 10s). A deadline longer than that one is not a longer drain; it is
+a drain that gets killed halfway.
+
+## Your cleanup runs
+
+```ts
+new Elysia().use(networking).onStop(async () => {
+	await queue.close();
+	await logger.flush();
+});
+```
+
+Hooks run once the last connection is gone. An open event stream or
+WebSocket never finishes by itself, so at `drainTimeoutMs` what is left is
+closed, and the hooks then have `cleanupTimeoutMs`. A hook that throws is
+logged, and the others still run.
+
+On a rolling deploy the replacement is usually serving by then. Cleanup that
+assumes it is the only instance (deleting shared files, stopping containers
+the next process takes over) is not safe there.
 
 ## Set `readinessGraceMs` if you run behind a load balancer
 
@@ -81,10 +101,9 @@ installs a handler has to exit the process itself. A server that hangs
 instead of stopping is worse than one that drops requests, because the
 operator cannot even stop it normally.
 
-So the deadline is armed before the drain is awaited, and it is unref'd so
-it can never hold the process open by itself. When it fires, the server is
-force-stopped and the process exits regardless. A stop that throws still
-exits.
+So both deadlines end in an exit. At the first the connections are closed;
+at the second the process exits even if a hook never finishes. A stop that
+throws still exits.
 
 **A second signal exits at once.** Pressing `Ctrl+C` twice means it, and
 waiting out a drain someone is visibly trying to skip is what teaches

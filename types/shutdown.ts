@@ -1,8 +1,15 @@
 export type ShutdownConfig = {
-	/** How long requests already in flight get to finish after SIGTERM or
-	 *  SIGINT, before the server is stopped anyway. Default 10000.
+	/** How long the app's `onStop` hooks get to finish once the drain
+	 *  deadline has closed the connections. Default 10000.
 	 *
-	 *  Keep it comfortably under the grace period whatever runs the process
+	 *  Hooks run after the last connection is gone. When requests finish
+	 *  early the hooks may use the rest of the drain deadline too, so a
+	 *  shutdown takes at most the two together. */
+	cleanupTimeoutMs?: number;
+	/** How long requests already in flight get to finish after SIGTERM or
+	 *  SIGINT, before their connections are closed. Default 10000.
+	 *
+	 *  Keep it and `cleanupTimeoutMs` together comfortably under the grace period whatever runs the process
 	 *  allows before it sends SIGKILL — Kubernetes defaults to 30s. A
 	 *  deadline longer than that one is not a longer drain, it is a drain
 	 *  that gets killed halfway. */
