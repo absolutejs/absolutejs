@@ -203,6 +203,46 @@ type LoweringState = {
 	mode: 'server' | 'client';
 };
 
+/* `noscriptSlots` as written on the `<Island>`: `true` for the bare
+ * attribute, the expression for `noscriptSlots={…}`, null without it. */
+const readNoscriptSlots = (attributeString: string) => {
+	const given = extractIslandAttribute(attributeString, 'noscriptSlots');
+	if (given.found) return given.expression;
+
+	return /(?:^|\s)noscriptSlots(?=\s|\/|>|$)(?!\s*=)/.test(attributeString)
+		? 'true'
+		: null;
+};
+
+/* The `noscriptSlots` copy (core/islandNoscript.ts), server only: the
+ * island's markup cut at its slots, each slot's body rendered between the
+ * pieces in the page's own render, so context reaches it as it reaches
+ * the content after the island. Everything is inside the `<noscript>`,
+ * which the relocation script removes before the page hydrates, so its
+ * blocks' hydration markers go with it; an island not asking for a copy
+ * at render time gets an empty one. The bodies are lowered a second time
+ * with the same island indices, so islands after this one keep the slot
+ * ids the client template gives them. */
+const lowerNoscriptCopy = (
+	keyName: string,
+	noscript: string,
+	slots: IslandSnippet[],
+	state: LoweringState,
+	bodiesStart: number
+) => {
+	state.islandIndex = bodiesStart;
+	const branches = slots
+		.map(({ body, name }, index) => {
+			const opener = index === 0 ? '{#if' : '{:else if';
+
+			return `${opener} __absolutePiece.slot === ${JSON.stringify(name)}}${state.lowerBody(body)}`;
+		})
+		.join('');
+	const names = JSON.stringify(slots.map(({ name }) => name));
+
+	return `<noscript data-absolute-slot-noscript={${keyName}}>{#each await __absoluteIslandNoscriptParts(${keyName}, ${names}, ${noscript}) as __absolutePiece}{@html __absolutePiece.html}${branches}{/if}{/each}</noscript>`;
+};
+
 /* `await` on the server, nothing on the client — which is the difference
  * between an island that hydrates once and one that hydrates twice.
  *
@@ -241,13 +281,16 @@ const lowerIsland = (
 	const hydrate = extractIslandAttribute(attributeString, 'hydrate');
 	const persist = extractIslandAttribute(attributeString, 'persist');
 	const props = extractIslandAttribute(attributeString, 'props');
+	const noscript = readNoscriptSlots(attributeString);
 	const index = state.islandIndex;
 	const slotId = `absolute-svelte-island-${index.toString(BASE_36_RADIX)}`;
 	state.islandIndex += 1;
 	const slots = children === null ? [] : readIslandSnippets(children);
 	const keyName = `__absoluteSlotKey${index.toString(BASE_36_RADIX)}`;
 	const keyArgument =
-		slots.length > 0 && state.mode === 'server' ? `, ${keyName}` : '';
+		slots.length > 0 && state.mode === 'server'
+			? `, ${keyName}${noscript === null ? '' : `, ${noscript}`}`
+			: '';
 
 	const persistField = persist.found
 		? `persist: ${persist.expression}, `
@@ -280,6 +323,7 @@ const lowerIsland = (
 	if (state.mode === 'client')
 		return `{#each [0] as ${keyName}}${island}{/each}`;
 
+	const bodiesStart = state.islandIndex;
 	const sources = slots
 		.map(
 			({ body, name }) =>
@@ -287,7 +331,12 @@ const lowerIsland = (
 		)
 		.join('');
 
-	return `{#each [__absoluteNextIslandSlotKey()] as ${keyName}}${island}${sources}{@html __absoluteIslandSlotScript(${keyName})}{/each}`;
+	const copy =
+		noscript === null
+			? ''
+			: lowerNoscriptCopy(keyName, noscript, slots, state, bodiesStart);
+
+	return `{#each [__absoluteNextIslandSlotKey()] as ${keyName}}${island}${sources}${copy}{@html __absoluteIslandSlotScript(${keyName})}{/each}`;
 };
 
 /* The island at `open` in `markup`, lowered, and where it ends; the
@@ -337,7 +386,7 @@ export const lowerSvelteIslandSyntax = (
 	const transformedMarkup = lowerMarkup(source, state);
 
 	const importLine =
-		'import { resolveIslandHtml as __absoluteResolveIslandHtml, absoluteIslandSlot as __absoluteIslandSlot, nextIslandSlotKey as __absoluteNextIslandSlotKey, islandSlotScript as __absoluteIslandSlotScript } from "@absolutejs/absolute/svelte";';
+		'import { resolveIslandHtml as __absoluteResolveIslandHtml, absoluteIslandSlot as __absoluteIslandSlot, nextIslandSlotKey as __absoluteNextIslandSlotKey, islandSlotScript as __absoluteIslandSlotScript, islandNoscriptParts as __absoluteIslandNoscriptParts } from "@absolutejs/absolute/svelte";';
 
 	if (transformedMarkup.includes('<script')) {
 		return {

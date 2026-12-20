@@ -114,7 +114,7 @@ export const Showcase = () => {
 						)
 					}}
 				/>
-				<Island component="ReactTabs" framework="react" props={{}} slots={two('r')} />
+				<Island component="ReactTabs" framework="react" noscriptSlots props={{}} slots={two('r')} />
 				<Island component="VueTabs" framework="vue" props={{}} slots={two('v')} />
 				<Island component="AngularTabs" framework="angular" props={{}} slots={two('a')} />
 			</body>
@@ -417,6 +417,68 @@ describe(`server-rendered children in islands (${MODE})`, () => {
 			expect(tag).not.toContain('_FIRST');
 		}
 	});
+
+	/* `noscriptSlots` on the React tabs: without JavaScript the island
+	 * shows its content in place, from the `<noscript>` copy, and the
+	 * normal island is hidden; with JavaScript the copy is gone. */
+	test('noscriptSlots: without JavaScript, the content shows in the island', async () => {
+		const session = await openPage(url('/'), { javaScriptEnabled: false });
+		try {
+			const { page } = session;
+			const shown = page.locator('[data-testid="r-first"]:visible');
+			expect(await shown.count()).toBe(1);
+			expect(
+				await shown.evaluate(
+					(element) =>
+						element.parentElement?.tagName === 'ABSOLUTE-SLOT' &&
+						element.parentElement.getAttribute('name') ===
+							'first' &&
+						element.closest('[data-absolute-slot-source]') ===
+							null &&
+						element.closest(
+							'noscript[data-absolute-slot-noscript]'
+						) !== null
+				)
+			).toBe(true);
+			// The slot the island does not render follows it, still readable.
+			expect(
+				await page.locator('[data-testid="r-second"]:visible').count()
+			).toBe(1);
+			// The islands without the option are as they were: content after them.
+			expect(
+				await page.locator('[data-testid="v-first"]:visible').count()
+			).toBe(1);
+			expect(
+				await page
+					.locator('[data-testid="v-first"]:visible')
+					.evaluate(
+						(element) =>
+							element.closest('[data-absolute-slot-source]') !==
+							null
+					)
+			).toBe(true);
+		} finally {
+			await session.close();
+		}
+	}, 60_000);
+
+	test('noscriptSlots: with JavaScript, the copy is removed and the island works', async () => {
+		await onHydratedPage(async (page) => {
+			expect(
+				await page.evaluate(
+					() => document.querySelectorAll('noscript').length
+				)
+			).toBe(0);
+			expect(
+				await page.evaluate(
+					() =>
+						document.querySelectorAll('[data-testid="r-first"]')
+							.length
+				)
+			).toBe(1);
+			await swapsSlots(page, 'r');
+		});
+	}, 60_000);
 
 	test('Svelte: kept through a `hidden` switch and a conditional one, with a nested island’s state', async () => {
 		await onHydratedPage(async (page) => {

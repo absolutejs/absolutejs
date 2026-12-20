@@ -17,6 +17,10 @@ import type {
 	DocumentNavigationEventDetail,
 	DocumentNavigationOutcome
 } from '../../types/navigation';
+import {
+	relocateIslandSlotSources,
+	stripIslandNoscriptCopies
+} from '../core/islandSlotSources';
 import { morphBody, morphIslandSlotsFrom } from './morph';
 import { announce, refreshState } from './refreshInPlace';
 
@@ -67,9 +71,12 @@ const readDocument = async (response: Response) => {
 		return undefined;
 	}
 	const next = new DOMParser().parseFromString(
-		await response.text(),
+		stripIslandNoscriptCopies(await response.text()),
 		'text/html'
 	);
+	// A parsed page runs no scripts: its slot content is moved into its
+	// islands before its islands are counted (core/islandSlotSources.ts).
+	relocateIslandSlotSources(next);
 
 	return isSamePage(next) ? next : undefined;
 };

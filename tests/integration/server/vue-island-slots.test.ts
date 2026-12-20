@@ -30,12 +30,13 @@ const repoRoot = resolve(import.meta.dir, '..', '..', '..');
 const CLI_ENTRY = join(repoRoot, 'src', 'cli', 'index.ts');
 const MODE = process.env.VUE_SLOTS_MODE === 'dev' ? 'dev' : 'start';
 const PORT = MODE === 'dev' ? 4683 : 4682;
-const ISLAND_COUNT = 2;
+const ISLAND_COUNT = 3;
 
 const SHOWCASE = `<script setup lang="ts">
 import { provide, ref } from 'vue';
 import { Island } from '@absolutejs/absolute/vue';
 import ThemeName from '../components/ThemeName.vue';
+import ThemeText from '../components/ThemeText.vue';
 
 defineProps<{ count: number; hydrates: boolean }>();
 provide('theme', 'dark');
@@ -58,6 +59,14 @@ const clicks = ref(0);
 			</template>
 			<template #second>
 				<p data-testid="second">SECOND <ThemeName /></p>
+			</template>
+		</Island>
+		<Island component="NsTabs" framework="svelte" noscript-slots :props="{}">
+			<template #first>
+				<p data-testid="ns-first">NS_FIRST <ThemeText /></p>
+			</template>
+			<template #second>
+				<p data-testid="ns-second">NS_SECOND</p>
 			</template>
 		</Island>
 		<p data-testid="after">AFTER</p>
@@ -121,6 +130,16 @@ const theme = inject('theme', 'none');
 	<span data-testid="theme">THEME {{ theme }}</span>
 </template>
 `,
+	'src/frontend/vue/components/ThemeText.vue': `<script setup lang="ts">
+import { inject } from 'vue';
+
+const theme = inject('theme', 'none');
+</script>
+
+<template>
+	<span>{{ theme }}</span>
+</template>
+`,
 	'src/frontend/vue/pages/VueShowcase.vue': SHOWCASE,
 	'src/islands/bootstrap.ts': `import { createIslandManifestResolver, enhanceForms, startIslands } from '@absolutejs/absolute/client';
 
@@ -135,13 +154,24 @@ export const Counter = () => {
 	return <button data-testid="counter" onClick={() => setClicks(clicks + 1)} type="button">CLICKS {clicks}</button>;
 };
 `,
+	'src/islands/NsTabs.svelte': `<script lang="ts">
+	let active = $state(0);
+</script>
+
+<div>
+	<button data-testid="ns-tab-0" onclick={() => (active = 0)} type="button">first</button>
+	<button data-testid="ns-tab-1" onclick={() => (active = 1)} type="button">second</button>
+	{#if active === 0}<absolute-slot name="first"></absolute-slot>{:else}<absolute-slot name="second"></absolute-slot>{/if}
+</div>
+`,
 	'src/islands/registry.ts': `import { defineIslandRegistry } from '@absolutejs/absolute/islands';
 import { Counter } from './Counter';
+import NsTabs from './NsTabs.svelte';
 import Tabs from './Tabs.svelte';
 
 export const islandRegistry = defineIslandRegistry({
 	react: { Counter },
-	svelte: { Tabs }
+	svelte: { NsTabs, Tabs }
 });
 `,
 	'src/islands/Tabs.svelte': `<script lang="ts">
@@ -215,6 +245,12 @@ const linkNodeModules = async (projectRoot: string) => {
 				symlink(
 					join(repoRoot, 'src', 'client'),
 					join(pkg, 'dist', 'client')
+				),
+				// dist/client/hydrateRegions.ts imports ../core/hydrateRegion,
+				// which the package ships beside it (scripts/build.ts).
+				symlink(
+					join(repoRoot, 'src', 'core'),
+					join(pkg, 'dist', 'core')
 				)
 			])
 		),
@@ -433,4 +469,55 @@ describe(`Island slots from a Vue page (${MODE})`, () => {
 			await session.close();
 		}
 	}, 60_000);
+	/* `noscript-slots` on the second island: without JavaScript its content
+	 * shows inside it from the `<noscript>` copy, rendered in the page's
+	 * own tree, so what the page provides reaches it there too. */
+	test('noscriptSlots: without JavaScript, the content shows in the island, with what the page provides', async () => {
+		const session = await openPage(url('/plain'), {
+			javaScriptEnabled: false
+		});
+		try {
+			const { page } = session;
+			const shown = page.locator('[data-testid="ns-first"]:visible');
+			expect(await shown.count()).toBe(1);
+			expect(await shown.textContent()).toBe('NS_FIRST dark');
+			expect(
+				await shown.evaluate(
+					(element) =>
+						element.parentElement?.tagName === 'ABSOLUTE-SLOT' &&
+						element.closest('[data-absolute-slot-source]') ===
+							null &&
+						element.closest(
+							'noscript[data-absolute-slot-noscript]'
+						) !== null
+				)
+			).toBe(true);
+			expect(
+				await page.locator('[data-testid="ns-second"]:visible').count()
+			).toBe(1);
+		} finally {
+			await session.close();
+		}
+	}, 60_000);
+
+	['/', '/plain'].forEach((path) => {
+		test(`${path}: noscriptSlots: with JavaScript, the copy is removed`, async () => {
+			await onPage(path, async (page) => {
+				expect(
+					await page.evaluate(
+						() => document.querySelectorAll('noscript').length
+					)
+				).toBe(0);
+				expect(
+					await page.evaluate(
+						() =>
+							document.querySelectorAll(
+								'[data-testid="ns-first"]'
+							).length
+					)
+				).toBe(1);
+				expect(await textOf(page, 'ns-first')).toBe('NS_FIRST dark');
+			});
+		}, 60_000);
+	});
 });

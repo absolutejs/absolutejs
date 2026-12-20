@@ -23,6 +23,23 @@ beforeEach(() => {
 });
 
 describe('moving slot content into its island', () => {
+	test('removes the island’s noscript copy first, and only its own', () => {
+		document.body.insertAdjacentHTML(
+			'beforeend',
+			'<noscript data-absolute-slot-noscript="k1"></noscript><noscript data-absolute-slot-noscript="k2"></noscript>'
+		);
+		relocateIslandSlotSources(document, 'k1');
+
+		expect(
+			document.querySelector('[data-absolute-slot-noscript="k1"]')
+		).toBeNull();
+		expect(
+			document.querySelector('[data-absolute-slot-noscript="k2"]')
+		).not.toBeNull();
+		relocateIslandSlotSources(document);
+		expect(document.querySelectorAll('noscript')).toHaveLength(0);
+	});
+
 	test('into the matching slot, and a hidden holder for one not rendered yet', () => {
 		const shown = document.getElementById('a');
 		relocateIslandSlotSources(document);

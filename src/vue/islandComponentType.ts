@@ -2,6 +2,7 @@ import type { DefineSetupFnComponent } from 'vue';
 import type {
 	IslandRegistryInput,
 	IslandRenderProps,
+	IslandSlotsProp,
 	UnregisteredIslandRenderProps
 } from '../../types/island';
 import type { RegisteredIslandRegistry } from '../../types/islandRegistration';
@@ -10,12 +11,13 @@ import type { RegisteredIslandRegistry } from '../../types/islandRegistration';
  *  is declared (`IslandRegistration`); until then anything, including
  *  `props` as JSON, as `<absolute-island>` takes it. */
 export type VueIslandProps =
-	RegisteredIslandRegistry extends IslandRegistryInput
+	(RegisteredIslandRegistry extends IslandRegistryInput
 		? IslandRenderProps
 		: | UnregisteredIslandRenderProps
 			| (Omit<UnregisteredIslandRenderProps, 'props'> & {
 					props: string;
-			  });
+			  })) &
+		Pick<IslandSlotsProp<never>, 'noscriptSlots'>;
 
 /* Written out, not inferred: an inferred type would be resolved when the
  * framework itself compiles, where no registry is declared, and published
@@ -27,6 +29,7 @@ export const VUE_ISLAND_PROPS: (keyof VueIslandProps)[] = [
 	'component',
 	'framework',
 	'hydrate',
+	'noscriptSlots',
 	'persist',
 	'props'
 ];

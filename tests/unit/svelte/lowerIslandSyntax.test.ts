@@ -81,3 +81,50 @@ describe('an island with slots', () => {
 		expect(server.match(/\{\/each\}/g)).toHaveLength(2);
 	});
 });
+
+describe('an island with noscriptSlots', () => {
+	const SOURCE = `<Island framework="svelte" component="Tabs" noscriptSlots>
+	{#snippet first()}<p>{title}<Island framework="react" component="Counter" /></p>{/snippet}
+	{#snippet second()}<p>SECOND</p>{/snippet}
+</Island>
+<Island framework="react" component="After" />`;
+
+	test('renders the copy on the server, the slots’ content between the island’s pieces', () => {
+		const server = markupOf(SOURCE, 'server');
+
+		expect(server).toContain(
+			'"absolute-svelte-island-0", { component: "Tabs", framework: "svelte", hydrate: "load", props: {} }, __absoluteSlotKey0, true)'
+		);
+		expect(server).toContain(
+			'<noscript data-absolute-slot-noscript={__absoluteSlotKey0}>{#each await __absoluteIslandNoscriptParts(__absoluteSlotKey0, ["first","second"], true) as __absolutePiece}{@html __absolutePiece.html}{#if __absolutePiece.slot === "first"}<p>{title}'
+		);
+		expect(server).toContain(
+			'{:else if __absolutePiece.slot === "second"}<p>SECOND</p>{/if}{/each}</noscript>{@html __absoluteIslandSlotScript(__absoluteSlotKey0)}{/each}'
+		);
+		// The copy's island has the index the content's island has, so the
+		// island after keeps its own.
+		expect(server.match(/absolute-svelte-island-1"/g)).toHaveLength(4);
+		expect(server).toContain('"absolute-svelte-island-2"');
+		expect(server).not.toContain('absolute-svelte-island-3');
+	});
+
+	test('takes an expression, and the browser has no copy', () => {
+		const server = markupOf(
+			'<Island framework="svelte" component="Tabs" noscriptSlots={wanted}>{#snippet a()}A{/snippet}</Island>',
+			'server'
+		);
+
+		expect(server).toContain('__absoluteSlotKey0, wanted)');
+		expect(server).toContain('["a"], wanted)');
+		expect(markupOf(SOURCE, 'client')).not.toContain('noscript');
+	});
+
+	test('is not read from another attribute’s name', () => {
+		expect(
+			markupOf(
+				'<Island framework="svelte" component="Tabs" noscriptSlotsOff>{#snippet a()}A{/snippet}</Island>',
+				'server'
+			)
+		).not.toContain('noscript');
+	});
+});

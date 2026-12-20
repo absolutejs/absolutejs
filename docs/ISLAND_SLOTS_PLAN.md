@@ -254,8 +254,8 @@ refresh depends on.
      whose content is outside the document). The refresh's parsed page
      and a soft navigation's incoming page run no scripts, so both call
      the same function. Without JavaScript the content stays after the
-     island, in slot order. Next: an opt-in `<noscript>` fallback that
-     places it exactly without JavaScript.
+     island, in slot order, or exactly in place with `noscriptSlots`
+     (item 7).
    - **Done (beta.474): a refresh on a page that hydrates updates slot
      content.** See piece 3 above.
 4. **Done (beta.567): `<IslandSlot name>` per framework.** `IslandSlot`
@@ -292,9 +292,19 @@ refresh depends on.
    runtime's observer hydrates it. Either way it keeps its state when the
    tab is switched away and back. The React and HTML/Angular host suites
    check it in dev and production.
-7. **An opt-in `<noscript>` fallback** that places slot content exactly
-   without JavaScript (React, Vue and Svelte pages; HTML and Angular
-   pages place it on the server already).
+7. **Done (beta.568): an opt-in `<noscript>` fallback.** `noscriptSlots`
+   on a React, Vue or Svelte page's `<Island>` (`noscript-slots` in a Vue
+   template) adds a `<noscript>` copy of the island with each slot's
+   content in place, and a style that hides the normal island and its
+   content; a slot the island does not render follows the island in the
+   copy. The content is sent twice, which is why it is opt-in. Vue and
+   Svelte render the copy's content in the page's own tree, so `provide`
+   and `setContext` reach it; React renders it separately, so context
+   from above the island is missing in the copy only. With JavaScript the
+   relocation script removes the copy before anything hydrates, and a
+   refresh drops it from the fetched page before parsing (its style's
+   nonce is the response's, which the live page's CSP would report).
+   HTML and Angular pages place slot content on the server already.
 
 Each piece is a PR with tests in dev and production, like the prototypes.
 
