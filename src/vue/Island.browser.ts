@@ -1,4 +1,5 @@
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, useId } from 'vue';
+import { claimDeferredPlaceholder } from '../client/claimDeferredPlaceholder';
 import { preserveIslandMarkup } from '../client/preserveIslandMarkup';
 import { getIslandMarkerAttributes } from '../core/islandMarkupAttributes';
 import { normalizeRuntimeIslandRenderProps } from '../core/normalizeIslandProps';
@@ -15,6 +16,23 @@ import {
 export const Island: VueIslandComponent = defineComponent(
 	(rawProps: VueIslandProps, { slots }) => {
 		const props = normalizeRuntimeIslandRenderProps(rawProps);
+		if (rawProps.defer !== undefined && rawProps.defer !== false) {
+			/* A deferred island: the server's placeholder (Island.ts), by
+			 * the `useId()` both sides share, kept opaque with what it
+			 * holds — the fallback or the fetched island, which the loader
+			 * and the islands runtime change from there. With no server
+			 * markup (a client-side render), an ordinary marker, which the
+			 * islands runtime renders. */
+			const claimed = claimDeferredPlaceholder(useId());
+
+			return () =>
+				h('div', {
+					...(claimed?.attributes ??
+						getIslandMarkerAttributes(props)),
+					'data-allow-mismatch': '',
+					innerHTML: claimed?.innerHTML
+				});
+		}
 		const styleLink = hydratedIslandStyleLink(props);
 		// Slot content was rendered on the server and moved into the
 		// island (Island.ts); what is left here is the marker, as an

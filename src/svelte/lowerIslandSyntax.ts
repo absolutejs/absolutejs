@@ -243,6 +243,44 @@ const lowerNoscriptCopy = (
 	return `<noscript data-absolute-slot-noscript={${keyName}}>{#each await __absoluteIslandNoscriptParts(${keyName}, ${names}, ${noscript}) as __absolutePiece}{@html __absolutePiece.html}${branches}{/if}{/each}</noscript>`;
 };
 
+/* `defer` as written on the `<Island>`: the bare attribute, or
+ * `defer={true}` / `defer="true"`. Read at compile time, since a deferred
+ * island is written differently on both sides. */
+const DEFER_ATTRIBUTE = /(?:^|\s)defer(?=[\s/>]|$)/;
+const isDeferred = (attributeString: string) => {
+	if (DEFER_ATTRIBUTE.test(attributeString)) return true;
+	const given = extractIslandAttribute(attributeString, 'defer');
+
+	return given.found && /^(?:true|"true")$/.test(given.expression);
+};
+
+/* A deferred island (core/deferredIslands.ts): the server writes a
+ * placeholder holding the `fallback` snippet's content, the island's
+ * signed token and the script that fetches it; the browser's template is
+ * the same empty slot as any island's, so hydration leaves the
+ * placeholder, and whatever arrives in it, where it is. A mounting render
+ * (no server markup) gets an ordinary island marker, rendered in the
+ * browser. */
+const lowerDeferredIsland = (
+	slotId: string,
+	island: string,
+	props: string,
+	children: string | null,
+	state: LoweringState
+) => {
+	const snippets = children === null ? [] : readIslandSnippets(children);
+	const others = snippets.filter(({ name }) => name !== 'fallback');
+	if (others.length > 0)
+		throw new Error(
+			`A deferred <Island> cannot take slots yet; its only snippet is \`fallback\` (found ${others.map(({ name }) => name).join(', ')}).`
+		);
+	const fallback = snippets.find(({ name }) => name === 'fallback');
+	if (state.mode === 'client')
+		return `<div data-absolute-island-slot="${slotId}" style="display: contents" use:__absoluteIslandSlot={{ props: ${props}, resolve: () => __absoluteDeferredIslandMarker(${island}) }}></div>`;
+
+	return `<div data-absolute-island-slot="${slotId}" style="display: contents">{@html __absoluteDeferredIslandStart(${island})}${fallback ? state.lowerBody(fallback.body) : ''}{@html __absoluteDeferredIslandEnd()}</div>`;
+};
+
 /* `await` on the server, nothing on the client — which is the difference
  * between an island that hydrates once and one that hydrates twice.
  *
@@ -295,11 +333,20 @@ const lowerIsland = (
 	const persistField = persist.found
 		? `persist: ${persist.expression}, `
 		: '';
+	const islandObject = `{ component: ${component.expression}, framework: ${framework.expression}, hydrate: ${
+		hydrate.found ? hydrate.expression : JSON.stringify('load')
+	}, ${persistField}props: ${props.found ? props.expression : '{}'} }`;
+	if (isDeferred(attributeString))
+		return lowerDeferredIsland(
+			slotId,
+			islandObject,
+			props.found ? props.expression : '{}',
+			children,
+			state
+		);
 	const call = `__absoluteResolveIslandHtml(${JSON.stringify(
 		slotId
-	)}, { component: ${component.expression}, framework: ${framework.expression}, hydrate: ${
-		hydrate.found ? hydrate.expression : JSON.stringify('load')
-	}, ${persistField}props: ${props.found ? props.expression : '{}'} }${keyArgument})`;
+	)}, ${islandObject}${keyArgument})`;
 	const resolveExpression = state.mode === 'server' ? `await ${call}` : call;
 
 	const island =
@@ -386,7 +433,7 @@ export const lowerSvelteIslandSyntax = (
 	const transformedMarkup = lowerMarkup(source, state);
 
 	const importLine =
-		'import { resolveIslandHtml as __absoluteResolveIslandHtml, absoluteIslandSlot as __absoluteIslandSlot, nextIslandSlotKey as __absoluteNextIslandSlotKey, islandSlotScript as __absoluteIslandSlotScript, islandNoscriptParts as __absoluteIslandNoscriptParts } from "@absolutejs/absolute/svelte";';
+		'import { resolveIslandHtml as __absoluteResolveIslandHtml, absoluteIslandSlot as __absoluteIslandSlot, nextIslandSlotKey as __absoluteNextIslandSlotKey, islandSlotScript as __absoluteIslandSlotScript, islandNoscriptParts as __absoluteIslandNoscriptParts, deferredIslandStart as __absoluteDeferredIslandStart, deferredIslandEnd as __absoluteDeferredIslandEnd, deferredIslandMarker as __absoluteDeferredIslandMarker } from "@absolutejs/absolute/svelte";';
 
 	if (transformedMarkup.includes('<script')) {
 		return {

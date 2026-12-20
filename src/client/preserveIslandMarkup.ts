@@ -113,27 +113,46 @@ const ELEMENTS_KEY = Symbol.for('absolutejs.serverIslandElements');
 const isElementSet = (value: unknown): value is Set<HTMLElement> =>
 	value instanceof Set;
 
-const capturedElements = () => {
-	const existing: unknown = Reflect.get(globalThis, ELEMENTS_KEY);
+/* Deferred islands' placeholders (core/deferredIslands.ts), kept the same
+ * way and for the same reason: Angular's `Island` adopts its server
+ * placeholder (angular/Island.browser.ts) after Angular may have
+ * discarded it. Apart from the islands: a placeholder is not an island
+ * yet, and must not be taken for one. */
+const PLACEHOLDERS_KEY = Symbol.for('absolutejs.serverDeferredPlaceholders');
+
+const elementSet = (key: symbol) => {
+	const existing: unknown = Reflect.get(globalThis, key);
 	if (isElementSet(existing)) return existing;
 	const created = new Set<HTMLElement>();
-	Reflect.set(globalThis, ELEMENTS_KEY, created);
+	Reflect.set(globalThis, key, created);
 
 	return created;
 };
+
+const capturedElements = () => elementSet(ELEMENTS_KEY);
+
+/** The deferred islands' placeholders captured so far, connected or
+ *  not. */
+export const capturedDeferredPlaceholders = () =>
+	typeof document === 'undefined' ? [] : [...elementSet(PLACEHOLDERS_KEY)];
 
 /** The server's island elements captured so far, connected or not. */
 export const capturedServerIslandElements = () =>
 	typeof document === 'undefined' ? [] : [...capturedElements()];
 
-/** Remembers every island element now in the document. Safe to call
- *  again: elements already held are kept. */
+/** Remembers every island element, and every deferred island's
+ *  placeholder, now in the document. Safe to call again: elements
+ *  already held are kept. */
 export const captureServerIslandElements = () => {
 	if (typeof document === 'undefined') return;
 	const elements = capturedElements();
 	document
 		.querySelectorAll<HTMLElement>('[data-island="true"]')
 		.forEach((element) => elements.add(element));
+	const placeholders = elementSet(PLACEHOLDERS_KEY);
+	document
+		.querySelectorAll<HTMLElement>('[data-absolute-defer]')
+		.forEach((element) => placeholders.add(element));
 };
 
 export const initializeIslandMarkupSnapshot = () => {

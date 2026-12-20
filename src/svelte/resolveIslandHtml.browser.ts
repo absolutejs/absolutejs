@@ -59,7 +59,9 @@ export const absoluteIslandSlot = (
 	// resolver: still filled, and simply never updated.
 	const resolve =
 		typeof parameter === 'function' ? parameter : parameter.resolve;
-	if (node.querySelector('[data-island]') === null) {
+	// A deferred island's placeholder is the server's markup too: it
+	// fetches the island itself (core/deferredIslands.ts).
+	if (node.querySelector('[data-island], [data-absolute-defer]') === null) {
 		node.innerHTML = resolve();
 	}
 
@@ -71,12 +73,23 @@ export const absoluteIslandSlot = (
 		 * which is why the props travel in it. */
 		update: ({ props }: IslandSlotParameter) => {
 			const current = JSON.stringify(props ?? {});
-			const marker = node.querySelector(':scope > [data-island="true"]');
+			// A deferred island's marker is inside its placeholder.
+			const marker = node.querySelector(
+				':scope > [data-island="true"], :scope > [data-absolute-defer] > [data-island="true"]'
+			);
 			if (marker && marker.getAttribute('data-props') !== current)
 				marker.setAttribute('data-props', current);
 		}
 	};
 };
+
+/* A deferred island the browser mounts from nothing is a plain island
+ * marker, which the islands runtime renders; the placeholder's halves
+ * are server-only (lowerIslandSyntax.ts). */
+export const deferredIslandEnd = () => '';
+export const deferredIslandMarker = (props: RuntimeIslandRenderProps) =>
+	buildFallbackMarkup(props);
+export const deferredIslandStart = () => '';
 
 /* The browser's island has no slot content to key or move: the client
  * template drops it (lowerIslandSyntax.ts). These exist so the lowering's

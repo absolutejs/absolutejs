@@ -5,12 +5,17 @@ import {
 	h,
 	onServerPrefetch,
 	type SetupContext,
+	useId,
 	useSSRContext,
 	type VNode
 } from 'vue';
 import type { RuntimeIslandRenderProps } from '../../types/island';
 import { preserveIslandMarkup } from '../client/preserveIslandMarkup';
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
+import {
+	deferredIslandLoaderScript,
+	signDeferredIsland
+} from '../core/deferredIslands';
 import {
 	islandNoscriptPieces,
 	islandNoscriptStyle
@@ -47,7 +52,8 @@ const defineRuntimeIslandComponent = (
 	setup: (
 		props: RuntimeIslandRenderProps,
 		slots: IslandSlots,
-		noscriptSlots: boolean
+		noscriptSlots: boolean,
+		deferred: boolean
 	) => () => VNode | VNode[]
 ) =>
 	/* `props` arrives as an object (the Vue-idiomatic `:props="{ … }"`)
@@ -63,7 +69,8 @@ const defineRuntimeIslandComponent = (
 				slots,
 				// Declared by name, so a bare attribute arrives as ''.
 				rawProps.noscriptSlots !== undefined &&
-					rawProps.noscriptSlots !== false
+					rawProps.noscriptSlots !== false,
+				rawProps.defer !== undefined && rawProps.defer !== false
 			),
 		{ name: 'AbsoluteIsland', props: VUE_ISLAND_PROPS }
 	);
@@ -118,8 +125,46 @@ const noscriptCopy = (key: string, islandHtml: string, slots: IslandSlots) =>
 		)
 	);
 
+/* A deferred island (core/deferredIslands.ts): a placeholder holding the
+ * `fallback` slot, the island's signed token and the script that fetches
+ * it from the islands endpoint. Vue pages always take the fetch; only
+ * React pages stream the island in the same response. The placeholder
+ * carries the `useId()` the browser's `Island` finds it by
+ * (Island.browser.ts). */
+const deferredPlaceholder = (
+	props: RuntimeIslandRenderProps,
+	slots: IslandSlots
+) => {
+	const others = Object.keys(slots).filter((name) => name !== 'fallback');
+	if (others.length > 0)
+		throw new Error(
+			`A deferred <Island> cannot take slots yet; its only slot is \`fallback\` (found ${others.join(', ')}).`
+		);
+	const id = useId();
+	const token = signDeferredIsland(props);
+
+	return () =>
+		h(
+			'div',
+			{
+				'data-absolute-defer': id,
+				'data-absolute-defer-token': token,
+				'data-component': props.component,
+				'data-framework': props.framework
+			},
+			[
+				slots.fallback?.(),
+				h('script', {
+					innerHTML: deferredIslandLoaderScript(),
+					nonce: readCspNonce()
+				})
+			]
+		);
+};
+
 export const Island: VueIslandComponent = defineRuntimeIslandComponent(
-	(props, slots, noscriptSlots) => {
+	(props, slots, noscriptSlots, deferred) => {
+		if (deferred) return deferredPlaceholder(props, slots);
 		const isBrowser = typeof window !== 'undefined';
 		const ssrContext = isBrowser ? undefined : useSSRContext();
 		let markerAttributes = getIslandMarkerAttributes(props);

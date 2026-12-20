@@ -27,6 +27,10 @@ export class Island<
 	 * error. */
 	@Input({ required: true }) component!: Name;
 	@Input({ required: true }) framework!: Framework;
+	/* Leave the island out of the page's first response: the content
+	 * is the fallback, and the browser fetches the island
+	 * (core/deferredIslands.ts). A bare `defer` attribute arrives as ''. */
+	@Input() defer: boolean | '' | undefined = undefined;
 	@Input() hydrate: IslandHydrate | undefined = 'load';
 	@Input() persist: string | false | undefined = undefined;
 	/* Optional, unlike the other frameworks': an island with no props
@@ -41,6 +45,7 @@ export class Island<
 		never,
 		{
 			component: { alias: 'component'; required: true };
+			defer: { alias: 'defer'; required: false };
 			framework: { alias: 'framework'; required: true };
 			hydrate: { alias: 'hydrate'; required: false };
 			persist: { alias: 'persist'; required: false };
@@ -52,6 +57,13 @@ export class Island<
 		true,
 		never
 	>;
+
+	/* Read by the lowering (lowerServerIslands.ts), which writes a
+	 * deferred island's placeholder instead of its markup. */
+	@HostBinding('attr.data-abs-defer')
+	get deferred() {
+		return this.defer === undefined || this.defer === false ? null : '';
+	}
 
 	@HostBinding('attr.data-abs-props')
 	get serializedProps() {

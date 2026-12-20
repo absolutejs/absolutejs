@@ -3,9 +3,14 @@ import type {
 	RuntimeIslandRenderProps
 } from '../../types/island';
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
-import { lowerIslandElements } from '../core/islandElements';
+import { deferredIslandPlaceholderHtml } from '../core/deferredIslands';
+import {
+	lowerIslandElements,
+	outermostIslandElements
+} from '../core/islandElements';
 import { renderIslandResult } from '../core/renderIslandMarkup';
 import { isIslandHydrateMode } from '../core/islandHydrateMode';
+import { readCspNonce } from '../utils/cspNonceRef';
 
 const ATTRIBUTE_RE =
 	/([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
@@ -101,13 +106,58 @@ const parseAngularIslandProps = (
  * renders them as they are. */
 const ANGULAR_ISLAND_TAGS = ['absolute-island'];
 
+/* Set by the server `Island`'s host binding (Island.ts). */
+const DEFERRED_HOST_ATTRIBUTE = /(?:^|\s)data-abs-defer(?=[\s=/]|$)/;
+
+/* The server `Island` renders an empty `<div></div>` ahead of its
+ * projected content (Island.ts). */
+const PROJECTED_CONTENT_START = /^<div><\/div>/;
+
+/* Each top-level `<absolute-island defer>` as a placeholder the browser
+ * fills (core/deferredIslands.ts), its projected content the fallback.
+ * Angular pages always take the fetch; only React pages stream the
+ * island in the same response. Any island in the fallback is lowered
+ * with the rest of the page afterwards. */
+const lowerDeferredIslands = (html: string) => {
+	const elements = outermostIslandElements(html, ANGULAR_ISLAND_TAGS).filter(
+		(element) => DEFERRED_HOST_ATTRIBUTE.test(element.attributes)
+	);
+	if (elements.length === 0) return html;
+	const nonce = readCspNonce();
+	let result = '';
+	let last = 0;
+	elements.forEach((element) => {
+		const island = parseAngularIslandProps(element.attributes);
+		if (!island)
+			throw new Error(
+				`A deferred <absolute-island> needs framework and component attributes (${element.attributes.trim()}).`
+			);
+		if (/<absolute-slot\b/i.test(element.inner))
+			throw new Error(
+				`A deferred <absolute-island> cannot take <absolute-slot> content yet; its content is its fallback (${element.attributes.trim()}).`
+			);
+		const fallback = element.inner.replace(PROJECTED_CONTENT_START, '');
+		result +=
+			html.slice(last, element.start) +
+			deferredIslandPlaceholderHtml(island, fallback, nonce);
+		last = element.end;
+	});
+
+	return result + html.slice(last);
+};
+
 export const lowerAngularServerIslands = async (html: string) => {
 	if (!html.includes('<absolute-island')) return html;
 	const registry = requireCurrentIslandRegistry();
 
-	return lowerIslandElements(html, {
+	return lowerIslandElements(lowerDeferredIslands(html), {
 		islandTags: ANGULAR_ISLAND_TAGS,
-		parse: parseAngularIslandProps,
+		/* A deferred island inside another island's slot content is not
+		 * supported yet, and is left as it is, as on HTML pages. */
+		parse: (attributes) =>
+			DEFERRED_HOST_ATTRIBUTE.test(attributes)
+				? null
+				: parseAngularIslandProps(attributes),
 		render: (props) => renderIslandResult(registry, props)
 	});
 };

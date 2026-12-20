@@ -18,6 +18,7 @@ import type {
 } from '../../types/island';
 import { registeredIslandElements } from '../client/islandDisposers';
 import {
+	capturedDeferredPlaceholders,
 	capturedServerIslandElements,
 	captureServerIslandElements,
 	preserveIslandMarkup
@@ -73,6 +74,7 @@ export class Island<
 	 * error. */
 	@Input({ required: true }) component!: Name;
 	@Input({ required: true }) framework!: Framework;
+	@Input() defer: boolean | '' | undefined = undefined;
 	@Input() hydrate: IslandHydrate | undefined = 'load';
 	@Input() persist: string | false | undefined = undefined;
 	/* Optional, unlike the other frameworks': an island with no props
@@ -87,6 +89,7 @@ export class Island<
 		never,
 		{
 			component: { alias: 'component'; required: true };
+			defer: { alias: 'defer'; required: false };
 			framework: { alias: 'framework'; required: true };
 			hydrate: { alias: 'hydrate'; required: false };
 			persist: { alias: 'persist'; required: false };
@@ -185,6 +188,39 @@ export class Island<
 			hasSignature(element, this.attributes);
 	}
 
+	/* A deferred island's server placeholder (lowerServerIslands.ts), with
+	 * the fallback or the island the loader has put in it since. It has
+	 * no id to pair on, so it is the first unclaimed placeholder of this
+	 * component, in document order, from the document or from those
+	 * captured before Angular discarded them. */
+	private findPlaceholder(container: HTMLElement) {
+		const placeholder = [
+			...document.querySelectorAll<HTMLElement>('[data-absolute-defer]'),
+			...capturedDeferredPlaceholders()
+		].find(
+			(element) =>
+				!container.contains(element) &&
+				!claimedIslands.has(element) &&
+				element.getAttribute('data-component') === this.component &&
+				element.getAttribute('data-framework') === this.framework
+		);
+		if (placeholder) claimedIslands.add(placeholder);
+
+		return placeholder;
+	}
+
+	/* Whether the container holds this deferred island's placeholder,
+	 * adopting it first when it is still elsewhere. */
+	private adoptPlaceholder(container: HTMLElement) {
+		if (this.defer === undefined || this.defer === false) return false;
+		if (container.querySelector('[data-absolute-defer]') !== null)
+			return true;
+		const placeholder = this.findPlaceholder(container);
+		if (placeholder) container.replaceChildren(placeholder);
+
+		return placeholder !== undefined;
+	}
+
 	private findLiveIsland(container: HTMLElement) {
 		const matches = this.islandMatcher();
 		/* The document first: when this runs before the islands bootstrap
@@ -250,6 +286,7 @@ export class Island<
 			return;
 		}
 		if (container.innerHTML === this.markup) return;
+		if (this.adoptPlaceholder(container)) return;
 		const live = this.findLiveIsland(container);
 		if (live) {
 			container.replaceChildren(live);
