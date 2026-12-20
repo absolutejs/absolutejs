@@ -15,7 +15,7 @@ type Profile = { id: number; name: string };
 type RenderMode = { client?: 'none'; collectStreamingSlots?: boolean };
 
 const PAYLOAD_SCRIPT =
-	/<script>window\.__ABSOLUTE_SERVER_DATA__=(.*?)<\/script>/s;
+	/<script>window\.__ABSOLUTE_SERVER_DATA__=Object\.assign\(window\.__ABSOLUTE_SERVER_DATA__\|\|\{\},(.*?)\)<\/script>/s;
 
 const readPayload = (html: string) => {
 	const json = PAYLOAD_SCRIPT.exec(html)?.[1];

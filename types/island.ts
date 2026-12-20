@@ -1,5 +1,6 @@
 import type { InputSignalWithTransform } from '@angular/core';
 import type { RegisteredIslandRegistry } from './islandRegistration';
+import type { ServerDataCollector } from './vue';
 
 export type IslandFramework = 'react' | 'svelte' | 'vue' | 'angular' | 'ember';
 
@@ -339,3 +340,11 @@ export type IslandPropsOf<Framework, Name> =
 				: never
 			: never
 		: Record<string, unknown>;
+
+/** Options for the server island renderer (core/renderIslandMarkup.ts). */
+export type RenderIslandOptions = {
+	/** Collects a Vue island's `useServerData` results here instead of in
+	 *  the request's shared collector, for a render whose results travel
+	 *  with the island rather than in the page's head (a deferred island). */
+	serverData?: ServerDataCollector;
+};

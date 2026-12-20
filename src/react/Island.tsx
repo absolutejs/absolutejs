@@ -26,22 +26,30 @@ import {
 import { readCspNonce } from '../utils/cspNonceRef';
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
 import { renderIslandResult } from '../core/renderIslandMarkup';
+import {
+	createServerDataCollector,
+	serverDataScriptContent
+} from '../vue/serverDataPayload';
 import { IslandStyleLink, IslandWithStylesheet } from './IslandStyleLink';
 import { DeferredIsland } from './DeferredIsland';
 import { DeferredIslandPlaceholder } from './DeferredIsland.browser';
 
 type ServerIslandProps = {
 	island: RuntimeIslandRenderProps;
+	ownServerData?: boolean;
 	registry: IslandRegistry<IslandRegistryInput>;
 } & IslandSlotsProp<ReactNode>;
 
 const DEFERRED_SLOTS_ERROR =
 	'<Island defer> cannot take slots yet: give a deferred island its content through props.';
 
-const renderServerIsland = (
+/* A deferred island streamed into the page: it renders after the head
+ * went out, so a Vue island's `useServerData` results go in a script just
+ * before it, which the browser runs as the streamed segment is parsed. */
+const renderDeferredServerIsland = (
 	island: RuntimeIslandRenderProps,
 	registry: IslandRegistry<IslandRegistryInput>
-) => <ServerIsland island={island} registry={registry} />;
+) => <ServerIsland island={island} ownServerData registry={registry} />;
 
 export const Island = ({
 	defer,
@@ -62,7 +70,7 @@ export const Island = ({
 				fallback={fallback}
 				island={props}
 				registry={requireCurrentIslandRegistry()}
-				render={renderServerIsland}
+				render={renderDeferredServerIsland}
 			/>
 		);
 	if (typeof window !== 'undefined') {
@@ -134,10 +142,15 @@ const noscriptCopy = async (
 export const ServerIsland = async ({
 	island,
 	noscriptSlots,
+	ownServerData,
 	registry,
 	slots
 }: ServerIslandProps) => {
-	const { attributes, html } = await renderIslandResult(registry, island);
+	const serverData = ownServerData ? createServerDataCollector() : undefined;
+	const { attributes, html } = await renderIslandResult(registry, island, {
+		serverData
+	});
+	const dataScript = serverDataScriptContent(serverData ?? null);
 	const entries = Object.entries(slots ?? {});
 	const key = entries.length > 0 ? nextIslandSlotKey() : undefined;
 	const owner = key ? { [ISLAND_SLOT_OWNER_ATTRIBUTE]: key } : {};
@@ -156,6 +169,12 @@ export const ServerIsland = async ({
 				component={island.component}
 				framework={island.framework}
 			/>
+			{dataScript !== '' && (
+				<script
+					dangerouslySetInnerHTML={{ __html: dataScript }}
+					nonce={readCspNonce()}
+				/>
+			)}
 			<div
 				{...attributes}
 				{...owner}

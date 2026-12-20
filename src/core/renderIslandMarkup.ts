@@ -1,6 +1,7 @@
 import type {
 	IslandRegistry,
 	IslandRegistryInput,
+	RenderIslandOptions,
 	RuntimeIslandRenderProps
 } from '../../types/island';
 import {
@@ -242,15 +243,17 @@ const resolveAngularServerIslandComponent = async (component: unknown) => {
 
 export const renderIslandMarkup = async <T extends IslandRegistryInput>(
 	registry: IslandRegistry<T> | T,
-	props: RuntimeIslandRenderProps
+	props: RuntimeIslandRenderProps,
+	options: RenderIslandOptions = {}
 ) => {
-	const result = await renderIslandResult(registry, props);
+	const result = await renderIslandResult(registry, props, options);
 
 	return `<div ${serializeIslandAttributes(result.attributes)}>${result.html}</div>`;
 };
 export const renderIslandResult = async <T extends IslandRegistryInput>(
 	registry: IslandRegistry<T> | T,
-	props: RuntimeIslandRenderProps
+	props: RuntimeIslandRenderProps,
+	options: RenderIslandOptions = {}
 ) => {
 	const islandId = nextIslandId();
 	const attributes = getIslandMarkerAttributes(props);
@@ -307,7 +310,9 @@ export const renderIslandResult = async <T extends IslandRegistryInput>(
 		/* One collector per request, shared by every Vue island on the
 		 * page: they land in a single payload, keyed the same way a Vue
 		 * page's own `useServerData` results are. */
-		const collector = getVueIslandServerData(createServerDataCollector);
+		const collector =
+			options.serverData ??
+			getVueIslandServerData(createServerDataCollector);
 		const html = await renderVueIslandToHtml(
 			component,
 			props.props,
