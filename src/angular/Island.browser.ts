@@ -1,14 +1,10 @@
-import '@angular/compiler';
 import {
 	type AfterViewInit,
-	Component,
 	ElementRef,
 	inject,
-	Input,
-	type OnChanges,
-	ViewChild
+	type OnChanges
 } from '@angular/core';
-import type * as i0 from '@angular/core';
+import * as i0 from '@angular/core';
 import type {
 	AngularIslandProps,
 	IslandComponentName,
@@ -57,11 +53,16 @@ const hasSignature = (element: Element, attributes: Record<string, string>) =>
 			(attributes[name] ?? fallback)
 	);
 
-@Component({
-	selector: 'absolute-island',
-	standalone: true,
-	template: '<div #container [attr.ngSkipHydration]="true"></div>'
-})
+/* Declared, not decorated. A decorated class reaches the browser as JIT
+ * metadata, and Angular compiles it there with `new Function` — which a
+ * Content-Security-Policy without 'unsafe-eval' (secureHeaders()'s
+ * default) refuses, so a production Angular page that used `Island` never
+ * hydrated. These are the partial declarations `ngc` emits for a library
+ * (generated from the same decorators): the app's build links them to
+ * compiled definitions (build/angularLinkerPlugin.ts covers
+ * `dist/angular/`), and an unlinked dev build compiles them at runtime as
+ * it did the decorators. `version` only gates template syntax; the linker
+ * is chosen by `minVersion`. */
 export class Island<
 	Framework extends IslandFrameworkName = IslandFrameworkName,
 	Name extends IslandComponentName<Framework> = IslandComponentName<Framework>
@@ -72,18 +73,31 @@ export class Island<
 	 * `Framework` and `Name` from the bound values, so an unknown island,
 	 * a missing or extra prop or a prop of the wrong type is a template
 	 * error. */
-	@Input({ required: true }) component!: Name;
-	@Input({ required: true }) framework!: Framework;
-	@Input() defer: boolean | '' | undefined = undefined;
-	@Input() hydrate: IslandHydrate | undefined = 'load';
-	@Input() persist: string | false | undefined = undefined;
+	component!: Name;
+	framework!: Framework;
+	defer: boolean | '' | undefined = undefined;
+	hydrate: IslandHydrate | undefined = 'load';
+	persist: string | false | undefined = undefined;
 	/* Optional, unlike the other frameworks': an island with no props
 	 * has always been written without `[props]`, and Angular's compiler
 	 * fails the page build for a required input left out. */
-	@Input() props: AngularIslandProps<Framework, Name> | undefined = undefined;
+	props: AngularIslandProps<Framework, Name> | undefined = undefined;
 
-	declare static ɵfac: i0.ɵɵFactoryDeclaration<Island, never>;
-	declare static ɵcmp: i0.ɵɵComponentDeclaration<
+	/* eslint-disable @typescript-eslint/consistent-type-assertions --
+	 * The linker reads these calls as written, so their arguments stay
+	 * literals. Angular's runtime facade types leave out `minVersion`,
+	 * which only the linker reads, and the calls return `unknown`. */
+	static ɵfac: i0.ɵɵFactoryDeclaration<Island, never> = i0.ɵɵngDeclareFactory(
+		{
+			deps: [],
+			minVersion: '12.0.0',
+			ngImport: i0,
+			target: i0.ɵɵFactoryTarget.Component,
+			type: Island,
+			version: '21.0.0'
+		} as Parameters<typeof i0.ɵɵngDeclareFactory>[0]
+	) as never;
+	static ɵcmp: i0.ɵɵComponentDeclaration<
 		Island,
 		'absolute-island',
 		never,
@@ -100,9 +114,36 @@ export class Island<
 		never,
 		true,
 		never
-	>;
+	> = i0.ɵɵngDeclareComponent({
+		inputs: {
+			component: 'component',
+			defer: 'defer',
+			framework: 'framework',
+			hydrate: 'hydrate',
+			persist: 'persist',
+			props: 'props'
+		},
+		isInline: true,
+		isStandalone: true,
+		minVersion: '14.0.0',
+		ngImport: i0,
+		selector: 'absolute-island',
+		template: '<div #container [attr.ngSkipHydration]="true"></div>',
+		type: Island,
+		usesOnChanges: true,
+		version: '21.0.0',
+		viewQueries: [
+			{
+				descendants: true,
+				first: true,
+				predicate: ['container'],
+				propertyName: 'container',
+				static: true
+			}
+		]
+	} as Parameters<typeof i0.ɵɵngDeclareComponent>[0]) as never;
+	/* eslint-enable @typescript-eslint/consistent-type-assertions */
 
-	@ViewChild('container', { static: true })
 	private readonly container?: ElementRef<HTMLElement>;
 
 	private markup = '';

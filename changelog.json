@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"detail": "A production Angular page that used `Island` did not hydrate under a Content-Security-Policy without 'unsafe-eval', which is `secureHeaders()`'s default: the browser `Island` reached the page as a decorated class, and Angular compiled it in the browser with `new Function`. It now ships the partial declarations `ngc` emits for a library, which the app's build links to compiled definitions. The package build also writes `ɵ` as itself in `dist/angular/*.js` rather than as `\\u{275}`, since Angular's linker finds partial declarations by their names as text, and fails if the browser entry has none it can find.",
+					"kind": "fixed",
+					"summary": "Angular pages that use Island hydrate under a strict CSP",
+					"symbols": [
+						"Island"
+					]
+				}
+			],
+			"date": "2026-12-20",
+			"version": "0.20.0-beta.572"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Svelte, Vue and Angular pages take `defer` on an island too. A Svelte `<Island defer>` takes its fallback as a `fallback` snippet, a Vue one as a `#fallback` slot, and an Angular `<absolute-island defer>` as its content. These pages always send the fallback and a signed token, and the browser fetches the island from `/__absolute/islands` while the page is still loading; only React pages stream it in the same response. Each host keeps the placeholder through hydration, and Angular adopts it rather than writing a second copy. The endpoint now names the island's stylesheet, which the loader links (with the page's nonce) before placing the markup, since a page that never rendered the island never linked it.",
 					"kind": "added",
 					"summary": "Deferred islands on Svelte, Vue and Angular pages",
