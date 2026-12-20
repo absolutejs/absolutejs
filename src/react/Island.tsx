@@ -6,8 +6,16 @@ import type {
 	RuntimeIslandRenderProps
 } from '../../types/island';
 import type { ReactNode } from 'react';
-import { getIslandMarkerAttributes } from '../core/islandMarkupAttributes';
 import {
+	islandNoscriptHtml,
+	islandNoscriptStyle
+} from '../core/islandNoscript';
+import {
+	getIslandMarkerAttributes,
+	serializeIslandAttributes
+} from '../core/islandMarkupAttributes';
+import {
+	ISLAND_SLOT_NOSCRIPT_ATTRIBUTE,
 	ISLAND_SLOT_OWNER_ATTRIBUTE,
 	ISLAND_SLOT_SOURCE_ATTRIBUTE,
 	ISLAND_SLOT_SOURCE_NAME_ATTRIBUTE,
@@ -25,6 +33,7 @@ type ServerIslandProps = {
 } & IslandSlotsProp<ReactNode>;
 
 export const Island = ({
+	noscriptSlots,
 	slots,
 	...props
 }: IslandRenderProps & IslandSlotsProp<ReactNode>) => {
@@ -44,9 +53,45 @@ export const Island = ({
 	return (
 		<ServerIsland
 			island={props}
+			noscriptSlots={noscriptSlots}
 			registry={requireCurrentIslandRegistry()}
 			slots={slots}
 		/>
+	);
+};
+
+/* One slot's content as HTML, rendered on its own: React cannot write the
+ * island's markup in pieces around children of its own tree, so the
+ * `<noscript>` copy's content is a separate render. Context providers
+ * above the `<Island>` do not reach it; the copy only. Read once every
+ * boundary has resolved, so the HTML is final and has no scripts. */
+const renderSlotHtml = async (content: ReactNode) => {
+	const { renderToReadableStream } = await import('react-dom/server');
+	const stream = await renderToReadableStream(<>{content}</>, {
+		nonce: readCspNonce()
+	});
+	await stream.allReady;
+
+	return new Response(stream).text();
+};
+
+/* The island with its slots filled, and the style that hides the normal
+ * island while the copy shows (core/islandNoscript.ts). */
+const noscriptCopy = async (
+	key: string,
+	islandHtml: string,
+	entries: [string, ReactNode][]
+) => {
+	const rendered = await Promise.all(
+		entries.map(
+			async ([name, content]) =>
+				[name, await renderSlotHtml(content)] as const
+		)
+	);
+
+	return (
+		islandNoscriptStyle(key, readCspNonce()) +
+		islandNoscriptHtml(islandHtml, Object.fromEntries(rendered))
 	);
 };
 
@@ -60,6 +105,7 @@ export const Island = ({
  *  and the script are gone and the content is inside it. */
 export const ServerIsland = async ({
 	island,
+	noscriptSlots,
 	registry,
 	slots
 }: ServerIslandProps) => {
@@ -67,6 +113,14 @@ export const ServerIsland = async ({
 	const entries = Object.entries(slots ?? {});
 	const key = entries.length > 0 ? nextIslandSlotKey() : undefined;
 	const owner = key ? { [ISLAND_SLOT_OWNER_ATTRIBUTE]: key } : {};
+	const noscript =
+		key && noscriptSlots
+			? await noscriptCopy(
+					key,
+					`<div ${serializeIslandAttributes(attributes)}>${html}</div>`,
+					entries
+				)
+			: undefined;
 
 	return (
 		<>
@@ -91,6 +145,12 @@ export const ServerIsland = async ({
 						{content}
 					</div>
 				))}
+			{key && noscript !== undefined && (
+				<noscript
+					{...{ [ISLAND_SLOT_NOSCRIPT_ATTRIBUTE]: key }}
+					dangerouslySetInnerHTML={{ __html: noscript }}
+				/>
+			)}
 			{key && (
 				<script
 					dangerouslySetInnerHTML={{

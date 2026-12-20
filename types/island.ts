@@ -214,7 +214,15 @@ export type IslandRegistryProps<
  *  receiving it as a prop, downloading its code or hydrating it
  *  (docs/ISLAND_SLOTS_PLAN.md). `Content` is the host framework's node
  *  type. */
-export type IslandSlotsProp<Content> = { slots?: Record<string, Content> };
+export type IslandSlotsProp<Content> = {
+	/** Also send a `<noscript>` copy of the island with each slot's
+	 *  content in place, for visitors without JavaScript (who otherwise
+	 *  see it after the island, in slot order). Opt-in: the slot content
+	 *  is sent twice. On React pages the copy's content is rendered on
+	 *  its own, so context providers above the island do not reach it. */
+	noscriptSlots?: boolean;
+	slots?: Record<string, Content>;
+};
 
 /** Props of `<IslandSlot>`, the element an island places a slot's content
  *  in: the slot's name, the key the page gives the content under, and

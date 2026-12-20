@@ -1,5 +1,7 @@
 import {
+	createStaticVNode,
 	defineComponent,
+	Fragment,
 	h,
 	onServerPrefetch,
 	type SetupContext,
@@ -9,10 +11,18 @@ import {
 import type { RuntimeIslandRenderProps } from '../../types/island';
 import { preserveIslandMarkup } from '../client/preserveIslandMarkup';
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
-import { getIslandMarkerAttributes } from '../core/islandMarkupAttributes';
+import {
+	islandNoscriptPieces,
+	islandNoscriptStyle
+} from '../core/islandNoscript';
+import {
+	getIslandMarkerAttributes,
+	serializeIslandAttributes
+} from '../core/islandMarkupAttributes';
 import { normalizeRuntimeIslandRenderProps } from '../core/normalizeIslandProps';
 import { renderIslandResult } from '../core/renderIslandMarkup';
 import {
+	ISLAND_SLOT_NOSCRIPT_ATTRIBUTE,
 	ISLAND_SLOT_OWNER_ATTRIBUTE,
 	ISLAND_SLOT_SOURCE_ATTRIBUTE,
 	ISLAND_SLOT_SOURCE_NAME_ATTRIBUTE,
@@ -36,7 +46,8 @@ type IslandSlots = SetupContext['slots'];
 const defineRuntimeIslandComponent = (
 	setup: (
 		props: RuntimeIslandRenderProps,
-		slots: IslandSlots
+		slots: IslandSlots,
+		noscriptSlots: boolean
 	) => () => VNode | VNode[]
 ) =>
 	/* `props` arrives as an object (the Vue-idiomatic `:props="{ … }"`)
@@ -47,7 +58,13 @@ const defineRuntimeIslandComponent = (
 	   navigation layer matches on. */
 	defineComponent(
 		(rawProps: VueIslandProps, { slots }) =>
-			setup(normalizeRuntimeIslandRenderProps(rawProps), slots),
+			setup(
+				normalizeRuntimeIslandRenderProps(rawProps),
+				slots,
+				// Declared by name, so a bare attribute arrives as ''.
+				rawProps.noscriptSlots !== undefined &&
+					rawProps.noscriptSlots !== false
+			),
 		{ name: 'AbsoluteIsland', props: VUE_ISLAND_PROPS }
 	);
 
@@ -76,8 +93,33 @@ const slotSources = (key: string, slots: IslandSlots) => [
 	})
 ];
 
+/* The opt-in `<noscript>` copy (core/islandNoscript.ts), in the page's own
+ * render like the slot content after the island, so `provide` and the
+ * app's plugins reach it too: the island's markup written as it is, cut
+ * at each slot, with the slot's content between the pieces. Server only:
+ * the relocation script removes it before the page hydrates. */
+const noscriptCopy = (key: string, islandHtml: string, slots: IslandSlots) =>
+	h(
+		'noscript',
+		{ [ISLAND_SLOT_NOSCRIPT_ATTRIBUTE]: key },
+		islandNoscriptPieces(islandHtml, Object.keys(slots)).flatMap(
+			({ html, slot }, index) => {
+				const markup =
+					index === 0
+						? islandNoscriptStyle(key, readCspNonce()) + html
+						: html;
+				const content =
+					slot === null ? [] : [h(Fragment, slots[slot]?.())];
+
+				return markup
+					? [createStaticVNode(markup, 1), ...content]
+					: content;
+			}
+		)
+	);
+
 export const Island: VueIslandComponent = defineRuntimeIslandComponent(
-	(props, slots) => {
+	(props, slots, noscriptSlots) => {
 		const isBrowser = typeof window !== 'undefined';
 		const ssrContext = isBrowser ? undefined : useSSRContext();
 		let markerAttributes = getIslandMarkerAttributes(props);
@@ -107,7 +149,22 @@ export const Island: VueIslandComponent = defineRuntimeIslandComponent(
 			if (!hasSlots) return island;
 			const nodes = Array.isArray(island) ? island : [island];
 
-			return key ? [...nodes, ...slotSources(key, slots)] : nodes;
+			if (!key) return nodes;
+			const sources = slotSources(key, slots);
+			if (!noscriptSlots) return [...nodes, ...sources];
+			const copy = noscriptCopy(
+				key,
+				`<div ${serializeIslandAttributes(markerAttributes)}>${html}</div>`,
+				slots
+			);
+
+			// Before the script, which removes it.
+			return [
+				...nodes,
+				...sources.slice(0, -1),
+				copy,
+				...sources.slice(-1)
+			];
 		};
 	}
 );

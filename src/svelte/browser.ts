@@ -2,6 +2,7 @@ export { getI18n, setI18n } from './i18n';
 export { formAction } from './formAction';
 export {
 	absoluteIslandSlot,
+	islandNoscriptParts,
 	islandSlotScript,
 	nextIslandSlotKey,
 	resolveIslandHtml

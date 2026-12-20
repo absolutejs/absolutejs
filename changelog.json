@@ -5,6 +5,22 @@
 		{
 			"changes": [
 				{
+					"detail": "An `<Island>` with slots on a React, Vue or Svelte page takes `noscriptSlots` (`noscript-slots` in a Vue template) to place its slot content exactly where it goes for a browser without JavaScript. Without it such a browser shows the content after the island, in slot order, as before. With it the page also carries a `<noscript>` copy of the island with each slot's content inside its `<absolute-slot>`, and a style, nonced like the page's other inline elements, that hides the normal island and its content; content for a slot the island does not render at first follows the island in the copy. The content is sent twice, so it is opt-in. Vue and Svelte render the copy's content in the page's own tree, so `provide` and `setContext` reach it; React renders it separately, so context from above the island is missing in the copy only. With JavaScript the copy never shows: the script that moves slot content into the island removes it before anything hydrates. Separately, a page refreshed in place no longer falls back to a full reload when the fetched HTML's islands are counted before its slot content is moved, and a refresh drops the copies from the fetched page before parsing it, since their style's nonce would be reported by the live page's CSP.",
+					"kind": "added",
+					"summary": "`noscriptSlots` on `<Island>`: slot content in place without JavaScript on React, Vue and Svelte pages",
+					"symbols": [
+						"Island",
+						"IslandSlotsProp",
+						"resolveIslandHtml"
+					]
+				}
+			],
+			"date": "2026-12-20",
+			"version": "0.20.0-beta.568"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Islands place a slot's server-rendered content with a helper in every framework instead of writing `<absolute-slot>` by hand: `IslandSlot` from `@absolutejs/absolute/react` and `@absolutejs/absolute/vue`, `@absolutejs/absolute/svelte/IslandSlot.svelte`, and for Angular `IslandSlotComponent` from `@absolutejs/absolute/angular/components`, imported into the island so its template writes `<absolute-slot name>` with no `CUSTOM_ELEMENTS_SCHEMA`. The React, Vue and Svelte helpers take `name` and `hidden` and key the element by its name; in Angular `name` is a plain attribute, bound with `[attr.name]` when it changes. Separately, a slot element whose `name` changes in place now shows that slot's content: a framework that kept the element and only changed the attribute (React swapping two `<absolute-slot>` elements in one place without a `key`, or a bound name attribute) left the first slot's content showing and the second's never appeared.",
 					"kind": "added",
 					"summary": "An `<IslandSlot>` helper in React, Vue, Svelte and Angular; a slot renamed in place shows its own content",

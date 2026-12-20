@@ -14,7 +14,9 @@
  * the content now is.
  *
  * Without JavaScript the content stays where it was emitted: right after
- * the island, in slot order, readable and indexed.
+ * the island, in slot order, readable and indexed. An island given
+ * `noscriptSlots` also carries a `<noscript>` copy with the content in
+ * place (core/islandNoscript.ts), which this removes.
  *
  * `relocateIslandSlotSources` is the only implementation. The server
  * inlines its source into that script, so it must use nothing from outside
@@ -25,6 +27,12 @@
  *  island's marker. Not a `<template>`: its content would be outside the
  *  document, where a Suspense boundary's late content could not find it. */
 export const ISLAND_SLOT_HELD_ATTRIBUTE = 'data-absolute-slot-held';
+/** On an island's opt-in `<noscript>` copy (core/islandNoscript.ts): the
+ *  key of the island it copies. The relocation removes it: with
+ *  JavaScript the copy is never wanted, and a page parsed without
+ *  scripting (a refresh, a soft navigation) would read its content as
+ *  elements, a second island among them. */
+export const ISLAND_SLOT_NOSCRIPT_ATTRIBUTE = 'data-absolute-slot-noscript';
 /** On the island's marker: the key its slot sources carry. */
 export const ISLAND_SLOT_OWNER_ATTRIBUTE = 'data-absolute-slot-owner';
 /** On each slot source wrapper: the key of the island it belongs to. */
@@ -75,8 +83,25 @@ export const relocateIslandSlotSources = (
 		target.append(...Array.from(source.childNodes));
 		source.remove();
 	};
+	const copies = key
+		? `noscript[data-absolute-slot-noscript="${key}"]`
+		: 'noscript[data-absolute-slot-noscript]';
+	Array.from(root.querySelectorAll(copies)).forEach((copy) => copy.remove());
 	const selector = key
 		? `[data-absolute-slot-source="${key}"]`
 		: '[data-absolute-slot-source]';
 	Array.from(root.querySelectorAll(selector)).forEach(place);
 };
+
+/* A browser that runs scripts reads a <noscript> as text up to the first
+ * `</noscript`, so this ends each copy where such a browser ends it. */
+const NOSCRIPT_COPY =
+	/<noscript\b[^>]*\bdata-absolute-slot-noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi;
+
+/** A page's HTML without its islands' no-JavaScript copies: for a page
+ *  fetched to be parsed on a page that runs scripts, where the copies
+ *  would be removed unseen anyway. Their `<style>` carries the fetched
+ *  response's nonce, which the page's CSP reports the moment the HTML is
+ *  parsed. */
+export const stripIslandNoscriptCopies = (html: string) =>
+	html.replace(NOSCRIPT_COPY, '');

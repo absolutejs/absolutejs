@@ -46,3 +46,32 @@ export const fillIslandSlots = (
 
 	return html + unplaced.join('');
 };
+
+/** The island's markup cut at each slot it renders, in document order:
+ *  `parts[i]` is the markup before the `placed[i]` slot's content goes,
+ *  and the last part closes it. Slots the island does not render are
+ *  `unplaced`. For the `<noscript>` copy (core/islandNoscript.ts), which
+ *  puts each slot's content between the parts. */
+export const splitIslandAtSlots = (islandHtml: string, names: string[]) => {
+	const found = names
+		.flatMap((name) => {
+			const match = slotPattern(name).exec(islandHtml);
+
+			return match?.[1] === undefined
+				? []
+				: [{ name, offset: match.index + match[1].length }];
+		})
+		.sort((first, second) => first.offset - second.offset);
+	const cuts = [0, ...found.map(({ offset }) => offset), islandHtml.length];
+	const parts = cuts
+		.slice(1)
+		.map((end, index) => islandHtml.slice(cuts[index], end));
+
+	return {
+		parts,
+		placed: found.map(({ name }) => name),
+		unplaced: names.filter(
+			(name) => !found.some((slot) => slot.name === name)
+		)
+	};
+};
