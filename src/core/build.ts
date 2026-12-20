@@ -52,6 +52,7 @@ import {
 import { generateReactIndexFiles } from '../build/generateReactIndexes';
 import { createHTMLScriptHMRPlugin } from '../build/htmlScriptHMRPlugin';
 import { transformStaticPagesWithIslands } from '../build/staticIslandPages';
+import { ensureDeferredIslandKey } from './deferredIslandKey';
 import { outputLogs } from '../build/outputLogs';
 import { scanEntryPoints } from '../build/scanEntryPoints';
 import { createStampedFileCache } from '../build/stampedFileCache';
@@ -1664,6 +1665,9 @@ const buildUnlocked = async ({
 	await tracePhase('build-dir/create', () =>
 		mkdirSync(buildPath, { recursive: true })
 	);
+	// Before any page is written: HTML pages sign their deferred islands'
+	// tokens with it (core/deferredIslandKey.ts).
+	ensureDeferredIslandKey(buildPath);
 
 	// Like the assets folder: a public folder that isn't there has nothing
 	// to copy, not a reason to fail.

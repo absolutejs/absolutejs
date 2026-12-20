@@ -224,6 +224,20 @@ export type IslandSlotsProp<Content> = {
 	slots?: Record<string, Content>;
 };
 
+export type IslandDeferProp<Content> = {
+	/** Leave the island out of the page's first response and send
+	 *  `fallback` in its place. On a page rendered for each visitor the
+	 *  island's server render streams in later in the same response; on a
+	 *  page rendered once for everybody (pre-rendered, ISR, a partial
+	 *  shell) the browser fetches it, for the visitor, while the page is
+	 *  still loading. For an island that is slow to render or differs per
+	 *  visitor. Cannot be combined with `slots` yet. */
+	defer?: boolean;
+	/** What a deferred island shows until it arrives, and keeps if it
+	 *  fails. */
+	fallback?: Content;
+};
+
 /** Props of `<IslandSlot>`, the element an island places a slot's content
  *  in: the slot's name, the key the page gives the content under, and
  *  `hidden` for a slot kept in the page but not shown (a tab). */

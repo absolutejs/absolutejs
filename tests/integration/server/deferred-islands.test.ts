@@ -1,0 +1,373 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import {
+	mkdir,
+	mkdtemp,
+	readdir,
+	rm,
+	symlink,
+	writeFile
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import type { Page } from 'playwright';
+import { openPage } from '../../helpers/browser';
+
+/* Deferred islands (docs/DEFERRED_ISLANDS_PLAN.md), end to end.
+ *
+ * - `/`: a React page rendered per request streams the island behind its
+ *   fallback in the same response.
+ * - `/captured`: the same page, pre-rendered under `absolute start`, holds
+ *   the fallback and a token, and the browser fetches the island from
+ *   `/__absolute/islands`. Under `absolute dev` nothing is pre-rendered
+ *   and it streams like `/`.
+ * - `/html`: an HTML page's `<absolute-island defer>`, always fetched.
+ *
+ * Each under secureHeaders(), so the loader has to carry the nonce; the
+ * island has to hydrate and keep working, and the React page as well.
+ *
+ * Runs `absolute start`, or `absolute dev` with DEFERRED_ISLANDS_MODE=dev,
+ * against this checkout's sources (a stand-in package in node_modules). */
+
+const repoRoot = resolve(import.meta.dir, '..', '..', '..');
+const CLI_ENTRY = join(repoRoot, 'src', 'cli', 'index.ts');
+const MODE = process.env.DEFERRED_ISLANDS_MODE === 'dev' ? 'dev' : 'start';
+// Apart by more than one: `absolute start` pre-renders on the next port.
+const PORT = MODE === 'dev' ? 4695 : 4690;
+
+const SHOWCASE = `import { useState } from 'react';
+import { Island } from '@absolutejs/absolute/react';
+
+const PageCounter = () => {
+	const [clicks, setClicks] = useState(0);
+
+	return <button data-testid="page-counter" onClick={() => setClicks(clicks + 1)} type="button">PAGE {clicks}</button>;
+};
+
+export const Showcase = () => (
+	<html lang="en">
+		<head>
+			<meta charSet="utf-8" />
+			<title>Deferred islands</title>
+		</head>
+		<body>
+			<PageCounter />
+			<Island
+				component="Greeting"
+				defer
+				fallback={<p data-testid="wait">WAITING</p>}
+				framework="react"
+				props={{ name: 'Ada' }}
+			/>
+			<p data-testid="after">AFTER</p>
+		</body>
+	</html>
+);
+`;
+
+const HTML_PAGE = `<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Deferred HTML</title>
+	</head>
+	<body>
+		<absolute-island defer framework="react" component="Greeting" props='{"name":"Html"}'>
+			<p data-testid="wait">WAITING</p>
+		</absolute-island>
+		<p data-testid="after">AFTER</p>
+	</body>
+</html>
+`;
+
+const FILES: Record<string, string> = {
+	'absolute.config.ts': `import { defineConfig } from '@absolutejs/absolute';
+
+export default defineConfig({
+	buildDirectory: './build',
+	htmlDirectory: './src/frontend/html',
+	islands: { registry: './src/islands/registry.ts' },
+	reactDirectory: './src/frontend/react',
+	static: { routes: ['/captured'] }
+});
+`,
+	'package.json': JSON.stringify({
+		name: 'deferred-islands-fixture',
+		type: 'module'
+	}),
+	'server.ts': `import { Elysia } from 'elysia';
+import { asset, handleHTMLPageRequest, networking, prepare, secureHeaders } from '@absolutejs/absolute';
+import { handleReactPageRequest } from '@absolutejs/absolute/react';
+import { Showcase } from './src/frontend/react/pages/Showcase';
+
+const { absolutejs, manifest } = await prepare();
+const page = () =>
+	handleReactPageRequest({ index: asset(manifest, 'ShowcaseIndex'), Page: Showcase });
+
+export const server = new Elysia()
+	.use(secureHeaders())
+	.use(absolutejs)
+	.get('/', page)
+	.get('/captured', page)
+	.get('/html', () => handleHTMLPageRequest(asset(manifest, 'DeferPage')))
+	.get('/ready', () => 'ready')
+	.use(networking);
+`,
+	'src/frontend/html/pages/DeferPage.html': HTML_PAGE,
+	'src/frontend/react/pages/Showcase.tsx': SHOWCASE,
+	'src/islands/Greeting.tsx': `import { useState } from 'react';
+
+export const Greeting = ({ name }: { name: string }) => {
+	const [clicks, setClicks] = useState(0);
+
+	return <button data-testid="greeting" onClick={() => setClicks(clicks + 1)} type="button">{\`HELLO \${name} \${clicks}\`}</button>;
+};
+`,
+	'src/islands/registry.ts': `import { defineIslandRegistry } from '@absolutejs/absolute/islands';
+import { Greeting } from './Greeting';
+
+export const islandRegistry = defineIslandRegistry({ react: { Greeting } });
+`,
+	'tsconfig.json': JSON.stringify({ compilerOptions: { jsx: 'react-jsx' } })
+};
+
+let root = '';
+let server: ReturnType<typeof Bun.spawn> | undefined;
+const url = (path: string) => `http://localhost:${PORT}${path}`;
+
+type PackageExport = string | { browser: string; import: string };
+
+const browserAndServer = (name: string) => ({
+	browser: `./src/${name}/browser.ts`,
+	import: `./src/${name}/index.ts`
+});
+
+const SOURCE_EXPORTS: Record<string, PackageExport> = {
+	'.': './src/index.ts',
+	'./angular': browserAndServer('angular'),
+	'./client': './src/client/index.ts',
+	'./islands': browserAndServer('islands'),
+	'./react': browserAndServer('react'),
+	'./svelte': browserAndServer('svelte'),
+	'./vue': browserAndServer('vue')
+};
+
+const linkNodeModules = async (projectRoot: string) => {
+	const source = join(repoRoot, 'node_modules');
+	const target = join(projectRoot, 'node_modules');
+	const pkg = join(target, '@absolutejs', 'absolute');
+	await mkdir(pkg, { recursive: true });
+	const [entries, scoped] = await Promise.all([
+		readdir(source),
+		readdir(join(source, '@absolutejs'))
+	]);
+	await Promise.all([
+		...entries
+			.filter((name) => name !== '.bin' && name !== '@absolutejs')
+			.map((name) => symlink(join(source, name), join(target, name))),
+		...scoped
+			.filter((name) => name !== 'absolute' && !name.startsWith('.'))
+			.map((name) =>
+				symlink(
+					join(source, '@absolutejs', name),
+					join(target, '@absolutejs', name)
+				)
+			),
+		symlink(join(repoRoot, 'src'), join(pkg, 'src')),
+		// Where the dev server finds the HMR client in an installed
+		// package (dev/buildHMRClient.ts); it ships as TypeScript.
+		mkdir(join(pkg, 'dist'), { recursive: true }).then(() =>
+			symlink(join(repoRoot, 'src', 'dev'), join(pkg, 'dist', 'dev'))
+		),
+		symlink(join(repoRoot, 'types'), join(pkg, 'types')),
+		writeFile(
+			join(pkg, 'package.json'),
+			JSON.stringify({
+				exports: SOURCE_EXPORTS,
+				name: '@absolutejs/absolute',
+				type: 'module'
+			})
+		)
+	]);
+};
+
+const waitForServer = async (attempt = 0): Promise<void> => {
+	if (attempt >= 480) throw new Error(`${MODE} server did not start`);
+	const up = await fetch(url('/ready'))
+		.then(async (response) => {
+			await response.body?.cancel();
+
+			return response.ok;
+		})
+		.catch(() => false);
+	if (up) return;
+	await Bun.sleep(250);
+	await waitForServer(attempt + 1);
+};
+
+beforeAll(async () => {
+	root = await mkdtemp(join(tmpdir(), 'absolute-deferred-islands-'));
+	await Promise.all(
+		Object.entries(FILES).map(async ([path, contents]) => {
+			await mkdir(join(root, path, '..'), { recursive: true });
+			await writeFile(join(root, path), contents);
+		})
+	);
+	await linkNodeModules(root);
+	server = Bun.spawn(['bun', CLI_ENTRY, MODE, 'server.ts'], {
+		cwd: root,
+		env: {
+			...process.env,
+			FORCE_COLOR: '0',
+			NODE_ENV: MODE === 'dev' ? 'development' : 'production',
+			PORT: String(PORT),
+			TELEMETRY_OFF: '1'
+		},
+		stderr: 'inherit',
+		stdout: 'inherit'
+	});
+	await waitForServer();
+}, 600_000);
+
+afterAll(async () => {
+	server?.kill();
+	await server?.exited;
+	if (root) await rm(root, { force: true, recursive: true });
+});
+
+const TOKEN = /data-absolute-defer-token="([^"]+)"/;
+
+const askFor = (tokens: string[], headers: Record<string, string> = {}) =>
+	fetch(url('/__absolute/islands'), {
+		body: JSON.stringify({ tokens }),
+		headers: {
+			'content-type': 'application/json',
+			'sec-fetch-site': 'same-origin',
+			...headers
+		},
+		method: 'POST'
+	});
+
+const onPage = async (path: string, check: (page: Page) => Promise<void>) => {
+	const messages: string[] = [];
+	const session = await openPage(url(path), {
+		consoleLog: (message) => messages.push(message)
+	});
+	try {
+		const { page } = session;
+		page.on('pageerror', (error) =>
+			messages.push(`pageerror: ${error.message}`)
+		);
+		await page.waitForFunction(
+			() =>
+				document.querySelector(
+					'[data-component="Greeting"][data-island="true"][data-hydrated="true"]'
+				) !== null
+		);
+		await check(page);
+		expect(
+			messages.filter((message) =>
+				/hydrat|mismatch|error|Refused to execute|Content Security Policy/i.test(
+					message
+				)
+			)
+		).toEqual([]);
+	} finally {
+		await session.close();
+	}
+};
+
+const clickGreeting = async (page: Page, name: string) => {
+	expect(await page.getByTestId('wait').count()).toBe(0);
+	await page.getByTestId('greeting').click();
+	await page.waitForFunction(
+		(expected) =>
+			document.querySelector('[data-testid="greeting"]')?.textContent ===
+			expected,
+		`HELLO ${name} 1`
+	);
+};
+
+describe(`deferred islands (${MODE})`, () => {
+	test('a page rendered per request streams the island in the same response', async () => {
+		const html = await (await fetch(url('/'))).text();
+
+		expect(html).toContain('data-absolute-defer=');
+		expect(html).toContain('data-component="Greeting"');
+		expect(html).toContain('HELLO Ada 0');
+		expect(html).not.toContain('data-absolute-defer-token');
+	});
+
+	if (MODE === 'start')
+		test('a pre-rendered page holds the fallback and a token instead', async () => {
+			const html = await (await fetch(url('/captured'))).text();
+
+			expect(html).toContain('WAITING');
+			expect(html).not.toContain('HELLO Ada');
+			expect(html).toMatch(TOKEN);
+		});
+
+	test('an HTML page holds the fallback and a token', async () => {
+		const html = await (await fetch(url('/html'))).text();
+
+		expect(html).toContain('WAITING');
+		expect(html).not.toContain('HELLO Html');
+		expect(html).toMatch(TOKEN);
+		// The page links the island's runtime though no island is in it yet.
+		expect(html).toContain('__ABSOLUTE_MANIFEST__');
+	});
+
+	['/', '/captured'].forEach((path) => {
+		test(`${path}: the island arrives, hydrates, and the page hydrates around it`, async () => {
+			await onPage(path, async (page) => {
+				await clickGreeting(page, 'Ada');
+				await page.getByTestId('page-counter').click();
+				await page.waitForFunction(
+					() =>
+						document.querySelector('[data-testid="page-counter"]')
+							?.textContent === 'PAGE 1'
+				);
+				expect(await page.getByTestId('after').count()).toBe(1);
+			});
+		}, 60_000);
+	});
+
+	test('/html: the island arrives and hydrates', async () => {
+		await onPage('/html', async (page) => {
+			await clickGreeting(page, 'Html');
+		});
+	}, 60_000);
+
+	test('the endpoint renders a token it signed, and calls one it did not stale', async () => {
+		const html = await (await fetch(url('/html'))).text();
+		const token = TOKEN.exec(html)?.[1]?.replaceAll('&amp;', '&') ?? '';
+		const response = await askFor([token, `${token}x`]);
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('cache-control')).toBe('private, no-store');
+		const lines = (await response.text())
+			.split('\n')
+			.filter(Boolean)
+			.map((line) => JSON.parse(line));
+		const byIndex = Object.fromEntries(
+			lines.map((line) => [line.i[0], line])
+		);
+		expect(byIndex[0].html).toContain('HELLO Html 0');
+		expect(byIndex[1]).toEqual({ i: [1], stale: true });
+	});
+
+	test('the endpoint refuses another site', async () => {
+		const response = await askFor(['x.y'], {
+			'sec-fetch-site': 'cross-site'
+		});
+
+		expect(response.status).toBe(403);
+	});
+
+	if (MODE === 'start')
+		test('the signing key is not served', async () => {
+			const response = await fetch(url('/island-signing-key'));
+			await response.body?.cancel();
+
+			expect(response.status).toBe(404);
+		});
+});

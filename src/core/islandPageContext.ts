@@ -17,6 +17,11 @@ import {
 import type { IslandFramework } from '../../types/island';
 
 const ISLAND_MARKER = 'data-island="true"';
+/* A deferred island's placeholder (deferredIslands.ts): the island arrives
+ * after the page, and needs the runtime and its stylesheet all the same. */
+const DEFERRED_ISLAND_MARKER = 'data-absolute-defer';
+const hasIslandMarker = (html: string) =>
+	html.includes(ISLAND_MARKER) || html.includes(DEFERRED_ISLAND_MARKER);
 const MANIFEST_MARKER = '__ABSOLUTE_MANIFEST__';
 const ISLAND_STATE_MARKER = '__ABS_ISLAND_STATE__';
 const CLOSING_HEAD_TAG = '</head>';
@@ -101,7 +106,8 @@ export const toBrowserManifest = (manifest: Record<string, string>) => {
 	return browserManifest;
 };
 
-const ISLAND_MARKER_TAG = /<[^>]*\bdata-island="true"[^>]*>/g;
+const ISLAND_MARKER_TAG =
+	/<[^>]*\b(?:data-island="true"|data-absolute-defer\b)[^>]*>/g;
 const ISLAND_FRAMEWORKS: readonly IslandFramework[] = [
 	'react',
 	'svelte',
@@ -458,7 +464,7 @@ const pipeStreamWithIslandMarkerDetection = (
 		controller: ReadableStreamDefaultController<Uint8Array>,
 		held: string
 	) => {
-		if (!held.includes(ISLAND_MARKER)) {
+		if (!hasIslandMarker(held)) {
 			return { held, injected: false, pending: '', sawHead: true };
 		}
 		onIslandsDetected();
@@ -559,8 +565,7 @@ const pipeStreamWithIslandMarkerDetection = (
 	});
 };
 
-export const htmlContainsIslands = (html: string) =>
-	html.includes(ISLAND_MARKER);
+export const htmlContainsIslands = (html: string) => hasIslandMarker(html);
 /* The blurs this page's images need, assigned straight onto the symbol the
  * lookup reads, so no client bootstrap module is required for it. */
 const blurScriptFor = (html: string | undefined) => {

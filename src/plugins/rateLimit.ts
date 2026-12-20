@@ -56,6 +56,11 @@ const VITALS_DEFAULT_LIMIT = 60;
  *  already in memory is cheap; this is a ceiling, not a budget. */
 const VITALS_SUMMARY_DEFAULT_LIMIT = 600;
 
+/** Requests a minute for the deferred islands endpoint, per client. A
+ *  page sends one per batch of placeholders, usually one per load, so this
+ *  leaves room for a busy visitor and none for a render farm. */
+const ISLANDS_DEFAULT_LIMIT = 120;
+
 type ResolvedRule = {
 	limit: number;
 	path: string;
@@ -78,7 +83,8 @@ const ruleFor = (rules: readonly ResolvedRule[], path: string) => {
 const resolveRules = (
 	config: RateLimitConfig | undefined,
 	vitalsPath: string | undefined,
-	vitalsSummaryPath: string | undefined
+	vitalsSummaryPath: string | undefined,
+	islandsPath: string | undefined
 ) => {
 	const windowMs = config?.windowMs ?? DEFAULT_WINDOW_MS;
 	const rules: ResolvedRule[] = (config?.rules ?? []).map((rule) => ({
@@ -107,6 +113,14 @@ const resolveRules = (
 			path: vitalsSummaryPath,
 			windowMs: DEFAULT_WINDOW_MS
 		});
+	/* Every island it renders is a server render the visitor did not pay
+	 * for, so it is limited without being asked, like the vitals sink. */
+	if (islandsPath !== undefined && ruleFor(rules, islandsPath) === undefined)
+		rules.push({
+			limit: ISLANDS_DEFAULT_LIMIT,
+			path: islandsPath,
+			windowMs: DEFAULT_WINDOW_MS
+		});
 
 	return rules;
 };
@@ -131,6 +145,8 @@ export type RateLimitPluginOptions = {
 	/** Paths a global `limit` must not cover — the health endpoints, whose
 	 *  refusal an orchestrator reads as the process being unfit. */
 	exemptPaths?: readonly string[];
+	/** The deferred islands endpoint path, limited by default. */
+	islandsPath?: string;
 	/** The vitals endpoint path, when this app serves one, so it can be
 	 *  limited by default. */
 	vitalsPath?: string;
@@ -143,10 +159,16 @@ export type RateLimitPluginOptions = {
 export const rateLimit = ({
 	config,
 	exemptPaths = [],
+	islandsPath,
 	vitalsPath,
 	vitalsSummaryPath
 }: RateLimitPluginOptions) => {
-	const rules = resolveRules(config, vitalsPath, vitalsSummaryPath);
+	const rules = resolveRules(
+		config,
+		vitalsPath,
+		vitalsSummaryPath,
+		islandsPath
+	);
 	const fallbackLimit = config?.limit;
 	if (rules.length === 0 && fallbackLimit === undefined)
 		return new Elysia({ name: 'absolutejs-rate-limit-disabled' });

@@ -13,6 +13,10 @@ import {
 	outermostIslandElements
 } from '../core/islandElements';
 import { dynamicIslandSlot, isDynamicIslandTag } from '../core/dynamicIslands';
+import {
+	DEFERRED_ISLAND_TAG_ATTRIBUTE,
+	deferredIslandPlaceholderHtml
+} from '../core/deferredIslands';
 import { renderIslandResult } from '../core/renderIslandMarkup';
 import { loadIslandRegistryBuildInfo } from './islandEntries';
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
@@ -110,11 +114,57 @@ const parseIslandAttributes = (
 const STATIC_ISLAND_TAGS = ['absolute-island', 'island'];
 
 /* A dynamic island is a hole, not baked into the page: it is left as
- * written here and becomes a slot per request (extractDynamicIslands). */
+ * written here and becomes a slot per request (extractDynamicIslands). A
+ * deferred one is left for `lowerDeferredIslands`. */
 const parseIslandTag = (attributeString: string) =>
-	isDynamicIslandTag(attributeString)
+	isDynamicIslandTag(attributeString) ||
+	DEFERRED_ISLAND_TAG_ATTRIBUTE.test(attributeString)
 		? null
 		: parseIslandAttributes(attributeString);
+
+const lowerStaticIslands = (html: string, registry: IslandRegistryInput) =>
+	lowerIslandElements(html, {
+		islandTags: STATIC_ISLAND_TAGS,
+		parse: parseIslandTag,
+		render: (props) => renderIslandResult(registry, props)
+	});
+
+/* Each `<absolute-island defer>` as a placeholder the browser fills
+ * (core/deferredIslands.ts): its content is the fallback, with any island
+ * in it lowered like the page's. */
+const lowerDeferredIslands = async (
+	html: string,
+	registry: IslandRegistryInput
+) => {
+	if (!/<(?:absolute-island|island)\b[^>]*\bdefer\b/i.test(html)) return html;
+	const elements = outermostIslandElements(html, STATIC_ISLAND_TAGS).filter(
+		(element) => DEFERRED_ISLAND_TAG_ATTRIBUTE.test(element.attributes)
+	);
+	const placeholders = await Promise.all(
+		elements.map(async (element) => {
+			const island = parseIslandAttributes(element.attributes);
+			if (!island || isDynamicIslandTag(element.attributes))
+				throw new Error(
+					`A deferred <absolute-island> needs framework and component attributes, and cannot also be dynamic (${element.attributes.trim()}).`
+				);
+			if (/<absolute-slot\b/i.test(element.inner))
+				throw new Error(
+					`A deferred <absolute-island> cannot take <absolute-slot> content yet; its content is its fallback (${element.attributes.trim()}).`
+				);
+			const fallback = await lowerStaticIslands(element.inner, registry);
+
+			return deferredIslandPlaceholderHtml(island, fallback);
+		})
+	);
+	let result = '';
+	let last = 0;
+	elements.forEach((element, index) => {
+		result += html.slice(last, element.start) + (placeholders[index] ?? '');
+		last = element.end;
+	});
+
+	return result + html.slice(last);
+};
 
 const ID_ATTRIBUTE = /(?:^|\s)id\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
 
@@ -178,11 +228,10 @@ export const transformStaticPageHtml = async (
 	if (!/<(?:absolute-island|island)\b/i.test(originalHtml))
 		return originalHtml;
 
-	return lowerIslandElements(originalHtml, {
-		islandTags: STATIC_ISLAND_TAGS,
-		parse: parseIslandTag,
-		render: (props) => renderIslandResult(registry, props)
-	});
+	return lowerDeferredIslands(
+		await lowerStaticIslands(originalHtml, registry),
+		registry
+	);
 };
 
 const HTMX_STREAM_SLOT_TAG_RE =
