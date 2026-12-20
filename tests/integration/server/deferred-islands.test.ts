@@ -23,6 +23,9 @@ import { openPage } from '../../helpers/browser';
  * - `/html`: an HTML page's `<absolute-island defer>`, always fetched.
  * - `/svelte`, `/vue`: a Svelte and a Vue page's `<Island defer>`, always
  *   fetched too: only React pages stream the island.
+ * - Each of them reached by a soft navigation from `/start`
+ *   (`navigation: true`): the incoming page's loader runs as the layer
+ *   recreates its scripts, and the island arrives in the same document.
  *
  * Each under secureHeaders(), so the loader has to carry the nonce; the
  * island has to hydrate and keep working, and the React page as well.
@@ -117,6 +120,7 @@ export default defineConfig({
 	buildDirectory: './build',
 	htmlDirectory: './src/frontend/html',
 	islands: { registry: './src/islands/registry.ts' },
+	navigation: true,
 	reactDirectory: './src/frontend/react',
 	static: { routes: ['/captured'] },
 	svelteDirectory: './src/frontend/svelte',
@@ -133,6 +137,7 @@ import { handleReactPageRequest } from '@absolutejs/absolute/react';
 import { handleSveltePageRequest } from '@absolutejs/absolute/svelte';
 import { handleVuePageRequest } from '@absolutejs/absolute/vue';
 import { Showcase } from './src/frontend/react/pages/Showcase';
+import { Start } from './src/frontend/react/pages/Start';
 
 const { absolutejs, manifest } = await prepare();
 const page = () =>
@@ -144,6 +149,9 @@ export const server = new Elysia()
 	.get('/', page)
 	.get('/captured', page)
 	.get('/html', () => handleHTMLPageRequest(asset(manifest, 'DeferPage')))
+	.get('/start', () =>
+		handleReactPageRequest({ index: asset(manifest, 'StartIndex'), Page: Start })
+	)
 	.get('/svelte', () =>
 		handleSveltePageRequest({
 			indexPath: asset(manifest, 'DeferSvelteIndex'),
@@ -161,6 +169,22 @@ export const server = new Elysia()
 `,
 	'src/frontend/html/pages/DeferPage.html': HTML_PAGE,
 	'src/frontend/react/pages/Showcase.tsx': SHOWCASE,
+	'src/frontend/react/pages/Start.tsx': `export const Start = () => (
+	<html lang="en">
+		<head>
+			<meta charSet="utf-8" />
+			<title>Start</title>
+		</head>
+		<body>
+			<a data-testid="to-/" href="/">react</a>
+			<a data-testid="to-/captured" href="/captured">captured</a>
+			<a data-testid="to-/html" href="/html">html</a>
+			<a data-testid="to-/svelte" href="/svelte">svelte</a>
+			<a data-testid="to-/vue" href="/vue">vue</a>
+		</body>
+	</html>
+);
+`,
 	'src/frontend/svelte/pages/DeferSvelte.svelte': SVELTE_PAGE,
 	'src/frontend/vue/pages/DeferVue.vue': VUE_PAGE,
 	'src/islands/Greeting.tsx': `import { useState } from 'react';
@@ -194,6 +218,7 @@ const SOURCE_EXPORTS: Record<string, PackageExport> = {
 	'.': './src/index.ts',
 	'./angular': browserAndServer('angular'),
 	'./client': './src/client/index.ts',
+	'./client/navigation': './src/client/navigation.ts',
 	'./islands': browserAndServer('islands'),
 	'./react': browserAndServer('react'),
 	'./svelte': browserAndServer('svelte'),
@@ -395,6 +420,64 @@ describe(`deferred islands (${MODE})`, () => {
 				);
 				expect(await page.getByTestId('after').count()).toBe(1);
 			});
+		}, 60_000);
+	});
+
+	[
+		{ name: 'Ada', path: '/' },
+		{ name: 'Ada', path: '/captured' },
+		{ name: 'Html', path: '/html' },
+		{ name: 'Svelte', path: '/svelte' },
+		{ name: 'Vue', path: '/vue' }
+	].forEach(({ name, path }) => {
+		test(`a soft navigation to ${path} brings the island`, async () => {
+			const messages: string[] = [];
+			const session = await openPage(url('/start'), {
+				consoleLog: (message) => messages.push(message)
+			});
+			try {
+				const { page } = session;
+				page.on('pageerror', (error) =>
+					messages.push(`pageerror: ${error.message}`)
+				);
+				// The navigation layer is installed (client/navigation.ts).
+				await page.waitForFunction(
+					() =>
+						Reflect.get(
+							globalThis,
+							Symbol.for('absolutejs.navigation')
+						) !== undefined
+				);
+				await page.evaluate(() =>
+					Reflect.set(window, '__sameDocument', true)
+				);
+				await page.getByTestId(`to-${path}`).click();
+				await page.waitForFunction(
+					() =>
+						document.querySelector(
+							'[data-component="Greeting"][data-island="true"][data-hydrated="true"]'
+						) !== null
+				);
+				expect(
+					await page.evaluate(() =>
+						Reflect.get(window, '__sameDocument')
+					)
+				).toBe(true);
+				// A streamed React page reveals its Suspense boundary on React's
+				// batched schedule, which can land after the island hydrates in
+				// the hidden segment; the fallback goes once the reveal runs.
+				await page.getByTestId('wait').waitFor({ state: 'detached' });
+				await clickGreeting(page, name);
+				expect(
+					messages.filter((message) =>
+						/hydrat|mismatch|error|Refused to execute|Content Security Policy/i.test(
+							message
+						)
+					)
+				).toEqual([]);
+			} finally {
+				await session.close();
+			}
 		}, 60_000);
 	});
 

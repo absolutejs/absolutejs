@@ -4,9 +4,9 @@ Status: PR 1 (beta.570): React host pages (`<Island defer fallback>`) and
 HTML pages (`<absolute-island defer>`), streaming in the same response on
 pages rendered per request, fetching while the page parses on pages
 rendered for everybody, and the endpoint with its hardening. PR 2
-(beta.571): Svelte, Vue and Angular host pages, which always fetch. Later
-PRs: riding on edge mode's holes request; soft navigation; slots in a
-deferred island.
+(beta.571): Svelte, Vue and Angular host pages, which always fetch. PR 5
+(beta.574): soft navigation, verified on every host page. Later PRs:
+riding on edge mode's holes request; slots in a deferred island.
 
 Parity plan row 3.28.
 
@@ -186,6 +186,18 @@ Hardening:
   per client, which an app's own rule for it replaces.
 - `cache-control: private, no-store` and `nosniff`.
 
+## Soft navigation
+
+With `navigation: true`, a soft navigation to a page holding deferred
+islands brings them the same way a full load does. The navigation layer
+recreates the incoming page's scripts in order, so the inline loader runs
+and asks the endpoint for fetched placeholders, and a streamed React page's
+Suspense reveal scripts run as they would on a full load. React batches
+those reveals, so the island can hydrate in the hidden segment a moment
+before the fallback goes. The integration test navigates from a React page
+to a streamed React page, a prerendered one, and HTML, Svelte and Vue pages,
+in start and dev modes.
+
 ## Limits
 
 - No slots in a deferred island; every host refuses them with an error. An
@@ -194,8 +206,6 @@ Hardening:
   Angular pages).
 - A Vue island that uses `useServerData` is not covered yet: its results
   are not sent with a fetched island.
-- A soft navigation to a page holding fetched placeholders leaves the
-  fallbacks: scripts in parsed HTML do not run. Next PR.
 - A page exported with `absolute export` has no server to ask, and keeps
   its fallbacks.
 - On edge mode's partial shells the island is fetched separately rather
