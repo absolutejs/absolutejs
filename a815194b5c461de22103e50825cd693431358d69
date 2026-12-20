@@ -1,0 +1,42 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Temporary local signing key. No CI trust granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAAgRgDZ8/XynnXmT4rybJAV3l7bUGrh1gMqhmzsgZx9U=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "a815194b5c461de22103e50825cd693431358d69",
+    "tree": "e80acaccf465ad1b8d785b7b25a14dbf0668044d",
+    "repository": "https://github.com/absolutejs/absolutejs.git",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.2",
+    "gateBun": "1.4.4",
+    "packBun": "1.4.2",
+    "distTag": "beta",
+    "version": "0.20.0-beta.576",
+    "scope": "Local package checks and signed tarball. CI builds independently.",
+    "environment": {
+      "NODE_OPTIONS": "--max-old-space-size=3100",
+      "TELEMETRY_OFF": "1"
+    },
+    "artifact": "absolute.tgz",
+    "artifactSha256": "fdbad12d905148bddefbe2cb9e2fc04fd3292eb56c01c00e711495d324c1bcf5",
+    "logSha256": "b0c4420be08057ee9e6af8d0df7bac6037843211df74569031a58912c0a29b88",
+    "proof": {
+      "bun": "1.4.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail\nexport PATH=$HOME/.bvm/versions/1.4.4:$PATH\nbun install --frozen-lockfile\nexport ABSOLUTE_BUILD_WORKERS=2\nbun run release:gate\nexport PATH=$HOME/.bvm/versions/1.4.2:$PATH\nbun run build\nbun run check:package\nbun pm pack --ignore-scripts --quiet --filename \"$D/absolute.tgz\"\nsha256sum \"$D/absolute.tgz\"\nexport ABSOLUTE_SPEC=file:$D/absolute.tgz DOCTOR_SPEC=0.46.0\ncd ~/abs/doctor\nbun tests/secrets-consumer.mjs\nbun tests/deploy-consumer.mjs"
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-20T21:03:59.199Z",
+      "sourceTree": "e80acaccf465ad1b8d785b7b25a14dbf0668044d",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "ce4d52700df3de8acdcc0cb140a632ac467857e61e3e4471f77cf95b52b73029",
+        "signature": "e7pZV7DHEJWXS5ATY6EIJQX66DOPkSBUlF+qphDLcoV0AeBNufWVuyFurKCKmpqKKyxksxl3RHHcXxJZogksBQ=="
+      }
+    }
+  },
+  "signatureOfCompactJson": "BmjyS2yHB2Mk569UKGDuw9bqkdE8IvxPBZKXU3URhBb5PTBJP0Dw6OJQXPh/3pcR3uv2vWaJlaJvZsGeZ+wnBw=="
+}
