@@ -269,9 +269,14 @@ refresh depends on.
    the package's copy of Angular during a production server render of an
    Angular island, not the copy the island's view belongs to, and failed
    with `lView` null (template bindings, as `CsrfFieldComponent` has, did
-   not). Worth finding the cause: a registry island's server bundle loads
-   `@absolutejs/absolute/angular/components` from `node_modules`, outside
-   the vendored Angular. The bug the React `key`
+   not). Cause found and fixed in beta.569: a production Angular island's
+   server module left `@absolutejs/absolute/angular/components` a bare
+   import, loaded from `node_modules` with its own `@angular/core`, and
+   the build never made a linked copy of it, because its entry only
+   re-exports the components and the islands registry's folder was not
+   scanned. Now it is scanned, a barrel entry counts, and the island's
+   module imports the linked copy, so a package component's `inject()`
+   and host bindings run in the island's Angular. The bug the React `key`
    was for is fixed in the element instead, for every framework: a slot
    whose `name` changes in place puts its content back and takes the new
    name's. Slot names are still plain strings: checking them against the

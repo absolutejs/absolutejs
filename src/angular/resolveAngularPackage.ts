@@ -64,22 +64,31 @@ const toSafeVendorName = (specifier: string) =>
  *  copy from the bundles. Falls back to `resolveAngularPackage` (node_modules)
  *  when no vendor file is available — e.g. running tests outside an
  *  absolutejs build, or before the vendor pass completes. */
-export const resolveAngularRuntimePath = (specifier: string) => {
+export const resolveAngularRuntimePath = (specifier: string) =>
+	resolveAngularServerVendorFile(specifier) ??
+	resolveAngularPackage(specifier);
+
+/** The linked server vendor file built for `specifier`, or null when the
+ *  build made none: for a package that is not Angular itself but ships
+ *  partial declarations, whose node_modules copy would bring its own
+ *  `@angular/core`. */
+export const resolveAngularServerVendorFile = (specifier: string) => {
 	const buildDirs = [
 		process.env.ABSOLUTE_BUILD_DIR,
 		resolve(process.cwd(), 'build')
 	].filter((value): value is string => Boolean(value));
 
-	for (const buildDir of buildDirs) {
-		const vendorPath = join(
-			buildDir,
-			'angular',
-			'vendor',
-			'server',
-			`${toSafeVendorName(specifier)}.js`
-		);
-		if (existsSync(vendorPath)) return vendorPath;
-	}
-
-	return resolveAngularPackage(specifier);
+	return (
+		buildDirs
+			.map((buildDir) =>
+				join(
+					buildDir,
+					'angular',
+					'vendor',
+					'server',
+					`${toSafeVendorName(specifier)}.js`
+				)
+			)
+			.find((vendorPath) => existsSync(vendorPath)) ?? null
+	);
 };

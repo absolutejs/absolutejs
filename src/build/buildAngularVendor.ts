@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { rm } from 'node:fs/promises';
 import { build as bunBuild, Glob } from 'bun';
 import { createAngularLinkerPlugin } from './angularLinkerPlugin';
@@ -170,13 +170,78 @@ const collectTransitiveAngularSpecs = async (
 	const transpiler = new Bun.Transpiler({ loader: 'js' });
 	const visited = new Set<string>();
 
+	const readSource = (path: string) => {
+		try {
+			return readFileSync(path, 'utf-8');
+		} catch {
+			return null;
+		}
+	};
 	/* The source of the module `spec` resolves to, or null when it does
 	 * not resolve or cannot be read. */
 	const sourceOf = (spec: string) => {
 		try {
-			return readFileSync(Bun.resolveSync(spec, process.cwd()), 'utf-8');
+			return readSource(Bun.resolveSync(spec, process.cwd()));
 		} catch {
 			return null;
+		}
+	};
+	const relativeImportsOf = (content: string, fromFile: string) => {
+		try {
+			return transpiler
+				.scanImports(content)
+				.map((imp) => imp.path)
+				.filter(
+					(path) => path.startsWith('./') || path.startsWith('../')
+				)
+				.flatMap((path) => {
+					try {
+						return [Bun.resolveSync(path, dirname(fromFile))];
+					} catch {
+						return [];
+					}
+				});
+		} catch {
+			return [];
+		}
+	};
+	/* Whether the module `spec` resolves to, or a file it reaches through
+	 * relative imports, ships partial declarations: an entry that only
+	 * re-exports its components (`@absolutejs/absolute/angular/components`,
+	 * a library's secondary entry point) has none of its own. Bounded, so
+	 * a large package that has none costs a few reads. */
+	const PARTIAL_DECL_SCAN_LIMIT = 64;
+	const reachesPartialDeclarations = (
+		entry: string,
+		entryContent: string
+	) => {
+		const seen = new Set([entry]);
+		const queue = relativeImportsOf(entryContent, entry);
+		while (queue.length > 0 && seen.size < PARTIAL_DECL_SCAN_LIMIT) {
+			const file = queue.shift();
+			if (file === undefined || seen.has(file)) continue;
+			seen.add(file);
+			const content = readSource(file);
+			if (content === null) continue;
+			if (containsPartialDeclarations(content)) return true;
+			queue.push(...relativeImportsOf(content, file));
+		}
+
+		return false;
+	};
+	const shipsPartialDeclarations = (spec: string, content: string) => {
+		if (containsPartialDeclarations(content)) return true;
+		// Angular's own packages are vendored by their own rules: a
+		// server-only one (`@angular/platform-server`) reaches declarations
+		// through its chunks and must still stay out.
+		if (spec.startsWith('@angular/')) return false;
+		try {
+			return reachesPartialDeclarations(
+				Bun.resolveSync(spec, process.cwd()),
+				content
+			);
+		} catch {
+			return false;
 		}
 	};
 	const bareImportsOf = (content: string) => {
@@ -201,7 +266,7 @@ const collectTransitiveAngularSpecs = async (
 		// Skip if it's already an @angular/* spec (covered separately).
 		if (
 			!isAngularBrowserSpecifier(spec) &&
-			containsPartialDeclarations(content)
+			shipsPartialDeclarations(spec, content)
 		)
 			angularFound.add(spec);
 		const children = bareImportsOf(content).filter(

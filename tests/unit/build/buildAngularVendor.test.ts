@@ -124,4 +124,47 @@ export const used = [Component, HttpClient, toSignal, map, local, renderApplicat
 		expect(aot).not.toContain('@angular/compiler');
 		expect(jit).toContain('@angular/compiler');
 	});
+
+	test('vendors a package whose entry only re-exports its partially compiled components', async () => {
+		const root = await makeTempDir();
+		const write = async (path: string, contents: string) => {
+			await mkdir(join(root, path, '..'), { recursive: true });
+			await writeFile(join(root, path), contents);
+		};
+		const barrel = async (name: string, component: string) => {
+			await write(
+				`node_modules/${name}/package.json`,
+				JSON.stringify({ main: 'index.js', name, type: 'module' })
+			);
+			await write(
+				`node_modules/${name}/index.js`,
+				"export { Thing } from './lib/thing.js';\n"
+			);
+			await write(`node_modules/${name}/lib/thing.js`, component);
+		};
+		await barrel(
+			'ng-barrel-lib',
+			'import * as i0 from "@angular/core";\nexport class Thing {}\ni0.ɵɵngDeclareComponent({ type: Thing });\n'
+		);
+		await barrel('plain-barrel-lib', 'export class Thing {}\n');
+		await write(
+			'islands/island.ts',
+			"import { Thing } from 'ng-barrel-lib';\nimport { Thing as Plain } from 'plain-barrel-lib';\nexport const used = [Thing, Plain];\n"
+		);
+		const previous = process.cwd();
+		process.chdir(root);
+		try {
+			const paths = await computeAngularVendorPathsAsync(
+				[join(root, 'islands')],
+				false
+			);
+
+			expect(paths['ng-barrel-lib']).toBe(
+				'/angular/vendor/ng-barrel-lib.js'
+			);
+			expect(paths['plain-barrel-lib']).toBeUndefined();
+		} finally {
+			process.chdir(previous);
+		}
+	});
 });

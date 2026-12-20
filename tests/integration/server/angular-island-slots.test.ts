@@ -100,18 +100,23 @@ export const Counter = () => {
 };
 `,
 	'src/islands/NgTabs.ts': `import { Component, signal } from '@angular/core';
-import { IslandSlotComponent } from '@absolutejs/absolute/angular/components';
+import { HydrateRegionComponent, IslandSlotComponent, JsonLdComponent } from '@absolutejs/absolute/angular/components';
 
 /* An Angular island placing slots with the helper, no schema: one
- * element whose name attribute changes with the tab. */
+ * element whose name attribute changes with the tab. It also holds two
+ * more of the package's components, one that injects and one with host
+ * attributes: in production they must run in the island's own Angular,
+ * not a second copy loaded from node_modules. */
 @Component({
-	imports: [IslandSlotComponent],
+	imports: [HydrateRegionComponent, IslandSlotComponent, JsonLdComponent],
 	selector: 'ng-tabs',
 	standalone: true,
 	template: \`
 		<button data-testid="ng-tab-0" type="button" (click)="active.set(0)">first</button>
 		<button data-testid="ng-tab-1" type="button" (click)="active.set(1)">second</button>
 		<absolute-slot [attr.name]="active() === 0 ? 'first' : 'second'"></absolute-slot>
+		<absolute-region><span data-testid="ng-region">NG_REGION</span></absolute-region>
+		<absolute-json-ld [schema]="{ '@type': 'Thing', name: 'NG_JSON_LD' }"></absolute-json-ld>
 	\`
 })
 export class NgTabs {
@@ -235,6 +240,18 @@ describe(`island slots from an Angular page that imports Island (${MODE})`, () =
 		);
 		expect(html).toMatch(
 			/data-component="Tabs"[\s\S]*<absolute-slot[^>]*name="first"[^>]*>[\s\S]*NG_ARTICLE/
+		);
+	});
+
+	test('the package’s components render inside an Angular island', async () => {
+		const html = await (await fetch(url('/'))).text();
+		const island = html.slice(html.indexOf('data-component="NgTabs"'));
+
+		expect(island).toMatch(
+			/<absolute-region[^>]*data-absolute-region="never"[^>]*>[\s\S]*NG_REGION/
+		);
+		expect(island).toMatch(
+			/<script type="application\/ld\+json">[^<]*NG_JSON_LD/
 		);
 	});
 

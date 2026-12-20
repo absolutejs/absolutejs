@@ -1,7 +1,10 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { createAssetUrlPlugin } from '../build/assetUrlPlugin';
-import { resolveAngularRuntimePath } from '../angular/resolveAngularPackage';
+import {
+	resolveAngularRuntimePath,
+	resolveAngularServerVendorFile
+} from '../angular/resolveAngularPackage';
 import { rewriteImportsInContent } from '../build/rewriteImportsPlugin';
 import { createAngularJitTranspiler } from '../build/angularJitSourcemap';
 import { addAngularSignalMetadata } from '../build/angularSignalJit';
@@ -23,7 +26,10 @@ import { isProductionRuntime } from '../utils/runtimeMode';
 // `@angular/*` specifiers to the same vendor files `getAngularDeps` resolves.
 // The component then JIT-compiles against the vendor Angular, so its factory and
 // the render pipeline's injector share one instance. Package deps stay external:
-// `@angular/*` is redirected to the vendor; `IslandStore`
+// `@angular/*` is redirected to the vendor, and so is any package the build
+// linked a server copy of (`@absolutejs/absolute/angular/components`, an
+// `ngx-*` library; the build scans the islands registry's folder for them,
+// core/build.ts); `IslandStore`
 // (`@absolutejs/absolute/angular`, `providedIn: 'root'`, no constructor deps)
 // resolves cross-instance via its plain `ɵprov`; and the vendor
 // `@angular/compiler` JIT facade is already loaded by the bundled server entry.
@@ -37,7 +43,6 @@ const serverCacheRoot = join(
 	'angular'
 );
 const compiledModuleCache = new Map<string, Promise<string>>();
-const ANGULAR_SPECIFIER_RE = /["'](@angular\/[^"']+)["']/g;
 
 const getCachedModulePath = (sourcePath: string) => {
 	const relativeSourcePath = relative(process.cwd(), sourcePath).replace(
@@ -51,26 +56,50 @@ const getCachedModulePath = (sourcePath: string) => {
 	return join(serverCacheRoot, `${normalizedSourcePath}.server.js`);
 };
 
-// Map every `@angular/*` specifier the bundle still imports to its vendor file.
-// Gated on `isProductionRuntime()` to stay in lockstep with `getAngularDeps`,
-// which only resolves to the vendor in production (`useBareSpecifiers =
-// !isProductionRuntime()`) and uses bare node_modules specifiers otherwise — in
-// dev and during the build-time static prerender. Rewriting unconditionally
-// would pin the component to the vendor while the render pipeline used
-// node_modules, re-creating the NG0201 dual-instance split in reverse.
+// Map every `@angular/*` specifier the bundle still imports to its vendor
+// file, and every other package the build linked a server copy of (one that
+// ships partial declarations: `@absolutejs/absolute/angular/components`, an
+// `ngx-*` library) to that copy. Left bare, such a package loads from
+// node_modules and imports node_modules' `@angular/core`: a second Angular,
+// in which its `inject()` fails with NG0203 and its host bindings find no
+// view. Gated on `isProductionRuntime()` to stay in lockstep with
+// `getAngularDeps`, which only resolves to the vendor in production
+// (`useBareSpecifiers = !isProductionRuntime()`) and uses bare node_modules
+// specifiers otherwise — in dev and during the build-time static prerender.
+// Rewriting unconditionally would pin the component to the vendor while the
+// render pipeline used node_modules, re-creating the NG0201 dual-instance
+// split in reverse.
+const importScanner = new Bun.Transpiler({ loader: 'js' });
+
+const vendorPathFor = (specifier: string) => {
+	if (specifier.startsWith('@angular/')) {
+		const resolved = resolveAngularRuntimePath(specifier);
+
+		return resolved === specifier ? null : resolved;
+	}
+
+	return resolveAngularServerVendorFile(specifier);
+};
+
 const collectVendorPaths = (code: string) => {
 	const vendorPaths: Record<string, string> = {};
 	if (!isProductionRuntime()) {
 		return vendorPaths;
 	}
 	const specifiers = new Set(
-		[...code.matchAll(ANGULAR_SPECIFIER_RE)].map((match) => match[1])
+		importScanner
+			.scanImports(code)
+			.map(({ path }) => path)
+			.filter(
+				(path) =>
+					!path.startsWith('.') &&
+					!path.startsWith('/') &&
+					!path.includes(':')
+			)
 	);
 	specifiers.forEach((specifier) => {
-		if (!specifier) return;
-		const resolved = resolveAngularRuntimePath(specifier);
-		if (resolved === specifier) return;
-		vendorPaths[specifier] = resolved;
+		const resolved = vendorPathFor(specifier);
+		if (resolved) vendorPaths[specifier] = resolved;
 	});
 
 	return vendorPaths;
