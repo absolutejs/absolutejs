@@ -3,6 +3,7 @@ import { createSSRApp, defineComponent, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import type { I18nPayload } from '../../../types/i18n';
 import { handleVuePageRequest } from '../../../src/vue';
+import { clearingSetupStateOnFailure } from '../../../src/vue/clearLeakedSetupState';
 import { provideI18n, useI18n } from '../../../src/vue/i18n';
 import { registerRequestLocaleGetter } from '../../../src/utils/localeRef';
 
@@ -71,9 +72,9 @@ describe('Vue i18n', () => {
 	test('useI18n without provideI18n throws a clear error', async () => {
 		// Not a silent fallback to the keys: a page that forgot the call
 		// would otherwise show `home.title` to visitors.
-		expect(renderToString(createSSRApp(Orphan))).rejects.toThrow(
-			/provideI18n/
-		);
+		await expect(
+			clearingSetupStateOnFailure(renderToString(createSSRApp(Orphan)))
+		).rejects.toThrow(/provideI18n/);
 	});
 
 	test('the translator carries the locale, direction and formatters', async () => {

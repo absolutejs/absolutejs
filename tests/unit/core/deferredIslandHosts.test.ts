@@ -8,6 +8,7 @@ import { verifyDeferredIsland } from '../../../src/core/deferredIslands';
 import { getIslandStyleManifestKey } from '../../../src/core/islandManifest';
 import { lowerSvelteIslandSyntax } from '../../../src/svelte/lowerIslandSyntax';
 import { Island } from '../../../src/vue/Island';
+import { clearingSetupStateOnFailure } from '../../../src/vue/clearLeakedSetupState';
 
 /* Deferred islands on Svelte, Vue and Angular pages
  * (docs/DEFERRED_ISLANDS_PLAN.md): each host writes the signed placeholder
@@ -128,9 +129,9 @@ describe('a deferred Vue island', () => {
 				)
 		});
 
-		await expect(renderToString(app)).rejects.toThrow(
-			'cannot take slots yet'
-		);
+		await expect(
+			clearingSetupStateOnFailure(renderToString(app))
+		).rejects.toThrow('cannot take slots yet');
 	});
 });
 
