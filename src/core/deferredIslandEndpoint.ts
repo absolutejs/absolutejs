@@ -5,6 +5,10 @@ import { DEFERRED_ISLANDS_PATH, verifyDeferredIsland } from './deferredIslands';
 import { renderIslandMarkup } from './renderIslandMarkup';
 import { findIslandStylesheet } from './islandStylesheet';
 import { renderTimeoutMs } from './renderTimeout';
+import {
+	createServerDataCollector,
+	serverDataEntries
+} from '../vue/serverDataPayload';
 
 /* `POST /__absolute/islands`: renders the deferred islands a page could not
  * hold (core/deferredIslands.ts, docs/DEFERRED_ISLANDS_PLAN.md).
@@ -13,6 +17,9 @@ import { renderTimeoutMs } from './renderTimeout';
  * answer streams one JSON line per distinct token as its render finishes:
  *
  *   {"i":[0],"html":"<div data-island=…>…</div>","style":"/…/Cart.css"}
+ *   {"i":[4],"html":"…","data":{"cart":{"data":{…}}}}   a Vue island's
+ *                              useServerData results, for the loader to
+ *                              merge into window.__ABSOLUTE_SERVER_DATA__
  *   {"i":[1,3],"stale":true}   not signed by this server's key
  *   {"i":[2],"error":true}     the render threw or ran out of time
  *
@@ -134,8 +141,13 @@ const answerFor = async (token: string, indexes: number[]) => {
 	const island = verifyDeferredIsland(token);
 	if (!island) return { i: indexes, stale: true };
 	try {
+		/* The island's own collector: its results go out on its line,
+		 * since the page's head was sent long ago. */
+		const serverData = createServerDataCollector();
 		const html = await withinBudget(
-			renderIslandMarkup(requireCurrentIslandRegistry(), island)
+			renderIslandMarkup(requireCurrentIslandRegistry(), island, {
+				serverData
+			})
 		);
 
 		/* The page never rendered the island, so nothing linked its
@@ -144,10 +156,14 @@ const answerFor = async (token: string, indexes: number[]) => {
 			island.framework,
 			island.component
 		)?.href;
+		const data = serverDataEntries(serverData);
 
-		return style === undefined
-			? { html, i: indexes }
-			: { html, i: indexes, style };
+		return {
+			html,
+			i: indexes,
+			...(data === undefined ? {} : { data }),
+			...(style === undefined ? {} : { style })
+		};
 	} catch (error) {
 		logError(
 			`Deferred island ${island.framework}/${island.component} failed to render`,

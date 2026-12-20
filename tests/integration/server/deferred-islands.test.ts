@@ -23,6 +23,11 @@ import { openPage } from '../../helpers/browser';
  * - `/html`: an HTML page's `<absolute-island defer>`, always fetched.
  * - `/svelte`, `/vue`: a Svelte and a Vue page's `<Island defer>`, always
  *   fetched too: only React pages stream the island.
+ * - `/forecast`, `/forecast-captured`, `/forecast-html`: a deferred Vue
+ *   island that loads with `useServerData`, streamed, pre-rendered and on
+ *   an HTML page. Its results travel with the island (a script before it
+ *   when streamed, `data` on the endpoint's line when fetched), so it
+ *   hydrates with them and the browser never calls the fetcher.
  * - Each of them reached by a soft navigation from `/start`
  *   (`navigation: true`): the incoming page's loader runs as the layer
  *   recreates its scripts, and the island arrives in the same document.
@@ -113,6 +118,60 @@ const clicks = ref(0);
 </template>
 `;
 
+const FORECAST_PAGE = `import { Island } from '@absolutejs/absolute/react';
+
+export const ForecastPage = () => (
+	<html lang="en">
+		<head>
+			<meta charSet="utf-8" />
+			<title>Forecast</title>
+		</head>
+		<body>
+			<Island
+				component="Forecast"
+				defer
+				fallback={<p data-testid="forecast-wait">WAITING</p>}
+				framework="vue"
+				props={{}}
+			/>
+		</body>
+	</html>
+);
+`;
+
+const FORECAST_HTML = `<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Forecast HTML</title>
+	</head>
+	<body>
+		<absolute-island defer framework="vue" component="Forecast" props='{}'>
+			<p data-testid="forecast-wait">WAITING</p>
+		</absolute-island>
+	</body>
+</html>
+`;
+
+/* The fetcher marks the browser when it runs there: it must not, since
+ * the server's result travels with the island. */
+const FORECAST_ISLAND = `<script setup lang="ts">
+import { ref } from 'vue';
+import { useServerData } from '@absolutejs/absolute/vue';
+
+const { data, pending } = useServerData('forecast', async () => {
+	if (typeof window !== 'undefined') Reflect.set(window, '__forecastFetched', true);
+
+	return { sky: 'SUNNY' };
+});
+const clicks = ref(0);
+</script>
+
+<template>
+	<button data-testid="forecast" type="button" @click="clicks++">{{ pending ? 'PENDING' : data?.sky }} {{ clicks }}</button>
+</template>
+`;
+
 const FILES: Record<string, string> = {
 	'absolute.config.ts': `import { defineConfig } from '@absolutejs/absolute';
 
@@ -122,7 +181,7 @@ export default defineConfig({
 	islands: { registry: './src/islands/registry.ts' },
 	navigation: true,
 	reactDirectory: './src/frontend/react',
-	static: { routes: ['/captured'] },
+	static: { routes: ['/captured', '/forecast-captured'] },
 	svelteDirectory: './src/frontend/svelte',
 	vueDirectory: './src/frontend/vue'
 });
@@ -136,18 +195,24 @@ import { asset, handleHTMLPageRequest, networking, prepare, secureHeaders } from
 import { handleReactPageRequest } from '@absolutejs/absolute/react';
 import { handleSveltePageRequest } from '@absolutejs/absolute/svelte';
 import { handleVuePageRequest } from '@absolutejs/absolute/vue';
+import { ForecastPage } from './src/frontend/react/pages/ForecastPage';
 import { Showcase } from './src/frontend/react/pages/Showcase';
 import { Start } from './src/frontend/react/pages/Start';
 
 const { absolutejs, manifest } = await prepare();
 const page = () =>
 	handleReactPageRequest({ index: asset(manifest, 'ShowcaseIndex'), Page: Showcase });
+const forecast = () =>
+	handleReactPageRequest({ index: asset(manifest, 'ForecastPageIndex'), Page: ForecastPage });
 
 export const server = new Elysia()
 	.use(secureHeaders())
 	.use(absolutejs)
 	.get('/', page)
 	.get('/captured', page)
+	.get('/forecast', forecast)
+	.get('/forecast-captured', forecast)
+	.get('/forecast-html', () => handleHTMLPageRequest(asset(manifest, 'ForecastHtml')))
 	.get('/html', () => handleHTMLPageRequest(asset(manifest, 'DeferPage')))
 	.get('/start', () =>
 		handleReactPageRequest({ index: asset(manifest, 'StartIndex'), Page: Start })
@@ -168,6 +233,8 @@ export const server = new Elysia()
 	.use(networking);
 `,
 	'src/frontend/html/pages/DeferPage.html': HTML_PAGE,
+	'src/frontend/html/pages/ForecastHtml.html': FORECAST_HTML,
+	'src/frontend/react/pages/ForecastPage.tsx': FORECAST_PAGE,
 	'src/frontend/react/pages/Showcase.tsx': SHOWCASE,
 	'src/frontend/react/pages/Start.tsx': `export const Start = () => (
 	<html lang="en">
@@ -187,6 +254,7 @@ export const server = new Elysia()
 `,
 	'src/frontend/svelte/pages/DeferSvelte.svelte': SVELTE_PAGE,
 	'src/frontend/vue/pages/DeferVue.vue': VUE_PAGE,
+	'src/islands/Forecast.vue': FORECAST_ISLAND,
 	'src/islands/Greeting.tsx': `import { useState } from 'react';
 
 export const Greeting = ({ name }: { name: string }) => {
@@ -196,9 +264,10 @@ export const Greeting = ({ name }: { name: string }) => {
 };
 `,
 	'src/islands/registry.ts': `import { defineIslandRegistry } from '@absolutejs/absolute/islands';
+import Forecast from './Forecast.vue';
 import { Greeting } from './Greeting';
 
-export const islandRegistry = defineIslandRegistry({ react: { Greeting } });
+export const islandRegistry = defineIslandRegistry({ react: { Greeting }, vue: { Forecast } });
 `,
 	'tsconfig.json': JSON.stringify({ compilerOptions: { jsx: 'react-jsx' } })
 };
@@ -503,6 +572,65 @@ describe(`deferred islands (${MODE})`, () => {
 		);
 		expect(byIndex[0].html).toContain('HELLO Html 0');
 		expect(byIndex[1]).toEqual({ i: [1], stale: true });
+	});
+
+	['/forecast', '/forecast-captured', '/forecast-html'].forEach((path) => {
+		test(`${path}: a deferred Vue island hydrates with its server data`, async () => {
+			const messages: string[] = [];
+			const session = await openPage(url(path), {
+				consoleLog: (message) => messages.push(message)
+			});
+			try {
+				const { page } = session;
+				page.on('pageerror', (error) =>
+					messages.push(`pageerror: ${error.message}`)
+				);
+				await page.waitForFunction(
+					() =>
+						document.querySelector(
+							'[data-component="Forecast"][data-island="true"][data-hydrated="true"]'
+						) !== null
+				);
+				await page
+					.getByTestId('forecast-wait')
+					.waitFor({ state: 'detached' });
+				expect(await page.getByTestId('forecast').textContent()).toBe(
+					'SUNNY 0'
+				);
+				await page.getByTestId('forecast').click();
+				await page.waitForFunction(
+					() =>
+						document.querySelector('[data-testid="forecast"]')
+							?.textContent === 'SUNNY 1'
+				);
+				expect(
+					await page.evaluate(() =>
+						Reflect.get(window, '__forecastFetched')
+					)
+				).toBeUndefined();
+				expect(
+					messages.filter((message) =>
+						/hydrat|mismatch|error|Refused to execute|Content Security Policy/i.test(
+							message
+						)
+					)
+				).toEqual([]);
+			} finally {
+				await session.close();
+			}
+		}, 60_000);
+	});
+
+	test('the endpoint sends a Vue island its server data', async () => {
+		const html = await (await fetch(url('/forecast-html'))).text();
+		const token = TOKEN.exec(html)?.[1]?.replaceAll('&amp;', '&') ?? '';
+		const [line] = (await (await askFor([token])).text())
+			.split('\n')
+			.filter(Boolean)
+			.map((entry) => JSON.parse(entry));
+
+		expect(line.html).toContain('SUNNY 0');
+		expect(line.data).toEqual({ forecast: { data: { sky: 'SUNNY' } } });
 	});
 
 	test('the endpoint refuses another site', async () => {

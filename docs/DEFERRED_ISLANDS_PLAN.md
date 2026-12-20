@@ -5,8 +5,9 @@ HTML pages (`<absolute-island defer>`), streaming in the same response on
 pages rendered per request, fetching while the page parses on pages
 rendered for everybody, and the endpoint with its hardening. PR 2
 (beta.571): Svelte, Vue and Angular host pages, which always fetch. PR 5
-(beta.574): soft navigation, verified on every host page. Later PRs:
-riding on edge mode's holes request; slots in a deferred island.
+(beta.574): soft navigation, verified on every host page. PR 6
+(beta.575): a Vue island's `useServerData` results travel with it. Later
+PRs: riding on edge mode's holes request; slots in a deferred island.
 
 Parity plan row 3.28.
 
@@ -186,6 +187,23 @@ Hardening:
   per client, which an app's own rule for it replaces.
 - `cache-control: private, no-store` and `nosniff`.
 
+## Vue islands that load data
+
+A deferred island renders after the page's head was sent, so a Vue
+island's `useServerData` results cannot ride in the page's payload. Each
+deferred render gets its own collector instead, and the results travel
+with the island:
+
+- Fetched: the endpoint's line carries them as `data`, and the loader
+  merges them into `window.__ABSOLUTE_SERVER_DATA__` before it places the
+  markup.
+- Streamed into a React page: a script just before the island, inside the
+  Suspense content, which runs as the browser parses the streamed segment.
+
+Every payload script merges into the global rather than assigning it, so
+a page's own payload never replaces one that arrived first. The island
+hydrates with the server's value and the browser never calls the fetcher.
+
 ## Soft navigation
 
 With `navigation: true`, a soft navigation to a page holding deferred
@@ -204,8 +222,9 @@ in start and dev modes.
   HTML island cannot be both `defer` and `dynamic`. A deferred island
   inside another island's slot content is not lowered yet (HTML and
   Angular pages).
-- A Vue island that uses `useServerData` is not covered yet: its results
-  are not sent with a fetched island.
+- The same Vue island deferred twice on one page with one token shares
+  its `useServerData` results; the first copy to hydrate takes them and
+  the second loads in the browser, as a repeated key does on a Vue page.
 - A page exported with `absolute export` has no server to ask, and keeps
   its fallbacks.
 - On edge mode's partial shells the island is fetched separately rather

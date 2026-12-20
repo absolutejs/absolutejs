@@ -14,7 +14,8 @@ import {
 import {
 	createServerDataCollector,
 	SERVER_DATA_CONTEXT_KEY,
-	serializeServerDataScript
+	serializeServerDataScript,
+	serverDataEntries
 } from '../../../src/vue/serverDataPayload';
 import { useServerData } from '../../../src/vue/useServerData';
 
@@ -166,5 +167,53 @@ describe('through the island renderer itself', () => {
 		);
 
 		expect(html).toContain('pending');
+	});
+});
+
+describe('a deferred island carries its own results', () => {
+	/* A fetched or streamed deferred island renders after the page's head
+	 * was sent, so its results cannot ride in the request's payload. */
+	test('an own collector takes them instead of the request one', async () => {
+		const serverData = createServerDataCollector();
+		const shared = await runWithAbsoluteRequest(
+			new Request('https://x.test/'),
+			async () => {
+				await renderIslandMarkup(
+					{ vue: { Probe: Island } },
+					{ component: 'Probe', framework: 'vue', props: {} },
+					{ serverData }
+				);
+
+				return peekVueIslandServerData();
+			}
+		);
+
+		expect(shared).toBeUndefined();
+		expect(serverDataEntries(serverData)).toEqual({
+			probe: { data: { name: 'from server' } }
+		});
+	});
+
+	test('an empty collector has no entries to send', () => {
+		expect(serverDataEntries(createServerDataCollector())).toBeUndefined();
+	});
+
+	/* Several payloads can land on one page, and a fetched island's can
+	 * arrive before the page's own script runs: each merges. */
+	test('the payload script merges into what is already there', async () => {
+		const collector = createServerDataCollector();
+		await renderIsland({ [SERVER_DATA_CONTEXT_KEY]: collector });
+		const body = /<script>(.*)<\/script>/s.exec(
+			serializeServerDataScript(collector)
+		)?.[1];
+		const scope: { window: { __ABSOLUTE_SERVER_DATA__?: object } } = {
+			window: { __ABSOLUTE_SERVER_DATA__: { earlier: { data: 1 } } }
+		};
+		new Function('window', body ?? '')(scope.window);
+
+		expect(scope.window.__ABSOLUTE_SERVER_DATA__).toEqual({
+			earlier: { data: 1 },
+			probe: { data: { name: 'from server' } }
+		});
 	});
 });

@@ -80,9 +80,36 @@ export const isServerDataCollector = (
 /** The inline script that hands `useServerData` results to the browser, or
  *  an empty string when the page loaded none. Every inline script for this
  *  payload is written here, so attributes such as a CSP nonce belong in
- *  this one place. The JSON is escaped so no value can close the script
- *  element or break the JavaScript around it. */
+ *  this one place. */
 export const serializeServerDataScript = (
+	collector: ServerDataCollector | null
+) => {
+	const content = serverDataScriptContent(collector);
+
+	return content === '' ? '' : `<script${nonceAttr()}>${content}</script>`;
+};
+
+/** The results as entries a deferred island's answer carries
+ *  (core/deferredIslandEndpoint.ts), for the loader to merge into the
+ *  global before it places the island. Undefined when nothing was loaded. */
+export const serverDataEntries = (collector: ServerDataCollector) => {
+	if (collector.json.size === 0) return undefined;
+	const entries: Record<string, unknown> = {};
+	collector.json.forEach((json, key) => {
+		entries[key] = JSON.parse(json);
+	});
+
+	return entries;
+};
+
+/** The body of the inline script that hands `useServerData` results to
+ *  the browser, or an empty string when nothing was loaded. It merges into
+ *  the global rather than replacing it: a page can carry more than one
+ *  payload (its own, its Vue islands', a streamed deferred island's) and a
+ *  fetched deferred island's data can arrive before the page's own script
+ *  runs. The JSON is escaped so no value can close the script element or
+ *  break the JavaScript around it. */
+export const serverDataScriptContent = (
 	collector: ServerDataCollector | null
 ) => {
 	if (!collector || collector.json.size === 0) return '';
@@ -90,7 +117,7 @@ export const serializeServerDataScript = (
 		([key, json]) => `${JSON.stringify(key)}:${json}`
 	);
 
-	return `<script${nonceAttr()}>window.${SERVER_DATA_GLOBAL}=${escapeScriptContent(`{${members.join(',')}}`)}</script>`;
+	return `window.${SERVER_DATA_GLOBAL}=Object.assign(window.${SERVER_DATA_GLOBAL}||{},${escapeScriptContent(`{${members.join(',')}}`)})`;
 };
 
 /** Records a failed load and returns the error to render with: the one the

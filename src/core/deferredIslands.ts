@@ -55,6 +55,7 @@ type TokenPayload = {
 
 /** One line of the endpoint's answer (deferredIslandEndpoint.ts). */
 type DeferredIslandAnswer = {
+	data?: Record<string, unknown>;
 	error?: boolean;
 	html?: string;
 	i: number[];
@@ -153,8 +154,10 @@ export const isDeferredIslandCapture = (
  * later starts the next batch. The answer is one JSON line per island, in
  * the order they finish rendering, each put in place as it arrives:
  *
- * - `html`: the island's markup, which replaces the fallback, and
- *   `style`, its stylesheet, linked first when the page has not.
+ * - `html`: the island's markup, which replaces the fallback; `style`,
+ *   its stylesheet, linked first when the page has not; and `data`, a Vue
+ *   island's `useServerData` results, merged into the global the hook
+ *   reads first, so the island hydrates with them instead of fetching.
  * - `stale`: the server did not sign this token (a deploy changed the
  *   key). The page reloads once to get fresh tokens; a second stale
  *   answer within the session leaves the fallbacks.
@@ -184,7 +187,16 @@ export const loadDeferredIslands = (script: HTMLScriptElement | null) => {
 	const place = (line: string) => {
 		if (line.trim() === '') return;
 		const answer: DeferredIslandAnswer = JSON.parse(line);
-		const { html, style } = answer;
+		const { data, html, style } = answer;
+		if (data) {
+			const holder: {
+				__ABSOLUTE_SERVER_DATA__?: object;
+			} & typeof globalThis = globalThis;
+			holder.__ABSOLUTE_SERVER_DATA__ = Object.assign(
+				holder.__ABSOLUTE_SERVER_DATA__ ?? {},
+				data
+			);
+		}
 		if (
 			typeof style === 'string' &&
 			!document.querySelector(`link[href="${style}"]`)
