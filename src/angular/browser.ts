@@ -35,7 +35,7 @@ export const renderIsland = async () => {
 		'renderIsland is server-only. Use it during SSR, not in the browser.'
 	);
 };
-export { IslandStore } from './islandStore';
+export { IslandStore } from './islandStore.browser';
 export { DeferSlotComponent } from './components/defer-slot.component';
 export {
 	DeferErrorTemplateDirective,

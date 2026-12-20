@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"detail": "Injecting `IslandStore` on a production Angular page no longer needs 'unsafe-eval' in the Content-Security-Policy. It was registered with `Injectable(...)` at runtime, so Angular compiled the provider in the browser with `new Function`. The browser entry now ships it with the partial declarations `ngc` emits, which the app's build links; the server keeps the lazily compiled one, since it loads the package unlinked. The package build fails if the browser entry loses either declaration. Still affected: `ImageComponent`, `DeferSlotComponent`, `StreamSlotComponent` and `CsrfFieldComponent` imported from `@absolutejs/absolute/angular` rather than `@absolutejs/absolute/angular/components`, where they are precompiled.",
+					"kind": "fixed",
+					"summary": "IslandStore works on Angular pages under a strict CSP",
+					"symbols": [
+						"IslandStore"
+					]
+				}
+			],
+			"date": "2026-12-20",
+			"version": "0.20.0-beta.573"
+		},
+		{
+			"changes": [
+				{
 					"detail": "A production Angular page that used `Island` did not hydrate under a Content-Security-Policy without 'unsafe-eval', which is `secureHeaders()`'s default: the browser `Island` reached the page as a decorated class, and Angular compiled it in the browser with `new Function`. It now ships the partial declarations `ngc` emits for a library, which the app's build links to compiled definitions. The package build also writes `ɵ` as itself in `dist/angular/*.js` rather than as `\\u{275}`, since Angular's linker finds partial declarations by their names as text, and fails if the browser entry has none it can find.",
 					"kind": "fixed",
 					"summary": "Angular pages that use Island hydrate under a strict CSP",
