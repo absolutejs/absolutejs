@@ -128,6 +128,8 @@ describe('per-command help', () => {
 
 		expect(commandLines).toHaveLength(1);
 		expect(commandLines?.[0]).toStartWith('  absolute doctor [--fix]');
+		expect(commandLines?.[0]).toContain('--secrets');
+		expect(commandLines?.[0]).toContain('--deploy');
 		expect(lines).toContain('Global flags:');
 	});
 

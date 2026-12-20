@@ -5,6 +5,25 @@
 		{
 			"changes": [
 				{
+					"detail": "Run `absolute doctor --secrets --production` to review credential grants, provider wiring and rotation settings. Use `absolute doctor --deploy --production` to check verified prebuilt deployments. Both commands use Doctor 0.46.0.",
+					"kind": "added",
+					"summary": "Doctor checks Secrets configuration and verified deployments"
+				},
+				{
+					"detail": "`IslandSlot.svelte` shipped in the package without an entry in `exports`, so a Svelte component could not import it. Import it from `@absolutejs/absolute/svelte/IslandSlot.svelte`, next to `Island.svelte`. A test now checks that every Svelte component the package ships can be imported.",
+					"kind": "fixed",
+					"summary": "IslandSlot can be imported in Svelte components",
+					"symbols": [
+						"IslandSlot"
+					]
+				}
+			],
+			"date": "2026-12-20",
+			"version": "0.20.0-beta.576"
+		},
+		{
+			"changes": [
+				{
 					"detail": "A deferred Vue island (`<Island defer>` or `<absolute-island defer>`) that loads with `useServerData` now hydrates with the value the server rendered instead of fetching it again in the browser. A deferred island renders after the page's head is sent, so its results never reached `window.__ABSOLUTE_SERVER_DATA__`: the browser saw the server's markup, started pending, and called the fetcher, a hydration mismatch and a second round trip. Each deferred render now has its own collector. The endpoint's answer line carries the results as `data`, which the loader merges into the global before placing the island; a React page streaming the island writes them in a script just before it. The payload script every page writes now merges into `window.__ABSOLUTE_SERVER_DATA__` rather than assigning it, so a page's own payload no longer replaces one that arrived first, such as a Vue island's on a Vue page. `renderIslandMarkup` and `renderIslandResult` take an optional third argument, `RenderIslandOptions`, whose `serverData` collects a Vue island's results apart from the request's.",
 					"kind": "fixed",
 					"summary": "Deferred Vue islands hydrate with their useServerData results instead of fetching them again",
