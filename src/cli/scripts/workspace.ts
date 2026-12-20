@@ -36,7 +36,6 @@ import type {
 	CommandServiceConfig,
 	HttpReadyConfig,
 	ServiceConfig,
-	ServiceShutdownConfig,
 	ServiceVisibility,
 	WorkspaceConfig
 } from '../../../types/build';
@@ -524,7 +523,7 @@ const probeReady = async (
 };
 
 const resolveShutdownHook = (
-	shutdown: ServiceShutdownConfig | undefined
+	shutdown: ServiceConfig['shutdown']
 ): ResolvedShutdownHook | null => {
 	if (!shutdown) {
 		return null;
@@ -535,6 +534,11 @@ const resolveShutdownHook = (
 			command: shutdown,
 			timeoutMs: WORKSPACE_SHUTDOWN_TIMEOUT_MS
 		};
+	}
+
+	/* An app's own shutdown timings, with nothing for the workspace to run. */
+	if (shutdown === true || !shutdown.command) {
+		return null;
 	}
 
 	return {

@@ -24,14 +24,24 @@
  *   wrong "if it ever failed to exit" — a server that hangs instead of
  *   stopping is worse than one that drops requests, because the operator
  *   cannot even kill it normally. So the deadline is armed before anything
- *   else, it is unref'd so it cannot hold the loop open by itself, and when
- *   it fires the server is force-stopped and the process exits regardless.
+ *   else and unref'd so it cannot hold the loop open by itself. When it
+ *   fires the connections are closed; when the cleanup's fires after it, the
+ *   process exits regardless.
  * - CONVENTIONAL EXIT CODES. 143 for SIGTERM, 130 for SIGINT — the codes a
  *   shell and an orchestrator expect from a signalled process, so nothing
  *   downstream reads a clean drain as a crash.
  * - A SECOND SIGNAL EXITS AT ONCE. An operator pressing Ctrl+C twice means
  *   it, and waiting out a drain they are visibly trying to skip is the
  *   behaviour that teaches people to reach for SIGKILL.
+ *
+ * What is stopped is the app, not its `Bun.serve` listener. Elysia runs an
+ * app's `onStop` hooks from `app.stop()` only, so draining the listener and
+ * exiting meant none of them ever ran on a real shutdown: logs, traces and
+ * queues an app flushed there were lost on every deploy. Elysia runs them
+ * once the connections are gone, which one open event stream postpones
+ * forever — so the drain deadline closes what is left and the hooks then get
+ * `cleanupTimeoutMs` of their own, rather than sharing a deadline that an
+ * idle browser tab can use up.
  *
  * On `readinessGraceMs`, which the first version of this did not have and
  * needed. Flipping readiness to `shutting-down` is only useful if a probe
@@ -58,14 +68,19 @@ import { beginShutdown } from './shutdownState';
  *  comfortably inside the grace period orchestrators give before SIGKILL
  *  (Kubernetes defaults to 30s). */
 const DEFAULT_DRAIN_TIMEOUT_MS = 10_000;
+/** With the drain, still inside Kubernetes' 30s. */
+const DEFAULT_CLEANUP_TIMEOUT_MS = 10_000;
 
 type Stoppable = {
 	stop: (closeActiveConnections?: boolean) => void | Promise<void>;
 };
 
 export type GracefulShutdownOptions = {
-	/** How long in-flight requests get before the server is stopped
-	 *  anyway. Default 10000. */
+	/** How long the app's `onStop` hooks get once the drain deadline has
+	 *  closed the connections. Default 10000. */
+	cleanupTimeoutMs?: number;
+	/** How long in-flight requests get before their connections are closed.
+	 *  Default 10000. */
 	drainTimeoutMs?: number;
 	/** How long to keep serving AFTER readiness starts reporting
 	 *  `shutting-down`, before new connections are refused. Default 0.
@@ -76,8 +91,8 @@ export type GracefulShutdownOptions = {
 	wait?: (duration: number) => Promise<void>;
 	/** Called instead of `process.exit`, for tests. */
 	exit?: (code: number) => void;
-	/** What to drain. */
-	server: () => Stoppable | undefined;
+	/** What to stop: the app, whose `stop` also runs its `onStop` hooks. */
+	app: () => Stoppable | undefined;
 	/** Logged so a slow shutdown is explicable rather than mysterious. */
 	log?: (message: string) => void;
 };
@@ -85,6 +100,18 @@ export type GracefulShutdownOptions = {
 const SIGNAL_EXIT_CODES: Record<string, number> = {
 	SIGINT: SIGINT_EXIT_CODE,
 	SIGTERM: SIGTERM_EXIT_CODE
+};
+
+/** True when `work` settled within `duration`. The timer is unref'd, so it
+ *  never keeps a finished process alive. */
+const settlesWithin = async (work: Promise<unknown>, duration: number) => {
+	const { promise: expired, resolve } = Promise.withResolvers<false>();
+	const timer = setTimeout(() => resolve(false), duration);
+	unrefTimer(timer);
+	const settled = await Promise.race([work.then(() => true), expired]);
+	clearTimeout(timer);
+
+	return settled;
 };
 
 /** Installs the handlers.
@@ -100,15 +127,46 @@ const SIGNAL_EXIT_CODES: Record<string, number> = {
  *  as anything had imported that module — which is exactly what it did in
  *  CI, while passing when the file was run on its own. */
 export const installGracefulShutdown = ({
+	app,
+	cleanupTimeoutMs = DEFAULT_CLEANUP_TIMEOUT_MS,
 	drainTimeoutMs = DEFAULT_DRAIN_TIMEOUT_MS,
 	exit = (code) => process.exit(code),
 	log = (message) => console.log(message),
 	readinessGraceMs = 0,
-	server,
 	wait = (duration) => Bun.sleep(duration)
 }: GracefulShutdownOptions) => {
 	const signals = Object.keys(SIGNAL_EXIT_CODES);
 	const handlers = new Map<string, () => void>();
+
+	/* A stop that fails still has to exit, but says so: the failure is
+	 * usually one of the app's own hooks. */
+	const stop = async (
+		target: Stoppable | undefined,
+		closeConnections: boolean
+	) => {
+		try {
+			await target?.stop(closeConnections);
+		} catch (error) {
+			log(
+				`[absolutejs] stopping failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`
+			);
+		}
+	};
+
+	const stopWithinDeadlines = async () => {
+		const target = app();
+		const stopped = stop(target, false);
+		if (await settlesWithin(stopped, drainTimeoutMs)) return true;
+		log(
+			`[absolutejs] drain did not finish in ${drainTimeoutMs}ms — closing what is left`
+		);
+
+		/* The same stop, hurried: it settles once the hooks have run. */
+		return settlesWithin(
+			Promise.all([stopped, stop(target, true)]),
+			cleanupTimeoutMs
+		);
+	};
 
 	const drain = async (signal: string) => {
 		const code = SIGNAL_EXIT_CODES[signal] ?? 0;
@@ -133,29 +191,11 @@ export const installGracefulShutdown = ({
 			await wait(readinessGraceMs);
 		}
 
-		/* Armed before the drain is awaited, so a stop that never resolves
-		 * cannot leave the process unkillable by ordinary means. Unref'd so
-		 * the timer itself never keeps a finished process alive. */
-		const deadline = setTimeout(() => {
-			log(
-				`[absolutejs] drain did not finish in ${drainTimeoutMs}ms — stopping anyway`
-			);
-			try {
-				server()?.stop(true);
-			} catch {
-				/* Already gone; the exit below is what matters. */
-			}
-			exit(code);
-		}, drainTimeoutMs);
-		unrefTimer(deadline);
-
-		try {
-			await server()?.stop(false);
-		} catch {
-			/* A server that cannot be stopped politely still has to exit. */
-		}
-		clearTimeout(deadline);
-		log('[absolutejs] drained');
+		log(
+			(await stopWithinDeadlines())
+				? '[absolutejs] drained'
+				: `[absolutejs] cleanup did not finish in ${cleanupTimeoutMs}ms — stopping anyway`
+		);
 		exit(code);
 	};
 

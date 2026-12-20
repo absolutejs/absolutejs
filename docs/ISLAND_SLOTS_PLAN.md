@@ -258,7 +258,7 @@ refresh depends on.
      places it exactly without JavaScript.
    - **Done (beta.474): a refresh on a page that hydrates updates slot
      content.** See piece 3 above.
-4. **Done (beta.566): `<IslandSlot name>` per framework.** `IslandSlot`
+4. **Done (beta.567): `<IslandSlot name>` per framework.** `IslandSlot`
    from the React and Vue entries, `svelte/IslandSlot.svelte`, and
    `IslandSlotComponent` from `angular/components`, whose selector is
    `absolute-slot` itself, so an Angular island imports it instead of

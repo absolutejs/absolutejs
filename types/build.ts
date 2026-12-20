@@ -649,13 +649,12 @@ export type ServiceReadyConfig =
 	| CommandReadyConfig
 	| DelayReadyConfig;
 
-export type ServiceShutdownConfig =
-	| false
-	| string[]
-	| {
-			command: string[];
-			timeoutMs?: number;
-	  };
+export type ServiceShutdownHook = {
+	command: string[];
+	timeoutMs?: number;
+};
+
+export type ServiceShutdownConfig = false | string[] | ServiceShutdownHook;
 
 export type ServiceVisibility = 'public' | 'internal';
 
@@ -1146,7 +1145,10 @@ export type AbsoluteServiceConfig = BaseBuildConfig & {
 	entry?: string;
 	env?: Record<string, string>;
 	ready?: ServiceReadyConfig;
-	shutdown?: ServiceShutdownConfig;
+	/** How the app stops (`drainTimeoutMs`, `cleanupTimeoutMs`,
+	 *  `readinessGraceMs`), and optionally a `command` the workspace runs
+	 *  when it shuts down. */
+	shutdown?: boolean | (ShutdownConfig & Partial<ServiceShutdownHook>);
 	port?: number;
 	visibility?: ServiceVisibility;
 	command?: never;
