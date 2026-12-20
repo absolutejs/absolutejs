@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "With `navigation: true`, a soft navigation to a page holding deferred islands (`<Island defer>` or `<absolute-island defer>`) brings them the same way a full load does: the navigation layer recreates the incoming page's scripts in order, so the inline loader asks the endpoint for fetched placeholders and a streamed React page's Suspense reveal runs. This is now covered by integration tests that navigate from a React page to a streamed React page, a prerendered page, and HTML, Svelte and Vue pages, in `absolute start` and `absolute dev`. React batches Suspense reveals, so on a streamed page the island can hydrate a moment before its fallback goes. The deferred islands plan no longer lists soft navigation as a limit.",
+					"kind": "added",
+					"summary": "Deferred islands arrive after a soft navigation, now covered by tests on every host page"
+				}
+			],
+			"date": "2026-12-20",
+			"version": "0.20.0-beta.574"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Injecting `IslandStore` on a production Angular page no longer needs 'unsafe-eval' in the Content-Security-Policy. It was registered with `Injectable(...)` at runtime, so Angular compiled the provider in the browser with `new Function`. The browser entry now ships it with the partial declarations `ngc` emits, which the app's build links; the server keeps the lazily compiled one, since it loads the package unlinked. The package build fails if the browser entry loses either declaration. Still affected: `ImageComponent`, `DeferSlotComponent`, `StreamSlotComponent` and `CsrfFieldComponent` imported from `@absolutejs/absolute/angular` rather than `@absolutejs/absolute/angular/components`, where they are precompiled.",
 					"kind": "fixed",
 					"summary": "IslandStore works on Angular pages under a strict CSP",
