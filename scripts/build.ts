@@ -697,6 +697,9 @@ const build = async () => {
 	console.log('Fixing Svelte entry points...');
 	await fixSvelteEntryPoints();
 
+	console.log('Unescaping Angular entry points...');
+	await unescapeAngularEntryPoints();
+
 	// Compile Angular components with partial compilation (ɵɵngDeclareComponent)
 	// so they work in both AOT (via linker) and JIT (via runtime fallback)
 	console.log('Compiling Angular components (partial)...');
@@ -820,6 +823,33 @@ const fixSvelteEntryPoint = async (entryPath: string) => {
 const fixSvelteEntryPoints = async () => {
 	await fixSvelteEntryPoint(join(DIST, 'svelte', 'index.js'));
 	await fixSvelteEntryPoint(join(DIST, 'svelte', 'browser.js'));
+};
+
+/* Bun writes `ɵ` (U+0275) as `\u{275}`, in names as well as strings. The
+ * browser `Island` ships partial declarations (`ɵɵngDeclareComponent`),
+ * and an app's Angular linker decides whether a file needs linking by
+ * looking for those names as text (`needsLinking`): escaped, the file was
+ * skipped, `Island` reached the browser unlinked, and Angular compiled it
+ * there with `new Function`, which a strict CSP refuses. The escape means
+ * the same character, so writing it back changes nothing else. */
+const ESCAPED_THETA = /(?<!\\)\\u\{275\}/g;
+
+const unescapeAngularEntryPoints = async () => {
+	await runSequentially(
+		['browser.js', 'index.js', 'server.js'],
+		async (name) => {
+			const path = join(DIST, 'angular', name);
+			const source = await Bun.file(path).text();
+			await writeFile(path, source.replace(ESCAPED_THETA, '\u0275'));
+		}
+	);
+	const browser = await Bun.file(join(DIST, 'angular', 'browser.js')).text();
+	if (!browser.includes('\u0275\u0275ngDeclareComponent')) {
+		console.error(
+			'dist/angular/browser.js has no ɵɵngDeclareComponent an Angular linker can find: the browser Island would be compiled in the browser, which a strict CSP refuses.'
+		);
+		process.exit(1);
+	}
 };
 
 const PUBLISHED_AMBIENT_TYPE_FILES = [

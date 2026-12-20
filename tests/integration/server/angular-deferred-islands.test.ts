@@ -20,7 +20,8 @@ import { ensureDistBuild } from '../../helpers/ensureDistBuild';
  * adopts the placeholder, and whatever has arrived in it, instead of
  * writing a second copy.
  *
- * Under secureHeaders(), so the loader has to carry the nonce. Built
+ * Under secureHeaders()' default policy: the loader has to carry the
+ * nonce, and nothing may compile in the browser (no 'unsafe-eval'). Built
  * against dist/, as an app gets the package. Runs `absolute start`, or
  * `absolute dev` with ANGULAR_DEFERRED_ISLANDS_MODE=dev. */
 
@@ -50,20 +51,8 @@ import { handleAngularPageRequest } from '@absolutejs/absolute/angular';
 
 const { absolutejs, manifest } = await prepare();
 
-// 'unsafe-eval' only because a production Angular page that imports
-// Island JIT-compiles a component, which a strict policy refuses (a
-// separate bug, not this one's). 'strict-dynamic' still makes every
-// inline script carry the nonce, the loader's included.
 export const server = new Elysia()
-	.use(
-		secureHeaders({
-			contentSecurityPolicy: {
-				directives: {
-					'script-src': ["'self'", "'strict-dynamic'", "'unsafe-eval'"]
-				}
-			}
-		})
-	)
+	.use(secureHeaders())
 	.use(absolutejs)
 	.get('/', ({ request }) =>
 		handleAngularPageRequest({ indexPath: asset(manifest, 'NgDeferIndex'), pagePath: asset(manifest, 'NgDefer'), request })
