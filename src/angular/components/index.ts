@@ -1,5 +1,6 @@
 export { DeferSlotComponent } from './defer-slot.component';
 export { HydrateRegionComponent } from './hydrate-region.component';
+export { IslandSlotComponent } from './island-slot.component';
 export {
 	DeferErrorTemplateDirective,
 	DeferFallbackTemplateDirective,

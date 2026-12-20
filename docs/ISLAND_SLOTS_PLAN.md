@@ -258,9 +258,25 @@ refresh depends on.
      places it exactly without JavaScript.
    - **Done (beta.474): a refresh on a page that hydrates updates slot
      content.** See piece 3 above.
-4. **`<IslandSlot name>` per framework**: renders `absolute-slot`, sets
-   React's `key`, keeps it typed, and spares Angular components
-   `CUSTOM_ELEMENTS_SCHEMA`.
+4. **Done (beta.567): `<IslandSlot name>` per framework.** `IslandSlot`
+   from the React and Vue entries, `svelte/IslandSlot.svelte`, and
+   `IslandSlotComponent` from `angular/components`, whose selector is
+   `absolute-slot` itself, so an Angular island imports it instead of
+   adding `CUSTOM_ELEMENTS_SCHEMA`. React, Vue and Svelte take `name` and
+   `hidden` and key the element by its name; in Angular `name` is a plain
+   attribute (`[attr.name]` when it changes). Angular's has no inputs or
+   host bindings on purpose: a host binding on a package component ran in
+   the package's copy of Angular during a production server render of an
+   Angular island, not the copy the island's view belongs to, and failed
+   with `lView` null (template bindings, as `CsrfFieldComponent` has, did
+   not). Worth finding the cause: a registry island's server bundle loads
+   `@absolutejs/absolute/angular/components` from `node_modules`, outside
+   the vendored Angular. The bug the React `key`
+   was for is fixed in the element instead, for every framework: a slot
+   whose `name` changes in place puts its content back and takes the new
+   name's. Slot names are still plain strings: checking them against the
+   island (a wrong name a compile error on both sides) is a later piece,
+   built on the typed `<Island>` registry.
 5. **Done (beta.476): forms on `client: 'none'` pages.** Such a page now
    carries `<meta name="absolute-page" content="server-only">` in every
    mode, and the default islands bootstrap enhances its

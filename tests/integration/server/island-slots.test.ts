@@ -126,10 +126,11 @@ export const Showcase = () => {
 `,
 	'src/frontend/vue/pages/Placeholder.vue': `<template><p>placeholder</p></template>
 `,
-	'src/islands/AngularTabs.ts': `import { Component, CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
+	'src/islands/AngularTabs.ts': `import { Component, signal } from '@angular/core';
+import { IslandSlotComponent } from '@absolutejs/absolute/angular/components';
 
 @Component({
-	schemas: [CUSTOM_ELEMENTS_SCHEMA],
+	imports: [IslandSlotComponent],
 	selector: 'angular-tabs',
 	standalone: true,
 	template: \`
@@ -164,7 +165,8 @@ export const Like = ({ start }: { start: number }) => {
 	return <button data-testid="like" onClick={() => setLikes(likes + 1)} type="button">LIKES {likes}</button>;
 };
 `,
-	'src/islands/ReactTabs.tsx': `import { useState } from 'react';
+	'src/islands/ReactTabs.tsx': `import { IslandSlot } from '@absolutejs/absolute/react';
+import { useState } from 'react';
 
 export const ReactTabs = () => {
 	const [active, setActive] = useState(0);
@@ -173,7 +175,7 @@ export const ReactTabs = () => {
 		<div>
 			<button data-testid="r-tab-0" onClick={() => setActive(0)} type="button">first</button>
 			<button data-testid="r-tab-1" onClick={() => setActive(1)} type="button">second</button>
-			{active === 0 ? <absolute-slot key="first" name="first" /> : <absolute-slot key="second" name="second" />}
+			{active === 0 ? <IslandSlot name="first" /> : <IslandSlot name="second" />}
 		</div>
 	);
 };
@@ -194,6 +196,8 @@ export const islandRegistry = defineIslandRegistry({
 });
 `,
 	'src/islands/Tabs.svelte': `<script lang="ts">
+	import IslandSlot from '@absolutejs/absolute/svelte/IslandSlot.svelte';
+
 	let { labels }: { labels: string[] } = $props();
 	let active = $state(0);
 </script>
@@ -202,13 +206,14 @@ export const islandRegistry = defineIslandRegistry({
 	<button data-testid="tab-0" onclick={() => (active = 0)} type="button">{labels[0]}</button>
 	<button data-testid="tab-1" onclick={() => (active = 1)} type="button">{labels[1]}</button>
 	<span data-testid="active">{active}</span>
-	<absolute-slot hidden={active !== 0} name="first"></absolute-slot>
+	<IslandSlot hidden={active !== 0} name="first" />
 	{#if active === 1}
-		<absolute-slot name="second"></absolute-slot>
+		<IslandSlot name="second" />
 	{/if}
 </div>
 `,
 	'src/islands/VueTabs.vue': `<script setup lang="ts">
+import { IslandSlot } from '@absolutejs/absolute/vue';
 import { ref } from 'vue';
 
 const active = ref(0);
@@ -218,8 +223,8 @@ const active = ref(0);
 	<div>
 		<button data-testid="v-tab-0" type="button" @click="active = 0">first</button>
 		<button data-testid="v-tab-1" type="button" @click="active = 1">second</button>
-		<absolute-slot v-if="active === 0" name="first"></absolute-slot>
-		<absolute-slot v-else name="second"></absolute-slot>
+		<IslandSlot v-if="active === 0" name="first" />
+		<IslandSlot v-else name="second" />
 	</div>
 </template>
 `,
@@ -243,10 +248,12 @@ const browserAndServer = (name: string) => ({
 const SOURCE_EXPORTS: Record<string, PackageExport> = {
 	'.': './src/index.ts',
 	'./angular': browserAndServer('angular'),
+	'./angular/components': './src/angular/components/index.ts',
 	'./client': './src/client/index.ts',
 	'./islands': browserAndServer('islands'),
 	'./react': browserAndServer('react'),
 	'./svelte': browserAndServer('svelte'),
+	'./svelte/IslandSlot.svelte': './src/svelte/components/IslandSlot.svelte',
 	'./vue': browserAndServer('vue')
 };
 

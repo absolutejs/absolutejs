@@ -27,7 +27,7 @@ const repoRoot = resolve(import.meta.dir, '..', '..', '..');
 const CLI_ENTRY = join(repoRoot, 'dist', 'cli', 'index.js');
 const MODE = process.env.ANGULAR_ISLAND_SLOTS_MODE === 'dev' ? 'dev' : 'start';
 const PORT = MODE === 'dev' ? 4679 : 4678;
-const ISLAND_COUNT = 2;
+const ISLAND_COUNT = 3;
 
 const FILES: Record<string, string> = {
 	'absolute.config.ts': `import { defineConfig } from '@absolutejs/absolute';
@@ -76,6 +76,10 @@ import { Island } from '@absolutejs/absolute/angular';
 			</absolute-slot>
 			<absolute-slot name="second"><p data-testid="second">NG_SECOND</p></absolute-slot>
 		</absolute-island>
+		<absolute-island component="NgTabs" framework="angular">
+			<absolute-slot name="first"><p data-testid="ng-first">NG_TABS_FIRST</p></absolute-slot>
+			<absolute-slot name="second"><p data-testid="ng-second">NG_TABS_SECOND</p></absolute-slot>
+		</absolute-island>
 	\`
 })
 export class NgHost {
@@ -95,11 +99,32 @@ export const Counter = () => {
 	return <button data-testid="counter" onClick={() => setClicks(clicks + 1)} type="button">CLICKS {clicks}</button>;
 };
 `,
+	'src/islands/NgTabs.ts': `import { Component, signal } from '@angular/core';
+import { IslandSlotComponent } from '@absolutejs/absolute/angular/components';
+
+/* An Angular island placing slots with the helper, no schema: one
+ * element whose name attribute changes with the tab. */
+@Component({
+	imports: [IslandSlotComponent],
+	selector: 'ng-tabs',
+	standalone: true,
+	template: \`
+		<button data-testid="ng-tab-0" type="button" (click)="active.set(0)">first</button>
+		<button data-testid="ng-tab-1" type="button" (click)="active.set(1)">second</button>
+		<absolute-slot [attr.name]="active() === 0 ? 'first' : 'second'"></absolute-slot>
+	\`
+})
+export class NgTabs {
+	active = signal(0);
+}
+`,
 	'src/islands/registry.ts': `import { defineIslandRegistry } from '@absolutejs/absolute/islands';
 import { Counter } from './Counter';
+import { NgTabs } from './NgTabs';
 import Tabs from './Tabs.svelte';
 
 export const islandRegistry = defineIslandRegistry({
+	angular: { NgTabs },
 	react: { Counter },
 	svelte: { Tabs }
 });
@@ -246,6 +271,21 @@ describe(`island slots from an Angular page that imports Island (${MODE})`, () =
 			await page.getByTestId('tab-0').click();
 			expect(await page.getByTestId('article').isVisible()).toBe(true);
 			expect(await textOf(page, 'counter')).toBe('CLICKS 1');
+			// The Angular island's helper slot: renamed by a binding, it
+			// shows each tab's own content.
+			expect(await textOf(page, 'ng-first')).toBe('NG_TABS_FIRST');
+			await page.getByTestId('ng-tab-1').click();
+			await page.waitForFunction(
+				() =>
+					document.querySelector('[data-testid="ng-second"]') !==
+						null &&
+					document.querySelector('[data-testid="ng-first"]') === null
+			);
+			await page.getByTestId('ng-tab-0').click();
+			await page.waitForFunction(
+				() =>
+					document.querySelector('[data-testid="ng-first"]') !== null
+			);
 			// One copy of each island: the browser Island adopted them.
 			expect(
 				await page.evaluate(
