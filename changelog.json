@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "An island inside slot content that a host island only renders later, such as a tab not shown at first, is now covered by tests on both paths: on React host pages, where it waits in the hidden holder and moves into the tab, and on HTML and Angular host pages, where it comes out of its template and the runtime hydrates it. It works when shown and keeps its state when the tab is switched away and back, in dev and production. No runtime change was needed.",
+					"kind": "changed",
+					"summary": "Tests confirm an island inside a later-rendered slot (a hidden tab) hydrates and keeps its state"
+				}
+			],
+			"date": "2026-12-20",
+			"version": "0.20.0-beta.565"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Use Doctor 0.44 to detect stalled renewal workers and exposed upgrade windows"
 				}
