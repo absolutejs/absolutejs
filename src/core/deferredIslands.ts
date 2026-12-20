@@ -59,6 +59,7 @@ type DeferredIslandAnswer = {
 	html?: string;
 	i: number[];
 	stale?: boolean;
+	style?: string;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -105,20 +106,33 @@ export const DEFERRED_ISLAND_TAG_ATTRIBUTE = /(?:^|\s)defer(?=[\s=/]|$)/i;
 export const deferredIslandLoaderScript = () =>
 	`(${loadDeferredIslands.toString()})(document.currentScript);`;
 
-/** A placeholder the browser fills, as HTML: for pages written as HTML
- *  (an `<absolute-island defer>`), which are always one copy for
- *  everybody. HTML pages get the request's nonce on every inline script
- *  (staticHtmlNonce.ts), so the loader is written without one. */
+/** What ends that placeholder, after its fallback: the loader and the
+ *  closing tag. */
+export const deferredIslandPlaceholderEnd = (nonce?: string) =>
+	`<script${nonce ? ` nonce="${nonce}"` : ''}>${deferredIslandLoaderScript()}</script></div>`;
+
+/** A placeholder the browser fills, as HTML, around `fallbackHtml`. HTML
+ *  pages get the request's nonce on every inline script
+ *  (staticHtmlNonce.ts), so they pass none; Angular pages pass theirs. */
 export const deferredIslandPlaceholderHtml = (
 	island: RuntimeIslandRenderProps,
-	fallbackHtml: string
+	fallbackHtml: string,
+	nonce?: string
+) =>
+	deferredIslandPlaceholderStart(island) +
+	fallbackHtml +
+	deferredIslandPlaceholderEnd(nonce);
+
+/** The opening tag of a placeholder the browser fills. */
+export const deferredIslandPlaceholderStart = (
+	island: RuntimeIslandRenderProps
 ) =>
 	`<div ${serializeIslandAttributes({
 		'data-absolute-defer': '',
 		'data-absolute-defer-token': signDeferredIsland(island),
 		'data-component': island.component,
 		'data-framework': island.framework
-	})}>${fallbackHtml}<script>${deferredIslandLoaderScript()}</script></div>`;
+	})}>`;
 
 /** Whether the page being rendered is a copy for everybody, where a
  *  deferred island has to be fetched by the browser: the pre-render
@@ -139,7 +153,8 @@ export const isDeferredIslandCapture = (
  * later starts the next batch. The answer is one JSON line per island, in
  * the order they finish rendering, each put in place as it arrives:
  *
- * - `html`: the island's markup, which replaces the fallback.
+ * - `html`: the island's markup, which replaces the fallback, and
+ *   `style`, its stylesheet, linked first when the page has not.
  * - `stale`: the server did not sign this token (a deploy changed the
  *   key). The page reloads once to get fresh tokens; a second stale
  *   answer within the session leaves the fallbacks.
@@ -169,7 +184,19 @@ export const loadDeferredIslands = (script: HTMLScriptElement | null) => {
 	const place = (line: string) => {
 		if (line.trim() === '') return;
 		const answer: DeferredIslandAnswer = JSON.parse(line);
-		const { html } = answer;
+		const { html, style } = answer;
+		if (
+			typeof style === 'string' &&
+			!document.querySelector(`link[href="${style}"]`)
+		) {
+			const link = document.createElement('link');
+			link.rel = 'stylesheet';
+			link.href = style;
+			link.nonce =
+				document.querySelector<HTMLScriptElement>('script[nonce]')
+					?.nonce ?? '';
+			document.head.append(link);
+		}
 		if (typeof html === 'string') {
 			answer.i.forEach((index) => {
 				const target = batch[index];

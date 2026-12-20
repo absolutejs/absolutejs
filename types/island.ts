@@ -226,11 +226,11 @@ export type IslandSlotsProp<Content> = {
 
 export type IslandDeferProp<Content> = {
 	/** Leave the island out of the page's first response and send
-	 *  `fallback` in its place. On a page rendered for each visitor the
-	 *  island's server render streams in later in the same response; on a
-	 *  page rendered once for everybody (pre-rendered, ISR, a partial
-	 *  shell) the browser fetches it, for the visitor, while the page is
-	 *  still loading. For an island that is slow to render or differs per
+	 *  `fallback` in its place. On a React page rendered for each visitor
+	 *  the island's server render streams in later in the same response;
+	 *  everywhere else (a page rendered once for everybody, and every
+	 *  Svelte, Vue and Angular page) the browser fetches it, for the
+	 *  visitor, while the page is still loading. For an island that is slow to render or differs per
 	 *  visitor. Cannot be combined with `slots` yet. */
 	defer?: boolean;
 	/** What a deferred island shows until it arrives, and keeps if it

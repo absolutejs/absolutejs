@@ -1,30 +1,9 @@
 import { useId, useState } from 'react';
 import type { RuntimeIslandRenderProps } from '../../types/island';
+import { claimDeferredPlaceholder } from '../client/claimDeferredPlaceholder';
 import { getStableInnerHtml } from '../client/preserveIslandMarkup';
 import { getIslandMarkerAttributes } from '../core/islandMarkupAttributes';
 import { IslandWithStylesheet } from './IslandStyleLink';
-
-const PLACEHOLDER_ATTRIBUTE = 'data-absolute-defer';
-
-/* The server's placeholder for this instance, by the `useId()` both sides
- * share, with what it holds now: the fallback, or the island once it has
- * arrived. */
-const claimPlaceholder = (id: string) => {
-	if (typeof document === 'undefined') return undefined;
-	const element = Array.from(
-		document.querySelectorAll(`[${PLACEHOLDER_ATTRIBUTE}]`)
-	).find((candidate) => candidate.getAttribute(PLACEHOLDER_ATTRIBUTE) === id);
-	if (!element) return undefined;
-
-	return {
-		attributes: Object.fromEntries(
-			element
-				.getAttributeNames()
-				.map((name) => [name, element.getAttribute(name) ?? ''])
-		),
-		innerHTML: element.innerHTML
-	};
-};
 
 /** A deferred island in the browser (DeferredIsland.tsx).
  *
@@ -40,7 +19,7 @@ export const DeferredIslandPlaceholder = ({
 	island: RuntimeIslandRenderProps;
 }) => {
 	const id = useId();
-	const [claimed] = useState(() => claimPlaceholder(id));
+	const [claimed] = useState(() => claimDeferredPlaceholder(id));
 
 	return (
 		<IslandWithStylesheet

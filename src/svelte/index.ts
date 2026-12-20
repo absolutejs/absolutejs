@@ -10,6 +10,9 @@ export { useIslandStore } from './islandStore';
 export { renderIsland } from './renderIsland';
 export {
 	absoluteIslandSlot,
+	deferredIslandEnd,
+	deferredIslandMarker,
+	deferredIslandStart,
 	islandNoscriptParts,
 	islandSlotScript,
 	nextIslandSlotKey,

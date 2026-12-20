@@ -3,9 +3,10 @@
 Status: PR 1 (beta.570): React host pages (`<Island defer fallback>`) and
 HTML pages (`<absolute-island defer>`), streaming in the same response on
 pages rendered per request, fetching while the page parses on pages
-rendered for everybody, and the endpoint with its hardening. Later PRs:
-Svelte, Vue and Angular hosts; riding on edge mode's holes request; soft
-navigation; slots in a deferred island.
+rendered for everybody, and the endpoint with its hardening. PR 2
+(beta.571): Svelte, Vue and Angular host pages, which always fetch. Later
+PRs: riding on edge mode's holes request; soft navigation; slots in a
+deferred island.
 
 Parity plan row 3.28.
 
@@ -45,6 +46,30 @@ HTML page:
 </absolute-island>
 ```
 
+Svelte page (no import: the page's `<Island>` is lowered at compile time):
+
+```svelte
+<Island framework="react" component="Cart" props={{ currency: 'EUR' }} defer>
+	{#snippet fallback()}<p>Loading your cart…</p>{/snippet}
+</Island>
+```
+
+Vue page:
+
+```vue
+<Island framework="react" component="Cart" :props="{ currency: 'EUR' }" defer>
+	<template #fallback><p>Loading your cart…</p></template>
+</Island>
+```
+
+Angular page (the content is the fallback):
+
+```html
+<absolute-island defer framework="react" component="Cart" [props]="{ currency: 'EUR' }">
+	<p>Loading your cart…</p>
+</absolute-island>
+```
+
 The island renders on the server for the visitor, inside their request:
 `cookies()` and `headers()` read theirs.
 
@@ -74,6 +99,28 @@ and keeps whatever it holds (streamed island, fallback, or fetched island)
 as opaque markup, the way a hydrating `Island` keeps its server markup.
 Rendered with no server markup to find (a client-side render), it is an
 ordinary island marker, which the runtime renders in the browser.
+
+Svelte, Vue and Angular pages always write the placeholder and fetch, even
+when rendered per visitor: only React's renderer can stream a boundary in
+the same response. Each keeps the placeholder through hydration its own way:
+
+- **Svelte**: the lowering writes the placeholder around the `fallback`
+  snippet on the server; the browser template is the same empty slot as
+  any island's, which hydration leaves alone. The slot action fills an
+  empty slot (a mounting render) with an ordinary marker.
+- **Vue**: the placeholder carries Vue's `useId()`, and the browser
+  `Island` claims it by that id, as React's does.
+- **Angular**: the server `Island` marks its element (`data-abs-defer`),
+  and the page's lowering writes the placeholder around the projected
+  content, with the request's nonce on the loader. Angular client-renders
+  the browser `Island`'s container, so the component adopts its
+  placeholder: the first unclaimed one for its component, in document
+  order, captured before Angular discards it
+  (`captureServerIslandElements`).
+
+A page that never rendered the island never linked its stylesheet, so the
+endpoint's answer names it (`style`) and the loader links it, with the
+page's nonce, before placing the markup.
 
 The island runtime and the island's stylesheet are injected for a page that
 holds only deferred islands too: `islandPageContext.ts` counts
@@ -139,12 +186,12 @@ Hardening:
   per client, which an app's own rule for it replaces.
 - `cache-control: private, no-store` and `nosniff`.
 
-## Limits of PR 1
+## Limits
 
-- Hosts: React pages and HTML pages. Svelte, Vue and Angular pages come
-  next, the same two ways.
-- No slots in a deferred island; both hosts refuse them with an error. An
-  HTML island cannot be both `defer` and `dynamic`.
+- No slots in a deferred island; every host refuses them with an error. An
+  HTML island cannot be both `defer` and `dynamic`. A deferred island
+  inside another island's slot content is not lowered yet (HTML and
+  Angular pages).
 - A Vue island that uses `useServerData` is not covered yet: its results
   are not sent with a fetched island.
 - A soft navigation to a page holding fetched placeholders leaves the

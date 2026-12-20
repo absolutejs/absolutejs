@@ -3,6 +3,7 @@ import { logError } from '../utils/logger';
 import { requireCurrentIslandRegistry } from './currentIslandRegistry';
 import { DEFERRED_ISLANDS_PATH, verifyDeferredIsland } from './deferredIslands';
 import { renderIslandMarkup } from './renderIslandMarkup';
+import { findIslandStylesheet } from './islandStylesheet';
 import { renderTimeoutMs } from './renderTimeout';
 
 /* `POST /__absolute/islands`: renders the deferred islands a page could not
@@ -11,7 +12,7 @@ import { renderTimeoutMs } from './renderTimeout';
  * The body is `{ "tokens": [...] }`, one signed token per placeholder. The
  * answer streams one JSON line per distinct token as its render finishes:
  *
- *   {"i":[0],"html":"<div data-island=…>…</div>"}
+ *   {"i":[0],"html":"<div data-island=…>…</div>","style":"/…/Cart.css"}
  *   {"i":[1,3],"stale":true}   not signed by this server's key
  *   {"i":[2],"error":true}     the render threw or ran out of time
  *
@@ -137,7 +138,16 @@ const answerFor = async (token: string, indexes: number[]) => {
 			renderIslandMarkup(requireCurrentIslandRegistry(), island)
 		);
 
-		return { html, i: indexes };
+		/* The page never rendered the island, so nothing linked its
+		 * stylesheet; the loader links it before placing the markup. */
+		const style = findIslandStylesheet(
+			island.framework,
+			island.component
+		)?.href;
+
+		return style === undefined
+			? { html, i: indexes }
+			: { html, i: indexes, style };
 	} catch (error) {
 		logError(
 			`Deferred island ${island.framework}/${island.component} failed to render`,

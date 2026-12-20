@@ -21,6 +21,8 @@ import { openPage } from '../../helpers/browser';
  *   `/__absolute/islands`. Under `absolute dev` nothing is pre-rendered
  *   and it streams like `/`.
  * - `/html`: an HTML page's `<absolute-island defer>`, always fetched.
+ * - `/svelte`, `/vue`: a Svelte and a Vue page's `<Island defer>`, always
+ *   fetched too: only React pages stream the island.
  *
  * Each under secureHeaders(), so the loader has to carry the nonce; the
  * island has to hydrate and keep working, and the React page as well.
@@ -79,6 +81,35 @@ const HTML_PAGE = `<!doctype html>
 </html>
 `;
 
+const SVELTE_PAGE = `<script lang="ts">
+	let clicks = $state(0);
+</script>
+
+<button data-testid="page-counter" onclick={() => (clicks += 1)} type="button">PAGE {clicks}</button>
+<Island framework="react" component="Greeting" props={{ name: 'Svelte' }} defer>
+	{#snippet fallback()}<p data-testid="wait">WAITING</p>{/snippet}
+</Island>
+<p data-testid="after">AFTER</p>
+`;
+
+const VUE_PAGE = `<script setup lang="ts">
+import { ref } from 'vue';
+import { Island } from '@absolutejs/absolute/vue';
+
+const clicks = ref(0);
+</script>
+
+<template>
+	<main>
+		<button data-testid="page-counter" type="button" @click="clicks++">PAGE {{ clicks }}</button>
+		<Island framework="react" component="Greeting" :props="{ name: 'Vue' }" defer>
+			<template #fallback><p data-testid="wait">WAITING</p></template>
+		</Island>
+		<p data-testid="after">AFTER</p>
+	</main>
+</template>
+`;
+
 const FILES: Record<string, string> = {
 	'absolute.config.ts': `import { defineConfig } from '@absolutejs/absolute';
 
@@ -87,7 +118,9 @@ export default defineConfig({
 	htmlDirectory: './src/frontend/html',
 	islands: { registry: './src/islands/registry.ts' },
 	reactDirectory: './src/frontend/react',
-	static: { routes: ['/captured'] }
+	static: { routes: ['/captured'] },
+	svelteDirectory: './src/frontend/svelte',
+	vueDirectory: './src/frontend/vue'
 });
 `,
 	'package.json': JSON.stringify({
@@ -97,6 +130,8 @@ export default defineConfig({
 	'server.ts': `import { Elysia } from 'elysia';
 import { asset, handleHTMLPageRequest, networking, prepare, secureHeaders } from '@absolutejs/absolute';
 import { handleReactPageRequest } from '@absolutejs/absolute/react';
+import { handleSveltePageRequest } from '@absolutejs/absolute/svelte';
+import { handleVuePageRequest } from '@absolutejs/absolute/vue';
 import { Showcase } from './src/frontend/react/pages/Showcase';
 
 const { absolutejs, manifest } = await prepare();
@@ -109,11 +144,25 @@ export const server = new Elysia()
 	.get('/', page)
 	.get('/captured', page)
 	.get('/html', () => handleHTMLPageRequest(asset(manifest, 'DeferPage')))
+	.get('/svelte', () =>
+		handleSveltePageRequest({
+			indexPath: asset(manifest, 'DeferSvelteIndex'),
+			pagePath: asset(manifest, 'DeferSvelte')
+		})
+	)
+	.get('/vue', () =>
+		handleVuePageRequest({
+			indexPath: asset(manifest, 'DeferVueIndex'),
+			pagePath: asset(manifest, 'DeferVue')
+		})
+	)
 	.get('/ready', () => 'ready')
 	.use(networking);
 `,
 	'src/frontend/html/pages/DeferPage.html': HTML_PAGE,
 	'src/frontend/react/pages/Showcase.tsx': SHOWCASE,
+	'src/frontend/svelte/pages/DeferSvelte.svelte': SVELTE_PAGE,
+	'src/frontend/vue/pages/DeferVue.vue': VUE_PAGE,
 	'src/islands/Greeting.tsx': `import { useState } from 'react';
 
 export const Greeting = ({ name }: { name: string }) => {
@@ -174,10 +223,9 @@ const linkNodeModules = async (projectRoot: string) => {
 			),
 		symlink(join(repoRoot, 'src'), join(pkg, 'src')),
 		// Where the dev server finds the HMR client in an installed
-		// package (dev/buildHMRClient.ts); it ships as TypeScript.
-		mkdir(join(pkg, 'dist'), { recursive: true }).then(() =>
-			symlink(join(repoRoot, 'src', 'dev'), join(pkg, 'dist', 'dev'))
-		),
+		// package (dev/buildHMRClient.ts), and the modules a dev Svelte or
+		// Vue page index imports: they ship as TypeScript.
+		symlink(join(repoRoot, 'src'), join(pkg, 'dist')),
 		symlink(join(repoRoot, 'types'), join(pkg, 'types')),
 		writeFile(
 			join(pkg, 'package.json'),
@@ -316,10 +364,29 @@ describe(`deferred islands (${MODE})`, () => {
 		expect(html).toContain('__ABSOLUTE_MANIFEST__');
 	});
 
-	['/', '/captured'].forEach((path) => {
+	[
+		{ name: 'Svelte', path: '/svelte' },
+		{ name: 'Vue', path: '/vue' }
+	].forEach(({ name, path }) => {
+		test(`${path}: the page holds the fallback and a token`, async () => {
+			const html = await (await fetch(url(path))).text();
+
+			expect(html).toContain('WAITING');
+			expect(html).not.toContain(`HELLO ${name}`);
+			expect(html).toMatch(TOKEN);
+			expect(html).toContain('PAGE 0');
+		});
+	});
+
+	[
+		{ name: 'Ada', path: '/' },
+		{ name: 'Ada', path: '/captured' },
+		{ name: 'Svelte', path: '/svelte' },
+		{ name: 'Vue', path: '/vue' }
+	].forEach(({ name, path }) => {
 		test(`${path}: the island arrives, hydrates, and the page hydrates around it`, async () => {
 			await onPage(path, async (page) => {
-				await clickGreeting(page, 'Ada');
+				await clickGreeting(page, name);
 				await page.getByTestId('page-counter').click();
 				await page.waitForFunction(
 					() =>

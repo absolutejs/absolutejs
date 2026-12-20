@@ -1,5 +1,6 @@
 import type { DefineSetupFnComponent } from 'vue';
 import type {
+	IslandDeferProp,
 	IslandRegistryInput,
 	IslandRenderProps,
 	IslandSlotsProp,
@@ -17,7 +18,8 @@ export type VueIslandProps =
 			| (Omit<UnregisteredIslandRenderProps, 'props'> & {
 					props: string;
 			  })) &
-		Pick<IslandSlotsProp<never>, 'noscriptSlots'>;
+		Pick<IslandSlotsProp<never>, 'noscriptSlots'> &
+		Pick<IslandDeferProp<never>, 'defer'>;
 
 /* Written out, not inferred: an inferred type would be resolved when the
  * framework itself compiles, where no registry is declared, and published
@@ -27,6 +29,7 @@ export type VueIslandComponent = DefineSetupFnComponent<VueIslandProps>;
 /** The names Vue passes to `setup`; any other attribute falls through. */
 export const VUE_ISLAND_PROPS: (keyof VueIslandProps)[] = [
 	'component',
+	'defer',
 	'framework',
 	'hydrate',
 	'noscriptSlots',
