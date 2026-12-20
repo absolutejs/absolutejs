@@ -24,6 +24,7 @@ type Harness = {
 };
 
 type InstallOptions = {
+	cleanupTimeoutMs?: number;
 	drainTimeoutMs?: number;
 	readinessGraceMs?: number;
 	stop?: (close?: boolean) => void | Promise<void>;
@@ -32,17 +33,18 @@ type InstallOptions = {
 const install = (options: InstallOptions = {}) => {
 	const harness: Harness = { exits: [], logs: [], stops: [], waits: [] };
 	const { drain, remove } = installGracefulShutdown({
+		cleanupTimeoutMs: options.cleanupTimeoutMs,
 		drainTimeoutMs: options.drainTimeoutMs,
 		readinessGraceMs: options.readinessGraceMs,
-		exit: (code) => harness.exits.push(code),
-		log: (message) => harness.logs.push(message),
-		server: () => ({
+		app: () => ({
 			stop: (close?: boolean) => {
 				harness.stops.push(close);
 
 				return options.stop?.(close);
 			}
 		}),
+		exit: (code) => harness.exits.push(code),
+		log: (message) => harness.logs.push(message),
 		wait: async (duration) => {
 			harness.waits.push(duration);
 		}
@@ -109,6 +111,10 @@ describe('draining', () => {
 		await signal('SIGTERM');
 
 		expect(harness.exits).toEqual([143]);
+		/* Usually one of the app's own hooks: worth reading about. */
+		expect(harness.logs.some((line) => line.includes('already gone'))).toBe(
+			true
+		);
 	});
 });
 
@@ -119,11 +125,12 @@ describe('it can never hang', () => {
 	 * the signal an operator just sent, and they reach for SIGKILL. */
 	test('a stop that never resolves still exits, by the deadline', async () => {
 		const { harness, signal } = install({
+			cleanupTimeoutMs: 20,
 			drainTimeoutMs: 20,
 			stop: () => new Promise<void>(() => undefined)
 		});
-		/* Not awaited: this drain never resolves on its own — the deadline
-		 * is what has to end it. */
+		/* Not awaited: this drain never resolves on its own — the deadlines
+		 * are what has to end it. */
 		void signal('SIGTERM');
 		await Bun.sleep(60);
 
@@ -131,8 +138,35 @@ describe('it can never hang', () => {
 		/* Politely first, then not. */
 		expect(harness.stops).toEqual([false, true]);
 		expect(
-			harness.logs.some((line) => line.includes('did not finish'))
-		).toBe(true);
+			harness.logs.filter((line) => line.includes('did not finish'))
+		).toHaveLength(2);
+	});
+
+	/* An open event stream holds the drain until its deadline. The app's
+	 * hooks only start then, so they need time that is theirs. */
+	test('cleanup gets its own time once the connections are closed', async () => {
+		let cleaned = false;
+		const closed = Promise.withResolvers<void>();
+		const cleanup = closed.promise.then(async () => {
+			await Bun.sleep(40);
+			cleaned = true;
+
+			return undefined;
+		});
+		const { harness, signal } = install({
+			cleanupTimeoutMs: 1_000,
+			drainTimeoutMs: 10,
+			stop: (close) => {
+				if (close) closed.resolve();
+
+				return cleanup;
+			}
+		});
+		await signal('SIGTERM');
+
+		expect(cleaned).toBe(true);
+		expect(harness.stops).toEqual([false, true]);
+		expect(harness.logs.at(-1)).toContain('drained');
 	});
 
 	/* Two Ctrl+Cs mean it. Waiting out a drain the operator is visibly
