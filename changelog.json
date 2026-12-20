@@ -9,7 +9,9 @@
 					"kind": "added",
 					"summary": "`noscriptSlots` on `<Island>`: slot content in place without JavaScript on React, Vue and Svelte pages",
 					"symbols": [
-						"IslandSlotsProp"
+						"Island",
+						"IslandSlotsProp",
+						"resolveIslandHtml"
 					]
 				}
 			],
