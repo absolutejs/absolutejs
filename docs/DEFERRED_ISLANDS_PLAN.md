@@ -1,0 +1,155 @@
+# Deferred server islands
+
+Status: PR 1 (beta.570): React host pages (`<Island defer fallback>`) and
+HTML pages (`<absolute-island defer>`), streaming in the same response on
+pages rendered per request, fetching while the page parses on pages
+rendered for everybody, and the endpoint with its hardening. Later PRs:
+Svelte, Vue and Angular hosts; riding on edge mode's holes request; soft
+navigation; slots in a deferred island.
+
+Parity plan row 3.28.
+
+## Why
+
+Astro's `server:defer` and Next's Partial Prerendering both answer one
+problem: a page that is the same for everybody except for one part, such as
+the account menu, a cart, or a slow recommendation. Without a way to leave
+that part out, either the whole page is rendered per visitor (no caching,
+the slowest part holds up the first byte), or the part is fetched by
+client code the author writes and wires up by hand.
+
+AbsoluteJS already has islands in every framework, pre-rendering, ISR and
+partial-prerender shells. A deferred island is an island whose server
+render is left out of the page's first response, with a fallback in its
+place, and arrives after.
+
+## Using it
+
+React page:
+
+```tsx
+<Island
+	component="Cart"
+	defer
+	fallback={<p>Loading your cart…</p>}
+	framework="react"
+	props={{ currency: 'EUR' }}
+/>
+```
+
+HTML page:
+
+```html
+<absolute-island defer framework="react" component="Cart" props='{"currency":"EUR"}'>
+	<p>Loading your cart…</p>
+</absolute-island>
+```
+
+The island renders on the server for the visitor, inside their request:
+`cookies()` and `headers()` read theirs.
+
+## How it arrives
+
+Picked by how the page is rendered (`isDeferredIslandCapture`,
+`core/deferredIslands.ts`):
+
+- **A page rendered for this visitor** (a React page without `static`)
+  streams the island in the same response, behind a Suspense boundary.
+  There is no second request. If the island resolves before the shell is
+  written, React sends it in place of the fallback.
+- **A page rendered once for everybody** (the pre-render process, an ISR
+  re-render or `revalidatePath`, a partial-prerender shell, and every HTML
+  page, whose islands the build writes) cannot hold one visitor's island.
+  Its placeholder holds the fallback, a signed token and a small inline
+  script. The first placeholder's script starts a batch and the request
+  goes out on the next task, while the rest of the page is still parsing;
+  later placeholders join the batch or start the next one. The answer
+  streams one line per island, and each is put in place as it arrives. The
+  islands runtime hydrates it from there like any island added to the
+  page (its `MutationObserver`).
+
+The placeholder is a `<div data-absolute-defer>`. On a React page its value
+is the component's `useId()`, so the browser render finds the same element
+and keeps whatever it holds (streamed island, fallback, or fetched island)
+as opaque markup, the way a hydrating `Island` keeps its server markup.
+Rendered with no server markup to find (a client-side render), it is an
+ordinary island marker, which the runtime renders in the browser.
+
+The island runtime and the island's stylesheet are injected for a page that
+holds only deferred islands too: `islandPageContext.ts` counts
+placeholders as islands, and reads their `data-framework` and
+`data-component` for the stylesheet link.
+
+## Tokens
+
+A token is the island's component, framework, hydrate mode, persist key
+and props, as base64url JSON, signed with HMAC-SHA256 (`signValue` in
+`utils/signingSecret.ts`, purpose `deferred-island`) and compared in
+constant time. The endpoint renders only what a token names. The props are
+readable in the token, as they are in any island's `data-props`; nothing
+secret belongs in them.
+
+The key has to be one that the renderer and the checker share, and they are
+not always one process: an HTML page's tokens are written by the build, a
+pre-rendered page's by the pre-render process
+(`core/deferredIslandKey.ts`):
+
+- A build made without `ABSOLUTE_SECRET` writes a random key to
+  `<build>/island-signing-key`, kept across builds and never served
+  (`serverOnlyStaticFiles.ts`). A deploy of one build needs nothing set.
+- A build made with `ABSOLUTE_SECRET` writes none, and the secret signs.
+  This is the setting for instances built separately.
+- The file wins over the secret when both exist, so a page is always
+  checked with the key it was signed with.
+- In development the build writes the file as well. A process with neither
+  signs with a key of its own, and says so once in production.
+
+A token signed with another key (the key changed under a deployed page) is
+answered `stale`; the page reloads once to get fresh tokens, guarded per
+path in `sessionStorage`, and a second `stale` leaves the fallbacks.
+
+## The endpoint
+
+`POST /__absolute/islands`, mounted by `prepare()` in dev and production
+(`core/deferredIslandEndpoint.ts`). Body `{ "tokens": [...] }`; the answer
+is NDJSON, one line per distinct token as its render finishes:
+
+```
+{"i":[0],"html":"<div data-island=…>…</div>"}
+{"i":[1,3],"stale":true}
+{"i":[2],"error":true}
+```
+
+`i` lists the placeholders a line is for: a token sent twice is rendered
+once.
+
+Hardening:
+
+- Only signed tokens are rendered.
+- Cross-site requests are refused: the body must be `application/json`
+  (a cross-site form cannot send it, and a cross-site `fetch` needs a
+  preflight this route never answers), and a browser that says where the
+  request came from (`Sec-Fetch-Site`, else `Origin` against the host)
+  must say this site.
+- At most 32 tokens; a declared body length of at most 256 KiB; a request
+  without a length is refused.
+- Each render is bounded by `rendering.timeout`; one that runs out or
+  throws answers `error`, and the page keeps that fallback.
+- The rate limiter has a default rule for the path, 120 requests a minute
+  per client, which an app's own rule for it replaces.
+- `cache-control: private, no-store` and `nosniff`.
+
+## Limits of PR 1
+
+- Hosts: React pages and HTML pages. Svelte, Vue and Angular pages come
+  next, the same two ways.
+- No slots in a deferred island; both hosts refuse them with an error. An
+  HTML island cannot be both `defer` and `dynamic`.
+- A Vue island that uses `useServerData` is not covered yet: its results
+  are not sent with a fetched island.
+- A soft navigation to a page holding fetched placeholders leaves the
+  fallbacks: scripts in parsed HTML do not run. Next PR.
+- A page exported with `absolute export` has no server to ask, and keeps
+  its fallbacks.
+- On edge mode's partial shells the island is fetched separately rather
+  than riding on the holes request. Later PR.

@@ -1,4 +1,5 @@
 import type {
+	IslandDeferProp,
 	IslandRegistry,
 	IslandRegistryInput,
 	IslandRenderProps,
@@ -26,17 +27,44 @@ import { readCspNonce } from '../utils/cspNonceRef';
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
 import { renderIslandResult } from '../core/renderIslandMarkup';
 import { IslandStyleLink, IslandWithStylesheet } from './IslandStyleLink';
+import { DeferredIsland } from './DeferredIsland';
+import { DeferredIslandPlaceholder } from './DeferredIsland.browser';
 
 type ServerIslandProps = {
 	island: RuntimeIslandRenderProps;
 	registry: IslandRegistry<IslandRegistryInput>;
 } & IslandSlotsProp<ReactNode>;
 
+const DEFERRED_SLOTS_ERROR =
+	'<Island defer> cannot take slots yet: give a deferred island its content through props.';
+
+const renderServerIsland = (
+	island: RuntimeIslandRenderProps,
+	registry: IslandRegistry<IslandRegistryInput>
+) => <ServerIsland island={island} registry={registry} />;
+
 export const Island = ({
+	defer,
+	fallback,
 	noscriptSlots,
 	slots,
 	...props
-}: IslandRenderProps & IslandSlotsProp<ReactNode>) => {
+}: IslandRenderProps &
+	IslandSlotsProp<ReactNode> &
+	IslandDeferProp<ReactNode>) => {
+	if (defer && slots && Object.keys(slots).length > 0)
+		throw new Error(DEFERRED_SLOTS_ERROR);
+	if (defer && typeof window !== 'undefined')
+		return <DeferredIslandPlaceholder island={props} />;
+	if (defer)
+		return (
+			<DeferredIsland
+				fallback={fallback}
+				island={props}
+				registry={requireCurrentIslandRegistry()}
+				render={renderServerIsland}
+			/>
+		);
 	if (typeof window !== 'undefined') {
 		return (
 			<IslandWithStylesheet

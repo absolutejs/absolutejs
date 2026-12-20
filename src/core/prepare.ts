@@ -76,6 +76,8 @@ import type { ServePartialPrerenderInput } from './partialPrerenderServe';
 import { logWarn } from '../utils/logger';
 import { deferUntilServing, setBootPhase } from '../dev/bootLifecycle';
 import { createLoadingIndicatorPlugin } from './loadingIndicator';
+import { deferredIslandEndpoint } from './deferredIslandEndpoint';
+import { DEFERRED_ISLANDS_PATH } from './deferredIslands';
 import {
 	createAssetCachePlugin,
 	createPrecompressedPlugin
@@ -589,6 +591,7 @@ const prepareDev = async (
 			rateLimit({
 				config: config.rateLimit,
 				exemptPaths: healthPaths(config),
+				islandsPath: DEFERRED_ISLANDS_PATH,
 				vitalsPath: await resolveVitalsPath(config, true),
 				vitalsSummaryPath: await resolveVitalsSummaryPath(config, true)
 			})
@@ -633,6 +636,7 @@ const prepareDev = async (
 		.use(createBuildErrorRecoveryPlugin())
 		.use(await loadVitalsPlugin(config, true))
 		.use(createLoadingIndicatorPlugin())
+		.use(deferredIslandEndpoint())
 		.use(createStaticErrorPlugin(() => absolutejs))
 		.use(createNotFoundPlugin());
 	await withOpenApi(absolutejs, config, process.cwd(), true);
@@ -1479,6 +1483,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 				rateLimit({
 					config: config.rateLimit,
 					exemptPaths: healthPaths(config),
+					islandsPath: DEFERRED_ISLANDS_PATH,
 					vitalsPath: await resolveVitalsPath(config, false),
 					vitalsSummaryPath: await resolveVitalsSummaryPath(
 						config,
@@ -1510,6 +1515,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			.use(generatedAssetsPlugin)
 			.use(await loadVitalsPlugin(config, false))
 			.use(createLoadingIndicatorPlugin())
+			.use(deferredIslandEndpoint())
 			.use(shutdown(config.shutdown))
 			.use(createStaticErrorPlugin(() => absolutejs))
 			.use(createNotFoundPlugin());
@@ -1542,6 +1548,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			rateLimit({
 				config: config.rateLimit,
 				exemptPaths: healthPaths(config),
+				islandsPath: DEFERRED_ISLANDS_PATH,
 				vitalsPath: await resolveVitalsPath(config, isDev),
 				vitalsSummaryPath: await resolveVitalsSummaryPath(config, isDev)
 			})
@@ -1567,6 +1574,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		.use(generatedAssetsPlugin)
 		.use(await loadVitalsPlugin(config, false))
 		.use(createLoadingIndicatorPlugin())
+		.use(deferredIslandEndpoint())
 		.use(shutdown(config.shutdown))
 		.use(createStaticErrorPlugin(() => absolutejs))
 		.use(createNotFoundPlugin());

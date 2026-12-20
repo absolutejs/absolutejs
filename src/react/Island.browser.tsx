@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import type {
+	IslandDeferProp,
 	IslandRenderProps,
 	IslandSlotsProp,
 	RuntimeIslandRenderProps
@@ -10,6 +11,7 @@ import {
 } from '../client/preserveIslandMarkup';
 import { getIslandMarkerAttributes } from '../core/islandMarkupAttributes';
 import { IslandWithStylesheet } from './IslandStyleLink';
+import { DeferredIslandPlaceholder } from './DeferredIsland.browser';
 
 // The claimed marker's attributes, with the island's current props.
 const markerAttributes = (
@@ -20,12 +22,7 @@ const markerAttributes = (
 	'data-props': getIslandMarkerAttributes(props)['data-props']
 });
 
-// `slots` were rendered into the island's markup on the server, which this
-// keeps as it is.
-export const Island = ({
-	slots: _slots,
-	...props
-}: IslandRenderProps & IslandSlotsProp<ReactNode>) => {
+const ClaimedIsland = (props: IslandRenderProps) => {
 	/* The server's markup, claimed once. The island's framework owns what
 	 * is inside the marker from here on, so a render of the page never
 	 * writes it again; new props change `data-props` alone, and the
@@ -45,3 +42,20 @@ export const Island = ({
 		/>
 	);
 };
+
+// `slots` were rendered into the island's markup on the server, which this
+// keeps as it is; a deferred island's `fallback` is in its placeholder.
+export const Island = ({
+	defer,
+	fallback: _fallback,
+	noscriptSlots: _noscriptSlots,
+	slots: _slots,
+	...props
+}: IslandRenderProps &
+	IslandSlotsProp<ReactNode> &
+	IslandDeferProp<ReactNode>) =>
+	defer ? (
+		<DeferredIslandPlaceholder island={props} />
+	) : (
+		<ClaimedIsland {...props} />
+	);
