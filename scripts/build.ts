@@ -844,9 +844,13 @@ const unescapeAngularEntryPoints = async () => {
 		}
 	);
 	const browser = await Bun.file(join(DIST, 'angular', 'browser.js')).text();
-	if (!browser.includes('\u0275\u0275ngDeclareComponent')) {
+	const declarations = ['ngDeclareComponent', 'ngDeclareInjectable'];
+	const missing = declarations.filter(
+		(name) => !browser.includes(`\u0275\u0275${name}`)
+	);
+	if (missing.length > 0) {
 		console.error(
-			'dist/angular/browser.js has no ɵɵngDeclareComponent an Angular linker can find: the browser Island would be compiled in the browser, which a strict CSP refuses.'
+			`dist/angular/browser.js has no ${missing.join(' or ')} an Angular linker can find: Island or IslandStore would be compiled in the browser, which a strict CSP refuses.`
 		);
 		process.exit(1);
 	}

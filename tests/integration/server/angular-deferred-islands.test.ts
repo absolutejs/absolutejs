@@ -21,7 +21,9 @@ import { ensureDistBuild } from '../../helpers/ensureDistBuild';
  * writing a second copy.
  *
  * Under secureHeaders()' default policy: the loader has to carry the
- * nonce, and nothing may compile in the browser (no 'unsafe-eval'). Built
+ * nonce, and nothing may compile in the browser (no 'unsafe-eval'):
+ * neither the package's `Island` nor its `IslandStore`, which the page
+ * injects. Built
  * against dist/, as an app gets the package. Runs `absolute start`, or
  * `absolute dev` with ANGULAR_DEFERRED_ISLANDS_MODE=dev. */
 
@@ -60,8 +62,8 @@ export const server = new Elysia()
 	.get('/ready', () => 'ready')
 	.use(networking);
 `,
-	'src/frontend/angular/pages/ng-defer.ts': `import { Component, signal } from '@angular/core';
-import { Island } from '@absolutejs/absolute/angular';
+	'src/frontend/angular/pages/ng-defer.ts': `import { Component, inject, signal } from '@angular/core';
+import { Island, IslandStore } from '@absolutejs/absolute/angular';
 
 @Component({
 	imports: [Island],
@@ -77,6 +79,9 @@ import { Island } from '@absolutejs/absolute/angular';
 })
 export class NgDefer {
 	clicks = signal(0);
+	// A provider from the package's main entry: compiled in the browser,
+	// it would be refused by the policy as Island once was.
+	store = inject(IslandStore);
 }
 `,
 	'src/frontend/react/pages/Placeholder.tsx': `export const Placeholder = () => <p>placeholder</p>;

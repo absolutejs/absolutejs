@@ -1,33 +1,10 @@
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
-import type { StoreApi } from 'zustand/vanilla';
-import {
-	readIslandStore,
-	subscribeIslandStore,
-	type IslandStoreState
-} from '../client/islandStore';
+import { IslandStoreMethods } from './islandStoreMethods';
 
-class IslandStoreImpl {
-	get<TState extends IslandStoreState, TSelected>(
-		store: StoreApi<TState>,
-		selector: (state: TState) => TSelected
-	) {
-		return readIslandStore(store, selector);
-	}
-
-	select<TState extends IslandStoreState, TSelected>(
-		store: StoreApi<TState>,
-		selector: (state: TState) => TSelected
-	) {
-		return new Observable<TSelected>((subscriber) => {
-			subscriber.next(readIslandStore(store, selector));
-
-			return subscribeIslandStore(store, selector, (value) => {
-				subscriber.next(value);
-			});
-		});
-	}
-}
+/* The server's: `Injectable(...)` compiles the provider lazily, the first
+ * time it is injected, which the server, loading this package unlinked,
+ * can do. The browser's is declared (islandStore.browser.ts). */
+class IslandStoreImpl extends IslandStoreMethods {}
 
 Injectable({
 	providedIn: 'root'
