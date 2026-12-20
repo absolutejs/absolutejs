@@ -1171,10 +1171,7 @@ export type CommandServiceConfig = {
 export type ServiceConfig = AbsoluteServiceConfig | CommandServiceConfig;
 export type WorkspaceConfig = Record<string, ServiceConfig>;
 export type DevToolbarPosition =
-	| 'top-left'
-	| 'top-right'
-	| 'bottom-left'
-	| 'bottom-right';
+	'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 export type BuildConfig = AbsoluteServiceConfig;
 export type ConfigInput = BuildConfig | WorkspaceConfig;
