@@ -1,0 +1,30 @@
+{
+  "revision": "a815194b5c461de22103e50825cd693431358d69",
+  "workflow": "https://github.com/absolutejs/absolutejs/actions/runs/50679706753",
+  "local": "fdbad12d905148bddefbe2cb9e2fc04fd3292eb56c01c00e711495d324c1bcf5",
+  "ci": "d743f8f3698b4cc50555d12a5c61d8fe5ca2fa639123b11008a09672825a4636",
+  "differences": {
+    "package/dist/angular/components/client/scriptLoader.js": "temporary directory comments",
+    "package/dist/angular/components/core/streamingSlotRegistrar.js": "temporary directory comments",
+    "package/dist/angular/components/core/streamingSlotRegistry.js": "temporary directory comments",
+    "package/dist/angular/components/utils/cspNonceRef.js": "temporary directory comments",
+    "package/dist/angular/components/utils/csrfTokenRef.js": "temporary directory comments",
+    "package/dist/angular/components/utils/linkBasePath.js": "temporary directory comments",
+    "package/dist/angular/components/utils/prefetchRef.js": "temporary directory comments",
+    "package/dist/angular/components/utils/scriptAttributes.js": "temporary directory comments",
+    "package/dist/angular/components/utils/scriptHydrationRef.js": "temporary directory comments",
+    "package/dist/build.js": "content-tag absolute runtime path and debugId",
+    "package/dist/build.js.map": "debugId",
+    "package/dist/index.js": "content-tag absolute runtime path and debugId",
+    "package/dist/index.js.map": "debugId"
+  },
+  "files": 1539,
+  "npm": "d743f8f3698b4cc50555d12a5c61d8fe5ca2fa639123b11008a09672825a4636",
+  "publicPackage": "@absolutejs/absolute@0.20.0-beta.576",
+  "doctor": "0.46.0",
+  "publicConsumerChecks": [
+    "Secrets passed",
+    "Deploy passed"
+  ],
+  "scope": "Independent CI rebuild matched npm. The signed local build differs. No authorization for artifact reuse."
+}
