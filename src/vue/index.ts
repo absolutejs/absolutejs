@@ -9,6 +9,7 @@ export type {
 	VueSetupAppContext
 } from '../../types/vue';
 export { Island } from './Island';
+export { IslandSlot } from './IslandSlot';
 export { useIslandStore } from './useIslandStore';
 export {
 	captureSsrTextBaselines,

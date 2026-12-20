@@ -1,4 +1,5 @@
 export { Island } from './Island.browser';
+export { IslandSlot } from './IslandSlot';
 export { useIslandStore } from './useIslandStore';
 export { useServerData } from './useServerData.browser';
 export type {

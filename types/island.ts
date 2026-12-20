@@ -216,6 +216,11 @@ export type IslandRegistryProps<
  *  type. */
 export type IslandSlotsProp<Content> = { slots?: Record<string, Content> };
 
+/** Props of `<IslandSlot>`, the element an island places a slot's content
+ *  in: the slot's name, the key the page gives the content under, and
+ *  `hidden` for a slot kept in the page but not shown (a tab). */
+export type IslandSlotProps = { hidden?: boolean; name: string };
+
 export type RuntimeIslandRenderProps = {
 	component: string;
 	framework: IslandFramework;

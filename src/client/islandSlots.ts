@@ -170,9 +170,30 @@ const defineSlotElement = () => {
 	customElements.define(
 		ISLAND_SLOT_TAG,
 		class extends HTMLElement {
+			static observedAttributes = ['name'];
+
 			connectedCallback() {
 				const island = islandOf(this);
 				if (island) fill(this, liftedContent(island));
+			}
+
+			/* A framework that keeps the element and changes its name (two
+			 * slots swapped in one place: React reuses an element of the
+			 * same tag, Vue does with `v-if`/`v-else`) leaves the old
+			 * slot's content showing. Put it back under its own name and
+			 * take this name's. */
+			attributeChangedCallback(
+				_attribute: string,
+				previous: string | null,
+				current: string | null
+			) {
+				if (previous === current || !this.isConnected) return;
+				const island = islandOf(this);
+				const content = island ? liftedContent(island) : undefined;
+				if (!content) return;
+				content.set(previous ?? 'default', Array.from(this.childNodes));
+				this.replaceChildren();
+				fill(this, content);
 			}
 		}
 	);

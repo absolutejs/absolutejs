@@ -140,10 +140,8 @@ export const islandRegistry = defineIslandRegistry({
 <div>
 	<button data-testid="tab-0" onclick={() => (active = 0)} type="button">first</button>
 	<button data-testid="tab-1" onclick={() => (active = 1)} type="button">second</button>
-	<absolute-slot hidden={active !== 0} name="first"></absolute-slot>
-	{#if active === 1}
-		<absolute-slot name="second"></absolute-slot>
-	{/if}
+	<!-- One element, renamed: each name shows its own content. -->
+	<absolute-slot name={active === 0 ? 'first' : 'second'}></absolute-slot>
 </div>
 `,
 	'tsconfig.json': JSON.stringify({

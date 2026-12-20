@@ -76,6 +76,21 @@ describe('hydrating an island with slots', () => {
 		expect(again.querySelector('#a')).toBe(original);
 	});
 
+	test('a slot renamed in place swaps to that slot’s content and back', () => {
+		const element = island(SERVER_MARKUP);
+		hydrateAroundIslandSlots(element, () => undefined);
+		const slot = element.querySelector('absolute-slot');
+		const first = element.querySelector('#a');
+
+		// What React does with `cond ? <absolute-slot name="first"/> : <absolute-slot name="later"/>`.
+		slot?.setAttribute('name', 'later');
+		expect(slot?.innerHTML).toBe('<p id="b">B</p>');
+
+		slot?.setAttribute('name', 'first');
+		expect(slot?.firstChild).toBe(first);
+		expect(element.querySelectorAll('#a, #b')).toHaveLength(1);
+	});
+
 	test('leaves the slots of an island nested in the content to that island', () => {
 		const element = island(
 			'<absolute-slot name="first"><div data-island="true">' +
