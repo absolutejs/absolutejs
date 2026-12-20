@@ -11,6 +11,17 @@
 					"symbols": [
 						"ShutdownConfig"
 					]
+				},
+				{
+					"detail": "An app in a workspace config is also a build config, and the two types of `shutdown` ruled each other out: `drainTimeoutMs` and `readinessGraceMs` were refused unless the app also named a stop command. An app now takes its shutdown timings, a stop command, or both.",
+					"kind": "fixed",
+					"summary": "A workspace app can set its own shutdown timings",
+					"symbols": [
+						"AbsoluteServiceConfig",
+						"ServiceConfig",
+						"ServiceShutdownHook",
+						"WorkspaceConfig"
+					]
 				}
 			],
 			"date": "2026-12-20",
