@@ -3044,13 +3044,19 @@ const buildUnlocked = async ({
 	// `ɵcmp.dependencies` baked in — keeping NgModule.declarations
 	// would just be dead bytes.
 	if (!hmr && angularDir) {
+		// The islands registry's folder too: a package an Angular island
+		// imports (`@absolutejs/absolute/angular/components`, an `ngx-*`
+		// library) needs its linked server copy as much as one a page
+		// imports, or the island's server render loads it from
+		// node_modules with a second Angular (core/angularServerModule.ts).
 		const angularSourceDirs = [
 			angularDir,
 			reactDir,
 			svelteDir,
 			vueDir,
 			htmlDir,
-			htmxDir
+			htmxDir,
+			islandRegistryPath ? dirname(islandRegistryPath) : undefined
 		].filter((dir): dir is string => Boolean(dir));
 		const {
 			buildAngularVendor,

@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "In a production server render of an Angular island, a component from a package (`@absolutejs/absolute/angular/components`, or an Angular library whose entry only re-exports its components) ran in a second copy of Angular loaded from node_modules instead of the island's own: an `inject()` while it was built threw NG0203, and a host binding failed with `lView` null, so the island rendered without it. The island's server module now imports the build's linked server copy of any such package, not only `@angular/*`, and the build makes that copy for packages an island imports (it now scans the islands registry's folder) and for a package whose entry only re-exports files that ship partial declarations. Angular pages that import such a package use the linked copy too, as they already did for other Angular libraries. Dev was not affected.",
+					"kind": "fixed",
+					"summary": "Package Angular components (`JsonLdComponent`, host bindings) render inside an Angular island in production"
+				}
+			],
+			"date": "2026-12-20",
+			"version": "0.20.0-beta.569"
+		},
+		{
+			"changes": [
+				{
 					"detail": "An `<Island>` with slots on a React, Vue or Svelte page takes `noscriptSlots` (`noscript-slots` in a Vue template) to place its slot content exactly where it goes for a browser without JavaScript. Without it such a browser shows the content after the island, in slot order, as before. With it the page also carries a `<noscript>` copy of the island with each slot's content inside its `<absolute-slot>`, and a style, nonced like the page's other inline elements, that hides the normal island and its content; content for a slot the island does not render at first follows the island in the copy. The content is sent twice, so it is opt-in. Vue and Svelte render the copy's content in the page's own tree, so `provide` and `setContext` reach it; React renders it separately, so context from above the island is missing in the copy only. With JavaScript the copy never shows: the script that moves slot content into the island removes it before anything hydrates. Separately, a page refreshed in place no longer falls back to a full reload when the fetched HTML's islands are counted before its slot content is moved, and a refresh drops the copies from the fetched page before parsing it, since their style's nonce would be reported by the live page's CSP.",
 					"kind": "added",
 					"summary": "`noscriptSlots` on `<Island>`: slot content in place without JavaScript on React, Vue and Svelte pages",
