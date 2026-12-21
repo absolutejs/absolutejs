@@ -133,3 +133,30 @@ readinessProbe:
 Keep the readiness probe's own `timeoutSeconds` above `timeoutMs`, so a
 check that times out is reported by this process — naming the dependency —
 rather than by the probe giving up first.
+
+## The framework's own dependencies
+
+`@absolutejs/absolute/health` gives checks for `@absolutejs/health` (an
+optional peer) that judge what a running app depends on through the
+framework:
+
+```ts
+import { createHealthChecker } from '@absolutejs/health';
+import { createAbsoluteHealthChecks } from '@absolutejs/absolute/health';
+
+const checker = createHealthChecker({ checks: createAbsoluteHealthChecks() });
+```
+
+| Check                      | Fails when                                                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `absolute_page_store`      | The store `registerPageStore` was given keeps failing, keyed by method: pre-rendered pages stop reaching the other machines.                       |
+| `absolute_data_cache`      | The blob store `registerDataCacheStore` was given keeps failing: `cached()` values can't be shared, and revalidations may not reach every machine. |
+| `absolute_instance_bus`    | The bus given to `connectInstanceBus` or `liveHubOver` keeps failing to publish. A failed subscribe fails at once: that instance hears nothing from the others until it restarts. |
+| `absolute_images`          | Degraded. The optimizer keeps failing (images are served unoptimized), or remote image hosts keep answering 5xx or can't be reached. A 404 is the app's own link and never counts. |
+| `absolute_action_captures` | Degraded. Inline server actions' captured values keep failing to decrypt, as when instances hold different `ABSOLUTE_SECRET` values. One visitor's altered capture is judged by share, not alone. |
+
+Nothing to wire: each of these records itself. They answer a different
+question from readiness, so keep them off it: a remote image host or a bus
+going down should show on a status page, not take every instance out of
+rotation. `/__absolute/ready` and `registerHealthCheck` stay the
+"can this instance serve" answer.

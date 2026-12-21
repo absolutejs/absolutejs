@@ -384,6 +384,11 @@ checks your app registers with `registerHealthCheck('database', …)` and
 answering 503 when one fails. Probing a page instead gets a healthy process
 restarted when one page breaks. See [docs/HEALTH.md](docs/HEALTH.md).
 
+`@absolutejs/absolute/health` adds checks for `@absolutejs/health` that judge
+what the framework depends on at runtime (the page store, the data cache
+store, the instance bus, image optimization and server-action captures),
+for a status page rather than the readiness probe.
+
 ### Graceful shutdown
 
 A production server finishes the requests already in flight before it

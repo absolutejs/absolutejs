@@ -12,6 +12,7 @@ import {
 	onWorkerMessage,
 	publishToWorkers
 } from './workerBus';
+import { watchAbsoluteCalls } from '../health/log';
 
 /* The data cache: a function's result kept across requests, keyed on its
  * arguments, until a tag it carries is revalidated or its time is up.
@@ -509,6 +510,9 @@ export const registerDataCacheStore = (
 	{ prefix = DEFAULT_PREFIX }: DataCacheStoreOptions = {}
 ) => {
 	const state = cacheState();
-	state.store = blob ? { blob, prefix } : undefined;
+	// Every store call is recorded (absolute_data_cache).
+	state.store = blob
+		? { blob: watchAbsoluteCalls('data_cache', blob), prefix }
+		: undefined;
 	state.tagIds.clear();
 };

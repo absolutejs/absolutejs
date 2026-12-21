@@ -21,6 +21,11 @@ import {
 	writeToCache
 } from '../utils/imageProcessing';
 import { validateSafePath } from '../utils/validateSafePath';
+import {
+	recordAbsoluteFailure,
+	recordAbsoluteProblem,
+	recordAbsoluteSuccess
+} from '../health/log';
 
 /** Default cache TTL in seconds */
 const DEFAULT_CACHE_TTL_SECONDS = 60;
@@ -44,6 +49,8 @@ const MAX_REMOTE_REDIRECTS = 3;
 const DEFAULT_MAXIMUM_CACHE_SIZE = 512 * 1024 * 1024;
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+/* A remote image host answering 5xx is down; a 4xx is the link itself. */
+const HTTP_SERVER_ERROR = 500;
 
 const PATH_SEPARATOR_PATTERN = /[\\/]/;
 
@@ -191,6 +198,10 @@ const fetchRemoteImage = async (
 	}
 
 	if (!response.ok) {
+		// A remote host erroring is its outage; a 4xx is the app's own link.
+		if (response.status >= HTTP_SERVER_ERROR)
+			recordAbsoluteProblem('images', 'remote', 'down');
+
 		return {
 			error: new Response(
 				`Failed to fetch remote image: ${response.status}`,
@@ -205,6 +216,8 @@ const fetchRemoteImage = async (
 			error: new Response('Remote image is too large', { status: 502 })
 		};
 	}
+
+	recordAbsoluteSuccess('images', 'remote');
 
 	return {
 		buffer,
@@ -501,6 +514,8 @@ export const imageOptimizer = (
 			({ upstreamEtag } = source);
 			cacheable = !('cacheable' in source) || source.cacheable === true;
 		} catch (err) {
+			if (isRemote) recordAbsoluteFailure('images', 'remote', err);
+
 			return new Response(
 				`Failed to load image: ${err instanceof Error ? err.message : 'unknown error'}`,
 				{ status: 500 }
@@ -525,7 +540,9 @@ export const imageOptimizer = (
 				quality,
 				format
 			);
-		} catch {
+			recordAbsoluteSuccess('images', 'optimize');
+		} catch (error) {
+			recordAbsoluteFailure('images', 'optimize', error);
 			// Graceful degradation: serve the original — under its own type,
 			// not the negotiated one, or the browser gets (say) webp bytes
 			// labelled image/jpeg and shows a broken image.

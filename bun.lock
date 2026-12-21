@@ -39,6 +39,7 @@
         "@absolutejs/changelog": "^0.10.5",
         "@absolutejs/devices-expo": "0.0.13",
         "@absolutejs/dispatch": "0.9.5",
+        "@absolutejs/health": "0.7.0",
         "@absolutejs/manifest": "0.10.0",
         "@absolutejs/scoped-state": "0.3.2",
         "@absolutejs/sync": "4.0.0",
@@ -133,6 +134,7 @@
       },
       "peerDependencies": {
         "@absolutejs/devices-expo": "0.0.13",
+        "@absolutejs/health": ">=0.6.0 <0.8.0",
         "@absolutejs/sync": ">=3.0.0 <5",
         "@angular/animations": "^21.0.0",
         "@angular/common": "^21.0.0",
@@ -176,6 +178,7 @@
       },
       "optionalPeers": [
         "@absolutejs/devices-expo",
+        "@absolutejs/health",
         "@absolutejs/sync",
         "@angular/animations",
         "@angular/common",
@@ -476,6 +479,8 @@
     "@absolutejs/fixture-vue-package-picker": ["@absolutejs/fixture-vue-package-picker@workspace:tests/fixtures/_packages/vue-package-picker"],
 
     "@absolutejs/handoff": ["@absolutejs/handoff@0.1.2", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-Gp6/JAqKQbKESDm/3QLDh9t7QPbllz7u/vgmXrIR3WrPFAlAGOyjOwFLtRlR2xpFiqYv9tODi1NcJENsFoWK1Q=="],
+
+    "@absolutejs/health": ["@absolutejs/health@0.7.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "elysia": "^2.0.0-rc.0" }, "optionalPeers": ["elysia"] }, "sha512-YwVdvUzld3Yy/pSi0T82/iroqI4n+JIQMqy6LqGJSSyoXIvpJYO0WFZ+MJtJLRzfpLXwDmwi3Bcoh5gQLk7YnQ=="],
 
     "@absolutejs/http": ["@absolutejs/http@0.1.0", "", {}, "sha512-VcKycw0B66twf9F75b/aRG4pONkOEUyfglgHuqsVcavC0pItvnLCTY4TXGrTnQWdFGgaMFaa/P+CYbuSgY7hWw=="],
 
