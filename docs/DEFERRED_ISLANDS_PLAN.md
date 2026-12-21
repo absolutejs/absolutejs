@@ -6,8 +6,10 @@ pages rendered per request, fetching while the page parses on pages
 rendered for everybody, and the endpoint with its hardening. PR 2
 (beta.571): Svelte, Vue and Angular host pages, which always fetch. PR 5
 (beta.574): soft navigation, verified on every host page. PR 6
-(beta.575): a Vue island's `useServerData` results travel with it. Later
-PRs: riding on edge mode's holes request; slots in a deferred island.
+(beta.575): a Vue island's `useServerData` results travel with it. PR 7
+(beta.577): slots in a deferred island on React and HTML pages. Later
+PRs: slots on Svelte, Vue and Angular pages; riding on edge mode's holes
+request.
 
 Parity plan row 3.28.
 
@@ -187,6 +189,24 @@ Hardening:
   per client, which an app's own rule for it replaces.
 - `cache-control: private, no-store` and `nosniff`.
 
+## Slots
+
+A deferred island takes slots on React pages (`slots={{ … }}`) and HTML
+pages (`<absolute-slot name>` children; the rest of the element is the
+fallback). Slot content is the page's, rendered by the page's framework,
+so a React page's context reaches it, as for any island
+(docs/ISLAND_SLOTS_PLAN.md):
+
+- Streamed into a React page: the content follows the island inside the
+  Suspense content, with the script that moves it into the island's
+  slots as the browser parses it.
+- Fetched: the content waits inside the placeholder after the fallback,
+  one wrapper per slot, and the placeholder carries
+  `data-absolute-slot-key`. The loader hides it while the island loads;
+  once the island is in place it gives the island's marker that key and
+  moves the content into its slots, before the runtime hydrates it.
+  Without JavaScript the content is shown where it was written.
+
 ## Vue islands that load data
 
 A deferred island renders after the page's head was sent, so a Vue
@@ -218,8 +238,9 @@ in start and dev modes.
 
 ## Limits
 
-- No slots in a deferred island; every host refuses them with an error. An
-  HTML island cannot be both `defer` and `dynamic`. A deferred island
+- Svelte, Vue and Angular pages refuse slots in a deferred island with an
+  error, for now; React and HTML pages take them. An HTML island cannot
+  be both `defer` and `dynamic`. A deferred island
   inside another island's slot content is not lowered yet (HTML and
   Angular pages).
 - The same Vue island deferred twice on one page with one token shares

@@ -9,9 +9,12 @@ import {
 	type StreamingSlot
 } from '../utils/streamingSlots';
 import {
+	islandSlotChildren,
 	lowerIslandElements,
-	outermostIslandElements
+	outermostIslandElements,
+	withoutIslandSlotChildren
 } from '../core/islandElements';
+import { nextIslandSlotKey } from '../core/islandSlotSources';
 import { dynamicIslandSlot, isDynamicIslandTag } from '../core/dynamicIslands';
 import {
 	DEFERRED_ISLAND_TAG_ATTRIBUTE,
@@ -130,8 +133,9 @@ const lowerStaticIslands = (html: string, registry: IslandRegistryInput) =>
 	});
 
 /* Each `<absolute-island defer>` as a placeholder the browser fills
- * (core/deferredIslands.ts): its content is the fallback, with any island
- * in it lowered like the page's. */
+ * (core/deferredIslands.ts): its `<absolute-slot>` children are its slot
+ * content, waiting in the placeholder for the island, and the rest is the
+ * fallback, with any island in either lowered like the page's. */
 const lowerDeferredIslands = async (
 	html: string,
 	registry: IslandRegistryInput
@@ -147,13 +151,40 @@ const lowerDeferredIslands = async (
 				throw new Error(
 					`A deferred <absolute-island> needs framework and component attributes, and cannot also be dynamic (${element.attributes.trim()}).`
 				);
-			if (/<absolute-slot\b/i.test(element.inner))
-				throw new Error(
-					`A deferred <absolute-island> cannot take <absolute-slot> content yet; its content is its fallback (${element.attributes.trim()}).`
-				);
-			const fallback = await lowerStaticIslands(element.inner, registry);
+			const declared = islandSlotChildren(
+				element.inner,
+				STATIC_ISLAND_TAGS
+			);
+			const [fallback, slots] = await Promise.all([
+				lowerStaticIslands(
+					withoutIslandSlotChildren(
+						element.inner,
+						STATIC_ISLAND_TAGS
+					),
+					registry
+				),
+				Promise.all(
+					Object.entries(declared).map(
+						async ([name, content]) =>
+							[
+								name,
+								await lowerStaticIslands(content, registry)
+							] as const
+					)
+				)
+			]);
 
-			return deferredIslandPlaceholderHtml(island, fallback);
+			return deferredIslandPlaceholderHtml(
+				island,
+				fallback,
+				undefined,
+				slots.length > 0
+					? {
+							html: Object.fromEntries(slots),
+							key: nextIslandSlotKey()
+						}
+					: undefined
+			);
 		})
 	);
 	let result = '';

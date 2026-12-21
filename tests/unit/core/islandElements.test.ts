@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { lowerIslandElements } from '../../../src/core/islandElements';
+import {
+	lowerIslandElements,
+	withoutIslandSlotChildren
+} from '../../../src/core/islandElements';
 
 type LowerOptions = Parameters<typeof lowerIslandElements>[1];
 
@@ -93,5 +96,18 @@ describe('lowering island elements', () => {
 			'<absolute-island><absolute-slot name="x">X</absolute-slot></absolute-island>';
 
 		expect(await lowerIslandElements(source, options)).toBe(source);
+	});
+});
+
+describe('withoutIslandSlotChildren', () => {
+	/* A deferred island's fallback is its content minus its slots; a slot
+	 * inside a nested island belongs to that island and stays. */
+	test('drops the slot children and keeps the rest, nested islands whole', () => {
+		const inner =
+			'<p>wait</p><absolute-slot name="a"><absolute-island component="Inner"><absolute-slot name="inner">I</absolute-slot></absolute-island></absolute-slot><absolute-island component="Inner"><absolute-slot name="inner">kept</absolute-slot></absolute-island>';
+
+		expect(withoutIslandSlotChildren(inner, ['absolute-island'])).toBe(
+			'<p>wait</p><absolute-island component="Inner"><absolute-slot name="inner">kept</absolute-slot></absolute-island>'
+		);
 	});
 });

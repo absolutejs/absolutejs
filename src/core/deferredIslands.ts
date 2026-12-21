@@ -4,6 +4,11 @@ import type {
 } from '../../types/island';
 import { signValue, verifyValue } from '../utils/signingSecret';
 import { serializeIslandAttributes } from './islandMarkupAttributes';
+import {
+	ISLAND_SLOT_SOURCE_ATTRIBUTE,
+	ISLAND_SLOT_SOURCE_NAME_ATTRIBUTE,
+	relocateIslandSlotSources
+} from './islandSlotSources';
 import { deferredIslandKey } from './deferredIslandKey';
 import { isPageCapture } from './prerenderCapture';
 import { getCurrentAbsoluteRequest } from './requestContext';
@@ -28,7 +33,16 @@ import { getCurrentAbsoluteRequest } from './requestContext';
  * key and props, signed. The endpoint renders only what a token names, so
  * a visitor cannot ask it to render a component with props of their
  * choosing. The props are readable in the token, as they are in any
- * island's `data-props`. */
+ * island's `data-props`.
+ *
+ * Slot content is the page's, rendered by the page's framework. On a
+ * streamed page it follows the island in the Suspense content, as for any
+ * island (core/islandSlotSources.ts). In a placeholder the browser fills
+ * it waits inside the placeholder, one wrapper per slot, after the
+ * fallback: hidden by the loader while the island loads, shown where it
+ * is without JavaScript. The placeholder's `data-absolute-slot-key` pairs
+ * it with the island; once the island is in place the loader gives its
+ * marker that key and moves the content into its slots. */
 
 /* The placeholder is a `<div data-absolute-defer>`, whose value pairs the
  * server's element with the browser render's (React `useId`); one the
@@ -100,17 +114,27 @@ const toIsland = (payload: unknown): RuntimeIslandRenderProps | undefined => {
 	};
 };
 
+/** On a placeholder whose island takes slots: the key its slot sources
+ *  carry, which the loader gives the island's marker once it arrives. */
+export const DEFERRED_ISLAND_SLOT_KEY_ATTRIBUTE = 'data-absolute-slot-key';
+
 /** `defer` on an `<absolute-island>` element: bare, or `defer="…"`. */
 export const DEFERRED_ISLAND_TAG_ATTRIBUTE = /(?:^|\s)defer(?=[\s=/]|$)/i;
 
-/** The inline script that ends a placeholder. */
-export const deferredIslandLoaderScript = () =>
-	`(${loadDeferredIslands.toString()})(document.currentScript);`;
+/** The inline script that ends a placeholder. A placeholder holding slot
+ *  content also gets the function that moves it into the island. */
+export const deferredIslandLoaderScript = (withSlots = false) =>
+	withSlots
+		? `(${loadDeferredIslands.toString()})(document.currentScript,${relocateIslandSlotSources.toString()});`
+		: `(${loadDeferredIslands.toString()})(document.currentScript);`;
 
 /** What ends that placeholder, after its fallback: the loader and the
  *  closing tag. */
-export const deferredIslandPlaceholderEnd = (nonce?: string) =>
-	`<script${nonce ? ` nonce="${nonce}"` : ''}>${deferredIslandLoaderScript()}</script></div>`;
+export const deferredIslandPlaceholderEnd = (
+	nonce?: string,
+	withSlots = false
+) =>
+	`<script${nonce ? ` nonce="${nonce}"` : ''}>${deferredIslandLoaderScript(withSlots)}</script></div>`;
 
 /** A placeholder the browser fills, as HTML, around `fallbackHtml`. HTML
  *  pages get the request's nonce on every inline script
@@ -118,22 +142,52 @@ export const deferredIslandPlaceholderEnd = (nonce?: string) =>
 export const deferredIslandPlaceholderHtml = (
 	island: RuntimeIslandRenderProps,
 	fallbackHtml: string,
-	nonce?: string
-) =>
-	deferredIslandPlaceholderStart(island) +
-	fallbackHtml +
-	deferredIslandPlaceholderEnd(nonce);
+	nonce?: string,
+	slots?: { html: Record<string, string>; key: string }
+) => {
+	const hasSlots = slots !== undefined && Object.keys(slots.html).length > 0;
+
+	return (
+		deferredIslandPlaceholderStart(
+			island,
+			hasSlots ? slots.key : undefined
+		) +
+		fallbackHtml +
+		(hasSlots ? deferredIslandSlotSourcesHtml(slots.key, slots.html) : '') +
+		deferredIslandPlaceholderEnd(nonce, hasSlots)
+	);
+};
 
 /** The opening tag of a placeholder the browser fills. */
 export const deferredIslandPlaceholderStart = (
-	island: RuntimeIslandRenderProps
+	island: RuntimeIslandRenderProps,
+	slotKey?: string
 ) =>
 	`<div ${serializeIslandAttributes({
 		'data-absolute-defer': '',
 		'data-absolute-defer-token': signDeferredIsland(island),
 		'data-component': island.component,
-		'data-framework': island.framework
+		'data-framework': island.framework,
+		...(slotKey === undefined
+			? {}
+			: { [DEFERRED_ISLAND_SLOT_KEY_ATTRIBUTE]: slotKey })
 	})}>`;
+
+/** A placeholder's slot content, as HTML: one wrapper per slot, which the
+ *  loader moves into the island once it arrives. */
+export const deferredIslandSlotSourcesHtml = (
+	key: string,
+	slots: Record<string, string>
+) =>
+	Object.entries(slots)
+		.map(
+			([name, html]) =>
+				`<div ${serializeIslandAttributes({
+					[ISLAND_SLOT_SOURCE_ATTRIBUTE]: key,
+					[ISLAND_SLOT_SOURCE_NAME_ATTRIBUTE]: name
+				})}>${html}</div>`
+		)
+		.join('');
 
 /** Whether the page being rendered is a copy for everybody, where a
  *  deferred island has to be fetched by the browser: the pre-render
@@ -162,10 +216,17 @@ export const isDeferredIslandCapture = (
  *   key). The page reloads once to get fresh tokens; a second stale
  *   answer within the session leaves the fallbacks.
  * - `error`: the island failed to render; the fallback stays. */
-export const loadDeferredIslands = (script: HTMLScriptElement | null) => {
+export const loadDeferredIslands = (
+	script: HTMLScriptElement | null,
+	relocate?: (root: Element, key?: string | null) => void
+) => {
 	const wrapper = script?.parentElement;
 	script?.remove();
 	if (!wrapper) return;
+	/* Slot content waits out of sight while the island loads. */
+	wrapper
+		.querySelectorAll(':scope > [data-absolute-slot-source]')
+		.forEach((source) => source.setAttribute('hidden', ''));
 	const scope: { __absoluteDeferred?: Element[] } & typeof globalThis =
 		globalThis;
 	const pending = scope.__absoluteDeferred;
@@ -214,7 +275,19 @@ export const loadDeferredIslands = (script: HTMLScriptElement | null) => {
 				const target = batch[index];
 				if (!target) return;
 				target.removeAttribute('data-absolute-defer-token');
+				const sources = Array.from(
+					target.querySelectorAll(
+						':scope > [data-absolute-slot-source]'
+					)
+				);
 				target.innerHTML = html;
+				const key = target.getAttribute('data-absolute-slot-key');
+				if (!key || !relocate || sources.length === 0) return;
+				target
+					.querySelector('[data-island="true"]')
+					?.setAttribute('data-absolute-slot-owner', key);
+				target.append(...sources);
+				relocate(target, key);
 			});
 			storage()?.removeItem(guard);
 

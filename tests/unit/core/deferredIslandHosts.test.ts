@@ -105,8 +105,9 @@ describe('a deferred Vue island', () => {
 
 		expect(html).toMatch(/^<div data-absolute-defer="[^"]+"/);
 		expect(html).toContain('<p>Loading…</p>');
-		expect(html).toContain('<script>((script) =>');
-		expect(html).not.toContain('data-island="true"');
+		expect(html).toContain('<script>((script, relocate) =>');
+		// The loader's own source names the attribute, so look before it.
+		expect(html.split('<script>')[0]).not.toContain('data-island="true"');
 		expect(verifyDeferredIsland(tokenOf(html))).toMatchObject({
 			component: 'Greeting',
 			framework: 'react',
