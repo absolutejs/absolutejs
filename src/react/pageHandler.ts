@@ -14,6 +14,7 @@ import { HTML_CONTENT_TYPE } from '../constants';
 import { markPageHydrates } from '../utils/scriptHydrationRef';
 import { requestRenderUrl } from '../utils/requestRenderUrl';
 import { nonceAttr, readCspNonce } from '../utils/cspNonceRef';
+import { currentPageStatus } from '../utils/pageStatusRef';
 import { serializeInitialProps } from '../utils/initialProps';
 import { isProductionRuntime } from '../utils/runtimeMode';
 import { serverOnlyPageHead } from '../core/serverOnlyPageHmr';
@@ -54,6 +55,9 @@ import { reportServerError } from '../core/errorReporter';
 import { ABS_RENDER_ATTRS, withRenderSpan } from '../core/renderTracing';
 import type { RenderSpan } from '../../types/tracing';
 import { extractRegionHtml } from '../core/hydrateRegion';
+
+// nginx's status for a request whose client went away before the answer.
+const CLIENT_CLOSED_REQUEST = 499;
 
 type ReactPageRenderOptions = StreamingSlotEnhancerOptions &
 	PageSsrOption & {
@@ -341,6 +345,8 @@ const renderReactPageRequest = async <
 					// A 404 or redirect: answered by the catch below when it
 					// came before the first byte (core/pageSignal.ts).
 					if (pageSignalOf(error)) return;
+					// The visitor left: nobody reads the page or its error.
+					if (request?.signal.aborted) return;
 					console.error('[SSR] React streaming error:', error);
 					/* `stream`, not `page`: the first byte is already sent,
 					 * so the visitor has a partial page and the status code
@@ -386,8 +392,14 @@ const renderReactPageRequest = async <
 			 * are committed, and buffering changes nothing about that except
 			 * when the user sees the part that worked. */
 
+			/* The shell is ready, so a router in data mode has run its
+			 * loaders and noted a status its matched route's error asks
+			 * for (react/router/dataRouter.ts). */
+			const status = currentPageStatus();
+
 			return new Response(htmlStream, {
-				headers: streamingPageHeaders()
+				headers: streamingPageHeaders(),
+				...(status === undefined ? {} : { status })
 			});
 		};
 
@@ -406,6 +418,12 @@ const renderReactPageRequest = async <
 		// A 404 or redirect the page threw while it rendered (core/pageSignal.ts).
 		const signalled = answerPageSignal(error);
 		if (signalled) return signalled;
+		/* The visitor left before the shell was ready (a prefetch the
+		 * browser cancelled, say), which aborts what was waiting on the
+		 * request, a data router's loaders included. Nobody reads the
+		 * answer, and it is not a server error. */
+		if (request?.signal.aborted)
+			return new Response(null, { status: CLIENT_CLOSED_REQUEST });
 		console.error('[SSR] React render error:', error);
 		reportServerError({ error, framework: 'react', kind: 'page' });
 
