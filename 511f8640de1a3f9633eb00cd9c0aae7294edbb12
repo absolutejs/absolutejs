@@ -1,0 +1,16 @@
+{
+  "bun": "1.4.2",
+  "command": [
+    "bash",
+    "-c",
+    "set -eo pipefail\nulimit -c 0\nexport TELEMETRY_OFF=1 NODE_OPTIONS=--max-old-space-size=3200 BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 FORCE_COLOR=0\nbun install --frozen-lockfile\nbash .github/scripts/link-self.sh\n(\n export PATH=$HOME/.bvm/versions/1.4.4:$PATH\n bun run format:check\n bun run lint\n bun run build\n bun run test:unit\n bun run verify:client-bundle\n bun run typecheck\n for dir in next migrate react mobile; do\n    bun run scripts/shardedTests.ts tests/integration/$dir\n done\n bun run test:packed-compile\n npm pack --dry-run --json >/dev/null\n)\nbun run check:package\ntest -z \"$(git status --porcelain)\"\necho \"Local checks passed.\""
+  ],
+  "contractVersion": 1,
+  "createdAt": "2026-12-21T19:02:35.525Z",
+  "sourceTree": "ea44cfbf2f8b333874e03a3e16cc08178bea655c",
+  "attestation": {
+    "algorithm": "ed25519",
+    "keyId": "2d563b45c0c637e374f8316030014dffca46f48991751e0affbef7873caed4cc",
+    "signature": "+0sARrduMJuc+otvBBpXp1uEAt0FT4QKMjQ6lXFkfPqpee64a4aIFnFX3YDlyctJyEBBwQqDFQDFr0HRUhW9DA=="
+  }
+}
