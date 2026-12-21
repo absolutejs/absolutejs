@@ -170,15 +170,35 @@ export const servePartialPrerender = async (
 	const tail = tailStart < 0 ? '' : html.slice(tailStart);
 	const encoder = new TextEncoder();
 	const { request } = input;
-	const body = new ReadableStream<Uint8Array>({
-		start: (controller) =>
-			runWithAbsoluteRequest(request, async () => {
+	let cancelled = false;
+	const body = new ReadableStream<Uint8Array>(
+		{
+			cancel() {
+				cancelled = true;
+			},
+			pull: (controller) =>
+				runWithAbsoluteRequest(request, async () => {
+					// Give the server a turn to flush the shell before synchronous
+					// framework initialization can block the first byte.
+					await Bun.sleep(1);
+					if (cancelled) return;
+					if (request.signal.aborted) {
+						controller.close();
+
+						return;
+					}
+					await streamHoles(input, controller);
+					controller.enqueue(encoder.encode(tail));
+					controller.close();
+				}).catch((error: unknown) => controller.error(error)),
+			start(controller) {
 				controller.enqueue(encoder.encode(head));
-				await streamHoles(input, controller);
-				controller.enqueue(encoder.encode(tail));
-				controller.close();
-			}).catch((error: unknown) => controller.error(error))
-	});
+			}
+		},
+		// Wait for the downstream reader (including compression) to request
+		// the next chunk before starting dynamic work.
+		{ highWaterMark: 0 }
+	);
 	headers.set('content-type', 'text/html; charset=utf-8');
 	// The holes are per request: shared caches must not store the document.
 	headers.set('cache-control', 'private, no-cache');
