@@ -18,6 +18,7 @@ export type AngularDeps = {
 	 *  `provideClientHydration` on both the server and the client. */
 	withEventReplay: typeof import('@angular/platform-browser').withEventReplay;
 	withIncrementalHydration: typeof import('@angular/platform-browser').withIncrementalHydration;
+	withI18nSupport: typeof import('@angular/platform-browser').withI18nSupport;
 	provideServerRendering: typeof import('@angular/platform-server').provideServerRendering;
 	CSP_NONCE: typeof import('@angular/core').CSP_NONCE;
 	provideZoneChangeDetection: typeof import('@angular/core').provideZoneChangeDetection;

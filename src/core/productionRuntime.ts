@@ -104,8 +104,12 @@ export type ProductionRuntimeConfig = Pick<
 	(typeof RUNTIME_KEYS)[number]
 > & {
 	// Only the serializable part of `angular`: the server must load
-	// zone.js before listening. `providers` is baked into page bundles.
-	angular?: Pick<NonNullable<BuildConfig['angular']>, 'changeDetection'>;
+	// zone.js before listening, and translate pages by locale.
+	// `providers` is baked into page bundles.
+	angular?: Pick<
+		NonNullable<BuildConfig['angular']>,
+		'changeDetection' | 'localize'
+	>;
 };
 
 type ProductionRuntimeFile = {
@@ -121,8 +125,14 @@ export const productionRuntimeConfigOf = (config: BuildConfig) => {
 	// A secret is not written into build output; the server takes it
 	// from its environment (staticRuntimeOptions.ts).
 	if (config.static) picked.static = withoutRevalidateToken(config.static);
-	if (config.angular?.changeDetection)
-		picked.angular = { changeDetection: config.angular.changeDetection };
+	// zone.js loads before the server listens, and the server picks each
+	// request's translated page copy by locale.
+	const { changeDetection, localize } = config.angular ?? {};
+	if (changeDetection || localize)
+		picked.angular = {
+			...(changeDetection ? { changeDetection } : {}),
+			...(localize ? { localize } : {})
+		};
 
 	// Through JSON on the way out, so what is written is exactly what is read.
 	const runtime: ProductionRuntimeConfig = JSON.parse(JSON.stringify(picked));

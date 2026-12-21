@@ -168,6 +168,9 @@ const SERVER_ENTRY_POINTS = [
 	'src/testing/index.ts',
 	'src/angular/index.ts',
 	'src/angular/browser.ts',
+	// Published as `@absolutejs/absolute/angular/localize`: what a page's
+	// generated index imports when `angular.localize` is on.
+	'src/angular/localizeBrowser.ts',
 	'src/angular/server.ts',
 	'src/i18n/index.ts',
 	'src/islands/browser.ts',
@@ -259,6 +262,8 @@ const EXTERNALS = [
 	'@angular/compiler',
 	'@angular/core',
 	'@angular/common',
+	'@angular/localize',
+	'@angular/localize/*',
 	'@angular/platform-browser',
 	'@angular/platform-server',
 	'@angular/ssr',

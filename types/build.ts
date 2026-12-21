@@ -87,6 +87,31 @@ export type BuildOptions = {
 	};
 };
 
+/** `angular.localize`: Angular's own i18n (`i18n` attributes in templates,
+ *  `$localize` in code), translated for each request's locale.
+ *
+ *  The server renders each page from a copy whose text is translated at
+ *  build time, one copy per locale, so a request costs no lookups. The
+ *  browser loads the same bundle for every locale and receives the
+ *  translations of the messages that page uses.
+ *
+ *  The request's locale is the one the i18n plugin picks (`i18nPlugin`);
+ *  without it every request renders in `sourceLocale`. */
+export type AngularLocalizeConfig = {
+	/** The locale the templates are written in. Defaults to the `i18n`
+	 *  key's `defaultLocale`, else `'en-US'`. A request in this locale, or
+	 *  in one with no translations, renders the source text. */
+	sourceLocale?: string;
+	/** One translation file per locale, from the project's root: XLIFF 1.2
+	 *  or 2.0, XMB/XTB, JSON or ARB, as Angular's own tools read them.
+	 *  The keys are the locale codes the i18n plugin gives requests. */
+	translations: Record<string, string>;
+	/** A message the locale's file does not translate: `'warning'` (the
+	 *  default) logs how many there are and renders the source text,
+	 *  `'error'` fails the build, `'ignore'` says nothing. */
+	missingTranslation?: 'error' | 'ignore' | 'warning';
+};
+
 export type DevPageFramework = 'angular' | 'ember' | 'react' | 'svelte' | 'vue';
 
 /** One page entry discovered by the build's entry scan. Returned from dev
@@ -746,6 +771,11 @@ export type BaseBuildConfig = {
 		/** How the router the build wires up for a page that exports
 		 *  `routes` behaves. */
 		router?: AngularRouterConfig;
+		/** Translates the text Angular's `i18n` attributes and `$localize`
+		 *  mark, per request, from one build. See `AngularLocalizeConfig`.
+		 *  Needs `@angular/localize` installed in the project. Off by
+		 *  default. */
+		localize?: AngularLocalizeConfig;
 		providers?: ReadonlyArray<
 			| import('@angular/core').Provider
 			| import('@angular/core').EnvironmentProviders

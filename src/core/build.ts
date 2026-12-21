@@ -184,6 +184,11 @@ import {
 	createReactCompilerPlugin
 } from '../build/reactCompiler';
 import { setAngularChangeDetection } from '../angular/zoneRuntime';
+import {
+	configureAngularLocalize,
+	isAngularLocalizeEnabled,
+	localizeAngularServerOutputs
+} from '../angular/localize';
 import { createBunStringRawUnicodePlugin } from '../build/bunStringRawUnicodePlugin';
 import { createNextPackagesPlugin } from '../build/nextPackagesPlugin';
 import { createReactShimAliasPlugin } from '../build/reactShimAliasPlugin';
@@ -1544,6 +1549,13 @@ const buildUnlocked = async ({
 	// Angular zone.js mode (opt-in): read by compileAngular for the
 	// generated client indexes and async downleveling.
 	setAngularChangeDetection(angular?.changeDetection);
+	// Angular's `i18n` and `$localize`, translated per request: read by
+	// the vendor build, the generated indexes and the server pass below.
+	configureAngularLocalize(
+		angular?.localize,
+		projectRoot,
+		i18n?.defaultLocale
+	);
 	const emberDir =
 		emberDirectory && validateSafePath(emberDirectory, projectRoot);
 	const islandBootstrapPath =
@@ -3918,6 +3930,18 @@ const buildUnlocked = async ({
 		);
 	}
 
+	// `angular.localize`: a translated copy of each server module that
+	// uses `$localize`, per locale, beside it (angular/localize.ts). Dev
+	// writes them when a locale first asks.
+	const localizedServerPaths =
+		!hmr && serverResult?.success && isAngularLocalizeEnabled()
+			? await tracePhase('postprocess/angular-localize', () =>
+					localizeAngularServerOutputs(
+						serverOutputs.map((artifact) => artifact.path)
+					)
+				)
+			: [];
+
 	// §3.4 SSR Angular core multi-instance guardrail.
 	// `NG0203` — and all the "two `currentInjector` globals" weirdness
 	// it implies — happens when the SSR runtime ends up with more
@@ -4378,6 +4402,7 @@ const buildUnlocked = async ({
 				buildPath,
 				[
 					...serverOutputs.map((a) => a.path),
+					...localizedServerPaths,
 					...reactClientOutputs.map((a) => a.path),
 					...nonReactClientOutputs.map((a) => a.path),
 					...islandClientOutputs.map((a) => a.path),
@@ -4561,6 +4586,7 @@ const buildUnlocked = async ({
 		JSON.stringify(
 			[
 				...serverOutputs.map((artifact) => artifact.path),
+				...localizedServerPaths,
 				...emberServerPaths
 			]
 				.map((path) => relative(buildPath, path).split(sep).join('/'))

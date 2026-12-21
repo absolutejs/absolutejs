@@ -939,6 +939,17 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 	// For whatever routes by locale to compare itself with, and read
 	// (i18nRoutingRef.ts).
 	setI18nRouting(config.i18n);
+	// Which translated copy of an Angular page each request renders.
+	if (config.angular?.localize) {
+		const { configureAngularLocalize, installServerLocalize } =
+			await import('../angular/localize');
+		configureAngularLocalize(
+			config.angular.localize,
+			process.cwd(),
+			config.i18n?.defaultLocale
+		);
+		await installServerLocalize();
+	}
 	setCompression(config.compression);
 	// The base path the browser reaches the app under: the environment's,
 	// else the config's (read everywhere through getBasePath()).
