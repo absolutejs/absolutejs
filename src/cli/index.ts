@@ -331,7 +331,11 @@ if (command === 'dev') {
 } else if (command === 'i18n') {
 	sendTelemetryEvent('cli:command', { command });
 	const [subcommand, ...rest] = args;
-	if (subcommand === 'extract') {
+	if (subcommand === 'extract' && rest.includes('--angular')) {
+		const { i18nExtractAngular } =
+			await import('./scripts/i18nExtractAngular');
+		await i18nExtractAngular(rest);
+	} else if (subcommand === 'extract') {
 		const { i18nExtract } = await import('./scripts/i18nExtract');
 		await i18nExtract(rest);
 	} else if (subcommand === 'check') {
@@ -339,7 +343,7 @@ if (command === 'dev') {
 		await i18nCheck(rest);
 	} else {
 		console.error(
-			'Usage: absolute i18n check [default-catalog] [locale-catalog…] [--unused] [--json]\n       absolute i18n extract [default-catalog] [locale-catalog…] [--write] [--json]'
+			'Usage: absolute i18n check [default-catalog] [locale-catalog…] [--unused] [--json]\n       absolute i18n extract [default-catalog] [locale-catalog…] [--write] [--json]\n       absolute i18n extract --angular [--format xlf|xlf2|xmb|json|arb] [--out <file>] [--json]'
 		);
 		process.exit(1);
 	}
