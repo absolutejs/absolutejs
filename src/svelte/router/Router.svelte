@@ -20,6 +20,8 @@
 
 	export type RouterRegistry = {
 		basepath: string;
+		// 0 for the outermost router, one more for each router inside it.
+		depth: number;
 		mode: import('../../../types/svelteRouter').RouterMode;
 		register: (id: string, entry: RouteEntry) => void;
 		deregister: (id: string) => void;
@@ -37,6 +39,7 @@
 	import type {
 		RouteGuard,
 		RouterMode,
+		RouterScrollBehavior,
 		SvelteRouterSsrState
 	} from '../../../types/svelteRouter';
 	import { type GuardEntry, runGuardChain } from './guards';
@@ -76,6 +79,12 @@
 		 *  redirect becomes a 302. Return `false` to cancel, a URL or
 		 *  `redirect(...)` to redirect, nothing to allow. */
 		guard?: RouteGuard;
+		/** Where the window scrolls after a navigation this router answers
+		 *  for: called with `{ from, to, type, savedPosition }`, it returns
+		 *  a position `{ x, y }`, `{ selector }`, `false` to leave the
+		 *  scroll alone, or nothing for the default. The innermost mounted
+		 *  router with one that matches the address decides. Browser only. */
+		scrollBehavior?: RouterScrollBehavior;
 		children?: Snippet;
 	};
 
@@ -84,6 +93,7 @@
 		basepath = '',
 		mode = 'history',
 		guard,
+		scrollBehavior,
 		children
 	}: RouterProps = $props();
 
@@ -162,6 +172,7 @@
 	// `$state(routes)` and `page.url` reads inside `computeWinner`.
 	const registry: RouterRegistry = {
 		basepath: stackedBasepath,
+		depth: parent ? parent.depth + 1 : 0,
 		deregister: (id) => {
 			routes.delete(id);
 		},
@@ -268,7 +279,13 @@
 	}
 
 	onMount(() => {
-		const handle = { guardsFor, matches, preload };
+		const handle = {
+			depth: registry.depth,
+			guardsFor,
+			matches,
+			preload,
+			scrollBehavior: () => scrollBehavior
+		};
 		const unregister = registerRouter(handle);
 		if (awaitingNavigation) {
 			void runLateGuards(handle, awaitingNavigation).then((allowed) => {

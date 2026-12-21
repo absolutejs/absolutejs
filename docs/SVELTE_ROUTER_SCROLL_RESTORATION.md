@@ -15,6 +15,28 @@ Status: **Shipped.** While a `<Router>` is mounted it manages the scroll positio
 
 Focus: unless `keepFocus` is set, a navigation blurs the active element, as before.
 
+## Choosing the position: `scrollBehavior`
+
+A `<Router scrollBehavior>` decides where the window goes after a navigation it answers for. It's called after the new route has rendered, with `{ from, to, type, savedPosition }` (`savedPosition` is the position saved for the entry on back/forward), and returns:
+
+| Return | Effect |
+| --- | --- |
+| nothing | the default from the table above |
+| `false` | the scroll position stays where it is |
+| `{ x, y }` | that position |
+| `{ selector }` | the first element matching it, scrolled into view (the top when nothing matches) |
+
+```svelte
+<Router
+	scrollBehavior={({ to, savedPosition }) => {
+		if (savedPosition) return savedPosition;
+		if (to.pathname.startsWith('/docs/')) return { selector: 'article h1' };
+	}}
+>
+```
+
+Any router can have one. The innermost mounted router that has one and matches the address decides; the outermost always counts as matching. A nested router that the navigation itself renders is counted: the function runs after the swap. If its target appears only once a lazy route has loaded, or once a nested router's guards have allowed it, the position is applied again then, unless the visitor has scrolled since.
+
 ## How it works
 
 Every entry the router writes carries bookkeeping next to the application's state:
@@ -36,7 +58,7 @@ history.state = {
 
 - **Hash mode** uses the hash for the route, so there are no `#anchor` targets: navigations scroll to the top, back/forward restores.
 - The router scrolls the window. Scroll positions of inner scroll containers aren't tracked.
-- No per-router `scrollBehavior` callback yet; `noScroll` per navigation is the opt-out.
+- `noScroll` on one navigation always wins over a router's `scrollBehavior`.
 
 ## Tests
 

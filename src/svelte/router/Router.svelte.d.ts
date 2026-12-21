@@ -2,7 +2,8 @@ import { SvelteComponent, type Snippet } from 'svelte';
 import type {
 	LazyRouteLoader,
 	RouteGuard,
-	RouterMode
+	RouterMode,
+	RouterScrollBehavior
 } from '../../../types/svelteRouter';
 import type { compilePattern } from './matchPath';
 
@@ -24,6 +25,7 @@ type ActiveMatch = {
 
 export type RouterRegistry = {
 	basepath: string;
+	depth: number;
 	mode: RouterMode;
 	register: (id: string, entry: RouteEntry) => void;
 	deregister: (id: string) => void;
@@ -39,6 +41,11 @@ type RouterProps = {
 	 *  outermost router: every navigation), and during the server render,
 	 *  where a redirect becomes a 302. */
 	guard?: RouteGuard;
+	/** Where the window scrolls after a navigation this router answers
+	 *  for: a position `{ x, y }`, `{ selector }`, `false` to leave it, or
+	 *  nothing for the default. The innermost mounted router with one that
+	 *  matches the address decides. */
+	scrollBehavior?: RouterScrollBehavior;
 	children?: Snippet;
 };
 

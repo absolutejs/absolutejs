@@ -47,10 +47,20 @@ const ROUTER_PAGE = `<script lang="ts">
 	// Written as an ordinary route page: the build makes it load lazily.
 	import LazyPanel from '../components/LazyPanel.svelte';
 	import FramedPanel from '../components/FramedPanel.svelte';
-	import { beforeNavigate, goto, redirect } from '@absolutejs/absolute/svelte/router';
+	import { beforeNavigate, cachedGuard, goto, redirect } from '@absolutejs/absolute/svelte/router';
 
 	let { url }: { url?: string } = $props();
 	const sections = Array.from({ length: ${SECTION_COUNT} }, (_, index) => index + 1);
+
+	// Made once, in the page's script: a guard written inline in the markup
+	// would be a new wrapper, with an empty cache, every time it rendered.
+	const countedGuard = cachedGuard(() => {
+		Reflect.set(window, '__guardRuns', (Number(Reflect.get(window, '__guardRuns')) || 0) + 1);
+	});
+	const adminScroll = ({ to }: { to: URL }) => {
+		if (to.pathname === '/app/admin/report') return { selector: '#report-anchor' };
+		if (to.pathname === '/app/admin/stay') return false;
+	};
 
 	beforeNavigate(({ type }) => {
 		if (type === 'popstate' && Reflect.get(window, '__blockBack') === true) {
@@ -76,6 +86,9 @@ const ROUTER_PAGE = `<script lang="ts">
 		<Link to="/app/admin" id="admin-link" prefetch="none">Admin</Link>
 		<Link to="/app/admin/vault" id="vault-link" prefetch="none">Vault</Link>
 		<Link to="/app/admin/locked" id="locked-link" prefetch="none">Locked</Link>
+		<Link to="/app/admin/report" id="report-link" prefetch="none">Report</Link>
+		<Link to="/app/admin/stay" id="stay-link" prefetch="none">Stay</Link>
+		<Link to="/app/admin/counted" id="counted-link" prefetch="none">Counted</Link>
 	</nav>
 	<main>
 		<Route path="/app">
@@ -118,15 +131,30 @@ const ROUTER_PAGE = `<script lang="ts">
 		     its routes' guards run once it mounts. -->
 		<Route path="/app/admin/*">
 			{#snippet content()}
-				<Router basepath="/app/admin">
+				<Router basepath="/app/admin" scrollBehavior={adminScroll}>
 					<Route path="/">
-						{#snippet content()}<h1 id="admin-home">Admin</h1>{/snippet}
+						<!-- Tall, so landing at the top is the router's doing. -->
+						{#snippet content()}<h1 id="admin-home">Admin</h1><div style="height: 3000px">tall admin</div>{/snippet}
 					</Route>
 					<Route path="/vault" guard={() => redirect('/app/login')}>
 						{#snippet content()}<h1 id="vault">Vault</h1>{/snippet}
 					</Route>
 					<Route path="/locked" guard={() => false}>
 						{#snippet content()}<h1 id="locked">Locked</h1>{/snippet}
+					</Route>
+					<Route path="/report">
+						{#snippet content()}
+							<h1 id="report">Report</h1>
+							<div style="height: 2000px">above</div>
+							<h2 id="report-anchor">Anchor</h2>
+							<div style="height: 2000px">below</div>
+						{/snippet}
+					</Route>
+					<Route path="/stay">
+						{#snippet content()}<h1 id="stay">Stay</h1><div style="height: 3000px">tall stay</div>{/snippet}
+					</Route>
+					<Route path="/counted" guard={countedGuard}>
+						{#snippet content()}<h1 id="counted">Counted</h1>{/snippet}
 					</Route>
 				</Router>
 			{/snippet}
@@ -240,19 +268,33 @@ const withPage = async (
 	run: (page: Page, scripts: string[]) => Promise<void>
 ) => {
 	const scripts: string[] = [];
+	const messages: string[] = [];
 	const session: BrowserSession = await openPage(`${baseUrl()}${path}`, {
-		waitUntil: 'commit'
+		waitUntil: 'commit',
+		consoleLog: (message) => messages.push(message),
+		onPage: (page) => {
+			page.on('pageerror', (error) =>
+				messages.push(`pageerror: ${error.message}`)
+			);
+		}
 	});
 	try {
 		session.page.on('request', (request) => {
 			if (request.resourceType() === 'script')
 				scripts.push(request.url());
 		});
-		await session.page.waitForFunction(
-			() => Reflect.get(window, '__hydrated') === true,
-			undefined,
-			{ timeout: 15_000 }
-		);
+		// On a timeout, fail with what the browser said.
+		await session.page
+			.waitForFunction(
+				() => Reflect.get(window, '__hydrated') === true,
+				undefined,
+				{ timeout: 15_000 }
+			)
+			.catch(() => {
+				throw new Error(
+					`The page never hydrated. Browser messages:\n${messages.join('\n')}`
+				);
+			});
 		await run(session.page, scripts);
 	} finally {
 		await session.close();
@@ -412,6 +454,68 @@ describe('svelte router guards in a nested router mounted by the navigation', ()
 			await page.waitForSelector('#admin-home', { timeout: 10_000 });
 
 			expect(pathnameOf(page)).toBe('/app/admin');
+		});
+	}, 60_000);
+});
+
+describe('svelte router scrollBehavior and cachedGuard', () => {
+	test('a nested router mounted by the navigation scrolls to the selector it returns', async () => {
+		await withPage('/app', async (page) => {
+			await page.click('#report-link');
+			await page.waitForSelector('#report-anchor', { timeout: 10_000 });
+			await page.waitForFunction(
+				() => {
+					const anchor = document.querySelector('#report-anchor');
+
+					return (
+						anchor !== null &&
+						Math.abs(anchor.getBoundingClientRect().top) < 5
+					);
+				},
+				undefined,
+				{ timeout: 10_000 }
+			);
+
+			expect(await scrollY(page)).toBeGreaterThan(1500);
+		});
+	}, 60_000);
+
+	test('false leaves the scroll position where it was', async () => {
+		await withPage('/app', async (page) => {
+			await page.evaluate(() => window.scrollTo(0, 1200));
+			await page.waitForFunction(() => window.scrollY === 1200);
+			await page.click('#stay-link');
+			await page.waitForSelector('#stay', { timeout: 10_000 });
+			await Bun.sleep(300);
+
+			expect(await scrollY(page)).toBe(1200);
+		});
+	}, 60_000);
+
+	test('without a scrollBehavior answer a navigation still starts at the top', async () => {
+		await withPage('/app', async (page) => {
+			await page.evaluate(() => window.scrollTo(0, 1200));
+			await page.waitForFunction(() => window.scrollY === 1200);
+			await page.click('#admin-link');
+			await page.waitForSelector('#admin-home', { timeout: 10_000 });
+			await page.waitForFunction(() => window.scrollY === 0, undefined, {
+				timeout: 10_000
+			});
+		});
+	}, 60_000);
+
+	test('a cachedGuard decides once for repeat navigations to the same address', async () => {
+		await withPage('/app', async (page) => {
+			await page.click('#counted-link');
+			await page.waitForSelector('#counted', { timeout: 10_000 });
+			await page.click('#home-link');
+			await page.waitForSelector('#home', { timeout: 10_000 });
+			await page.click('#counted-link');
+			await page.waitForSelector('#counted', { timeout: 10_000 });
+
+			expect(
+				await page.evaluate(() => Reflect.get(window, '__guardRuns'))
+			).toBe(1);
 		});
 	}, 60_000);
 });

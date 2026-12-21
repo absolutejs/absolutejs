@@ -139,6 +139,42 @@ export type LazyRouteLoader<
 
 export type ScrollPosition = { x: number; y: number };
 
+/** Options for `cachedGuard`. */
+export type GuardCacheOptions = {
+	/** How long a decision is reused, in milliseconds. Default 60 000. */
+	ttl?: number;
+	/** What a decision is kept under. Default: the target's path and
+	 *  query. Return a constant to share one decision for every address. */
+	key?: (navigation: NavigationContext) => string;
+};
+
+/** What a `<Router scrollBehavior>` is told about a navigation. */
+export type ScrollBehaviorContext = {
+	/** The URL being left. */
+	from: URL;
+	/** The URL being entered. In hash mode `to.pathname` is the routed path. */
+	to: URL;
+	type: NavigationType;
+	/** Back/forward: the position saved for the entry being returned to,
+	 *  if there is one. `undefined` for a new navigation. */
+	savedPosition: ScrollPosition | undefined;
+};
+
+/** Where a `<Router scrollBehavior>` puts the window after a navigation.
+ *
+ *  - nothing / `undefined` — the router's default (top, `#hash` target,
+ *    or the saved position on back/forward).
+ *  - `false` — leave the scroll position as it is.
+ *  - `{ x, y }` — that position.
+ *  - `{ selector }` — the first element matching it, scrolled into view
+ *    (the top when nothing matches). */
+export type ScrollBehaviorResult =
+	undefined | void | false | ScrollPosition | { selector: string };
+
+export type RouterScrollBehavior = (
+	context: ScrollBehaviorContext
+) => ScrollBehaviorResult;
+
 /** Router bookkeeping stored in `history.state`, next to the user's own
  *  state (which `page.state` exposes unchanged). */
 export type RouterHistoryMeta = {

@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"detail": "Two additions to the Svelte router. `cachedGuard(guard, { ttl, key })` wraps a guard so its decision for an address is reused for `ttl` milliseconds (default 60 s) instead of running it before every navigation, in the browser only. Decisions are keyed by path and query unless `key` says otherwise, and a thrown `redirect()` is kept like a returned one. `invalidateGuards()` forgets every kept decision, for sign-in and sign-out. `<Router scrollBehavior>` decides where the window goes after a navigation. It is called after the new route has rendered with `{ from, to, type, savedPosition }`, and returns a position, `{ selector }`, `false` to leave the scroll alone, or nothing for the default. The innermost mounted router that has one and matches the address decides. A target that appears only once a lazy route loads, or once a nested router's guards allow it, is scrolled to then.",
+					"kind": "added",
+					"summary": "Svelte router: `cachedGuard` and `<Router scrollBehavior>`",
+					"symbols": [
+						"RouterRegistry"
+					]
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.20.0-beta.586"
+		},
+		{
+			"changes": [
+				{
 					"detail": "A guarded `<Route>` inside a nested Svelte `<Router>` that wasn't on the page yet was skipped on client navigation: a `<Link>` or `goto()` onto it ran only the guards of the routers already mounted, and the nested router's own guards never ran in the browser (the server still enforced them on a direct request). A nested router that a navigation renders now runs its guard and its matched route's guard as it mounts, with the navigation's `from`, `to` and `type`, and shows none of its routes until they allow it. A redirect navigates on, replacing the entry; a cancel puts back the address the navigation left.",
 					"kind": "fixed",
 					"summary": "Guards of a nested Svelte router run when a navigation mounts it"

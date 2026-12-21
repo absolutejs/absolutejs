@@ -106,16 +106,39 @@ A nested `<Router>` that isn't on the page yet can't answer for a navigation: it
 
 On the server every router, nested ones included, runs its guards before the response, so a direct request is a `302` or `403` as usual.
 
+### Caching a guard's decision
+
+A guard that checks something slow runs before every navigation onto its route. `cachedGuard(guard, { ttl, key })` wraps it so its decision for an address is reused for `ttl` milliseconds (default 60 s):
+
+```svelte
+<script lang="ts">
+	import { cachedGuard, invalidateGuards } from '@absolutejs/absolute/svelte/router';
+
+	// Make it once, in a script: written inline in the markup it would be a
+	// new wrapper, with an empty cache, every time the route rendered.
+	const requireSession = cachedGuard(async () => {
+		if (!(await fetchSession())) return '/login';
+	}, { ttl: 30_000 });
+</script>
+
+<Route path="/account" guard={requireSession}>…</Route>
+```
+
+- Decisions are kept per target path and query. `key: () => 'session'` shares one decision for every address.
+- A redirect thrown with `redirect()` is remembered like a returned one. Any other error is not, so a failed check runs again.
+- Browser only: during the server render the guard always runs, since a kept decision would be shared between visitors.
+- `invalidateGuards()` forgets every kept decision. Call it when what the guards check changes, such as on sign-in or sign-out.
+
 ### Hydration
 
 Make guard logic deterministic for the same input. If the server allows a URL that the browser's guard state would redirect, the server HTML is still what hydrates; the guard only runs again on the next navigation.
 
 ## Not covered
 
-- A `cache` hint for guard results. Cache in your own guard (for example a session lookup once per page load).
 
 ## Tests
 
 - `tests/unit/svelte/router/guards.test.ts` — order, cancel, string / object / thrown `redirect()`, async params, staleness, error propagation.
+- `tests/unit/svelte/router/guardCache.test.ts` — reuse per address, custom keys, `ttl`, `invalidateGuards()`, thrown redirects kept and other errors not, never on the server.
 - `tests/unit/svelte/routerSsr.test.ts` — server outcome → 302 / 403, first decision wins.
 - `tests/integration/build/svelte-router-browser.test.ts` — a direct request to a guarded route is a 302; a `<Link>` click is redirected; a `beforeNavigate` that cancels back keeps the URL and the route; a nested router a `<Link>` mounts redirects or cancels without ever showing the guarded route.

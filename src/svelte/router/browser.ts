@@ -2,6 +2,7 @@
 // their .svelte path; this entry exposes only the runtime API.
 
 export { goto } from './goto';
+export { cachedGuard, invalidateGuards } from './guardCache';
 export { NavigationRedirect, redirect } from './guards';
 export { beforeNavigate, preloadRoute } from './navigation';
 export { page } from './page.svelte';
@@ -10,6 +11,7 @@ export { pushState, replaceState } from './pushState';
 export type {
 	ExtractRouteParams,
 	GotoOptions,
+	GuardCacheOptions,
 	LazyRouteLoader,
 	LazyRouteModule,
 	LinkPrefetchMode,
@@ -20,5 +22,9 @@ export type {
 	PageState,
 	RouteGuard,
 	RouteGuardResult,
-	RouterMode
+	RouterMode,
+	RouterScrollBehavior,
+	ScrollBehaviorContext,
+	ScrollBehaviorResult,
+	ScrollPosition
 } from '../../../types/svelteRouter';
