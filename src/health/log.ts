@@ -1,11 +1,7 @@
 // HEADER
 
 export type AbsoluteHealthSeries =
-	| 'bus'
-	| 'captures'
-	| 'data_cache'
-	| 'images'
-	| 'pages';
+	'bus' | 'captures' | 'data_cache' | 'images' | 'pages';
 
 export type AbsoluteFailureKind =
 	| 'busy'

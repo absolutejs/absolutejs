@@ -255,9 +255,8 @@ describe('nextServerActions', () => {
 		const echo = nextAction<(...args: unknown[]) => Promise<unknown[]>>(
 			'/_next/action/todos/echo'
 		);
-		const { fromWire, toWire } = await import(
-			'../../../src/next/actionValues'
-		);
+		const { fromWire, toWire } =
+			await import('../../../src/next/actionValues');
 		const binaries: (Blob | FormData)[] = [];
 		const wire = toWire(
 			[...rich, new File(['hi'], 'a.txt')],
