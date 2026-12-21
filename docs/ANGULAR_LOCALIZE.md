@@ -54,6 +54,25 @@ The request's locale is chosen in this order:
 2. Its language alone, so `fr-CA` finds `fr`.
 3. The source locale.
 
+## Extracting messages
+
+```bash
+absolute i18n extract --angular
+```
+
+The command writes every message in the app's Angular pages to a translation file, with the ids Angular's compiler gives them, then lists the messages each locale in `translations` doesn't translate yet. Like the catalog extract, the list is a to-do list, not a gate: the command exits 0.
+
+| Flag | Default | |
+| --- | --- | --- |
+| `--format` | `xlf` | `xlf` (XLIFF 1.2), `xlf2` (XLIFF 2.0), `xmb`, `json` or `arb`. |
+| `--out` | `messages.<ext>`, beside the first translation file, else at the project's root | Where to write the file. |
+| `--json` | off | Print the report as JSON: the output path, the message count, and each locale's missing ids. |
+| `--config` | `absolute.config.ts` | The config to read. |
+
+A message's id comes from Angular's compiler, so the command runs a production build first, into `.absolutejs/i18n-extract`, and removes it afterwards. That's the same approach as `ng extract-i18n`. A message in a component that several pages share is written once.
+
+The file has no source locations. Angular's compile step writes no source map, so a location would point into the deleted build instead of the template.
+
 ## How it works
 
 Angular translates each component's text once per process. The first render caches it, and every later render reuses it. A server that looked up translations per request would serve the first request's locale to everyone after it.
@@ -75,4 +94,3 @@ On the server, `$localize` translates by the request's locale. That's safe becau
 
 - **Switching locale reloads the page.** A document can't change locale in place, because Angular keeps each component's text for the life of the document. A navigation to a page in another locale reloads it, and the server renders it in full.
 - **Angular islands** embedded in pages of other frameworks aren't translated yet.
-- **No extraction command yet.** Messages can't yet be extracted into a translation file with an `absolute` command. Angular's own extractor output (`ng extract-i18n`), or a file written by hand, works.

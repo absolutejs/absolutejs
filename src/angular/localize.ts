@@ -318,6 +318,24 @@ const translationsFor = async (state: LocalizeState, locale: string) => {
 	return loading;
 };
 
+/** The configured locales, source first, and the source locale. */
+export const angularLocalizeLocales = () => {
+	const state = readState();
+
+	return state
+		? { locales: state.locales, sourceLocale: state.sourceLocale }
+		: undefined;
+};
+
+/** The message ids `locale`'s translation file translates. */
+export const angularTranslatedIds = async (locale: string) => {
+	const state = readState();
+	if (!state) return new Set<string>();
+	const { translations } = await translationsFor(state, locale);
+
+	return new Set(Object.keys(translations));
+};
+
 /** Where a server module's copy for `locale` goes: beside it, so its
  *  relative imports still resolve. */
 export const localizedModulePath = (modulePath: string, locale: string) =>
