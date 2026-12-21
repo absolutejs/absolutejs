@@ -49,8 +49,21 @@ type ScrollIntent =
 	| { kind: 'hash'; hash: string }
 	| { kind: 'restore'; position: ScrollPosition };
 
+/* The last navigation whose guards ran: where it went, and the routers
+ * that were mounted to answer for it. A nested <Router> that mounts
+ * because that navigation rendered it was not among them, so it runs its
+ * own guards once it mounts (runLateGuards). */
+type GuardedNavigation = {
+	from: URL;
+	guarded: Set<RouterNavigationHandle>;
+	to: URL;
+	token: number;
+	type: NavigationType;
+};
+
 const ALLOW: GuardDecision = { kind: 'allow' };
 const MAX_REDIRECTS = 10;
+let lastGuarded: GuardedNavigation | undefined;
 const routers = new Set<RouterNavigationHandle>();
 const globalGuards = new Set<RouteGuard>();
 let activeMode: RouterMode = 'history';
@@ -243,6 +256,7 @@ const commitNavigation = async (url: URL, options: GotoOptions) => {
 const decide = (url: URL, type: NavigationType, token: number) => {
 	const from = new URL(page.url.href);
 	if (isFragmentOnlyChange(from, url)) return Promise.resolve(ALLOW);
+	lastGuarded = { from, guarded: new Set(routers), to: url, token, type };
 
 	return runGuardChain(
 		collectGuards(url),
@@ -373,7 +387,6 @@ export const enterInitialRoute = async (url: URL) => {
 	if (decision.kind !== 'redirect') return;
 	await navigateWithin(decision.location, { replaceState: true }, 'enter', 1);
 };
-
 /**
  * @internal Router.svelte: a `popstate` landed. `url` is the routable URL
  * of the entry it landed on (hash mode already resolved). Runs the guards;
@@ -412,6 +425,17 @@ export const handleTraversal = async (state: unknown, url: URL) => {
 	await commitTraversal(state, url);
 };
 
+/** @internal Router.svelte: the navigation a nested router that is being
+ *  created now was rendered by, when that navigation ran its guards
+ *  before the router existed — so the router's own guards have not run
+ *  for it. `undefined` on the first render and once the address moves on. */
+export const navigationAwaitingGuards = () => {
+	if (typeof window === 'undefined' || !lastGuarded) return undefined;
+	if (lastGuarded.to.href !== page.url.href) return undefined;
+
+	return lastGuarded;
+};
+
 /** @internal Router.svelte: restore the position saved in the entry the
  *  page loaded on (reload, or back/forward into this document). */
 export const restoreInitialScroll = async (position: ScrollPosition) => {
@@ -419,4 +443,48 @@ export const restoreInitialScroll = async (position: ScrollPosition) => {
 	await whenLazySettled();
 	await nextFrame();
 	scrollToPosition(position);
+};
+
+/** @internal Router.svelte: run the guards of a nested router that
+ *  mounted after `navigation` committed. Resolves `true` when the router
+ *  may show its route. A redirect navigates on, replacing the entry; a
+ *  cancel puts back the address the navigation left, replacing the entry
+ *  (the page has already moved, so it cannot simply not happen). */
+export const runLateGuards = async (
+	handle: RouterNavigationHandle,
+	navigation: GuardedNavigation
+) => {
+	navigation.guarded.add(handle);
+	const isStale = () =>
+		navigation.token !== navigationToken ||
+		page.url.href !== navigation.to.href;
+	const decision = await runGuardChain(
+		handle.guardsFor(navigation.to),
+		{
+			from: navigation.from,
+			request: undefined,
+			to: navigation.to,
+			type: navigation.type
+		},
+		isStale
+	);
+	if (decision.kind === 'allow') return true;
+	if (decision.kind === 'stale') return false;
+	if (decision.kind === 'redirect') {
+		await navigateWithin(
+			decision.location,
+			{ replaceState: true },
+			navigation.type,
+			1
+		);
+
+		return false;
+	}
+	startNavigation();
+	await commitNavigation(navigation.from, {
+		noScroll: true,
+		replaceState: true
+	});
+
+	return false;
 };

@@ -73,6 +73,9 @@ const ROUTER_PAGE = `<script lang="ts">
 		<Link to="/app/lazy" id="lazy-link" prefetch="hover">Lazy</Link>
 		<Link to="/app/slow" id="slow-link" prefetch="none">Slow</Link>
 		<Link to="/app/secret" id="secret-link" prefetch="none">Secret</Link>
+		<Link to="/app/admin" id="admin-link" prefetch="none">Admin</Link>
+		<Link to="/app/admin/vault" id="vault-link" prefetch="none">Vault</Link>
+		<Link to="/app/admin/locked" id="locked-link" prefetch="none">Locked</Link>
 	</nav>
 	<main>
 		<Route path="/app">
@@ -110,6 +113,23 @@ const ROUTER_PAGE = `<script lang="ts">
 		</Route>
 		<Route path="/app/login">
 			{#snippet content()}<h1 id="login">Login</h1>{/snippet}
+		</Route>
+		<!-- A nested router: not mounted until a navigation renders it, so
+		     its routes' guards run once it mounts. -->
+		<Route path="/app/admin/*">
+			{#snippet content()}
+				<Router basepath="/app/admin">
+					<Route path="/">
+						{#snippet content()}<h1 id="admin-home">Admin</h1>{/snippet}
+					</Route>
+					<Route path="/vault" guard={() => redirect('/app/login')}>
+						{#snippet content()}<h1 id="vault">Vault</h1>{/snippet}
+					</Route>
+					<Route path="/locked" guard={() => false}>
+						{#snippet content()}<h1 id="locked">Locked</h1>{/snippet}
+					</Route>
+				</Router>
+			{/snippet}
 		</Route>
 	</main>
 </Router>
@@ -318,6 +338,80 @@ describe('svelte router guards', () => {
 			await page.goBack();
 			await page.waitForSelector('#home', { timeout: 10_000 });
 			expect(pathnameOf(page)).toBe('/app');
+		});
+	}, 60_000);
+});
+
+/* Records whether an element matching `selector` was ever in the document
+ * from now on, so a test can tell "never shown" from "shown, then gone". */
+const watchFor = (page: Page, selector: string) =>
+	page.evaluate((target) => {
+		Reflect.set(window, '__seen', false);
+		new MutationObserver(() => {
+			if (document.querySelector(target))
+				Reflect.set(window, '__seen', true);
+		}).observe(document.body, { childList: true, subtree: true });
+	}, selector);
+
+const wasSeen = (page: Page) =>
+	page.evaluate(() => Reflect.get(window, '__seen') === true);
+
+describe('svelte router guards in a nested router mounted by the navigation', () => {
+	test('the server enforces them on a direct request', async () => {
+		const response = await fetch(`${baseUrl()}/app/admin/vault`, {
+			redirect: 'manual'
+		});
+
+		expect(response.status).toBe(302);
+		expect(response.headers.get('location')).toBe('/app/login');
+	});
+
+	test('a redirect sends a <Link> click on, and the guarded route is never shown', async () => {
+		await withPage('/app', async (page) => {
+			await watchFor(page, '#vault');
+			await page.click('#vault-link');
+			await page.waitForSelector('#login', { timeout: 10_000 });
+
+			expect(pathnameOf(page)).toBe('/app/login');
+			expect(await wasSeen(page)).toBe(false);
+			// The redirect replaced the entry: back returns to the start.
+			await page.goBack();
+			await page.waitForSelector('#home', { timeout: 10_000 });
+			expect(pathnameOf(page)).toBe('/app');
+		});
+	}, 60_000);
+
+	test('a cancel puts the previous address back, and the route is never shown', async () => {
+		await withPage('/app', async (page) => {
+			await watchFor(page, '#locked');
+			const entries = await page.evaluate(() => history.length);
+			await page.click('#locked-link');
+			// The navigation commits (its entry is written) before the nested
+			// router mounts and cancels it; wait for that, or the check
+			// below passes before anything happened.
+			await page.waitForFunction(
+				(before) => history.length > before,
+				entries,
+				{ timeout: 10_000 }
+			);
+			await page.waitForFunction(
+				() =>
+					window.location.pathname === '/app' &&
+					document.querySelector('#home') !== null,
+				undefined,
+				{ timeout: 10_000 }
+			);
+
+			expect(await wasSeen(page)).toBe(false);
+		});
+	}, 60_000);
+
+	test('a route whose guards allow it renders', async () => {
+		await withPage('/app', async (page) => {
+			await page.click('#admin-link');
+			await page.waitForSelector('#admin-home', { timeout: 10_000 });
+
+			expect(pathnameOf(page)).toBe('/app/admin');
 		});
 	}, 60_000);
 });

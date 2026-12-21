@@ -47,8 +47,10 @@
 	import {
 		enterInitialRoute,
 		handleTraversal,
+		navigationAwaitingGuards,
 		registerRouter,
 		restoreInitialScroll,
+		runLateGuards,
 		setRouterMode
 	} from './navigation';
 	import { page, seedPage } from './page.svelte';
@@ -113,6 +115,15 @@
 	const routes = $state(new Map<string, RouteEntry>());
 	let routeCounter = 0;
 
+	/* A nested router rendered by a client navigation did not exist when
+	 * that navigation's guards ran, so its own guards (its `guard`, its
+	 * routes') have not run. It shows no route until they have run, on
+	 * mount, so a guarded route is never seen by a visitor it refuses. */
+	const awaitingNavigation = isOutermost
+		? undefined
+		: navigationAwaitingGuards();
+	let held = $state(awaitingNavigation !== undefined);
+
 	const computeWinnerFor = (pathname: string): ActiveMatch | null => {
 		let bestId: string | null = null;
 		let bestParams: Record<string, string | undefined> | null = null;
@@ -154,7 +165,8 @@
 		deregister: (id) => {
 			routes.delete(id);
 		},
-		getActiveMatch: () => computeWinnerFor(page.url.pathname),
+		getActiveMatch: () =>
+			held ? null : computeWinnerFor(page.url.pathname),
 		mode: stackedMode,
 		nextRouteId: () => `r${routeCounter++}`,
 		register: (id, entry) => {
@@ -256,7 +268,13 @@
 	}
 
 	onMount(() => {
-		const unregister = registerRouter({ guardsFor, matches, preload });
+		const handle = { guardsFor, matches, preload };
+		const unregister = registerRouter(handle);
+		if (awaitingNavigation) {
+			void runLateGuards(handle, awaitingNavigation).then((allowed) => {
+				if (allowed) held = false;
+			});
+		}
 		if (!isOutermost) return unregister;
 
 		const initialEntry = stampInitialEntry();
