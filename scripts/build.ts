@@ -236,6 +236,9 @@ const SERVER_ENTRY_POINTS = [
 ];
 
 const EXTERNALS = [
+	// Its Node loader resolves content_tag_bg.wasm relative to its own file.
+	// Bundling it captures the build machine's directory in the package.
+	'content-tag',
 	// The Angular browser entry re-exports the precompiled components
 	// (src/angular/browser.ts); the package resolves its own subpath.
 	'@absolutejs/absolute/angular/components',
@@ -1447,11 +1450,13 @@ const compileAngularComponentsPartial = async () => {
 			}
 		);
 
+		// Bundle the unchanged helper sources in place. Only Angular's compiler
+		// needs the temporary tree, whose random name leaks into Bun's comments.
 		await Bun.build({
 			define: RUNTIME_NODE_ENV_DEFINE,
 			entrypoints: [
-				resolve(srcDir, 'core', 'streamingSlotRegistry.ts'),
-				resolve(srcDir, 'core', 'streamingSlotRegistrar.ts')
+				resolve('src', 'core', 'streamingSlotRegistry.ts'),
+				resolve('src', 'core', 'streamingSlotRegistrar.ts')
 			],
 			external: ['node:async_hooks'],
 			format: 'esm',
@@ -1469,12 +1474,12 @@ const compileAngularComponentsPartial = async () => {
 		await Bun.build({
 			define: RUNTIME_NODE_ENV_DEFINE,
 			entrypoints: [
-				resolve(srcDir, 'utils', 'csrfTokenRef.ts'),
-				resolve(srcDir, 'utils', 'prefetchRef.ts'),
-				resolve(srcDir, 'utils', 'linkBasePath.ts'),
-				resolve(srcDir, 'utils', 'cspNonceRef.ts'),
-				resolve(srcDir, 'utils', 'scriptAttributes.ts'),
-				resolve(srcDir, 'utils', 'scriptHydrationRef.ts')
+				resolve('src', 'utils', 'csrfTokenRef.ts'),
+				resolve('src', 'utils', 'prefetchRef.ts'),
+				resolve('src', 'utils', 'linkBasePath.ts'),
+				resolve('src', 'utils', 'cspNonceRef.ts'),
+				resolve('src', 'utils', 'scriptAttributes.ts'),
+				resolve('src', 'utils', 'scriptHydrationRef.ts')
 			],
 			format: 'esm',
 			minify: false,
@@ -1484,7 +1489,7 @@ const compileAngularComponentsPartial = async () => {
 		});
 		await Bun.build({
 			define: RUNTIME_NODE_ENV_DEFINE,
-			entrypoints: [resolve(srcDir, 'client', 'scriptLoader.ts')],
+			entrypoints: [resolve('src', 'client', 'scriptLoader.ts')],
 			format: 'esm',
 			minify: false,
 			outdir: resolve(finalDir, 'client'),

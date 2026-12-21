@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import {
 	build as bunBuild,
@@ -434,56 +434,53 @@ export const compileEmberFile = async (
 	const transpiled = transpiler.transformSync(preprocessed);
 
 	const baseName = basename(resolvedEntry).replace(/\.(gjs|gts|ts|js)$/, '');
-	const tmpDir = join(compiledRoot, '_tmp');
 	const serverDir = join(compiledRoot, 'server');
 	const clientDir = join(compiledRoot, 'client');
 	await Promise.all([
-		mkdir(tmpDir, { recursive: true }),
 		mkdir(serverDir, { recursive: true }),
 		mkdir(clientDir, { recursive: true })
 	]);
 
-	// Stage the transpiled page module as a tmp file the harness can
-	// import by path. Absolute path so `import "<...>"` from the harness
-	// resolves regardless of where Bun.build sets its CWD. The bundle
-	// inlines its content, so it doesn't need to live past the build.
-	const tmpPagePath = resolve(join(tmpDir, `${baseName}.module.js`));
-	const tmpHarnessPath = resolve(join(tmpDir, `${baseName}.harness.js`));
-	await Promise.all([
-		write(tmpPagePath, transpiled),
-		write(tmpHarnessPath, generateServerHarness(tmpPagePath))
-	]);
-
-	// Map every staged tmp module back to its original source so the
-	// resolver plugin can translate relative imports correctly. Currently
-	// only the page module gets staged, but the map lets future
-	// preprocessor outputs (e.g. inlined component sources) participate.
-	const stagedSourceMap = new Map<string, string>([
-		[tmpPagePath, resolvedEntry]
-	]);
-
 	const serverPath = join(serverDir, `${baseName}.js`);
-	const buildResult = await bunBuild({
-		entrypoints: [tmpHarnessPath],
-		format: 'esm',
-		minify: false,
-		naming: `${baseName}.js`,
-		outdir: serverDir,
-		plugins: [createEmberServerResolverPlugin(cwd, { stagedSourceMap })],
-		// `target=bun` so Bun.build emits something Node-runnable; the
-		// page handler uses `await import(serverPath)` to load it.
-		target: 'bun',
-		throw: false
-	});
-	if (!buildResult.success) {
-		console.warn(
-			`⚠️ Ember server build for ${baseName} had errors:`,
-			buildResult.logs
-		);
-	}
+	// Pages build concurrently. Each cleanup must own just its own files.
+	const tmpDir = await mkdtemp(join(compiledRoot, '_tmp-'));
+	try {
+		// Stage the transpiled page module as a tmp file the harness can
+		// import by path. Absolute path so `import "<...>"` from the harness
+		// resolves regardless of where Bun.build sets its CWD. The bundle
+		// inlines its content, so it doesn't need to live past the build.
+		const tmpPagePath = resolve(join(tmpDir, `${baseName}.module.js`));
+		const tmpHarnessPath = resolve(join(tmpDir, `${baseName}.harness.js`));
+		await Promise.all([
+			write(tmpPagePath, transpiled),
+			write(tmpHarnessPath, generateServerHarness(tmpPagePath))
+		]);
 
-	// Cleanup tmp staging — keeps the build tree predictable.
-	await rm(tmpDir, { force: true, recursive: true });
+		// Map every staged tmp module back to its original source so the
+		// resolver plugin can translate relative imports correctly. Currently
+		// only the page module gets staged, but the map lets future
+		// preprocessor outputs (e.g. inlined component sources) participate.
+		const stagedSourceMap = new Map<string, string>([
+			[tmpPagePath, resolvedEntry]
+		]);
+
+		await bunBuild({
+			entrypoints: [tmpHarnessPath],
+			format: 'esm',
+			minify: false,
+			naming: `${baseName}.js`,
+			outdir: serverDir,
+			plugins: [
+				createEmberServerResolverPlugin(cwd, { stagedSourceMap })
+			],
+			// `target=bun` so Bun.build emits something Node-runnable; the
+			// page handler uses `await import(serverPath)` to load it.
+			target: 'bun',
+			throw: true
+		});
+	} finally {
+		await rm(tmpDir, { force: true, recursive: true });
+	}
 
 	// Client output is just the transpiled module. Phase 1 doesn't ship
 	// a client bundle pass — once Phase 1.5 wires Ember into core/build.ts,

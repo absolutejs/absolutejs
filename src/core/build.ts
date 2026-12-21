@@ -2944,6 +2944,7 @@ const buildUnlocked = async ({
 	// pages) so the dev server boots with a real, if small, manifest.
 	if (
 		!deferPageEntries &&
+		emberServerPaths.length === 0 &&
 		serverEntryPoints.length === 0 &&
 		reactClientEntryPoints.length === 0 &&
 		nonReactClientEntryPoints.length === 0 &&
