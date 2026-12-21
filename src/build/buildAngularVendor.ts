@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { rm } from 'node:fs/promises';
 import { build as bunBuild, Glob } from 'bun';
 import { createAngularLinkerPlugin } from './angularLinkerPlugin';
+import { resolvePackageImport } from './resolvePackageImport';
 import { generateVendorEntrySource } from './vendorEntrySource';
 
 /** Always-vendored Angular packages.
@@ -269,9 +270,21 @@ const collectTransitiveAngularSpecs = async (
 			shipsPartialDeclarations(spec, content)
 		)
 			angularFound.add(spec);
-		const children = bareImportsOf(content).filter(
-			(child) => !visited.has(child)
-		);
+		// The vendor serves the browser, so follow the module a `browser`
+		// condition picks as well: the main `@absolutejs/absolute/angular`
+		// entry resolves to its server build by default, and only its
+		// browser build imports the precompiled components subpath.
+		const browserPath = resolvePackageImport(spec, ['browser']);
+		const browserContent =
+			browserPath === null ? null : readSource(browserPath);
+		const children = [
+			...new Set([
+				...bareImportsOf(content),
+				...(browserContent === null || browserContent === content
+					? []
+					: bareImportsOf(browserContent))
+			])
+		].filter((child) => !visited.has(child));
 		children.filter(isAngularBrowserSpecifier).forEach((child) => {
 			angularFound.add(child);
 		});

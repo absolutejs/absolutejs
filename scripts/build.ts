@@ -233,6 +233,9 @@ const SERVER_ENTRY_POINTS = [
 ];
 
 const EXTERNALS = [
+	// The Angular browser entry re-exports the precompiled components
+	// (src/angular/browser.ts); the package resolves its own subpath.
+	'@absolutejs/absolute/angular/components',
 	'@absolutejs/compute/*',
 	'@absolutejs/doctor',
 	'react',

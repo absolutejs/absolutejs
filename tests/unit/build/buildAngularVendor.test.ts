@@ -167,4 +167,58 @@ export const used = [Component, HttpClient, toSignal, map, local, renderApplicat
 			process.chdir(previous);
 		}
 	});
+	test('follows the imports of a package entry picked by its browser condition', async () => {
+		// The shape of `@absolutejs/absolute/angular`: its default (server)
+		// entry is self-contained, and only its browser entry imports the
+		// precompiled components subpath, which must still be vendored.
+		const root = await makeTempDir();
+		const write = async (path: string, contents: string) => {
+			await mkdir(join(root, path, '..'), { recursive: true });
+			await writeFile(join(root, path), contents);
+		};
+		const pkg = 'node_modules/dual-entry-lib';
+		await write(
+			`${pkg}/package.json`,
+			JSON.stringify({
+				exports: {
+					'.': { browser: './browser.js', import: './server.js' },
+					'./components': { import: './components/index.js' }
+				},
+				name: 'dual-entry-lib',
+				type: 'module'
+			})
+		);
+		await write(`${pkg}/server.js`, 'export class Thing {}\n');
+		await write(
+			`${pkg}/browser.js`,
+			"export { Thing } from 'dual-entry-lib/components';\n"
+		);
+		await write(
+			`${pkg}/components/index.js`,
+			"export { Thing } from './thing.js';\n"
+		);
+		await write(
+			`${pkg}/components/thing.js`,
+			'import * as i0 from "@angular/core";\nexport class Thing {}\ni0.ɵɵngDeclareComponent({ type: Thing });\n'
+		);
+		await write(
+			'pages/page.ts',
+			"import { Thing } from 'dual-entry-lib';\nexport const used = Thing;\n"
+		);
+		const previous = process.cwd();
+		process.chdir(root);
+		try {
+			const paths = await computeAngularVendorPathsAsync(
+				[join(root, 'pages')],
+				false
+			);
+
+			expect(paths['dual-entry-lib/components']).toBe(
+				'/angular/vendor/dual-entry-lib_components.js'
+			);
+			expect(paths['dual-entry-lib']).toBeUndefined();
+		} finally {
+			process.chdir(previous);
+		}
+	});
 });

@@ -17,4 +17,21 @@ export type AngularI18n = {
 	t(key: string, params?: Record<string, unknown>): string;
 };
 
-export const ABSOLUTE_I18N = new InjectionToken<AngularI18n>('absolutejs.i18n');
+/* One token however many copies of this file a page loads: the main
+ * entry bundles one and `@absolutejs/absolute/angular/components` ships
+ * another, and `provideAbsoluteI18n()` from the first has to reach a `t`
+ * pipe from the second. DI matches tokens by identity, so the first copy
+ * to load makes it and every other copy takes that one. */
+const TOKEN_KEY = Symbol.for('absolutejs.angular.i18nToken');
+
+const created = new InjectionToken<AngularI18n>('absolutejs.i18n');
+// By Angular's own marker, not `instanceof`: the copy that made the token
+// may have been loaded with another copy of Angular (the server's).
+const isToken = (value: unknown): value is typeof created =>
+	typeof value === 'object' &&
+	value !== null &&
+	Reflect.get(value, 'ngMetadataName') === 'InjectionToken';
+const existing: unknown = Reflect.get(globalThis, TOKEN_KEY);
+if (!isToken(existing)) Reflect.set(globalThis, TOKEN_KEY, created);
+
+export const ABSOLUTE_I18N = isToken(existing) ? existing : created;
