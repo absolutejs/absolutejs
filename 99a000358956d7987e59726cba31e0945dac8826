@@ -1,0 +1,31 @@
+{
+  "signed": {
+    "commit": "99a000358956d7987e59726cba31e0945dac8826",
+    "version": "0.20.0-beta.587",
+    "sourceTree": "ff8a42fd846cf91b2b316982a5271e8d0e92284c",
+    "local": "bf8bc9c332290df6dc58a72c23aee22f316bd3a8007899085082b1b9eceabf37",
+    "ci": "d288d8dd94cde7826a5b74759de4ece479ee69a9e190561c6e0d70c91573c114",
+    "npm": "d288d8dd94cde7826a5b74759de4ece479ee69a9e190561c6e0d70c91573c114",
+    "run": "50867146771",
+    "files": 1542,
+    "differentFiles": [
+      "package/dist/angular/components/client/scriptLoader.js",
+      "package/dist/angular/components/core/streamingSlotRegistrar.js",
+      "package/dist/angular/components/core/streamingSlotRegistry.js",
+      "package/dist/angular/components/utils/cspNonceRef.js",
+      "package/dist/angular/components/utils/csrfTokenRef.js",
+      "package/dist/angular/components/utils/linkBasePath.js",
+      "package/dist/angular/components/utils/prefetchRef.js",
+      "package/dist/angular/components/utils/scriptAttributes.js",
+      "package/dist/angular/components/utils/scriptHydrationRef.js",
+      "package/dist/build.js",
+      "package/dist/build.js.map",
+      "package/dist/index.js",
+      "package/dist/index.js.map"
+    ],
+    "scope": "Archive comparison only. CI built independently. Local build signature applies only to the local archive.",
+    "integration": "Local unit, build, package, mobile, next, migrate, react and partial prerender checks. Remaining integration inventory via GitHub Actions run 50863060411 on the same commit."
+  },
+  "signatureOfCompactJson": "9R6Uo4vftxRGiljMWsD09PyIESvTXt0h4jei3k6NTrc6MfcM8aQ61yp8imRPdgqscDVaKzi4KE3+6CADuxZRAQ==",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAHW44SJDKpfOGYzRHluLNHRE8YERDepZVfnOSnsv/v/E=\n-----END PUBLIC KEY-----\n"
+}
