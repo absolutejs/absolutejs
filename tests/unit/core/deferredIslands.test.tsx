@@ -241,14 +241,48 @@ describe('a React <Island defer>', () => {
 		expect(htmlContainsIslands(html)).toBe(true);
 	});
 
-	test('cannot take slots yet', () => {
-		expect(() =>
-			Island({
-				...greeting,
-				defer: true,
-				slots: { footer: <p>footer</p> }
-			})
-		).toThrow('cannot take slots');
+	/* Slot content is the page's: rendered in its tree, it follows the
+	 * island in the Suspense content with the script that moves it in. */
+	test('streams slot content after the island, with the script that moves it', async () => {
+		const html = await runWithAbsoluteRequest(
+			new Request('http://app.test/'),
+			() =>
+				renderPage(
+					<Island
+						{...greeting}
+						defer
+						fallback={<p>Loading…</p>}
+						slots={{ footer: <p>footer</p> }}
+					/>
+				)
+		);
+		const key = /data-absolute-slot-owner="([^"]+)"/.exec(html)?.[1];
+
+		expect(key).toBeDefined();
+		expect(html).toContain(
+			`data-absolute-slot-source="${key}" data-absolute-slot-name="footer"><p>footer</p>`
+		);
+		expect(html).toContain(`})(document,"${key}")`);
+	});
+
+	/* On a page for everybody the island is fetched, so the content waits
+	 * in the placeholder, keyed, for the loader to move. */
+	test('holds slot content in the placeholder on a page rendered for everybody', async () => {
+		const html = await renderPage(
+			<Island
+				{...greeting}
+				defer
+				fallback={<p>Loading…</p>}
+				slots={{ footer: <p>footer</p> }}
+			/>
+		);
+		const key = /data-absolute-slot-key="([^"]+)"/.exec(html)?.[1];
+
+		expect(key).toBeDefined();
+		expect(html).toContain(
+			`<p>Loading…</p><div data-absolute-slot-source="${key}" data-absolute-slot-name="footer"><p>footer</p></div><script>`
+		);
+		expect(html).not.toContain('Hello');
 	});
 });
 
@@ -269,13 +303,21 @@ describe('an <absolute-island defer> on an HTML page', () => {
 		});
 	});
 
-	test('refuses slot content and the dynamic attribute', async () => {
-		await expect(
-			transformStaticPageHtml(
-				'<absolute-island defer framework="react" component="Greeting"><absolute-slot name="a">a</absolute-slot></absolute-island>',
-				{ react: { Greeting } }
-			)
-		).rejects.toThrow('<absolute-slot>');
+	test('holds its slot children as slot content, apart from the fallback', async () => {
+		const html = await transformStaticPageHtml(
+			'<absolute-island defer framework="react" component="Greeting" props=\'{"name":"Ada"}\'><p>Loading…</p><absolute-slot name="a"><b>a</b></absolute-slot></absolute-island>',
+			{ react: { Greeting } }
+		);
+		const key = /data-absolute-slot-key="([^"]+)"/.exec(html)?.[1];
+
+		expect(key).toBeDefined();
+		expect(html).not.toContain('absolute-slot name');
+		expect(html).toContain(
+			`<p>Loading…</p><div data-absolute-slot-source="${key}" data-absolute-slot-name="a"><b>a</b></div><script>`
+		);
+	});
+
+	test('refuses the dynamic attribute', async () => {
 		await expect(
 			transformStaticPageHtml(
 				'<absolute-island defer dynamic id="x" framework="react" component="Greeting"></absolute-island>',
@@ -288,6 +330,9 @@ describe('an <absolute-island defer> on an HTML page', () => {
 describe('the loader', () => {
 	test('is a script on its own, with nothing from outside its body', () => {
 		expect(() => new Function(deferredIslandLoaderScript())).not.toThrow();
+		expect(
+			() => new Function(deferredIslandLoaderScript(true))
+		).not.toThrow();
 		expect(
 			deferredIslandPlaceholderHtml(greeting, '<p>wait</p>')
 		).toContain('<p>wait</p><script>');

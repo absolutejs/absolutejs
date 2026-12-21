@@ -202,3 +202,23 @@ export const lowerIslandElements = async (
 
 	return result + html.slice(last);
 };
+
+/** An island element's children without its `<absolute-slot>` children:
+ *  what a deferred island shows until it arrives (its fallback). */
+export const withoutIslandSlotChildren = (
+	inner: string,
+	islandTags: readonly string[]
+) => {
+	let result = '';
+	let last = 0;
+	outermost(
+		inner,
+		[ISLAND_SLOT_TAG],
+		[...islandTags, ISLAND_SLOT_TAG]
+	).forEach((slot) => {
+		result += inner.slice(last, slot.start);
+		last = slot.end;
+	});
+
+	return result + inner.slice(last);
+};

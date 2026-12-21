@@ -28,6 +28,11 @@ import { openPage } from '../../helpers/browser';
  *   an HTML page. Its results travel with the island (a script before it
  *   when streamed, `data` on the endpoint's line when fetched), so it
  *   hydrates with them and the browser never calls the fetcher.
+ * - `/card`, `/card-captured`, `/card-html`: a deferred island with slot
+ *   content, streamed, pre-rendered and on an HTML page. The content is
+ *   the page's (a React page's context reaches it) and ends up in the
+ *   island's slot once the island arrives; without JavaScript it is in
+ *   the page as written.
  * - Each of them reached by a soft navigation from `/start`
  *   (`navigation: true`): the incoming page's loader runs as the layer
  *   recreates its scripts, and the island arrives in the same document.
@@ -172,6 +177,65 @@ const clicks = ref(0);
 </template>
 `;
 
+const CARD_PAGE = `import { createContext, useContext } from 'react';
+import { Island } from '@absolutejs/absolute/react';
+
+const Source = createContext('NOT FROM PAGE');
+
+const Body = () => <p data-testid="card-body">{\`SLOT \${useContext(Source)}\`}</p>;
+
+export const CardPage = () => (
+	<html lang="en">
+		<head>
+			<meta charSet="utf-8" />
+			<title>Card</title>
+		</head>
+		<body>
+			<Source.Provider value="FROM PAGE">
+				<Island
+					component="Card"
+					defer
+					fallback={<p data-testid="card-wait">WAITING</p>}
+					framework="react"
+					props={{}}
+					slots={{ body: <Body /> }}
+				/>
+			</Source.Provider>
+		</body>
+	</html>
+);
+`;
+
+const CARD_HTML = `<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Card HTML</title>
+	</head>
+	<body>
+		<absolute-island defer framework="react" component="Card" props='{}'>
+			<p data-testid="card-wait">WAITING</p>
+			<absolute-slot name="body"><p data-testid="card-body">SLOT FROM PAGE</p></absolute-slot>
+		</absolute-island>
+	</body>
+</html>
+`;
+
+const CARD_ISLAND = `import { useState } from 'react';
+import { IslandSlot } from '@absolutejs/absolute/react';
+
+export const Card = () => {
+	const [clicks, setClicks] = useState(0);
+
+	return (
+		<section>
+			<button data-testid="card" onClick={() => setClicks(clicks + 1)} type="button">{\`CARD \${clicks}\`}</button>
+			<IslandSlot name="body" />
+		</section>
+	);
+};
+`;
+
 const FILES: Record<string, string> = {
 	'absolute.config.ts': `import { defineConfig } from '@absolutejs/absolute';
 
@@ -181,7 +245,7 @@ export default defineConfig({
 	islands: { registry: './src/islands/registry.ts' },
 	navigation: true,
 	reactDirectory: './src/frontend/react',
-	static: { routes: ['/captured', '/forecast-captured'] },
+	static: { routes: ['/captured', '/card-captured', '/forecast-captured'] },
 	svelteDirectory: './src/frontend/svelte',
 	vueDirectory: './src/frontend/vue'
 });
@@ -195,6 +259,7 @@ import { asset, handleHTMLPageRequest, networking, prepare, secureHeaders } from
 import { handleReactPageRequest } from '@absolutejs/absolute/react';
 import { handleSveltePageRequest } from '@absolutejs/absolute/svelte';
 import { handleVuePageRequest } from '@absolutejs/absolute/vue';
+import { CardPage } from './src/frontend/react/pages/CardPage';
 import { ForecastPage } from './src/frontend/react/pages/ForecastPage';
 import { Showcase } from './src/frontend/react/pages/Showcase';
 import { Start } from './src/frontend/react/pages/Start';
@@ -202,6 +267,8 @@ import { Start } from './src/frontend/react/pages/Start';
 const { absolutejs, manifest } = await prepare();
 const page = () =>
 	handleReactPageRequest({ index: asset(manifest, 'ShowcaseIndex'), Page: Showcase });
+const card = () =>
+	handleReactPageRequest({ index: asset(manifest, 'CardPageIndex'), Page: CardPage });
 const forecast = () =>
 	handleReactPageRequest({ index: asset(manifest, 'ForecastPageIndex'), Page: ForecastPage });
 
@@ -210,6 +277,9 @@ export const server = new Elysia()
 	.use(absolutejs)
 	.get('/', page)
 	.get('/captured', page)
+	.get('/card', card)
+	.get('/card-captured', card)
+	.get('/card-html', () => handleHTMLPageRequest(asset(manifest, 'CardHtml')))
 	.get('/forecast', forecast)
 	.get('/forecast-captured', forecast)
 	.get('/forecast-html', () => handleHTMLPageRequest(asset(manifest, 'ForecastHtml')))
@@ -232,8 +302,10 @@ export const server = new Elysia()
 	.get('/ready', () => 'ready')
 	.use(networking);
 `,
+	'src/frontend/html/pages/CardHtml.html': CARD_HTML,
 	'src/frontend/html/pages/DeferPage.html': HTML_PAGE,
 	'src/frontend/html/pages/ForecastHtml.html': FORECAST_HTML,
+	'src/frontend/react/pages/CardPage.tsx': CARD_PAGE,
 	'src/frontend/react/pages/ForecastPage.tsx': FORECAST_PAGE,
 	'src/frontend/react/pages/Showcase.tsx': SHOWCASE,
 	'src/frontend/react/pages/Start.tsx': `export const Start = () => (
@@ -254,6 +326,7 @@ export const server = new Elysia()
 `,
 	'src/frontend/svelte/pages/DeferSvelte.svelte': SVELTE_PAGE,
 	'src/frontend/vue/pages/DeferVue.vue': VUE_PAGE,
+	'src/islands/Card.tsx': CARD_ISLAND,
 	'src/islands/Forecast.vue': FORECAST_ISLAND,
 	'src/islands/Greeting.tsx': `import { useState } from 'react';
 
@@ -264,10 +337,11 @@ export const Greeting = ({ name }: { name: string }) => {
 };
 `,
 	'src/islands/registry.ts': `import { defineIslandRegistry } from '@absolutejs/absolute/islands';
+import { Card } from './Card';
 import Forecast from './Forecast.vue';
 import { Greeting } from './Greeting';
 
-export const islandRegistry = defineIslandRegistry({ react: { Greeting }, vue: { Forecast } });
+export const islandRegistry = defineIslandRegistry({ react: { Card, Greeting }, vue: { Forecast } });
 `,
 	'tsconfig.json': JSON.stringify({ compilerOptions: { jsx: 'react-jsx' } })
 };
@@ -608,6 +682,84 @@ describe(`deferred islands (${MODE})`, () => {
 						Reflect.get(window, '__forecastFetched')
 					)
 				).toBeUndefined();
+				expect(
+					messages.filter((message) =>
+						/hydrat|mismatch|error|Refused to execute|Content Security Policy/i.test(
+							message
+						)
+					)
+				).toEqual([]);
+			} finally {
+				await session.close();
+			}
+		}, 60_000);
+	});
+
+	(MODE === 'start'
+		? ['/card-captured', '/card-html']
+		: ['/card-html']
+	).forEach((path) => {
+		test(`${path}: without JavaScript the slot content is in the page`, async () => {
+			const html = await (await fetch(url(path))).text();
+
+			expect(html).toMatch(TOKEN);
+			expect(html).toContain('SLOT FROM PAGE');
+			expect(html).toContain('data-absolute-slot-key=');
+		});
+	});
+
+	['/card', '/card-captured', '/card-html'].forEach((path) => {
+		test(`${path}: the slot content moves into the deferred island`, async () => {
+			const messages: string[] = [];
+			const session = await openPage(url(path), {
+				consoleLog: (message) => messages.push(message)
+			});
+			try {
+				const { page } = session;
+				page.on('pageerror', (error) =>
+					messages.push(`pageerror: ${error.message}`)
+				);
+				await page.waitForFunction(
+					() =>
+						document.querySelector(
+							'[data-component="Card"][data-island="true"][data-hydrated="true"]'
+						) !== null
+				);
+				await page
+					.getByTestId('card-wait')
+					.waitFor({ state: 'detached' });
+				const placed = () =>
+					page.evaluate(() => {
+						const bodies = document.querySelectorAll(
+							'[data-testid="card-body"]'
+						);
+						const [body] = Array.from(bodies);
+
+						return {
+							count: bodies.length,
+							inSlot:
+								body?.closest(
+									'[data-component="Card"][data-island="true"] absolute-slot[name="body"]'
+								) !== null,
+							text: body?.textContent
+						};
+					});
+				expect(await placed()).toEqual({
+					count: 1,
+					inSlot: true,
+					text: 'SLOT FROM PAGE'
+				});
+				await page.getByTestId('card').click();
+				await page.waitForFunction(
+					() =>
+						document.querySelector('[data-testid="card"]')
+							?.textContent === 'CARD 1'
+				);
+				expect(await placed()).toEqual({
+					count: 1,
+					inSlot: true,
+					text: 'SLOT FROM PAGE'
+				});
 				expect(
 					messages.filter((message) =>
 						/hydrat|mismatch|error|Refused to execute|Content Security Policy/i.test(

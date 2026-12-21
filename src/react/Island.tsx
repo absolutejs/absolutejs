@@ -40,16 +40,23 @@ type ServerIslandProps = {
 	registry: IslandRegistry<IslandRegistryInput>;
 } & IslandSlotsProp<ReactNode>;
 
-const DEFERRED_SLOTS_ERROR =
-	'<Island defer> cannot take slots yet: give a deferred island its content through props.';
-
 /* A deferred island streamed into the page: it renders after the head
  * went out, so a Vue island's `useServerData` results go in a script just
  * before it, which the browser runs as the streamed segment is parsed. */
 const renderDeferredServerIsland = (
 	island: RuntimeIslandRenderProps,
-	registry: IslandRegistry<IslandRegistryInput>
-) => <ServerIsland island={island} ownServerData registry={registry} />;
+	registry: IslandRegistry<IslandRegistryInput>,
+	slots?: Record<string, ReactNode>,
+	noscriptSlots?: boolean
+) => (
+	<ServerIsland
+		island={island}
+		noscriptSlots={noscriptSlots}
+		ownServerData
+		registry={registry}
+		slots={slots}
+	/>
+);
 
 export const Island = ({
 	defer,
@@ -60,8 +67,6 @@ export const Island = ({
 }: IslandRenderProps &
 	IslandSlotsProp<ReactNode> &
 	IslandDeferProp<ReactNode>) => {
-	if (defer && slots && Object.keys(slots).length > 0)
-		throw new Error(DEFERRED_SLOTS_ERROR);
 	if (defer && typeof window !== 'undefined')
 		return <DeferredIslandPlaceholder island={props} />;
 	if (defer)
@@ -69,8 +74,10 @@ export const Island = ({
 			<DeferredIsland
 				fallback={fallback}
 				island={props}
+				noscriptSlots={noscriptSlots}
 				registry={requireCurrentIslandRegistry()}
 				render={renderDeferredServerIsland}
+				slots={slots}
 			/>
 		);
 	if (typeof window !== 'undefined') {
