@@ -34,6 +34,9 @@ type Probe = Record<
 >;
 type ProbeOutput = Partial<Probe> & {
 	apiNotFound?: Result;
+	loading?: Result;
+	pageError?: Result;
+	pageErrorHtmx?: Result;
 	apiNotFoundType?: string;
 	logs?: Record<string, number>;
 	noConventionJson?: Result;
@@ -48,10 +51,14 @@ const FILES: Record<string, string> = {
 	htmxDirectory: 'htmx'
 };
 `,
+	'html/pages/Broken.error.html':
+		'<!doctype html><html><body><h1>BROKEN_PAGE_ERROR {{ message }}</h1></body></html>\n',
 	'html/pages/error.html':
 		'<!doctype html><html><body><h1>HTML_ERROR {{ message }}</h1><pre id="stack">[{{ stack }}]</pre></body></html>\n',
 	'html/pages/Home.html':
 		'<!doctype html><html><head><title>home</title></head><body>HOME_PAGE</body></html>\n',
+	'html/pages/loading.html':
+		'<!doctype html><html><head><title>loading</title></head><body><div class="spinner">HTML_LOADING</div></body></html>\n',
 	'html/pages/not-found.html':
 		'<!doctype html><html><body>HTML_NOT_FOUND</body></html>\n',
 	'htmx/pages/error.html':
@@ -59,7 +66,9 @@ const FILES: Record<string, string> = {
 	'htmx/pages/Fragment.html':
 		'<!doctype html><html><body><abs-stream-slot id="x"></abs-stream-slot></body></html>\n',
 	'htmx/pages/not-found.html':
-		'<!doctype html><html><body>HTMX_NOT_FOUND</body></html>\n'
+		'<!doctype html><html><body>HTMX_NOT_FOUND</body></html>\n',
+	'htmx/pages/Panel.error.html':
+		'<!doctype html><html><body>PANEL_PAGE_ERROR</body></html>\n'
 };
 
 const probeScript = (mode: Mode) => `
@@ -101,7 +110,10 @@ const read = async (response) => ({ body: await response.text(), status: respons
 const probe = {
 	logs: {},
 	htmlError: await read(await handleHTMLPageRequest(join(buildDir, 'html', 'pages', 'Missing.html'))),
-	htmxError: await read(await handleHTMXPageRequest(manifest.Fragment))
+	htmxError: await read(await handleHTMXPageRequest(manifest.Fragment)),
+	/* A page with its own <Page>.error.html gets that one, not error.html. */
+	pageError: await read(await handleHTMLPageRequest(join(buildDir, 'html', 'pages', 'Broken.html'))),
+	pageErrorHtmx: await read(await handleHTMXPageRequest(join(buildDir, 'htmx', 'pages', 'Panel.html')))
 };
 
 if (${JSON.stringify(mode)} === 'production') {
@@ -131,6 +143,7 @@ if (${JSON.stringify(mode)} === 'production') {
 	};
 	const page = { accept: 'text/html,application/xhtml+xml' };
 	probe.home = await read(await request('/'));
+	probe.loading = await read(await request('/__absolute/loading'));
 	probe.notFound = await logged('notFound', '/no-such-page', page);
 	probe.htmxNotFound = await read(
 		await request('/no-such-fragment', { 'HX-Request': 'true' })
@@ -275,6 +288,45 @@ describe('HTML and HTMX error conventions', () => {
 		expect(result('development', 'htmlError').body).toMatch(
 			/<pre id="stack">\[\w*Error: /
 		);
+	});
+});
+
+describe('Per-page error conventions', () => {
+	test('an HTML page with its own <Page>.error.html renders that one', () => {
+		for (const mode of ['production', 'development'] as const) {
+			const output = results[mode]?.pageError;
+
+			expect(output?.status).toBe(500);
+			expect(output?.body).toContain('BROKEN_PAGE_ERROR');
+			expect(output?.body).not.toContain('HTML_ERROR');
+		}
+	});
+
+	test('an HTMX page with its own <Page>.error.html renders that one', () => {
+		const output = results.production?.pageErrorHtmx;
+
+		expect(output?.status).toBe(500);
+		expect(output?.body).toContain('PANEL_PAGE_ERROR');
+		expect(output?.body).not.toContain('HTMX_ERROR');
+	});
+
+	test('a page without one still gets error.html', () => {
+		expect(result('production', 'htmlError').body).not.toContain(
+			'BROKEN_PAGE_ERROR'
+		);
+	});
+});
+
+describe('HTML loading convention', () => {
+	test('loading.html is served as the navigation indicator, body only', () => {
+		const output = results.production?.loading;
+
+		expect(output?.status).toBe(200);
+		expect(output?.body).toContain(
+			'<div class="spinner">HTML_LOADING</div>'
+		);
+		expect(output?.body).not.toContain('<body');
+		expect(output?.body).not.toContain('<title>');
 	});
 });
 

@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "Nothing tested two HTML and HTMX conventions that already worked. A page with its own `<Page>.error.html` now has tests showing it renders that file, not the app-wide `error.html`, in production and development, and a page without one still gets `error.html`. An app-wide `loading.html` has tests showing it is served at `/__absolute/loading` as the indicator shown during soft navigation, with only its body sent. No runtime change.",
+					"kind": "internal",
+					"summary": "Tests for per-page `<Page>.error.html` and the HTML `loading.html` indicator"
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.20.0-beta.583"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Editing an Angular island in `absolute dev` re-mounts it in place, as React, Svelte and Vue islands already were, so the rest of the page keeps its state; the island's own state starts over. Before, the edit did nothing at all when the island's file sat outside every framework directory (an `src/islands/*.ts`): it was taken for server code, and once that was fixed the page reloaded. Slot content the page gave the island, and islands inside it, stay mounted. The dev Angular vendor now also scans the island registry's folder, as the production build does, so a package an island imports (`@absolutejs/absolute/angular/components`) is shared rather than copied into the island's bundle, which printed NG0912 for every one of its components on each update.",
 					"kind": "added",
 					"summary": "Angular islands update in place in dev instead of reloading the page"
