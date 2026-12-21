@@ -14,20 +14,42 @@ import {
 	useNavigate
 } from 'react-router';
 import { linkBasePath, withLinkBasePath } from '../../utils/linkBasePath';
+import { DataRouter } from './dataRouter';
 import {
 	type NavigateOptions,
 	type RouterNavigation,
 	RouterNavigationContext
 } from './navigationContext';
 
-export type UniversalRouterProps = {
+type UniversalRouterBaseProps = {
 	/** The request URL to seed `<StaticRouter>` with on the server. Pages
 	 *  typically forward `props.url` (auto-injected by handleReactPageRequest
 	 *  from `request.url`). Ignored in the browser, where `<BrowserRouter>`
 	 *  reads `window.location` directly. Defaults to '/'. */
 	url?: string;
-	children?: ReactNode;
 };
+
+/** `<Routes>` written as children: react-router's declarative mode. */
+type DeclarativeRouterProps = UniversalRouterBaseProps & {
+	children?: ReactNode;
+	routes?: undefined;
+	scrollRestoration?: undefined;
+};
+
+/** Route objects: react-router's data mode, with `loader`s that run on
+ *  the server before the page is sent, `action`s, `errorElement`s and
+ *  `useLoaderData()`. Define the array outside the component, so each
+ *  render hands the router the same one. */
+type DataRouterProps = UniversalRouterBaseProps & {
+	children?: undefined;
+	routes: RouteObject[];
+	/** Restores the scroll position on Back and Forward and scrolls to the
+	 *  top on a new navigation, as react-router's `<ScrollRestoration>`
+	 *  does. Defaults to `true`. */
+	scrollRestoration?: boolean;
+};
+
+export type UniversalRouterProps = DataRouterProps | DeclarativeRouterProps;
 
 type RouteLikeProps = {
 	children?: ReactNode;
@@ -128,6 +150,31 @@ const NavigationBridge = ({ routes, children }: NavigationBridgeProps) => {
 	return createElement(RouterNavigationContext.Provider, { value }, children);
 };
 
+type DeclarativeRouterInput = {
+	basename: string | undefined;
+	children: ReactNode;
+	url: string | undefined;
+};
+
+const DeclarativeRouter = ({
+	basename,
+	children,
+	url
+}: DeclarativeRouterInput) => {
+	const routes = useMemo(() => collectRoutes(children), [children]);
+	const bridged = createElement(NavigationBridge, { routes }, children);
+
+	if (typeof window === 'undefined') {
+		return createElement(
+			StaticRouter,
+			{ basename, location: browserLocation(url ?? '/') },
+			bridged
+		);
+	}
+
+	return createElement(BrowserRouter, { basename }, bridged);
+};
+
 /** SSR-safe wrapper around react-router that picks `<StaticRouter>` on the
  *  server and `<BrowserRouter>` in the browser. Without it, every SPA page
  *  has to write its own `typeof window === 'undefined'` branch and import
@@ -154,6 +201,13 @@ const NavigationBridge = ({ routes, children }: NavigationBridgeProps) => {
  *  `<Link>`s rendered inside navigate client-side when their `href`
  *  matches one of the `<Route>`s above (see `navigationContext.ts`).
  *
+ *  Given `routes` instead of children, it is react-router's data mode
+ *  (`./dataRouter.ts`): each route's `loader` runs on the server before
+ *  the page is sent and its data hydrates in the browser.
+ *
+ *    const routes = [{ path: '/posts/:id', loader, element: <Post /> }];
+ *    <UniversalRouter routes={routes} url={url} />
+ *
  *  This component lives on its own `@absolutejs/absolute/react/router`
  *  subpath rather than the main `@absolutejs/absolute/react` barrel so the
  *  static `import 'react-router'` below only loads for consumers who
@@ -165,21 +219,21 @@ const NavigationBridge = ({ routes, children }: NavigationBridgeProps) => {
  *  if instantiated on the server. The `typeof window` check has to live at
  *  render time (not import time) because the module is loaded in both
  *  environments. */
-export const UniversalRouter = ({ url, children }: UniversalRouterProps) => {
-	const routes = useMemo(() => collectRoutes(children), [children]);
-	const bridged = createElement(NavigationBridge, { routes }, children);
+export const UniversalRouter = (props: UniversalRouterProps) => {
+	const { children, url } = props;
 	/* The app's `basePath` is react-router's `basename`: routes stay
 	 * written from the root, and the router reads and writes the address
 	 * the browser is at, under the prefix (utils/linkBasePath.ts). */
 	const basename = linkBasePath() || undefined;
 
-	if (typeof window === 'undefined') {
-		return createElement(
-			StaticRouter,
-			{ basename, location: browserLocation(url ?? '/') },
-			bridged
-		);
+	if (props.routes !== undefined) {
+		return createElement(DataRouter, {
+			basename,
+			location: browserLocation(url ?? '/'),
+			routes: props.routes,
+			scrollRestoration: props.scrollRestoration !== false
+		});
 	}
 
-	return createElement(BrowserRouter, { basename }, bridged);
+	return createElement(DeclarativeRouter, { basename, children, url });
 };
