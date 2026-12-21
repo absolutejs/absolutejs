@@ -36,15 +36,23 @@ export const renderIsland = async () => {
 	);
 };
 export { IslandStore } from './islandStore.browser';
-export { DeferSlotComponent } from './components/defer-slot.component';
+/* The package's components, as the precompiled copies
+ * `@absolutejs/absolute/angular/components` ships (partial declarations
+ * the app's linker links), not the decorated sources: decorators compile
+ * in the browser through `new Function`, which a CSP without
+ * 'unsafe-eval' (secureHeaders()' default) refuses. Kept external by the
+ * package build, so a page and its islands resolve one module and define
+ * each class once. */
 export {
+	ABSOLUTE_I18N,
+	CsrfFieldComponent,
 	DeferErrorTemplateDirective,
 	DeferFallbackTemplateDirective,
-	DeferResolvedTemplateDirective
-} from './components/defer-slot-templates.directive';
-export { ImageComponent } from './components/image.component';
-export { CsrfFieldComponent } from './components/csrf-field.component';
-export { ABSOLUTE_I18N, type AngularI18n } from './components/i18n.token';
-export { TPipe } from './components/t.pipe';
+	DeferResolvedTemplateDirective,
+	DeferSlotComponent,
+	ImageComponent,
+	StreamSlotComponent,
+	TPipe
+} from '@absolutejs/absolute/angular/components';
+export type { AngularI18n } from './components/i18n.token';
 export { ABSOLUTE_I18N_PAYLOAD, injectI18n, provideAbsoluteI18n } from './i18n';
-export { StreamSlotComponent } from './components/stream-slot.component';

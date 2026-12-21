@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "The Angular components imported from the main entry (`CsrfFieldComponent`, `ImageComponent`, `TPipe`, the defer and stream slots) now work under a Content-Security-Policy without 'unsafe-eval', which is `secureHeaders()`'s default. In production the browser compiled them with `new Function`, which that policy refuses, so the page did not hydrate. In development, a page and its island each loaded their own copy and Angular reported NG0912 for every component. The browser main entry now takes them from the precompiled `@absolutejs/absolute/angular/components`, and the Angular vendor follows a package's `browser` entry when it looks for packages to vendor, so a page and its islands share one linked copy. `ABSOLUTE_I18N` is also one token across both import paths, so `provideAbsoluteI18n` from one and `TPipe` from the other work together.",
+					"kind": "fixed",
+					"summary": "Angular components from the main entry work under a strict CSP"
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.20.0-beta.579"
+		},
+		{
+			"changes": [
+				{
 					"detail": "A deferred island takes slots on Svelte pages (snippets other than `fallback`), Vue pages (slots other than `#fallback`) and Angular pages (`<absolute-slot name>` children of `<absolute-island defer>`), as it already did on React and HTML pages. All three used to refuse them with an error. The content is rendered by the page, so its context reaches it, and waits inside the placeholder, hidden while the island loads; once the island arrives the loader moves it into the island's slots. Without JavaScript it is shown where it was written. Svelte and Vue keep it where their browser render leaves the server's placeholder untouched, so hydration does not disturb it, and Angular's browser `Island` moves the placeholder whole, content included. The Svelte helpers the island lowering calls take one more optional argument each: `deferredIslandStart(props, slotKey?)` and `deferredIslandEnd(withSlots?)`.",
 					"kind": "added",
 					"summary": "Deferred islands take slots on Svelte, Vue and Angular pages",
