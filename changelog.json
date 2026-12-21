@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Compare independent tarballs and verify signed package receipts before npm publication."
+				},
+				{
+					"kind": "fixed",
+					"summary": "Make packed builds reproducible across checkout paths, load content-tag from its installed package and compile concurrent Ember pages independently."
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.20.0-beta.591"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`absolute i18n extract --angular` writes the messages of the app's Angular pages (`i18n` attributes and `$localize`) to a translation file, with the ids Angular's compiler gives them, then lists the messages each locale in `angular.localize.translations` does not translate yet. It runs a production build into `.absolutejs/i18n-extract` first and removes it afterwards, as `ng extract-i18n` builds first. `--format` is `xlf` (default), `xlf2`, `xmb`, `json` or `arb`; `--out` defaults to `messages.<ext>` beside the first translation file; `--json` prints the report as JSON. A message in a component several pages share is written once. Exits 0: the list is a to-do list, not a gate.",
 					"kind": "added",
 					"summary": "`absolute i18n extract --angular` writes Angular messages to a translation file"
