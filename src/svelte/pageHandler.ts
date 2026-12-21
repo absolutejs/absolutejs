@@ -417,8 +417,12 @@ const renderSveltePageRequest = async <
 				{ hasIslands: resolvedPage.hasIslands ? true : undefined }
 			);
 
+			// A route's `load` failed and its `error` snippet was shown.
+			const status = routerSsr.status();
+
 			return new Response(html, {
-				headers: streamingPageHeaders()
+				headers: streamingPageHeaders(),
+				...(status === undefined ? {} : { status })
 			});
 		};
 

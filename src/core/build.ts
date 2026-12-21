@@ -8,6 +8,7 @@ import {
 	resolveBundlerConcurrency,
 	settleBuildPasses
 } from '../build/buildPerformance';
+import { configureSvelteCompile } from '../build/svelteCompileSettings';
 import { DEFAULT_PORT } from '../constants';
 import { createConventionReactRuntimePlugin } from '../build/conventionReactRuntime';
 import {
@@ -1326,6 +1327,7 @@ const buildUnlocked = async ({
 	htmxDirectory,
 	angular,
 	react: reactSettings,
+	svelte: svelteSettings,
 	angularDirectory,
 	emberDirectory,
 	fonts,
@@ -1385,6 +1387,8 @@ const buildUnlocked = async ({
 	const projectRoot = cwd();
 	// React Compiler for this build's browser passes (reactCompiler.ts).
 	configureReactCompiler(reactSettings?.compiler, projectRoot);
+	// Svelte's async mode for every component (svelteCompileSettings.ts).
+	configureSvelteCompile(svelteSettings);
 	// Dev-only: keep resolvable node_modules packages OUT of the Bun-target
 	// (SSR) bundles — the dev server resolves them at runtime. Empty in
 	// production so its bundles are byte-for-byte unchanged. See

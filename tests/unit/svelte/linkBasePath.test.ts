@@ -8,9 +8,15 @@ import type { Component } from 'svelte';
 /* The router's `page.svelte.ts` uses the `$state` rune, which Svelte's
  * `compileModule` rewrites in a real build and Bun's loader does not: the
  * same identity shim as the router's own tests (router/pushState.test.ts),
- * set before the component's modules load. */
+ * `$state.raw` included for the route-data store, set before the component's modules load. */
 if (!Reflect.has(globalThis, '$state'))
-	Reflect.set(globalThis, '$state', <T>(initial: T) => initial);
+	Reflect.set(
+		globalThis,
+		'$state',
+		Object.assign(<T>(initial: T) => initial, {
+			raw: <T>(initial: T) => initial
+		})
+	);
 
 const LINK = resolve(import.meta.dir, '../../../src/svelte/router/Link.svelte');
 // Inside the repo so the compiled module resolves `svelte` from node_modules.

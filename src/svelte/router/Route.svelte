@@ -1,23 +1,41 @@
-<script lang="ts" generics="Path extends string">
+<script lang="ts" generics="Path extends string, Data = undefined">
 	import { getContext, onDestroy, type Snippet } from 'svelte';
 	import type {
 		ExtractRouteParams,
 		LazyRouteLoader,
+		RouteDataEntry,
 		RouteGuard,
+		RouteLoad,
 		SvelteRouterSsrState
 	} from '../../../types/svelteRouter';
 	import type { RouterRegistry } from './Router.svelte';
+	import { isNavigationRedirect } from './guards';
 	import { forgetLazy, lazyCacheKey, loadLazy, peekLazy } from './lazy';
 	import type { LazyComponent } from './lazyModule';
 	import { compilePattern, joinBasepath } from './matchPath';
+	import { navigate } from './navigation';
+	import { page } from './page.svelte';
+	import {
+		forgetRouteData,
+		readRouteData,
+		routeDataKey,
+		writeRouteData
+	} from './routeData.svelte';
 
 	const ROUTER_CONTEXT_KEY = Symbol.for('absolutejs.svelte-router');
 	const ROUTER_SSR_KEY = Symbol.for('absolutejs.svelte-router.ssr');
 
 	type RouteProps = {
 		path: Path;
-		/** Eager route: the snippet to render while the route is active. */
-		content?: Snippet<[ExtractRouteParams<Path>]>;
+		/** Eager route: the snippet to render while the route is active,
+		 *  given the params and what `load` returned. */
+		content?: Snippet<[ExtractRouteParams<Path>, Data]>;
+		/** The route's data. Runs on the server before the page renders,
+		 *  so the HTML has it, and in the browser before a navigation onto
+		 *  the route commits. Throw or return `redirect(...)` to redirect;
+		 *  a throw renders `error` (with status 500, or the error's
+		 *  `status`, on the server). */
+		load?: RouteLoad<ExtractRouteParams<Path>, Data>;
 		/** Lazy route: loads the component the first time the route is
 		 *  needed — `() => import('./Page.svelte')`. The build splits it
 		 *  into its own chunk; the server awaits it so the HTML is complete
@@ -26,10 +44,11 @@
 		loader?: LazyRouteLoader;
 		/** Extra props for a lazy route's component. */
 		props?: Record<string, unknown>;
-		/** Rendered while a lazy route's component loads in the browser. */
+		/** Rendered while a lazy route's component, or the route's data,
+		 *  loads in the browser. */
 		pending?: Snippet;
-		/** Rendered when a lazy route's loader rejects. `retry` calls the
-		 *  loader again. */
+		/** Rendered when a lazy route's loader or the route's `load`
+		 *  rejects. `retry` runs it again. */
 		error?: Snippet<[unknown, () => void]>;
 		/** Runs before navigating onto this route, after the router's
 		 *  guards. Runs during the server render too (a redirect becomes a
@@ -41,6 +60,7 @@
 	let {
 		path,
 		content,
+		load,
 		loader,
 		props: extraProps,
 		pending,
@@ -64,6 +84,7 @@
 	const createEntry = () => ({
 		fullPath: joinBasepath(registry.basepath, path),
 		getGuard: () => guard,
+		getLoad: () => load as RouteLoad | undefined,
 		getLoader: () => loader,
 		pattern: compilePattern(joinBasepath(registry.basepath, path)),
 		registrationOrder
@@ -182,18 +203,143 @@
 		loadFailure = undefined;
 		loadedComponent = undefined;
 	};
+
+	// ---- Route data (`load`) -------------------------------------------
+	//
+	// Server: the first pass queues the load; the page handler runs it
+	// after the guards and renders again with its result. Browser: a
+	// navigation loads it before committing, and the first render reads
+	// what the server sent; otherwise the effect below loads it while
+	// `pending` renders.
+	const MIN_ERROR_STATUS = 400;
+	const MAX_ERROR_STATUS = 599;
+	const SERVER_ERROR_STATUS = 500;
+
+	const statusOf = (reason: unknown) => {
+		const status: unknown =
+			typeof reason === 'object' && reason !== null
+				? Reflect.get(reason, 'status')
+				: undefined;
+
+		return typeof status === 'number' &&
+			status >= MIN_ERROR_STATUS &&
+			status <= MAX_ERROR_STATUS
+			? status
+			: SERVER_ERROR_STATUS;
+	};
+
+	const dataKey = $derived(
+		load && isActive ? routeDataKey(fullPath, page.url) : ''
+	);
+
+	const serverData = (key: string) => {
+		if (!ssr || !load || !match) return undefined;
+		const entry = ssr.routeData.get(key);
+		if (!entry) {
+			// Captured now: `page` is shared by every request on the server.
+			const url = new URL(page.url.href);
+			const params = { ...match.params } as ExtractRouteParams<Path>;
+			const request = ssr.request;
+			ssr.loadData(key, () => load({ params, request, url }));
+
+			return undefined;
+		}
+		if ('error' in entry) {
+			// No `error` snippet: fail the render like any other SSR error.
+			if (!error) throw entry.error;
+			ssr.setStatus(statusOf(entry.error));
+		}
+
+		return entry;
+	};
+
+	const dataEntry = $derived<RouteDataEntry | undefined>(
+		dataKey === ''
+			? undefined
+			: ssr
+				? serverData(dataKey)
+				: readRouteData(dataKey)
+	);
+	const loadedData = $derived(
+		dataEntry && 'data' in dataEntry ? (dataEntry.data as Data) : undefined
+	);
+	const dataFailure = $derived(
+		dataEntry && 'error' in dataEntry
+			? { error: dataEntry.error }
+			: undefined
+	);
+
+	$effect(() => {
+		if (ssr || !load || !match || dataKey === '' || dataEntry) return;
+		const key = dataKey;
+		const path = fullPath;
+		const url = new URL(page.url.href);
+		const params = { ...match.params } as ExtractRouteParams<Path>;
+		let live = true;
+		Promise.resolve()
+			.then(() => load({ params, request: undefined, url }))
+			.then(
+				(data) => {
+					if (!live) return;
+					if (isNavigationRedirect(data)) {
+						void navigate(
+							data.redirect,
+							{ replaceState: true },
+							'goto'
+						);
+					} else writeRouteData(path, key, { data });
+				},
+				(reason: unknown) => {
+					if (!live) return;
+					if (isNavigationRedirect(reason)) {
+						void navigate(
+							reason.redirect,
+							{ replaceState: true },
+							'goto'
+						);
+
+						return;
+					}
+					writeRouteData(path, key, { error: reason });
+					if (!error) {
+						queueMicrotask(() => {
+							throw reason;
+						});
+					}
+				}
+			);
+
+		return () => {
+			live = false;
+		};
+	});
+
+	const retryLoad = () => {
+		forgetRouteData(dataKey);
+	};
 </script>
 
 {#if isActive && match}
-	{#if loader}
+	{#if load && !dataEntry}
+		{@render pending?.()}
+	{:else if dataFailure}
+		{@render error?.(dataFailure.error, retryLoad)}
+	{:else if loader}
 		{#if Loaded}
-			<Loaded {...extraProps ?? {}} {...match.params} />
+			<Loaded
+				{...extraProps ?? {}}
+				{...match.params}
+				{...load ? { data: loadedData } : {}}
+			/>
 		{:else if failure}
 			{@render error?.(failure.error, retry)}
 		{:else if pending}
 			{@render pending()}
 		{/if}
 	{:else if content}
-		{@render content(match.params as ExtractRouteParams<Path>)}
+		{@render content(
+			match.params as ExtractRouteParams<Path>,
+			loadedData as Data
+		)}
 	{/if}
 {/if}

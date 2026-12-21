@@ -43,6 +43,18 @@ export class NavigationRedirect
 	}
 }
 
+/** A `redirect()` a route's `load` threw or returned. Only the error
+ *  `redirect()` makes, recognised by shape (a second copy of the router
+ *  makes its own class): a load's data may be any object, and one with a
+ *  `redirect` field is data. */
+export const isNavigationRedirect = (
+	value: unknown
+): value is NavigationRedirect =>
+	value instanceof Error &&
+	value.name === 'NavigationRedirect' &&
+	'redirect' in value &&
+	typeof value.redirect === 'string';
+
 const isRedirectTarget = (value: unknown): value is NavigationRedirectTarget =>
 	typeof value === 'object' &&
 	value !== null &&

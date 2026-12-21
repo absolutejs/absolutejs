@@ -1,3 +1,4 @@
+import { svelteAsyncEnabled } from '../build/svelteCompileSettings';
 import { mdxFrameworkOf, mdxModule } from '../build/mdxModule';
 import {
 	ASSET_URL_EXTENSIONS,
@@ -1136,6 +1137,7 @@ const compileSvelteModule = (raw: string, filePath: string) => {
 
 	return compiler.compileModule(source, {
 		dev: true,
+		experimental: { async: svelteAsyncEnabled() },
 		filename: filePath
 	}).js.code;
 };
@@ -1250,7 +1252,9 @@ const transformSvelteFile = async (
 				)
 			).code;
 	const enableAsync =
-		loweredAwaitSource.transformed || loweredSource.transformed;
+		svelteAsyncEnabled() ||
+		loweredAwaitSource.transformed ||
+		loweredSource.transformed;
 
 	const code = isModule
 		? compileSvelteModule(source, filePath)

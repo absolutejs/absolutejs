@@ -82,6 +82,7 @@ export const CONFIG_KEYS = [
 	'static',
 	'stylePreprocessors',
 	'stylesConfig',
+	'svelte',
 	'svelteDirectory',
 	'tailwind',
 	'telemetry',

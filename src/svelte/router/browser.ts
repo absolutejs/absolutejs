@@ -22,6 +22,8 @@ export type {
 	PageState,
 	RouteGuard,
 	RouteGuardResult,
+	RouteLoad,
+	RouteLoadContext,
 	RouterMode,
 	RouterScrollBehavior,
 	ScrollBehaviorContext,

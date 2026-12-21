@@ -1,3 +1,4 @@
+import { svelteAsyncEnabled } from './svelteCompileSettings';
 import { mdxSource } from './mdx';
 import { BASE_36_RADIX } from '../constants';
 import { lowerSvelteRoutePages } from '../svelte/lowerRoutePages';
@@ -395,7 +396,11 @@ export const compileSvelte = async (
 		const loweredClientSource = isModule
 			? loweredAwaitClientSource
 			: lowerSvelteIslandSyntax(loweredAwaitClientSource.code, 'client');
-		const transformedByLowering =
+		/* Svelte's async mode: on for a component the lowerings rewrote
+		 * (they emit `await` in markup), and for every component when the
+		 * config asks for it (`svelte.async`). */
+		const compileAsync =
+			svelteAsyncEnabled() ||
 			regionsServer.transformed ||
 			loweredAwaitServerSource.transformed ||
 			loweredAwaitClientSource.transformed ||
@@ -559,7 +564,7 @@ export const compileSvelte = async (
 				? compileModule(transpiled, {
 						dev: mode === 'client' && dev,
 						experimental: {
-							async: transformedByLowering
+							async: compileAsync
 						},
 						filename: src
 					})
@@ -571,7 +576,7 @@ export const compileSvelte = async (
 						cssHash: scopeClass.cssHash,
 						dev: mode === 'client' && dev,
 						experimental: {
-							async: transformedByLowering
+							async: compileAsync
 						},
 						filename: src,
 						generate: mode,

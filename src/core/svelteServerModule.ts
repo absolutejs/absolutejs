@@ -1,4 +1,5 @@
 import type { Dirent } from 'node:fs';
+import { svelteAsyncEnabled } from '../build/svelteCompileSettings';
 import { mkdir, readdir } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { resolvePackageImport } from '../build/resolvePackageImport';
@@ -325,7 +326,10 @@ export const compileSvelteServerModule = async (sourcePath: string) => {
 		css: 'injected',
 		cssHash: scopeClass.cssHash,
 		experimental: {
-			async: loweredAwaitSource.transformed || loweredSource.transformed
+			async:
+				svelteAsyncEnabled() ||
+				loweredAwaitSource.transformed ||
+				loweredSource.transformed
 		},
 		filename: resolutionSourcePath,
 		generate: 'server',

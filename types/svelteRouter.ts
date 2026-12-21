@@ -137,6 +137,30 @@ export type LazyRouteLoader<
 	Props extends Record<string, unknown> = Record<string, unknown>
 > = () => Promise<LazyRouteModule<Props>>;
 
+/** What a route's `load` is given. */
+export type RouteLoadContext<
+	Params extends Record<string, unknown> = Record<string, string | undefined>
+> = {
+	/** The route's params, matched against `url`. */
+	params: Params;
+	/** The address being loaded. In hash mode `url.pathname` is the routed path. */
+	url: URL;
+	/** The incoming request during the server render, so a load can read
+	 *  cookies or headers. `undefined` in the browser. */
+	request: Request | undefined;
+};
+
+/** A route's data: runs on the server before the page renders and in the
+ *  browser before a navigation onto the route commits. Throw or return
+ *  `redirect(...)` to redirect. */
+export type RouteLoad<
+	Params extends Record<string, unknown> = Record<string, string | undefined>,
+	Data = unknown
+> = (context: RouteLoadContext<Params>) => Data | Promise<Data>;
+
+/** @internal What a route's `load` produced. */
+export type RouteDataEntry = { data: unknown } | { error: unknown };
+
 export type ScrollPosition = { x: number; y: number };
 
 /** Options for `cachedGuard`. */
@@ -210,6 +234,12 @@ export type SvelteRouterSsrState = {
 	/** Guard chains already run, so a later pass doesn't run them again. */
 	settledGuards: Set<string>;
 	setOutcome: (outcome: SvelteRouterSsrOutcome) => void;
+	/** Queue a route's `load`, run after this pass's guards; the page
+	 *  handler renders again with its result in `routeData`. */
+	loadData: (key: string, run: () => unknown) => void;
+	routeData: Map<string, RouteDataEntry>;
+	/** The status code the response should carry (a load's error). */
+	setStatus: (status: number) => void;
 };
 
 export type LinkPrefetchMode = 'hover' | 'viewport' | 'none';

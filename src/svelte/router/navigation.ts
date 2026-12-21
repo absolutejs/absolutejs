@@ -3,15 +3,22 @@ import type {
 	GotoOptions,
 	NavigationOutcome,
 	NavigationType,
+	RouteDataEntry,
 	RouteGuard,
 	RouterMode,
 	RouterScrollBehavior,
 	ScrollPosition
 } from '../../../types/svelteRouter';
-import { type GuardDecision, type GuardEntry, runGuardChain } from './guards';
+import {
+	type GuardDecision,
+	type GuardEntry,
+	isNavigationRedirect,
+	runGuardChain
+} from './guards';
 import { buildHashHref } from './hashMode';
 import { hasPendingLazyLoads, whenLazySettled } from './lazy';
 import { page, setPage } from './page.svelte';
+import { writeRouteData } from './routeData.svelte';
 import {
 	adoptHistoryEntry,
 	currentCommittedHref,
@@ -40,12 +47,33 @@ export type RouterNavigationHandle = {
 	depth: number;
 	/** Guards that apply when navigating to `url`, outermost first. */
 	guardsFor: (url: URL) => GuardEntry[];
+	/** The `load` of the route this router would render for `url`, if it
+	 *  has one. */
+	loadFor: (url: URL) => RouteLoadTask | undefined;
 	/** Whether one of this router's routes matches `url`. */
 	matches: (url: URL) => boolean;
 	/** Start loading the lazy route `url` would render, if any. */
 	preload: (url: URL) => void;
 	/** The router's `scrollBehavior` prop, read when it is needed. */
 	scrollBehavior: () => RouterScrollBehavior | undefined;
+};
+
+/** A route's `load`, ready to run for one address. */
+export type RouteLoadTask = {
+	fullPath: string;
+	key: string;
+	run: () => unknown;
+};
+
+type LoadOutcome =
+	| { kind: 'loaded' }
+	| { kind: 'stale' }
+	| { kind: 'redirect'; location: string; replace: boolean };
+
+type SettledLoad = {
+	entry: RouteDataEntry | undefined;
+	redirect: { location: string; replace: boolean } | undefined;
+	task: RouteLoadTask;
 };
 
 type ScrollIntent =
@@ -352,6 +380,51 @@ const decide = (url: URL, type: NavigationType, token: number) => {
 	);
 };
 
+const settleLoad = async (task: RouteLoadTask) => {
+	const redirectOf = (value: unknown) =>
+		isNavigationRedirect(value)
+			? { location: value.redirect, replace: value.replace }
+			: undefined;
+	const settled = (value: unknown, failed: boolean) => {
+		const redirect = redirectOf(value);
+		const loaded: RouteDataEntry = failed
+			? { error: value }
+			: { data: value };
+		const entry = redirect ? undefined : loaded;
+		const result: SettledLoad = { entry, redirect, task };
+
+		return result;
+	};
+	try {
+		return settled(await task.run(), false);
+	} catch (error) {
+		return settled(error, true);
+	}
+};
+
+/* After the guards allowed a navigation to `url`: run the `load` of the
+ * route each mounted router would render, together, and keep their data
+ * for the swap. The page being left stays on screen meanwhile. A load
+ * that redirects redirects the navigation; one that fails is kept as the
+ * route's error, for its `error` snippet. */
+const loadRoutes = async (url: URL, token: number): Promise<LoadOutcome> => {
+	if (isFragmentOnlyChange(page.url, url)) return { kind: 'loaded' };
+	const tasks = Array.from(routers, (router) => router.loadFor(url)).filter(
+		(task): task is RouteLoadTask => task !== undefined
+	);
+	if (tasks.length === 0) return { kind: 'loaded' };
+	const settled = await Promise.all(tasks.map(settleLoad));
+	if (token !== navigationToken) return { kind: 'stale' };
+	const redirected = settled.find((load) => load.redirect !== undefined);
+	if (redirected?.redirect)
+		return { kind: 'redirect', ...redirected.redirect };
+	for (const { entry, task } of settled) {
+		if (entry) writeRouteData(task.fullPath, task.key, entry);
+	}
+
+	return { kind: 'loaded' };
+};
+
 const startNavigation = () => {
 	navigationToken += 1;
 
@@ -386,7 +459,10 @@ const navigateWithin = async (
 		return 'external';
 	}
 
-	const decision = await decide(url, type, startNavigation());
+	const token = startNavigation();
+	const guarded = await decide(url, type, token);
+	const decision =
+		guarded.kind === 'allow' ? await loadRoutes(url, token) : guarded;
 	if (decision.kind === 'stale') return 'superseded';
 	if (decision.kind === 'cancel') return 'cancelled';
 	if (decision.kind === 'redirect') {
@@ -499,7 +575,10 @@ export const handleTraversal = async (state: unknown, url: URL) => {
 	// window still shows the entry being left, so this is its position.
 	rememberScroll();
 	const previousHref = currentCommittedHref();
-	const decision = await decide(url, 'popstate', startNavigation());
+	const token = startNavigation();
+	const guarded = await decide(url, 'popstate', token);
+	const decision =
+		guarded.kind === 'allow' ? await loadRoutes(url, token) : guarded;
 	if (decision.kind === 'stale') return;
 	if (decision.kind === 'cancel') {
 		undoTraversal(state, previousHref);
