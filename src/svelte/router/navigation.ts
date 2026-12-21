@@ -5,6 +5,7 @@ import type {
 	NavigationType,
 	RouteGuard,
 	RouterMode,
+	RouterScrollBehavior,
 	ScrollPosition
 } from '../../../types/svelteRouter';
 import { type GuardDecision, type GuardEntry, runGuardChain } from './guards';
@@ -35,19 +36,24 @@ import { withLinkBasePath } from '../../utils/linkBasePath';
  * navigation started is ignored ("superseded"). */
 
 export type RouterNavigationHandle = {
+	/** 0 for the outermost router, 1 for one inside it, and so on. */
+	depth: number;
 	/** Guards that apply when navigating to `url`, outermost first. */
 	guardsFor: (url: URL) => GuardEntry[];
 	/** Whether one of this router's routes matches `url`. */
 	matches: (url: URL) => boolean;
 	/** Start loading the lazy route `url` would render, if any. */
 	preload: (url: URL) => void;
+	/** The router's `scrollBehavior` prop, read when it is needed. */
+	scrollBehavior: () => RouterScrollBehavior | undefined;
 };
 
 type ScrollIntent =
 	| { kind: 'none' }
 	| { kind: 'top' }
 	| { kind: 'hash'; hash: string }
-	| { kind: 'restore'; position: ScrollPosition };
+	| { kind: 'restore'; position: ScrollPosition }
+	| { kind: 'selector'; selector: string };
 
 /* The last navigation whose guards ran: where it went, and the routers
  * that were mounted to answer for it. A nested <Router> that mounts
@@ -64,6 +70,10 @@ type GuardedNavigation = {
 const ALLOW: GuardDecision = { kind: 'allow' };
 const MAX_REDIRECTS = 10;
 let lastGuarded: GuardedNavigation | undefined;
+/* Late guards still running: their router shows its routes only once
+ * they allow it, so a scroll target inside it appears after the scroll
+ * was first applied (reapplyAfterLazyLoads waits for them). */
+const lateGuardsInFlight = new Set<Promise<unknown>>();
 const routers = new Set<RouterNavigationHandle>();
 const globalGuards = new Set<RouteGuard>();
 let activeMode: RouterMode = 'history';
@@ -195,7 +205,58 @@ const applyScrollIntent = (intent: ScrollIntent) => {
 		return;
 	}
 	if (intent.kind === 'hash' && scrollToHash(intent.hash)) return;
+	const selectorTarget =
+		intent.kind === 'selector'
+			? document.querySelector(intent.selector)
+			: null;
+	if (selectorTarget) {
+		selectorTarget.scrollIntoView();
+
+		return;
+	}
 	window.scrollTo({ left: 0, top: 0 });
+};
+
+/* The `scrollBehavior` that decides for a navigation to `url`: the
+ * innermost mounted router's that has one and answers for `url` (the
+ * outermost always answers). Read after the swap, so the routers the new
+ * page brought are among them. */
+const scrollBehaviorFor = (url: URL) => {
+	let chosen: RouterScrollBehavior | undefined;
+	let chosenDepth = -1;
+	for (const router of routers) {
+		const behavior = router.scrollBehavior();
+		if (!behavior || router.depth <= chosenDepth) continue;
+		if (router.depth > 0 && !router.matches(url)) continue;
+		chosen = behavior;
+		chosenDepth = router.depth;
+	}
+
+	return chosen;
+};
+
+type ScrollDecision = {
+	from: URL;
+	savedPosition: ScrollPosition | undefined;
+	to: URL;
+	type: NavigationType;
+};
+
+/** The default intent, unless a router's `scrollBehavior` says otherwise. */
+const resolveScrollIntent = (
+	fallback: ScrollIntent,
+	decision: ScrollDecision
+): ScrollIntent => {
+	const behavior = scrollBehaviorFor(decision.to);
+	if (!behavior) return fallback;
+	const result = behavior(decision);
+	if (result === undefined || result === null) return fallback;
+	if (result === false) return { kind: 'none' };
+	if ('selector' in result) {
+		return { kind: 'selector', selector: result.selector };
+	}
+
+	return { kind: 'restore', position: { x: result.x, y: result.y } };
 };
 
 const nextFrame = () =>
@@ -208,8 +269,19 @@ const nextFrame = () =>
  *  unless the user scrolled in the meantime. */
 const reapplyAfterLazyLoads = async (intent: ScrollIntent) => {
 	if (intent.kind === 'none' || intent.kind === 'top') return;
-	if (!hasPendingLazyLoads()) return;
+	// An element target may sit in a nested router whose late guards have
+	// already allowed it but whose route has not rendered yet, so it gets
+	// one more try after the next frame even with nothing pending.
+	const targetsElement = intent.kind === 'hash' || intent.kind === 'selector';
+	if (
+		!targetsElement &&
+		!hasPendingLazyLoads() &&
+		lateGuardsInFlight.size === 0
+	)
+		return;
 	const appliedY = window.scrollY;
+	await Promise.all(lateGuardsInFlight);
+	await tick();
 	await whenLazySettled();
 	await tick();
 	await nextFrame();
@@ -233,8 +305,13 @@ const pushIntent = (url: URL, options: GotoOptions): ScrollIntent => {
 	return { kind: 'top' };
 };
 
-const commitNavigation = async (url: URL, options: GotoOptions) => {
-	const intent = pushIntent(url, options);
+const commitNavigation = async (
+	url: URL,
+	options: GotoOptions,
+	type: NavigationType
+) => {
+	const from = new URL(page.url.href);
+	let intent = pushIntent(url, options);
 	const mutate = async () => {
 		writeHistoryEntry(
 			buildHref(url),
@@ -244,6 +321,16 @@ const commitNavigation = async (url: URL, options: GotoOptions) => {
 		setPage({ params: {}, state: options.state ?? null, url });
 		blurActiveElement(options);
 		await tick();
+		// `noScroll` is the caller's own answer; a router's scrollBehavior
+		// does not override it.
+		if (!options.noScroll) {
+			intent = resolveScrollIntent(intent, {
+				from,
+				savedPosition: undefined,
+				to: url,
+				type
+			});
+		}
 		applyScrollIntent(intent);
 	};
 
@@ -319,7 +406,7 @@ const navigateWithin = async (
 	// buys the click is already in place by now — the target's HTML in the
 	// HTTP cache, its modules preloaded and, for a lazy route, its
 	// component chunk loaded.
-	await commitNavigation(url, options);
+	await commitNavigation(url, options, type);
 
 	return 'committed';
 };
@@ -360,11 +447,20 @@ const restoreIntent = (state: unknown, url: URL): ScrollIntent => {
 };
 
 const commitTraversal = async (state: unknown, url: URL) => {
+	const from = new URL(page.url.href);
 	const fragmentOnly = isFragmentOnlyChange(page.url, url);
-	const intent = restoreIntent(state, url);
+	let intent = restoreIntent(state, url);
+	const savedPosition =
+		intent.kind === 'restore' ? intent.position : undefined;
 	const mutate = async () => {
 		setPage({ params: {}, state: readUserState(state) ?? null, url });
 		await tick();
+		intent = resolveScrollIntent(intent, {
+			from,
+			savedPosition,
+			to: url,
+			type: 'popstate'
+		});
 		applyScrollIntent(intent);
 	};
 
@@ -458,7 +554,7 @@ export const runLateGuards = async (
 	const isStale = () =>
 		navigation.token !== navigationToken ||
 		page.url.href !== navigation.to.href;
-	const decision = await runGuardChain(
+	const running = runGuardChain(
 		handle.guardsFor(navigation.to),
 		{
 			from: navigation.from,
@@ -468,6 +564,10 @@ export const runLateGuards = async (
 		},
 		isStale
 	);
+	lateGuardsInFlight.add(running);
+	const decision = await running.finally(() => {
+		lateGuardsInFlight.delete(running);
+	});
 	if (decision.kind === 'allow') return true;
 	if (decision.kind === 'stale') return false;
 	if (decision.kind === 'redirect') {
@@ -481,10 +581,11 @@ export const runLateGuards = async (
 		return false;
 	}
 	startNavigation();
-	await commitNavigation(navigation.from, {
-		noScroll: true,
-		replaceState: true
-	});
+	await commitNavigation(
+		navigation.from,
+		{ noScroll: true, replaceState: true },
+		navigation.type
+	);
 
 	return false;
 };

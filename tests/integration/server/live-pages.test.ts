@@ -23,7 +23,9 @@ const repoRoot = resolve(import.meta.dir, '..', '..', '..');
 const CLI_ENTRY = join(repoRoot, 'dist', 'cli', 'index.js');
 const PORT = 4559;
 const BASE = `http://localhost:${PORT}`;
-const READY_ATTEMPTS = 60;
+/* 60 s for the production build and boot: CI builds this app in 11-14 s,
+ * which a 15 s budget (60 attempts) left no margin for. */
+const READY_ATTEMPTS = 240;
 const SETUP_TIMEOUT_MS = 300_000;
 const READY_INTERVAL_MS = 250;
 const QUIET_MS = 1_500;
