@@ -728,6 +728,17 @@ export type BaseBuildConfig = {
 	 *  providers file. Per-page additions (e.g. `provideRouter(routes)`)
 	 *  come from page-level `export const routes` and are auto-wired by
 	 *  the build — users never write `provideRouter` themselves. */
+	/** React settings that apply to every React page and island. */
+	react?: {
+		/** Runs React Compiler over the project's own `.jsx`/`.tsx` files
+		 *  in browser builds and in dev, so components and hooks are
+		 *  memoized without `useMemo`, `useCallback` or `memo`. `true` uses
+		 *  the compiler's defaults; an object is passed to it as its
+		 *  options (`compilationMode`, `panicThreshold`, …). Needs
+		 *  `babel-plugin-react-compiler` and `@babel/core` installed in the
+		 *  project. Off by default. */
+		compiler?: ReactCompilerConfig;
+	};
 	angular?: {
 		/** `'zone'` opts every Angular page into zone.js change detection
 		 *  (zone.js must be installed in the app). Defaults to `'zoneless'`. */
@@ -1197,3 +1208,14 @@ export type VitalsConfig = {
 	 *  is. `onVital()` feeds a metrics backend without exposing anything. */
 	summary?: boolean | VitalsSummaryConfig;
 };
+
+/** `react.compiler`: on with defaults, off, or React Compiler's own
+ *  options (passed to `babel-plugin-react-compiler` as given). */
+export type ReactCompilerConfig =
+	| boolean
+	| {
+			compilationMode?: 'all' | 'annotation' | 'infer' | 'syntax';
+			panicThreshold?: 'all_errors' | 'critical_errors' | 'none';
+			target?: '17' | '18' | '19';
+			[option: string]: unknown;
+	  };

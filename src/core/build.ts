@@ -179,6 +179,10 @@ import {
 	syncFileRoutes
 } from '../build/fileRoutes';
 import { createAngularLinkerPlugin } from '../build/angularLinkerPlugin';
+import {
+	configureReactCompiler,
+	createReactCompilerPlugin
+} from '../build/reactCompiler';
 import { setAngularChangeDetection } from '../angular/zoneRuntime';
 import { createBunStringRawUnicodePlugin } from '../build/bunStringRawUnicodePlugin';
 import { createNextPackagesPlugin } from '../build/nextPackagesPlugin';
@@ -468,6 +472,7 @@ const summarizeBuildFailure = (
 const REACT_VENDOR_SPECIFIERS = [
 	'react-dom/client',
 	'react-refresh/runtime',
+	'react/compiler-runtime',
 	'react/jsx-dev-runtime',
 	'react/jsx-runtime',
 	'react-dom',
@@ -1315,6 +1320,7 @@ const buildUnlocked = async ({
 	htmlDirectory,
 	htmxDirectory,
 	angular,
+	react: reactSettings,
 	angularDirectory,
 	emberDirectory,
 	fonts,
@@ -1372,6 +1378,8 @@ const buildUnlocked = async ({
 	// `__VUE_PROD_DEVTOOLS__ is not defined` on every request.
 	const serverDefine = vueDirectory ? vueFeatureFlags : undefined;
 	const projectRoot = cwd();
+	// React Compiler for this build's browser passes (reactCompiler.ts).
+	configureReactCompiler(reactSettings?.compiler, projectRoot);
 	// Dev-only: keep resolvable node_modules packages OUT of the Bun-target
 	// (SSR) bundles — the dev server resolves them at runtime. Empty in
 	// production so its bundles are byte-for-byte unchanged. See
@@ -3278,6 +3286,7 @@ const buildUnlocked = async ({
 							...islandRegistryPlugins,
 							// Last: the plugins above only read or resolve.
 							createRoutePagesPlugin({
+								compileReact: true,
 								...(hmr && sourceLocationsEnabled()
 									? { sourceLocationsRoot: projectRoot }
 									: {}),
@@ -3518,6 +3527,7 @@ const buildUnlocked = async ({
 									...missingClientFrameworkPlugins,
 									stylePreprocessorPlugin,
 									...islandRegistryPlugins,
+									createReactCompilerPlugin(),
 									...(angularDir && hmr
 										? [
 												createAngularHmrInjectionPlugin(

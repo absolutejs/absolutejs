@@ -65,6 +65,7 @@ const FRAMEWORK_SPECIFIERS = new Set([
 	'react-dom',
 	'react-dom/client',
 	'react-dom/server',
+	'react/compiler-runtime',
 	'react/jsx-runtime',
 	'react/jsx-dev-runtime',
 	'svelte',
