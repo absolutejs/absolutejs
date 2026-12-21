@@ -31,12 +31,16 @@ export const absoluteIslandSlot = () => undefined;
 /** A deferred island's placeholder, around its fallback
  *  (lowerIslandSyntax.ts): the server always writes it, and the browser
  *  fetches the island from the islands endpoint. */
-export const deferredIslandEnd = () =>
-	deferredIslandPlaceholderEnd(readCspNonce());
+export const deferredIslandEnd = (withSlots = false) =>
+	deferredIslandPlaceholderEnd(readCspNonce(), withSlots);
 /** Only the browser build mounts a deferred island from nothing. */
 export const deferredIslandMarker = () => '';
-export const deferredIslandStart = (props: RuntimeIslandRenderProps) =>
-	deferredIslandPlaceholderStart(props);
+/** `slotKey` when the island takes slots: the key its slot content,
+ *  waiting in the placeholder, carries (core/deferredIslands.ts). */
+export const deferredIslandStart = (
+	props: RuntimeIslandRenderProps,
+	slotKey?: string
+) => deferredIslandPlaceholderStart(props, slotKey);
 
 /** The script that moves an island's slot content into place as the page
  *  loads (core/islandSlotSources.ts), with the request's CSP nonce. */

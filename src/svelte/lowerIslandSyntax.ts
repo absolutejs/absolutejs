@@ -266,19 +266,37 @@ const lowerDeferredIsland = (
 	island: string,
 	props: string,
 	children: string | null,
-	state: LoweringState
+	state: LoweringState,
+	keyName: string
 ) => {
 	const snippets = children === null ? [] : readIslandSnippets(children);
-	const others = snippets.filter(({ name }) => name !== 'fallback');
-	if (others.length > 0)
-		throw new Error(
-			`A deferred <Island> cannot take slots yet; its only snippet is \`fallback\` (found ${others.map(({ name }) => name).join(', ')}).`
-		);
+	const slots = snippets.filter(({ name }) => name !== 'fallback');
 	const fallback = snippets.find(({ name }) => name === 'fallback');
-	if (state.mode === 'client')
-		return `<div data-absolute-island-slot="${slotId}" style="display: contents" use:__absoluteIslandSlot={{ props: ${props}, resolve: () => __absoluteDeferredIslandMarker(${island}) }}></div>`;
+	if (state.mode === 'client') {
+		const slot = `<div data-absolute-island-slot="${slotId}" style="display: contents" use:__absoluteIslandSlot={{ props: ${props}, resolve: () => __absoluteDeferredIslandMarker(${island}) }}></div>`;
 
-	return `<div data-absolute-island-slot="${slotId}" style="display: contents">{@html __absoluteDeferredIslandStart(${island})}${fallback ? state.lowerBody(fallback.body) : ''}{@html __absoluteDeferredIslandEnd()}</div>`;
+		// The same one-item `{#each}` as the server's, so the hydration
+		// markers on both sides match.
+		return slots.length === 0
+			? slot
+			: `{#each [0] as ${keyName}}${slot}{/each}`;
+	}
+	const fallbackBody = fallback ? state.lowerBody(fallback.body) : '';
+	if (slots.length === 0)
+		return `<div data-absolute-island-slot="${slotId}" style="display: contents">{@html __absoluteDeferredIslandStart(${island})}${fallbackBody}{@html __absoluteDeferredIslandEnd()}</div>`;
+
+	/* Slot content waits in the placeholder, after the fallback, for the
+	 * loader to move into the island once it arrives. It is inside the
+	 * slot element, which the client template leaves empty, so hydration
+	 * leaves it alone. */
+	const sources = slots
+		.map(
+			({ body, name }) =>
+				`<div data-absolute-slot-source={${keyName}} data-absolute-slot-name=${JSON.stringify(name)}>${state.lowerBody(body)}</div>`
+		)
+		.join('');
+
+	return `{#each [__absoluteNextIslandSlotKey()] as ${keyName}}<div data-absolute-island-slot="${slotId}" style="display: contents">{@html __absoluteDeferredIslandStart(${island}, ${keyName})}${fallbackBody}${sources}{@html __absoluteDeferredIslandEnd(true)}</div>{/each}`;
 };
 
 /* `await` on the server, nothing on the client — which is the difference
@@ -342,7 +360,8 @@ const lowerIsland = (
 			islandObject,
 			props.found ? props.expression : '{}',
 			children,
-			state
+			state,
+			keyName
 		);
 	const call = `__absoluteResolveIslandHtml(${JSON.stringify(
 		slotId

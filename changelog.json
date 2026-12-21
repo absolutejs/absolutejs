@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "A deferred island takes slots on Svelte pages (snippets other than `fallback`), Vue pages (slots other than `#fallback`) and Angular pages (`<absolute-slot name>` children of `<absolute-island defer>`), as it already did on React and HTML pages. All three used to refuse them with an error. The content is rendered by the page, so its context reaches it, and waits inside the placeholder, hidden while the island loads; once the island arrives the loader moves it into the island's slots. Without JavaScript it is shown where it was written. Svelte and Vue keep it where their browser render leaves the server's placeholder untouched, so hydration does not disturb it, and Angular's browser `Island` moves the placeholder whole, content included.",
+					"kind": "added",
+					"summary": "Deferred islands take slots on Svelte, Vue and Angular pages"
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.20.0-beta.578"
+		},
+		{
+			"changes": [
+				{
 					"detail": "A deferred island takes slots on React pages (`<Island defer slots={{ … }}>`) and HTML pages (`<absolute-slot name>` children of `<absolute-island defer>`; the rest of the element is the fallback). Both used to refuse them with an error. Slot content is the page's, rendered by the page's framework, so a React page's context providers reach it. When a React page streams the island, the content follows it in the Suspense content and moves into its slots as the browser parses it. When the island is fetched (a page rendered for everybody, and every HTML page), the content waits inside the placeholder, hidden while the island loads; the loader moves it into the island's slots once the island is in place, before it hydrates. Without JavaScript the content is shown where it was written. Svelte, Vue and Angular pages still refuse slots in a deferred island.",
 					"kind": "added",
 					"summary": "Deferred islands take slots on React and HTML pages"

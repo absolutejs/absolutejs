@@ -13,6 +13,7 @@ import type { RuntimeIslandRenderProps } from '../../types/island';
 import { preserveIslandMarkup } from '../client/preserveIslandMarkup';
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
 import {
+	DEFERRED_ISLAND_SLOT_KEY_ATTRIBUTE,
 	deferredIslandLoaderScript,
 	signDeferredIsland
 } from '../core/deferredIslands';
@@ -130,18 +131,20 @@ const noscriptCopy = (key: string, islandHtml: string, slots: IslandSlots) =>
  * it from the islands endpoint. Vue pages always take the fetch; only
  * React pages stream the island in the same response. The placeholder
  * carries the `useId()` the browser's `Island` finds it by
- * (Island.browser.ts). */
+ * (Island.browser.ts). Every other slot is the island's slot content,
+ * rendered here in the page's own render (so `provide` reaches it) and
+ * waiting in the placeholder for the loader to move into the island. The
+ * browser's copy claims the placeholder whole, so it renders none of
+ * it. */
 const deferredPlaceholder = (
 	props: RuntimeIslandRenderProps,
 	slots: IslandSlots
 ) => {
-	const others = Object.keys(slots).filter((name) => name !== 'fallback');
-	if (others.length > 0)
-		throw new Error(
-			`A deferred <Island> cannot take slots yet; its only slot is \`fallback\` (found ${others.join(', ')}).`
-		);
 	const id = useId();
 	const token = signDeferredIsland(props);
+	const { fallback, ...islandSlots } = slots;
+	const hasSlots = Object.keys(islandSlots).length > 0;
+	const key = hasSlots ? nextIslandSlotKey() : undefined;
 
 	return () =>
 		h(
@@ -150,12 +153,25 @@ const deferredPlaceholder = (
 				'data-absolute-defer': id,
 				'data-absolute-defer-token': token,
 				'data-component': props.component,
-				'data-framework': props.framework
+				'data-framework': props.framework,
+				...(key ? { [DEFERRED_ISLAND_SLOT_KEY_ATTRIBUTE]: key } : {})
 			},
 			[
-				slots.fallback?.(),
+				fallback?.(),
+				...(key
+					? Object.entries(islandSlots).map(([name, render]) =>
+							h(
+								'div',
+								{
+									[ISLAND_SLOT_SOURCE_ATTRIBUTE]: key,
+									[ISLAND_SLOT_SOURCE_NAME_ATTRIBUTE]: name
+								},
+								render?.()
+							)
+						)
+					: []),
 				h('script', {
-					innerHTML: deferredIslandLoaderScript(),
+					innerHTML: deferredIslandLoaderScript(hasSlots),
 					nonce: readCspNonce()
 				})
 			]
