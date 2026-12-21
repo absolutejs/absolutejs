@@ -72,7 +72,7 @@ describe('first-class mobile preview', () => {
 				const offline = await frame.evaluate(async () => {
 					const registry = Reflect.get(
 						globalThis,
-						Symbol.for('@absolutejs/http/runtime')
+						Symbol.for('@absolutejs/http/runtime/v1')
 					);
 					const transport = registry.installations.at(-1)?.transport;
 					try {

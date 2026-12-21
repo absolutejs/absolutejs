@@ -1,4 +1,4 @@
-import { isProxyTrusted } from '../utils/requestOrigin';
+import { validateProxy } from '@absolutejs/rate-limit/core';
 /* Rate limiting, as an Elysia plugin.
  *
  * What is limited by default, and what deliberately is not.
@@ -163,6 +163,24 @@ export const rateLimit = ({
 	vitalsPath,
 	vitalsSummaryPath
 }: RateLimitPluginOptions) => {
+	if (
+		config?.trustProxy !== undefined &&
+		(config.trustProxy !== false ||
+			config.trustedProxies ||
+			config.clientIpHeader ||
+			config.trustedProxyCidrs)
+	)
+		throw new Error(
+			'Remove rateLimit.trustProxy and set trustedProxies with trustedProxyCidrs'
+		);
+	const policy: Parameters<typeof validateProxy>[0] = {
+		clientIpHeader: config?.clientIpHeader,
+		ipv6Prefix: config?.ipv6Prefix,
+		trustedProxies: config?.trustedProxies,
+		trustedProxyCidrs: config?.trustedProxyCidrs
+	};
+	validateProxy(policy);
+	policy.trustedProxyCidrs = policy.trustedProxyCidrs?.slice();
 	const rules = resolveRules(
 		config,
 		vitalsPath,
@@ -175,10 +193,6 @@ export const rateLimit = ({
 
 	const windowMs = config?.windowMs ?? DEFAULT_WINDOW_MS;
 	const maxKeys = config?.maxKeys;
-	/* Its own setting when it has one, the deployment's otherwise: a
-	 * server that says it is behind a proxy should not have to say so
-	 * twice, and `trustProxy: false` here still opts this out. */
-	const trustProxy = config?.trustProxy ?? isProxyTrusted();
 	/* One limiter per distinct (limit, window), so rules do not share a
 	 * bucket and a per-path limit means what it says. */
 	const limiters = new Map<string, ReturnType<typeof createRateLimiter>>();
@@ -196,6 +210,9 @@ export const rateLimit = ({
 		return limiter;
 	};
 
+	if (fallbackLimit !== undefined) limiterFor(fallbackLimit, windowMs);
+	for (const rule of rules) limiterFor(rule.limit, rule.windowMs);
+
 	return new Elysia({ name: 'absolutejs-rate-limit' })
 		.onRequest(({ request, server, set }) => {
 			const path = new URL(request.url).pathname;
@@ -206,7 +223,7 @@ export const rateLimit = ({
 			if (limit === undefined) return undefined;
 
 			const address = server?.requestIP(request)?.address;
-			const key = clientKeyFor(request, address, trustProxy);
+			const key = clientKeyFor(request, address, policy);
 			const decision = limiterFor(
 				limit,
 				rule?.windowMs ?? windowMs

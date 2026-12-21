@@ -998,9 +998,8 @@ export type BaseBuildConfig = {
 	 *  With it, the host the browser asked for is read from
 	 *  `x-forwarded-host` (or `Forwarded: host=`) instead of `Host`, which
 	 *  is what i18n's domain strategy, hreflang links and the form-action
-	 *  CSRF check need behind a proxy that rewrites `Host`; and rate
-	 *  limiting counts `x-forwarded-for`'s client, unless
-	 *  `rateLimit.trustProxy` says otherwise.
+	 *  CSRF check need behind a proxy that rewrites `Host`. Rate limits use
+	 *  independent trustedProxies and trustedProxyCidrs settings.
 	 *
 	 *  Off by default, and it must stay off for a server clients reach
 	 *  directly: those headers are then the client's to choose.

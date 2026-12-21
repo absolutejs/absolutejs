@@ -1659,3 +1659,12 @@ project. Use `--path <directory>` to select the project and `--json` for file,
 line and message data. `--check` exits with status 1 when findings remain.
 `--apply` updates locally traced Elysia scope literals and reports remaining
 calls for signature review. Run the project typecheck after applying changes.
+
+### Migrating from beta.578
+
+Review the [rate limit proxy settings](docs/TRUST_PROXY.md#migrating-framework-rate-limits-from-beta578)
+before deploying behind a proxy. Upgrade direct `@absolutejs/http` dependencies
+to 0.1.0 together with the shell so that pages share the same transport registry.
+Use a per-request SSR client or Bun's `withAbsoluteHttpTransport`. Redirects
+are rejected and raw responses share the default 10 MiB and 30 second limits.
+See the [HTTP migration guide](https://github.com/absolutejs/http#readme).

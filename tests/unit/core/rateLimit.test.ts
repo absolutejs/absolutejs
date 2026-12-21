@@ -97,9 +97,7 @@ describe('createRateLimiter', () => {
 		expect(limiter.check('a1').allowed).toBe(false);
 	});
 
-	/* Blocked requests keep counting, so a client hammering a refused
-	 * endpoint does not walk back under the limit by being refused. */
-	test('refused requests still count', () => {
+	test('refused requests leave the window exhausted', () => {
 		const clock = atClock();
 		const limiter = createRateLimiter({
 			limit: 1,
@@ -176,32 +174,44 @@ describe('clientKeyFor', () => {
 		);
 	});
 
-	test('trustProxy opts into the forwarded client hop', () => {
-		expect(clientKeyFor(forwarded('203.0.113.7'), '10.0.0.2', true)).toBe(
-			'203.0.113.7'
-		);
+	test('explicit trust opts into the forwarded client hop', () => {
+		expect(
+			clientKeyFor(forwarded('203.0.113.7'), '10.0.0.2', {
+				trustedProxies: 1,
+				trustedProxyCidrs: ['10.0.0.0/8']
+			})
+		).toBe('203.0.113.7');
 	});
 
 	/* A CDN in front of a load balancer sends `client, proxy1`; the client
 	 * is first, as with `x-forwarded-proto`. */
 	test('the first hop is the client', () => {
 		expect(
-			clientKeyFor(forwarded('203.0.113.7, 10.0.0.1'), '10.0.0.2', true)
+			clientKeyFor(forwarded('203.0.113.7, 10.0.0.1'), '10.0.0.2', {
+				trustedProxies: 2,
+				trustedProxyCidrs: ['10.0.0.0/8']
+			})
 		).toBe('203.0.113.7');
 	});
 
-	test('trustProxy with no header falls back to the connection', () => {
+	test('explicit trust with no header falls back to the connection', () => {
 		expect(
-			clientKeyFor(new Request('http://app.test/'), '10.0.0.2', true)
+			clientKeyFor(new Request('http://app.test/'), '10.0.0.2', {
+				trustedProxies: 1,
+				trustedProxyCidrs: ['10.0.0.0/8']
+			})
 		).toBe('10.0.0.2');
 	});
 
 	/* An empty header must not become the key, or every request carrying
 	 * one shares a single bucket and limits each other. */
 	test('an empty forwarded value falls back to the connection', () => {
-		expect(clientKeyFor(forwarded('  '), '10.0.0.2', true)).toBe(
-			'10.0.0.2'
-		);
+		expect(
+			clientKeyFor(forwarded('  '), '10.0.0.2', {
+				trustedProxies: 1,
+				trustedProxyCidrs: ['10.0.0.0/8']
+			})
+		).toBe('10.0.0.2');
 	});
 
 	/* Unix sockets and odd runtimes have no address. One shared bucket is

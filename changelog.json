@@ -11,6 +11,23 @@
 				}
 			],
 			"date": "2026-12-21",
+			"version": "0.20.0-beta.580"
+		},
+		{
+			"changes": [
+				{
+					"kind": "breaking",
+					"migration": {
+						"instruction": "Remove rateLimit.trustProxy. Configure trustedProxies and trustedProxyCidrs for forwarded clients. Align direct HTTP dependencies with 0.1.0 and use a request-scoped SSR transport. See docs/TRUST_PROXY.md.",
+						"manual": true
+					},
+					"summary": "Use shared fixed-window limits, request-scoped HTTP and Doctor network checks.",
+					"symbols": [
+						"RateLimitConfig"
+					]
+				}
+			],
+			"date": "2026-12-21",
 			"version": "0.20.0-beta.579"
 		},
 		{
