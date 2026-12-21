@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Upgrade Compute to 0.13.1 and Doctor to 0.50. Review the 4 MiB structured reply limit and isolated Metrics deployment settings."
+				},
+				{
+					"kind": "fixed",
+					"summary": "Send the cached partial prerender shell before starting dynamic rendering."
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.20.0-beta.587"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Two additions to the Svelte router. `cachedGuard(guard, { ttl, key })` wraps a guard so its decision for an address is reused for `ttl` milliseconds (default 60 s) instead of running it before every navigation, in the browser only. Decisions are keyed by path and query unless `key` says otherwise, and a thrown `redirect()` is kept like a returned one. `invalidateGuards()` forgets every kept decision, for sign-in and sign-out. `<Router scrollBehavior>` decides where the window goes after a navigation. It is called after the new route has rendered with `{ from, to, type, savedPosition }`, and returns a position, `{ selector }`, `false` to leave the scroll alone, or nothing for the default. The innermost mounted router that has one and matches the address decides. A target that appears only once a lazy route loads, or once a nested router's guards allow it, is scrolled to then.",
 					"kind": "added",
 					"summary": "Svelte router: `cachedGuard` and `<Router scrollBehavior>`",

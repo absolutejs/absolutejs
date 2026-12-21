@@ -190,7 +190,7 @@ changes can still require manual recovery.
 
 Standalone Bun projects can use [absolute-doctor](https://github.com/absolutejs/doctor).
 
-With Compute 0.12, run `bun run absolute doctor --compute` to inspect
+With Compute 0.13, run `bun run absolute doctor --compute` to inspect
 native tasks for this host. TypeScript-only tasks need no Rust toolchain.
 Add `--build` in a trusted project to compile offline in temporary storage
 and check generated bindings against Rust signatures. Cargo build scripts
@@ -201,7 +201,7 @@ for manual signature checks.
 ### Compute tasks
 
 Start with `bun create absolutejs my-app --skip --plugin @absolutejs/compute`
-or install `@absolutejs/compute@^0.2.0` in an existing app. The starter adds
+or install `@absolutejs/compute@^0.13.1` in an existing app. The starter adds
 a typed `POST /compute/total` route to the API. Send `[10, 20, 12]` as JSON
 to get `{"total":42}`. Keep each task in a
 separate server module with a direct default export. The CLI discovers
@@ -262,9 +262,23 @@ form above in local JS or TS files. Keep helpers bundleable into one JS file
 per task. Dynamically constructed task paths and arbitrary runtime files
 still need separate packaging.
 
+#### Upgrading to Compute 0.13
+
+Update direct app dependencies to Compute 0.13.1. Check structured results
+against the new 4 MiB serialized limit. Configure `maxReplyBytes` up to
+64 MiB or use bounded binary calls for larger data. Reconcile side effects
+before retrying a failed reply.
+
+For expensive Metrics sources use `createIsolatedCollector` from
+`@absolutejs/metrics/isolated` with Metrics 0.8.1 or later. Use a static
+import of a side-effect-free Compute task and pass its `task.url` as the
+`module` option so the build can discover it. The default mode requires
+a delegated Linux cgroup parent. Run `absolute doctor --metrics --production`
+and verify dynamic paths and limits on the deployment host.
+
 #### Native Compute tasks
 
-Use `@absolutejs/compute@^0.12.0` and a dedicated
+Use `@absolutejs/compute@^0.13.1` and a dedicated
 `createPool({ isolation: 'process', maxWorkers: 1 })` to contain native
 crashes. To generate a Rust example, run `bun run absolute-compute init src/nativeSum`
 and import the task in your server. Starting with beta.506, `absolute prepare`

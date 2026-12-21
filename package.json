@@ -10,12 +10,12 @@
 		"@absolutejs/angular-check": ">=0.1.1 <0.2.0",
 		"@absolutejs/auth": ">=0.101.0 <1",
 		"@absolutejs/beacon": "^0.7.0-beta.42",
-		"@absolutejs/bvm": "^0.1.1",
-		"@absolutejs/compute": "0.12.2",
+		"@absolutejs/bvm": "^0.1.7",
+		"@absolutejs/compute": "0.13.1",
 		"@absolutejs/deploy": "0.35.0",
 		"@absolutejs/devices": "0.7.2",
 		"@absolutejs/devices-capacitor": "0.8.2",
-		"@absolutejs/doctor": "0.48.1",
+		"@absolutejs/doctor": "0.50.0",
 		"@absolutejs/http": "0.1.0",
 		"@absolutejs/pwa": "^0.18.2",
 		"@absolutejs/rate-limit": "0.10.1",
@@ -763,7 +763,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.586",
+	"version": "0.20.0-beta.587",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"

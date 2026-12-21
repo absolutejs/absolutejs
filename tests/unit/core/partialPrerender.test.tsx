@@ -192,6 +192,36 @@ const serve = (
 	});
 };
 
+test('the shell reaches the reader before dynamic rendering begins', async () => {
+	const { filePath } = await captureShell(reactApp());
+	let started = false;
+	const app = reactApp();
+	const { response } = await servePartialPrerender({
+		bypassHeader: BYPASS,
+		filePath,
+		holes: readPartialHoles(filePath),
+		request: new Request('http://localhost/'),
+		handle: (inner) => {
+			started = true;
+
+			return app.handle(inner);
+		}
+	});
+	const reader = response.body?.getReader();
+	if (!reader) throw new Error('no body');
+	const first = await reader.read();
+	// A slow downstream reader may still be flushing the shell.
+	await Bun.sleep(10);
+	const startedBeforeShell = started;
+	const drain = async (): Promise<void> => {
+		if (!(await reader.read()).done) await drain();
+	};
+	await drain();
+	expect(new TextDecoder().decode(first.value)).toContain('greeting loading');
+	expect(startedBeforeShell).toBe(false);
+	expect(started).toBe(true);
+});
+
 describe('React partial prerendering', () => {
 	test('the shell resolves static slots and leaves dynamic ones as holes', async () => {
 		counts.static = 0;
