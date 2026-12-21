@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "A guarded `<Route>` inside a nested Svelte `<Router>` that wasn't on the page yet was skipped on client navigation: a `<Link>` or `goto()` onto it ran only the guards of the routers already mounted, and the nested router's own guards never ran in the browser (the server still enforced them on a direct request). A nested router that a navigation renders now runs its guard and its matched route's guard as it mounts, with the navigation's `from`, `to` and `type`, and shows none of its routes until they allow it. A redirect navigates on, replacing the entry; a cancel puts back the address the navigation left.",
+					"kind": "fixed",
+					"summary": "Guards of a nested Svelte router run when a navigation mounts it"
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.20.0-beta.585"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`react: { compiler: true }` runs React Compiler over the project's own `.jsx` and `.tsx` files, so components and hooks are memoized without `useMemo`, `useCallback` or `memo`. It applies to the React page bundles and React islands in a production build, and to each React file the dev server sends (Fast Refresh still works). An object instead of `true` is passed to the compiler as its options, for example `{ compilationMode: 'annotation' }`. Server renders are left as written: they render once, so memoizing changes nothing there, and the markup is the same. Packages in `node_modules` are not compiled. Install `babel-plugin-react-compiler` and `@babel/core` in the project to use it; both are optional peers, and a build with the compiler on and either missing fails, naming the command to install them. Off by default.",
 					"kind": "added",
 					"summary": "React Compiler support with `react.compiler`",

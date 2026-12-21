@@ -96,17 +96,26 @@ The page handler passes per-request router state to the render through Svelte co
 
 In hash mode the server never sees the hash, so the router also runs the Route/Router guards once in the browser on the first render; a redirect replaces the entry, and a cancel is ignored there because there is no previous page to stay on.
 
+### Nested routers a navigation mounts
+
+A nested `<Router>` that isn't on the page yet can't answer for a navigation: its routes register only once it renders. So a navigation's guards run against the routers already mounted, and a nested router that the navigation then renders runs its own guards (its `guard`, then its matched route's) as it mounts, with the same `from`, `to` and `type`. Until they allow it, it shows none of its routes, so a guarded route is never seen by a visitor it refuses.
+
+- **Redirect**: navigates on to the target, replacing the entry.
+- **Cancel**: the page has already moved, so the address the navigation left is put back, replacing the entry. A `<Link>` that was cancelled this way leaves one extra history entry pointing at the page it started from.
+- A nested router mounted later at the same address (shown by a condition, say) runs its guards then too.
+
+On the server every router, nested ones included, runs its guards before the response, so a direct request is a `302` or `403` as usual.
+
 ### Hydration
 
 Make guard logic deterministic for the same input. If the server allows a URL that the browser's guard state would redirect, the server HTML is still what hydrates; the guard only runs again on the next navigation.
 
 ## Not covered
 
-- Guards of routes inside a nested `<Router>` that isn't mounted yet (the target page's nested routes register only once they render). Put such checks on the outer route or router.
 - A `cache` hint for guard results. Cache in your own guard (for example a session lookup once per page load).
 
 ## Tests
 
 - `tests/unit/svelte/router/guards.test.ts` — order, cancel, string / object / thrown `redirect()`, async params, staleness, error propagation.
 - `tests/unit/svelte/routerSsr.test.ts` — server outcome → 302 / 403, first decision wins.
-- `tests/integration/build/svelte-router-browser.test.ts` — a direct request to a guarded route is a 302; a `<Link>` click is redirected; a `beforeNavigate` that cancels back keeps the URL and the route.
+- `tests/integration/build/svelte-router-browser.test.ts` — a direct request to a guarded route is a 302; a `<Link>` click is redirected; a `beforeNavigate` that cancels back keeps the URL and the route; a nested router a `<Link>` mounts redirects or cancels without ever showing the guarded route.
