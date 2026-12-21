@@ -1,0 +1,34 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Ephemeral signing key, local build only",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAHW44SJDKpfOGYzRHluLNHRE8YERDepZVfnOSnsv/v/E=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "99a000358956d7987e59726cba31e0945dac8826",
+    "tree": "ff8a42fd846cf91b2b316982a5271e8d0e92284c",
+    "repository": "https://github.com/absolutejs/absolutejs.git",
+    "scope": "Local checks and signed package. CI builds independently.",
+    "platform": "linux",
+    "architecture": "x64",
+    "proof": {
+      "bun": "1.4.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -e; bun install --frozen-lockfile; (export PATH=$HOME/.bvm/versions/1.4.4:$PATH NODE_OPTIONS=--max-old-space-size=3200; bash .github/scripts/link-self.sh; bun run format:check; bun run lint; bun run build; bun run test:unit; bun run verify:client-bundle; bun run typecheck; for dir in next migrate react mobile; do bun run scripts/shardedTests.ts tests/integration/$dir; done; bun test --max-concurrency=1 tests/integration/server/partial-prerender.test.ts; bun run test:packed-compile; npm pack --dry-run --json >/dev/null); bun run build; if [[ absolutejs != doctor && absolutejs != metrics ]];then bun run check:package;fi; bun pm pack --quiet --ignore-scripts --filename /tmp/abs-compute-audit-DCdvOB/absolutejs.tgz; sha256sum /tmp/abs-compute-audit-DCdvOB/absolutejs.tgz"
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-21T17:54:24.338Z",
+      "sourceTree": "ff8a42fd846cf91b2b316982a5271e8d0e92284c",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "7e595ba229d005778bb2f1b69d6f28be0f13c8318fbb2aff73cd9355e89087c7",
+        "signature": "27Xczvqn8fpKDs/qcze0yUFu5V9v/3HTNWxwHGGhyCMga47quLc8nz+4LYL25Zgxok4iGTUm7IXscSllg5dYBQ=="
+      }
+    },
+    "artifact": "absolutejs.tgz",
+    "artifactSha256": "bf8bc9c332290df6dc58a72c23aee22f316bd3a8007899085082b1b9eceabf37",
+    "logSha256": "f7a05b1a118124848085b300e2f925dc33e1b333cace0356a3935bb0000f4410"
+  },
+  "artifactSignature": "l3okMwp5H8oY3VRXCy7ijAYARmsAd7f1w0IIqcjkN8+y+LDs73MgV1CszZeLdWRVg+265baGoO71FQaWz1o2Bw==",
+  "signatureOfCompactJson": "cOD5tfIw7rziSV50mDjwYyplSmwCB3GMIrU9ShXdzZrNClBlOppG6lIm1LH+sesBc/fXlD7LJ3fhMqbOvxXsBg=="
+}
