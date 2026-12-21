@@ -60,6 +60,8 @@ const reactSpecifiers = [
 	'react-dom/client',
 	'react/jsx-runtime',
 	'react/jsx-dev-runtime',
+	// What React Compiler's output imports (build/reactCompiler.ts).
+	'react/compiler-runtime',
 	// react-refresh/runtime is built from the copy vendored inside this
 	// package (see generateEntrySource), not node_modules — consumers never
 	// install react-refresh. Externalizing it (rather than resolve-and-bundle

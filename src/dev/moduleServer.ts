@@ -13,6 +13,7 @@ import {
 	UNFOUND_INDEX
 } from '../constants';
 import { lowerSvelteRoutePages } from '../svelte/lowerRoutePages';
+import { compileReactSource } from '../build/reactCompiler';
 import { transformReactRouteSource } from '../build/reactRouteSource';
 import {
 	annotateJsxSources,
@@ -869,8 +870,12 @@ const transformReactFile = (
 		ownFile && sourceLocationsEnabled()
 			? annotateJsxSources(written, relPath)
 			: written;
+	// React Compiler last, as in the browser build (build/reactCompiler.ts).
 	const raw = ownFile
-		? (transformReactRouteSource(original, filePath) ?? original)
+		? compileReactSource(
+				transformReactRouteSource(original, filePath) ?? original,
+				filePath
+			)
 		: original;
 	const valueExports = tsxTranspiler.scan(raw).exports;
 	let transpiled = reactTranspiler.transformSync(raw);

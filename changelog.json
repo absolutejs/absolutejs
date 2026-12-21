@@ -5,6 +5,21 @@
 		{
 			"changes": [
 				{
+					"detail": "`react: { compiler: true }` runs React Compiler over the project's own `.jsx` and `.tsx` files, so components and hooks are memoized without `useMemo`, `useCallback` or `memo`. It applies to the React page bundles and React islands in a production build, and to each React file the dev server sends (Fast Refresh still works). An object instead of `true` is passed to the compiler as its options, for example `{ compilationMode: 'annotation' }`. Server renders are left as written: they render once, so memoizing changes nothing there, and the markup is the same. Packages in `node_modules` are not compiled. Install `babel-plugin-react-compiler` and `@babel/core` in the project to use it; both are optional peers, and a build with the compiler on and either missing fails, naming the command to install them. Off by default.",
+					"kind": "added",
+					"summary": "React Compiler support with `react.compiler`",
+					"symbols": [
+						"BaseBuildConfig",
+						"ReactCompilerConfig"
+					]
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.20.0-beta.584"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Nothing tested two HTML and HTMX conventions that already worked. A page with its own `<Page>.error.html` now has tests showing it renders that file, not the app-wide `error.html`, in production and development, and a page without one still gets `error.html`. An app-wide `loading.html` has tests showing it is served at `/__absolute/loading` as the indicator shown during soft navigation, with only its body sent. No runtime change.",
 					"kind": "internal",
 					"summary": "Tests for per-page `<Page>.error.html` and the HTML `loading.html` indicator"

@@ -476,6 +476,8 @@ const prepareDev = async (
 	const { setGlobalModuleServer } = await import('../dev/moduleServer');
 	const { createStyleTransformConfig } =
 		await import('../build/stylePreprocessor');
+	const { configureReactCompiler } = await import('../build/reactCompiler');
+	configureReactCompiler(config.react?.compiler, process.cwd());
 	const moduleHandler = createModuleServer({
 		frameworkDirs: {
 			angular: config.angularDirectory,

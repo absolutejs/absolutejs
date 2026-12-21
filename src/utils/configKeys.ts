@@ -68,6 +68,7 @@ export const CONFIG_KEYS = [
 	'publicEnv',
 	'pwa',
 	'rateLimit',
+	'react',
 	'reactDirectory',
 	'ready',
 	'redirects',

@@ -1,6 +1,7 @@
 import type { BunPlugin } from 'bun';
 import { relative } from 'node:path';
 import { annotateJsxSources } from '../dev/jsxSourceLocations';
+import { compileReactSource } from './reactCompiler';
 import { transformReactRouteSource } from './reactRouteSource';
 import { stripHydrateRegions } from './stripHydrateRegions';
 
@@ -13,6 +14,10 @@ const PROJECT_REACT_FILE = /^(?!.*[\\/]node_modules[\\/]).*\.[jt]sx$/;
  *  boundaries. Files with no router pass through untouched. */
 export const createRoutePagesPlugin = (
 	options: {
+		/** Browser builds: run React Compiler when `react.compiler` is on
+		 *  (reactCompiler.ts). Here rather than in a plugin of its own,
+		 *  because Bun gives a file to the first `onLoad` that answers. */
+		compileReact?: boolean;
 		/** Browser builds in a dev server that records where each element
 		 *  was written (dev/jsxSourceLocations.ts), relative to this root. */
 		sourceLocationsRoot?: string;
@@ -39,11 +44,15 @@ export const createRoutePagesPlugin = (
 								args.path
 							).replace(/\\/g, '/')
 						);
-			const split = transformReactRouteSource(located, args.path);
-			if (split === null && located === read) return undefined;
+			const split =
+				transformReactRouteSource(located, args.path) ?? located;
+			const compiled = options.compileReact
+				? compileReactSource(split, args.path)
+				: split;
+			if (compiled === read) return undefined;
 
 			return {
-				contents: split ?? located,
+				contents: compiled,
 				loader: args.path.endsWith('.jsx') ? 'jsx' : 'tsx'
 			};
 		});
