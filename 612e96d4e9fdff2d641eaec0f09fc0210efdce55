@@ -1,0 +1,38 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Temporary local signing key. No CI trust granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAlYUePeV1ZBp0LPw3o0O/yp3SHV/nsZAVTSXEzp/tb2U=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "612e96d4e9fdff2d641eaec0f09fc0210efdce55",
+    "tree": "be189cd1d11047f129259a2a600fe358e25b7516",
+    "repository": "https://github.com/absolutejs/absolutejs.git",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.2",
+    "scope": "Local package checks and signed tarball. CI builds independently.",
+    "environment": {
+      "NODE_OPTIONS": "--max-old-space-size=2500",
+      "TELEMETRY_OFF": "1"
+    },
+    "artifact": "absolute.tgz",
+    "artifactSha256": "9cc6fdea1a6600cd30ccefa5f314727ae6e0291d45dc03531607d4ab85469da0",
+    "logSha256": "b07e467d333b9ec2c7116d7e2c4e3bfd1136df7c3cea7a6aee2cff712d8ea400",
+    "proof": {
+      "bun": "1.4.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail\nexport BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 FORCE_COLOR=0 TELEMETRY_OFF=1\n(\n export PATH=$HOME/.bvm/versions/1.4.4:$PATH\n bun install --frozen-lockfile\n bash .github/scripts/link-self.sh\n bun run format:check\n bun run lint\n bun run build\n ABSOLUTE_BUILD_WORKERS=2 bun run test:unit\n bun run verify:client-bundle\n bun run typecheck\n bun run check:package\n bun test tests/integration/mobile/mobile-preview.test.ts tests/integration/build/doctor-browser.test.ts --timeout 60000\n)\nbun install --frozen-lockfile\nbash .github/scripts/link-self.sh\nbun run build\nbun run check:package\nbun pm pack --ignore-scripts --quiet --filename \"$W/absolute.tgz\"\nsha256sum \"$W/absolute.tgz\"\ncd ~/abs/doctor\nexport ABSOLUTE_SPEC=file:$W/absolute.tgz DOCTOR_SPEC=0.48.1\nbun tests/network-consumer.mjs\nbun tests/egress-consumer.mjs"
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-21T09:28:55.650Z",
+      "sourceTree": "be189cd1d11047f129259a2a600fe358e25b7516",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "06f92c3b0a900da7a7b000bb9a6ead500804d1dc050dca26504a95e58fb25eea",
+        "signature": "vKWClOQ+LLLvc6+j7fRJtQC4JXeLBTr2YeGAE71XdAx7LkkeyfN/eT1tAmWIztzp1875xD+/RsLKDB6YsCD2BA=="
+      }
+    }
+  },
+  "signatureOfCompactJson": "dEIWrAD82uYZSuPgwIhOJElCIJxHuZFgIWIRnIXRSmNbZ17Dp+Xt9zwFPyhngu69HJRCzMpUKh1ul0ztfgzPAg=="
+}
