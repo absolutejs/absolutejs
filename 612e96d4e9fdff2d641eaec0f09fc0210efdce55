@@ -1,0 +1,34 @@
+{
+  "signed": {
+    "revision": "612e96d4e9fdff2d641eaec0f09fc0210efdce55",
+    "workflow": "https://github.com/absolutejs/absolutejs/actions/runs/50770229243",
+    "local": "9cc6fdea1a6600cd30ccefa5f314727ae6e0291d45dc03531607d4ab85469da0",
+    "ci": "144394fcfcb96dd934a425bd0066a7445ef78553c93fbd4582aa8ee3f137a736",
+    "npm": "144394fcfcb96dd934a425bd0066a7445ef78553c93fbd4582aa8ee3f137a736",
+    "differences": {
+      "package/dist/angular/components/client/scriptLoader.js": "build paths or debug IDs",
+      "package/dist/angular/components/core/streamingSlotRegistrar.js": "build paths or debug IDs",
+      "package/dist/angular/components/core/streamingSlotRegistry.js": "build paths or debug IDs",
+      "package/dist/angular/components/utils/cspNonceRef.js": "build paths or debug IDs",
+      "package/dist/angular/components/utils/csrfTokenRef.js": "build paths or debug IDs",
+      "package/dist/angular/components/utils/linkBasePath.js": "build paths or debug IDs",
+      "package/dist/angular/components/utils/prefetchRef.js": "build paths or debug IDs",
+      "package/dist/angular/components/utils/scriptAttributes.js": "build paths or debug IDs",
+      "package/dist/angular/components/utils/scriptHydrationRef.js": "build paths or debug IDs",
+      "package/dist/build.js": "build paths or debug IDs",
+      "package/dist/build.js.map": "build paths or debug IDs",
+      "package/dist/index.js": "build paths or debug IDs",
+      "package/dist/index.js.map": "build paths or debug IDs"
+    },
+    "checks": {
+      "local": "4582 unit passes and 5 browser integration passes",
+      "scaffold": "2 conditional checks passed against local create-absolutejs",
+      "angular": "2 conditional source-map checks passed on 1.4.5+absolute.2",
+      "consumer": "HTTP and Rate Limit packed diagnostics passed\nEgress diagnostics passed"
+    },
+    "comparison": "Compared file names and contents. Differences limited to Angular temporary directory comments, content-tag absolute runtime paths and debug IDs. Local signature covers the local build only."
+  },
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAlYUePeV1ZBp0LPw3o0O/yp3SHV/nsZAVTSXEzp/tb2U=\n-----END PUBLIC KEY-----\n",
+  "algorithm": "Ed25519",
+  "signatureOfCompactJson": "jI8Qge2YAQy5sFSn7q3gXyUJALIRTOdxdqHHASDhuSyGiGd7QJ405TfIaLqLBUJ9m3LXbF+G04g/cpPRFgpeBA=="
+}
