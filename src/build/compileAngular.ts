@@ -35,6 +35,7 @@ import {
 import { compileStyleFileIfNeeded } from './stylePreprocessor';
 import { getFrameworkGeneratedDir } from '../utils/generatedDir';
 import { isAngularZoneMode } from '../angular/zoneRuntime';
+import { isAngularLocalizeEnabled } from '../angular/localize';
 import { downlevelAsyncForZone } from './downlevelAsyncForZone';
 import {
 	createAngularJitTranspiler,
@@ -2901,11 +2902,22 @@ export const compileAngular = async (
 		const changeDetectionProvider = zoneMode
 			? 'provideZoneChangeDetection({ eventCoalescing: true })'
 			: 'provideZonelessChangeDetection()';
+		// `angular.localize`: `$localize` and the page's translations
+		// before the page module runs (it can call `$localize` at module
+		// level), loaded again before bootstrap for a page a navigation
+		// swapped in, and `i18n` blocks hydrated rather than re-rendered.
+		const localize = isAngularLocalizeEnabled();
+		const localizeImport = localize
+			? `import { loadAngularLocalizePayload as __abs_loadLocalize } from '@absolutejs/absolute/angular/localize';\n`
+			: '';
+		const localizeLoad = localize ? '__abs_loadLocalize();\n' : '';
+		const i18nHydration = localize ? ', withI18nSupport()' : '';
+		const i18nHydrationImport = localize ? ', withI18nSupport' : '';
 		const hydrationSource = hmr
-			? `${zoneImport}${hmrPreamble}
+			? `${zoneImport}${hmrPreamble}${localizeImport}
 import '@angular/compiler';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideClientHydration, withEventReplay, withIncrementalHydration } from '@angular/platform-browser';
+import { provideClientHydration, withEventReplay, withIncrementalHydration${i18nHydrationImport} } from '@angular/platform-browser';
 import { withHttpTransferCacheOptions } from '@angular/platform-browser';
 import { ${changeDetectionImport}, CSP_NONCE, REQUEST_CONTEXT } from '@angular/core';
 import { APP_BASE_HREF as __abs_APP_BASE_HREF } from '@angular/common';
@@ -3005,10 +3017,10 @@ if (!document.querySelector(_sel)) {
     (document.getElementById('root') || document.body).appendChild(document.createElement(_sel));
 }
 
-var providers = [${changeDetectionProvider}];
+${localizeLoad}var providers = [${changeDetectionProvider}];
 var restoreTranslation = function() {};
 if (!isClientRender && !window.__HMR_SKIP_HYDRATION__ && !pageHasIslands) {
-    providers.push(provideClientHydration(withEventReplay(), withIncrementalHydration(), withHttpTransferCacheOptions(absoluteHttpTransferCacheOptions)));
+    providers.push(provideClientHydration(withEventReplay(), withIncrementalHydration(), withHttpTransferCacheOptions(absoluteHttpTransferCacheOptions)${i18nHydration}));
     restoreTranslation = prepareBrowserTranslationHydration(document.querySelector(_sel));
 }
 delete window.__HMR_SKIP_HYDRATION__;
@@ -3061,9 +3073,9 @@ window.__ABSOLUTE_PAGE_UPDATE__ = function(nextContext) {
 window.__ABSOLUTE_PAGE_UPDATE__.index = import.meta.url;
 `.trim()
 			: `
-${zoneImport}import '@angular/compiler';
+${zoneImport}${localizeImport}import '@angular/compiler';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideClientHydration, withEventReplay, withIncrementalHydration } from '@angular/platform-browser';
+import { provideClientHydration, withEventReplay, withIncrementalHydration${i18nHydrationImport} } from '@angular/platform-browser';
 import { withHttpTransferCacheOptions } from '@angular/platform-browser';
 import { enableProdMode, ${changeDetectionImport}, CSP_NONCE, REQUEST_CONTEXT } from '@angular/core';
 import { APP_BASE_HREF as __abs_APP_BASE_HREF } from '@angular/common';
@@ -3142,10 +3154,10 @@ if (!document.querySelector(_sel)) {
     (document.getElementById('root') || document.body).appendChild(document.createElement(_sel));
 }
 
-var providers = [${changeDetectionProvider}].concat(pageProviders).concat(contextProviders);
+${localizeLoad}var providers = [${changeDetectionProvider}].concat(pageProviders).concat(contextProviders);
 var restoreTranslation = function() {};
 if (!isClientRender && !pageHasIslands) {
-    providers.unshift(provideClientHydration(withEventReplay(), withIncrementalHydration(), withHttpTransferCacheOptions(absoluteHttpTransferCacheOptions)));
+    providers.unshift(provideClientHydration(withEventReplay(), withIncrementalHydration(), withHttpTransferCacheOptions(absoluteHttpTransferCacheOptions)${i18nHydration}));
     restoreTranslation = prepareBrowserTranslationHydration(document.querySelector(_sel));
 }
 window.__ABS_SLOT_HYDRATION_PENDING__ = pageHasRawStreamingSlots;

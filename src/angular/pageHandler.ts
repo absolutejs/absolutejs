@@ -32,6 +32,8 @@ import {
 } from '../utils/resolveConvention';
 import { setSsrContextGetter } from '../utils/registerClientScript';
 import { getAngularDeps } from './angularDeps';
+import { resolveLocalizedAngularPage } from './localize';
+import { withLocalizePayload } from './localizePayload';
 import { buildServerAnimationProviders } from './animationProviders';
 import { buildRouterRedirectProviders } from './routerRedirectProviders';
 import { resolveRequestBaseHref } from './baseHref';
@@ -579,7 +581,14 @@ const renderAngularPageRequest = async <Page = unknown>(
 		// JS; we read it here and splice <style> before </head>.
 		// See utils/inlinePageCss.
 		const siblingCss = await readSiblingCss(resolvedPagePath);
-		const resolvedHeadTag = injectInlineCss(userHeadTag, siblingCss);
+		// `angular.localize`: the request locale's translated copy of the
+		// page, and the translations the browser needs (localize.ts).
+		const localizedPage =
+			await resolveLocalizedAngularPage(resolvedPagePath);
+		const resolvedHeadTag = withLocalizePayload(
+			injectInlineCss(userHeadTag, siblingCss),
+			localizedPage.payload
+		);
 
 		// Cache requestContext + headTag for HMR replay — strip query
 		// strings so cache-busted HMR paths match the original manifest path.
@@ -619,8 +628,9 @@ const renderAngularPageRequest = async <Page = unknown>(
 					: (getCurrentRouteRegistrationCallsite() ??
 						captureStreamingSlotWarningCallsite());
 			const baseDeps = await getAngularDeps();
-			const runtimePagePath =
-				await resolveRuntimeAngularModulePath(resolvedPagePath);
+			const runtimePagePath = await resolveRuntimeAngularModulePath(
+				localizedPage.modulePath
+			);
 			const importedPageModule: unknown = await import(
 				buildRuntimeModuleSpecifier(
 					runtimePagePath.path,

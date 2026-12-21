@@ -5,6 +5,7 @@ import { build as bunBuild, Glob } from 'bun';
 import { createAngularLinkerPlugin } from './angularLinkerPlugin';
 import { resolvePackageImport } from './resolvePackageImport';
 import { generateVendorEntrySource } from './vendorEntrySource';
+import { angularLocalizeVendorSpecifiers } from '../angular/localize';
 
 /** Always-vendored Angular packages.
  *  Required for any Angular page even if not imported in user code: the runtime
@@ -313,6 +314,9 @@ const resolveAngularSpecifiers = async (
 	for (const spec of requiredAngularSpecifiers(linkerJitMode)) {
 		angular.add(spec);
 	}
+	// `angular.localize`: the generated indexes import its browser half,
+	// which imports these; they are in no user file to be found.
+	for (const spec of angularLocalizeVendorSpecifiers()) angular.add(spec);
 	await collectTransitiveAngularSpecs(
 		[...angular, ...transitiveRoots],
 		angular

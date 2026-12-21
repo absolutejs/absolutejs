@@ -5,6 +5,21 @@
 		{
 			"changes": [
 				{
+					"detail": "New `angular.localize` config key: Angular's own i18n (`i18n` attributes in templates, `$localize` in code) translated per request from one build. The server renders each locale from its own copy of the page, translated at build time by Angular's post-bundle translator, so requests in different locales at the same moment each get their own text and no lookup runs on the server. The browser loads the same bundle for every locale and receives the translations of the messages that page uses. `i18n` blocks hydrate instead of rendering again. Translation files can be XLIFF 1.2 or 2.0, XMB/XTB, JSON or ARB. The request's locale is the one the i18n plugin picks. Needs `@angular/localize` installed; off by default. See docs/ANGULAR_LOCALIZE.md.",
+					"kind": "added",
+					"summary": "Angular `$localize` and `i18n` attributes, translated per request",
+					"symbols": [
+						"AngularLocalizeConfig",
+						"BaseBuildConfig"
+					]
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.20.0-beta.589"
+		},
+		{
+			"changes": [
+				{
 					"detail": "A new browser suite covers `@defer (hydrate on interaction)` and `@defer (hydrate on viewport)` on an Angular page, under both `absolute start` and `absolute dev`. In a production build, neither block downloads its component code before its trigger fires. The click that fires `on interaction` is replayed into the hydrated component, so it is not lost. Scrolling the viewport block into view loads and hydrates it.",
 					"kind": "internal",
 					"summary": "Browser tests for Angular incremental hydration on interaction and on viewport"

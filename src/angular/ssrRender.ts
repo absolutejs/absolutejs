@@ -10,6 +10,7 @@ import {
 import { browserTranslationBaselineTag } from '../core/browserTranslation';
 import { buildAbsoluteHttpTransferCacheOptions } from './httpTransferCache';
 import { buildRequestProviders } from './requestProviders';
+import { isAngularLocalizeEnabled } from './localize';
 import { insertBeforeMarker } from '../utils/insertBeforeMarker';
 import { isAngularZoneMode } from './zoneRuntime';
 
@@ -57,7 +58,10 @@ export const buildProviders = (
 		deps.withIncrementalHydration(),
 		deps.withHttpTransferCacheOptions(
 			buildAbsoluteHttpTransferCacheOptions()
-		)
+		),
+		/* `angular.localize`: hydrate `i18n` blocks instead of rendering
+		 * them again in the browser. Needs the client half too. */
+		...(isAngularLocalizeEnabled() ? [deps.withI18nSupport()] : [])
 	),
 	isAngularZoneMode()
 		? deps.provideZoneChangeDetection({ eventCoalescing: true })
