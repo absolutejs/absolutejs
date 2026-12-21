@@ -1462,12 +1462,17 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 					? readTimestamp(filePath)
 					: 0;
 			const age = Date.now() - renderedAt;
-			// In the background: a failed re-render leaves the stale
-			// page, which is what this request is served either way.
-			if (revalidateMs > 0 && renderedAt > 0 && age > revalidateMs)
-				void revalidation.revalidate(route);
-
 			const served = serveGuarded(request, set, filePath, !locale);
+			// Let the cached response reach the server before the loopback
+			// refresh can start synchronous framework initialization.
+			if (revalidateMs > 0 && renderedAt > 0 && age > revalidateMs) {
+				const refresh = async () => {
+					await Bun.sleep(1);
+					if (!revalidation.isBusy(route))
+						await revalidation.revalidate(route);
+				};
+				void Promise.resolve(served).then(refresh, refresh);
+			}
 
 			return locale ? varyByLocale(served) : served;
 		});

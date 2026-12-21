@@ -76,6 +76,8 @@ const DURATION_HINTS_MS: Record<string, number> = {
 // and run them serially from clean runtime state before the parallel shards.
 const EXCLUSIVE_TEST_FILES = new Set([
 	'tests/integration/compile.test.ts',
+	// Measure the strict 250 ms shell deadline without competing compiler shards.
+	'tests/integration/server/partial-prerender.test.ts',
 	// This browser test intentionally waits through hover debounce, two fetches,
 	// module hint insertion, and client navigation. A compiler-heavy parallel
 	// shard can cause the host to reclaim Chromium halfway through that chain;

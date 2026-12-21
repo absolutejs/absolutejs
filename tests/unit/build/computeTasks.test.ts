@@ -55,6 +55,11 @@ test('the relocated server can run two tasks without source or node_modules', as
 			server,
 			`import {createPool} from '@absolutejs/compute';
  import sum from './sum'; import product from './product';
+ const small=createPool({maxWorkers:1,maxReplyBytes:1});
+ try {
+   const failure=await small.run(sum,5).then(()=>null,error=>error);
+   if(!failure?.message.includes("maxReplyBytes")) throw Error("missing worker reply bound");
+ } finally {await small.close();}
  const pool=createPool({maxWorkers:1});
  try {console.log(await pool.run(sum,5),await pool.run(product,5));}
  finally {await pool.close();}`

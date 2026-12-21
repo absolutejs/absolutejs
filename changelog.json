@@ -15,6 +15,31 @@
 				}
 			],
 			"date": "2026-12-21",
+			"version": "0.20.0-beta.589"
+		},
+		{
+			"changes": [
+				{
+					"detail": "A new browser suite covers `@defer (hydrate on interaction)` and `@defer (hydrate on viewport)` on an Angular page, under both `absolute start` and `absolute dev`. In a production build, neither block downloads its component code before its trigger fires. The click that fires `on interaction` is replayed into the hydrated component, so it is not lost. Scrolling the viewport block into view loads and hydrates it.",
+					"kind": "internal",
+					"summary": "Browser tests for Angular incremental hydration on interaction and on viewport"
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.20.0-beta.588"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
+					"summary": "Upgrade Compute to 0.13.1 and Doctor to 0.50. Review the 4 MiB structured reply limit and isolated Metrics deployment settings."
+				},
+				{
+					"kind": "fixed",
+					"summary": "Send the cached partial prerender shell before starting dynamic rendering."
+				}
+			],
+			"date": "2026-12-21",
 			"version": "0.20.0-beta.587"
 		},
 		{
