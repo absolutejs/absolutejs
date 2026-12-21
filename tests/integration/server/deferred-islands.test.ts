@@ -28,8 +28,9 @@ import { openPage } from '../../helpers/browser';
  *   an HTML page. Its results travel with the island (a script before it
  *   when streamed, `data` on the endpoint's line when fetched), so it
  *   hydrates with them and the browser never calls the fetcher.
- * - `/card`, `/card-captured`, `/card-html`: a deferred island with slot
- *   content, streamed, pre-rendered and on an HTML page. The content is
+ * - `/card`, `/card-captured`, `/card-html`, `/card-svelte`, `/card-vue`:
+ *   a deferred island with slot content, streamed, pre-rendered, and on an
+ *   HTML, a Svelte and a Vue page. The content is
  *   the page's (a React page's context reaches it) and ends up in the
  *   island's slot once the island arrives; without JavaScript it is in
  *   the page as written.
@@ -221,6 +222,32 @@ const CARD_HTML = `<!doctype html>
 </html>
 `;
 
+const CARD_SVELTE = `<script lang="ts">
+	const source = 'FROM PAGE';
+</script>
+
+<Island framework="react" component="Card" props={{}} defer>
+	{#snippet fallback()}<p data-testid="card-wait">WAITING</p>{/snippet}
+	{#snippet body()}<p data-testid="card-body">SLOT {source}</p>{/snippet}
+</Island>
+`;
+
+const CARD_VUE = `<script setup lang="ts">
+import { Island } from '@absolutejs/absolute/vue';
+
+const source = 'FROM PAGE';
+</script>
+
+<template>
+	<main>
+		<Island framework="react" component="Card" :props="{}" defer>
+			<template #fallback><p data-testid="card-wait">WAITING</p></template>
+			<template #body><p data-testid="card-body">SLOT {{ source }}</p></template>
+		</Island>
+	</main>
+</template>
+`;
+
 const CARD_ISLAND = `import { useState } from 'react';
 import { IslandSlot } from '@absolutejs/absolute/react';
 
@@ -280,6 +307,18 @@ export const server = new Elysia()
 	.get('/card', card)
 	.get('/card-captured', card)
 	.get('/card-html', () => handleHTMLPageRequest(asset(manifest, 'CardHtml')))
+	.get('/card-svelte', () =>
+		handleSveltePageRequest({
+			indexPath: asset(manifest, 'CardSvelteIndex'),
+			pagePath: asset(manifest, 'CardSvelte')
+		})
+	)
+	.get('/card-vue', () =>
+		handleVuePageRequest({
+			indexPath: asset(manifest, 'CardVueIndex'),
+			pagePath: asset(manifest, 'CardVue')
+		})
+	)
 	.get('/forecast', forecast)
 	.get('/forecast-captured', forecast)
 	.get('/forecast-html', () => handleHTMLPageRequest(asset(manifest, 'ForecastHtml')))
@@ -324,7 +363,9 @@ export const server = new Elysia()
 	</html>
 );
 `,
+	'src/frontend/svelte/pages/CardSvelte.svelte': CARD_SVELTE,
 	'src/frontend/svelte/pages/DeferSvelte.svelte': SVELTE_PAGE,
+	'src/frontend/vue/pages/CardVue.vue': CARD_VUE,
 	'src/frontend/vue/pages/DeferVue.vue': VUE_PAGE,
 	'src/islands/Card.tsx': CARD_ISLAND,
 	'src/islands/Forecast.vue': FORECAST_ISLAND,
@@ -696,8 +737,8 @@ describe(`deferred islands (${MODE})`, () => {
 	});
 
 	(MODE === 'start'
-		? ['/card-captured', '/card-html']
-		: ['/card-html']
+		? ['/card-captured', '/card-html', '/card-svelte', '/card-vue']
+		: ['/card-html', '/card-svelte', '/card-vue']
 	).forEach((path) => {
 		test(`${path}: without JavaScript the slot content is in the page`, async () => {
 			const html = await (await fetch(url(path))).text();
@@ -708,7 +749,13 @@ describe(`deferred islands (${MODE})`, () => {
 		});
 	});
 
-	['/card', '/card-captured', '/card-html'].forEach((path) => {
+	[
+		'/card',
+		'/card-captured',
+		'/card-html',
+		'/card-svelte',
+		'/card-vue'
+	].forEach((path) => {
 		test(`${path}: the slot content moves into the deferred island`, async () => {
 			const messages: string[] = [];
 			const session = await openPage(url(path), {

@@ -232,8 +232,8 @@ export type IslandDeferProp<Content> = {
 	 *  everywhere else (a page rendered once for everybody, and every
 	 *  Svelte, Vue and Angular page) the browser fetches it, for the
 	 *  visitor, while the page is still loading. For an island that is slow to render or differs per
-	 *  visitor. Takes `slots` on React pages; Svelte, Vue
-	 *  and Angular pages refuse them for now. */
+	 *  visitor. Takes slots: the content stays the page's
+	 *  and moves into the island once it arrives. */
 	defer?: boolean;
 	/** What a deferred island shows until it arrives, and keeps if it
 	 *  fails. */

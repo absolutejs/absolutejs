@@ -20,6 +20,10 @@ import { ensureDistBuild } from '../../helpers/ensureDistBuild';
  * adopts the placeholder, and whatever has arrived in it, instead of
  * writing a second copy.
  *
+ * `/card` gives a deferred island `<absolute-slot>` content: it waits in
+ * the placeholder, moves with it when the browser `Island` adopts it, and
+ * goes into the island's slot once the island arrives.
+ *
  * Under secureHeaders()' default policy: the loader has to carry the
  * nonce, and nothing may compile in the browser (no 'unsafe-eval'):
  * neither the package's `Island` nor its `IslandStore`, which the page
@@ -59,8 +63,30 @@ export const server = new Elysia()
 	.get('/', ({ request }) =>
 		handleAngularPageRequest({ indexPath: asset(manifest, 'NgDeferIndex'), pagePath: asset(manifest, 'NgDefer'), request })
 	)
+	.get('/card', ({ request }) =>
+		handleAngularPageRequest({ indexPath: asset(manifest, 'NgCardIndex'), pagePath: asset(manifest, 'NgCard'), request })
+	)
 	.get('/ready', () => 'ready')
 	.use(networking);
+`,
+	'src/frontend/angular/pages/ng-card.ts': `import { Component, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
+import { Island } from '@absolutejs/absolute/angular';
+
+@Component({
+	imports: [Island],
+	schemas: [CUSTOM_ELEMENTS_SCHEMA],
+	selector: 'ng-card',
+	standalone: true,
+	template: \`
+		<absolute-island defer component="Card" framework="react" [props]="{}">
+			<p data-testid="card-wait">WAITING</p>
+			<absolute-slot name="body"><p data-testid="card-body">SLOT {{ source }}</p></absolute-slot>
+		</absolute-island>
+	\`
+})
+export class NgCard {
+	source = 'FROM PAGE';
+}
 `,
 	'src/frontend/angular/pages/ng-defer.ts': `import { Component, inject, signal } from '@angular/core';
 import { Island, IslandStore } from '@absolutejs/absolute/angular';
@@ -86,6 +112,20 @@ export class NgDefer {
 `,
 	'src/frontend/react/pages/Placeholder.tsx': `export const Placeholder = () => <p>placeholder</p>;
 `,
+	'src/islands/Card.tsx': `import { useState } from 'react';
+import { IslandSlot } from '@absolutejs/absolute/react';
+
+export const Card = () => {
+	const [clicks, setClicks] = useState(0);
+
+	return (
+		<section>
+			<button data-testid="card" onClick={() => setClicks(clicks + 1)} type="button">{\`CARD \${clicks}\`}</button>
+			<IslandSlot name="body" />
+		</section>
+	);
+};
+`,
 	'src/islands/Greeting.tsx': `import { useState } from 'react';
 
 export const Greeting = ({ name }: { name: string }) => {
@@ -95,9 +135,10 @@ export const Greeting = ({ name }: { name: string }) => {
 };
 `,
 	'src/islands/registry.ts': `import { defineIslandRegistry } from '@absolutejs/absolute/islands';
+import { Card } from './Card';
 import { Greeting } from './Greeting';
 
-export const islandRegistry = defineIslandRegistry({ react: { Greeting } });
+export const islandRegistry = defineIslandRegistry({ react: { Card, Greeting } });
 `,
 	'tsconfig.json': JSON.stringify({
 		compilerOptions: { experimentalDecorators: true, jsx: 'react-jsx' }
@@ -230,6 +271,71 @@ describe(`a deferred island on an Angular page (${MODE})`, () => {
 				)
 			).toBe(1);
 			expect(await page.getByTestId('greeting').isVisible()).toBe(true);
+			expect(
+				messages.filter((message) =>
+					/hydrat|mismatch|error|NG0|Refused to execute|Content Security Policy/i.test(
+						message
+					)
+				)
+			).toEqual([]);
+		} finally {
+			await session.close();
+		}
+	}, 60_000);
+
+	test('slot content waits in the placeholder, then moves into the island', async () => {
+		const html = await (await fetch(url('/card'))).text();
+		expect(html).toContain('SLOT FROM PAGE');
+		expect(html).toContain('data-absolute-slot-key=');
+
+		const messages: string[] = [];
+		const session = await openPage(url('/card'), {
+			consoleLog: (message) => messages.push(message)
+		});
+		try {
+			const { page } = session;
+			page.on('pageerror', (error) =>
+				messages.push(`pageerror: ${error.message}`)
+			);
+			await page.waitForFunction(
+				() =>
+					document.querySelector(
+						'[data-component="Card"][data-island="true"][data-hydrated="true"]'
+					) !== null
+			);
+			await page.getByTestId('card-wait').waitFor({ state: 'detached' });
+			const placed = () =>
+				page.evaluate(() => {
+					const bodies = document.querySelectorAll(
+						'[data-testid="card-body"]'
+					);
+					const [body] = Array.from(bodies);
+
+					return {
+						count: bodies.length,
+						inSlot:
+							body?.closest(
+								'[data-component="Card"][data-island="true"] absolute-slot[name="body"]'
+							) !== null,
+						text: body?.textContent
+					};
+				});
+			expect(await placed()).toEqual({
+				count: 1,
+				inSlot: true,
+				text: 'SLOT FROM PAGE'
+			});
+			await page.getByTestId('card').click();
+			await page.waitForFunction(
+				() =>
+					document.querySelector('[data-testid="card"]')
+						?.textContent === 'CARD 1'
+			);
+			expect(await placed()).toEqual({
+				count: 1,
+				inSlot: true,
+				text: 'SLOT FROM PAGE'
+			});
 			expect(
 				messages.filter((message) =>
 					/hydrat|mismatch|error|NG0|Refused to execute|Content Security Policy/i.test(

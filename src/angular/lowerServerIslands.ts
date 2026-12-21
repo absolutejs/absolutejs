@@ -5,9 +5,12 @@ import type {
 import { requireCurrentIslandRegistry } from '../core/currentIslandRegistry';
 import { deferredIslandPlaceholderHtml } from '../core/deferredIslands';
 import {
+	islandSlotChildren,
 	lowerIslandElements,
-	outermostIslandElements
+	outermostIslandElements,
+	withoutIslandSlotChildren
 } from '../core/islandElements';
+import { nextIslandSlotKey } from '../core/islandSlotSources';
 import { renderIslandResult } from '../core/renderIslandMarkup';
 import { isIslandHydrateMode } from '../core/islandHydrateMode';
 import { readCspNonce } from '../utils/cspNonceRef';
@@ -132,14 +135,24 @@ const lowerDeferredIslands = (html: string) => {
 			throw new Error(
 				`A deferred <absolute-island> needs framework and component attributes (${element.attributes.trim()}).`
 			);
-		if (/<absolute-slot\b/i.test(element.inner))
-			throw new Error(
-				`A deferred <absolute-island> cannot take <absolute-slot> content yet; its content is its fallback (${element.attributes.trim()}).`
-			);
-		const fallback = element.inner.replace(PROJECTED_CONTENT_START, '');
+		/* Its `<absolute-slot>` children are slot content, waiting in the
+		 * placeholder for the loader to move into the island; islands in
+		 * it are lowered with the page's, after this. */
+		const slots = islandSlotChildren(element.inner, ANGULAR_ISLAND_TAGS);
+		const fallback = withoutIslandSlotChildren(
+			element.inner,
+			ANGULAR_ISLAND_TAGS
+		).replace(PROJECTED_CONTENT_START, '');
 		result +=
 			html.slice(last, element.start) +
-			deferredIslandPlaceholderHtml(island, fallback, nonce);
+			deferredIslandPlaceholderHtml(
+				island,
+				fallback,
+				nonce,
+				Object.keys(slots).length > 0
+					? { html: slots, key: nextIslandSlotKey() }
+					: undefined
+			);
 		last = element.end;
 	});
 

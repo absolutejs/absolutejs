@@ -7,9 +7,9 @@ rendered for everybody, and the endpoint with its hardening. PR 2
 (beta.571): Svelte, Vue and Angular host pages, which always fetch. PR 5
 (beta.574): soft navigation, verified on every host page. PR 6
 (beta.575): a Vue island's `useServerData` results travel with it. PR 7
-(beta.577): slots in a deferred island on React and HTML pages. Later
-PRs: slots on Svelte, Vue and Angular pages; riding on edge mode's holes
-request.
+(beta.577): slots in a deferred island on React and HTML pages. PR 8
+(beta.578): the same on Svelte, Vue and Angular pages. Later PR: riding
+on edge mode's holes request.
 
 Parity plan row 3.28.
 
@@ -191,11 +191,12 @@ Hardening:
 
 ## Slots
 
-A deferred island takes slots on React pages (`slots={{ … }}`) and HTML
-pages (`<absolute-slot name>` children; the rest of the element is the
-fallback). Slot content is the page's, rendered by the page's framework,
-so a React page's context reaches it, as for any island
-(docs/ISLAND_SLOTS_PLAN.md):
+A deferred island takes slots on every host page: React (`slots={{ … }}`),
+Svelte (snippets other than `fallback`), Vue (slots other than
+`#fallback`), and HTML and Angular (`<absolute-slot name>` children; the
+rest of the element is the fallback). Slot content is the page's,
+rendered by the page's framework, so its context reaches it, as for any
+island (docs/ISLAND_SLOTS_PLAN.md):
 
 - Streamed into a React page: the content follows the island inside the
   Suspense content, with the script that moves it into the island's
@@ -205,7 +206,11 @@ so a React page's context reaches it, as for any island
   `data-absolute-slot-key`. The loader hides it while the island loads;
   once the island is in place it gives the island's marker that key and
   moves the content into its slots, before the runtime hydrates it.
-  Without JavaScript the content is shown where it was written.
+  Without JavaScript the content is shown where it was written. On
+  Svelte and Vue pages the content sits where the browser's render keeps
+  the placeholder as the server wrote it (the empty slot element, the
+  claimed placeholder), so hydration leaves it alone; Angular's browser
+  `Island` moves the placeholder whole, content included.
 
 ## Vue islands that load data
 
@@ -238,9 +243,7 @@ in start and dev modes.
 
 ## Limits
 
-- Svelte, Vue and Angular pages refuse slots in a deferred island with an
-  error, for now; React and HTML pages take them. An HTML island cannot
-  be both `defer` and `dynamic`. A deferred island
+- An HTML island cannot be both `defer` and `dynamic`. A deferred island
   inside another island's slot content is not lowered yet (HTML and
   Angular pages).
 - The same Vue island deferred twice on one page with one token shares

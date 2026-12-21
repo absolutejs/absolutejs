@@ -8,7 +8,6 @@ import { verifyDeferredIsland } from '../../../src/core/deferredIslands';
 import { getIslandStyleManifestKey } from '../../../src/core/islandManifest';
 import { lowerSvelteIslandSyntax } from '../../../src/svelte/lowerIslandSyntax';
 import { Island } from '../../../src/vue/Island';
-import { clearingSetupStateOnFailure } from '../../../src/vue/clearLeakedSetupState';
 
 /* Deferred islands on Svelte, Vue and Angular pages
  * (docs/DEFERRED_ISLANDS_PLAN.md): each host writes the signed placeholder
@@ -75,13 +74,18 @@ describe('a deferred Svelte island', () => {
 		).toContain('__absoluteResolveIslandHtml');
 	});
 
-	test('refuses slots other than the fallback', () => {
-		expect(() =>
-			markupOf(
-				`<Island framework="react" component="Greeting" defer>{#snippet first()}<p>x</p>{/snippet}</Island>`,
-				'server'
-			)
-		).toThrow('cannot take slots yet');
+	/* Every other snippet is slot content: in the placeholder after the
+	 * fallback, keyed, in the same one-item `{#each}` the client template
+	 * has, so the hydration markers match. */
+	test('holds other snippets as slot content in the placeholder', () => {
+		const source = `<Island framework="react" component="Greeting" defer>{#snippet fallback()}<p>wait</p>{/snippet}{#snippet first()}<p>x</p>{/snippet}</Island>`;
+
+		expect(markupOf(source, 'server')).toBe(
+			'{#each [__absoluteNextIslandSlotKey()] as __absoluteSlotKey0}<div data-absolute-island-slot="absolute-svelte-island-0" style="display: contents">{@html __absoluteDeferredIslandStart({ component: "Greeting", framework: "react", hydrate: "load", props: {} }, __absoluteSlotKey0)}<p>wait</p><div data-absolute-slot-source={__absoluteSlotKey0} data-absolute-slot-name="first"><p>x</p></div>{@html __absoluteDeferredIslandEnd(true)}</div>{/each}'
+		);
+		expect(markupOf(source, 'client')).toStartWith(
+			'{#each [0] as __absoluteSlotKey0}<div data-absolute-island-slot="absolute-svelte-island-0"'
+		);
 	});
 });
 
@@ -115,24 +119,31 @@ describe('a deferred Vue island', () => {
 		});
 	});
 
-	test('refuses slots other than the fallback', async () => {
-		const app = createSSRApp({
-			render: () =>
-				h(
-					Island,
-					{
-						component: 'Greeting',
-						defer: true,
-						framework: 'react',
-						props: {}
-					},
-					{ first: () => h('p', 'x') }
-				)
-		});
+	test('holds other slots as slot content in the placeholder', async () => {
+		const html = await renderToString(
+			createSSRApp({
+				render: () =>
+					h(
+						Island,
+						{
+							component: 'Greeting',
+							defer: true,
+							framework: 'react',
+							props: {}
+						},
+						{
+							fallback: () => h('p', 'wait'),
+							first: () => h('p', 'x')
+						}
+					)
+			})
+		);
+		const key = /data-absolute-slot-key="([^"]+)"/.exec(html)?.[1];
 
-		await expect(
-			clearingSetupStateOnFailure(renderToString(app))
-		).rejects.toThrow('cannot take slots yet');
+		expect(key).toBeDefined();
+		expect(html).toContain(
+			`<p>wait</p><!--]--><div data-absolute-slot-source="${key}" data-absolute-slot-name="first"><p>x</p></div><script>`
+		);
 	});
 });
 
@@ -155,12 +166,17 @@ describe('a deferred Angular island', () => {
 		});
 	});
 
-	test('refuses slot content', async () => {
-		await expect(
-			lowerAngularServerIslands(
-				'<absolute-island component="Greeting" framework="react" data-abs-defer=""><div></div><absolute-slot name="a">x</absolute-slot></absolute-island>'
-			)
-		).rejects.toThrow('cannot take <absolute-slot> content yet');
+	test('holds its slot children as slot content in the placeholder', async () => {
+		const html = await lowerAngularServerIslands(
+			'<absolute-island component="Greeting" framework="react" data-abs-defer=""><div></div><p>wait</p><absolute-slot name="a"><b>x</b></absolute-slot></absolute-island>'
+		);
+		const key = /data-absolute-slot-key="([^"]+)"/.exec(html)?.[1];
+
+		expect(key).toBeDefined();
+		expect(html).not.toContain('absolute-slot name');
+		expect(html).toContain(
+			`<p>wait</p><div data-absolute-slot-source="${key}" data-absolute-slot-name="a"><b>x</b></div><script>`
+		);
 	});
 });
 
