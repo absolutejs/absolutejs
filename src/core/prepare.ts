@@ -478,6 +478,9 @@ const prepareDev = async (
 		await import('../build/stylePreprocessor');
 	const { configureReactCompiler } = await import('../build/reactCompiler');
 	configureReactCompiler(config.react?.compiler, process.cwd());
+	const { configureSvelteCompile } =
+		await import('../build/svelteCompileSettings');
+	configureSvelteCompile(config.svelte);
 	const moduleHandler = createModuleServer({
 		frameworkDirs: {
 			angular: config.angularDirectory,

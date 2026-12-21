@@ -5,6 +5,23 @@
 		{
 			"changes": [
 				{
+					"detail": "The Svelte router's `<Route>` takes a `load`: it runs on the server before the page renders (after the router's guards, between render passes), so the HTML has its data, and the browser hydrates with that data instead of loading again; a client navigation runs it before the swap, so the page being left stays on screen until the data arrives. The route's `content` snippet gets the data as its second argument, and a lazy route's component gets it as `data`. A `load` that throws or returns `redirect(...)` redirects (a 302 on the server); one that throws renders the route's `error` snippet, with status 500 or the error's own `status`. A route whose data is not loaded yet (a nested router a navigation rendered, a page rendered in the browser) loads it itself and shows `pending`. Also: `svelte: { async: true }` in the config compiles every Svelte component in Svelte's async mode, so `await` works in markup; it is experimental in Svelte, so it stays off by default. See docs/SVELTE_ROUTE_LOAD.md.",
+					"kind": "added",
+					"summary": "Svelte router: `<Route load>` runs on the server before the page renders and in the browser before a navigation commits; `svelte.async` config option",
+					"symbols": [
+						"BaseBuildConfig",
+						"default",
+						"RouteLoad",
+						"RouteLoadContext"
+					]
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.20.0-beta.593"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`<UniversalRouter routes={routes} url={url} />` runs react-router's data mode. The matched routes' `loader`s run on the server before the page is sent, so the HTML has their data, and the browser hydrates with it through react-router's own hydration script without running them again; later navigations run them in the browser. What a loader decides is the response: a `redirect()` is a redirect, an error its route's `errorElement` shows keeps its status (a thrown `data(…, { status: 404 })`, or 500), and an address no route matches gets the app's 404 page. Scroll restoration is on by default (`scrollRestoration={false}` turns it off), and `<Link>` navigates inside the router as in declarative mode. Children-based `<UniversalRouter>` is unchanged. Also: a React page whose visitor disconnects before the shell is ready is no longer logged and reported as a server error. See docs/REACT_DATA_ROUTER.md.",
 					"kind": "added",
 					"summary": "React data router: `<UniversalRouter routes>` with server-run loaders, redirects, error status codes and scroll restoration",

@@ -2,13 +2,15 @@ import { afterEach, describe, expect, test } from 'bun:test';
 
 // `page.svelte.ts` uses Svelte 5's `$state` rune. In production it's
 // rewritten by Svelte's `compileModule`, but Bun's TS loader doesn't run
-// that pass for direct imports — so we shim the rune as an identity
-// function before loading the modules under test. Reactivity isn't
+// that pass for direct imports — so we shim the rune (and `$state.raw`,
+// which the router's route-data store uses) as an identity function before loading the modules under test. Reactivity isn't
 // needed for these tests; we only verify the side-effects of pushState /
 // replaceState on `page.url` and `page.state`. Dynamic imports are used
 // because static imports would hoist above the shim assignment.
-(globalThis as { $state?: <T>(initial: T) => T }).$state = <T>(initial: T) =>
-	initial;
+const stateShim = Object.assign(<T>(initial: T) => initial, {
+	raw: <T>(initial: T) => initial
+});
+Reflect.set(globalThis, '$state', stateShim);
 
 const { pushState, replaceState } =
 	await import('../../../../src/svelte/router/pushState');

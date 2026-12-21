@@ -781,6 +781,15 @@ export type BaseBuildConfig = {
 			| import('@angular/core').EnvironmentProviders
 		>;
 	};
+	/** Svelte settings that apply to every Svelte page and island. */
+	svelte?: {
+		/** Compiles every component in Svelte's async mode, so `await`
+		 *  can be used in markup, `$derived` and the top level of a
+		 *  component's script. Svelte marks the mode experimental, so it is
+		 *  off by default; components that use the framework's streamed
+		 *  `{#await}` or `<Hydrate>` are compiled with it either way. */
+		async?: boolean;
+	};
 	svelteDirectory?: string;
 	emberDirectory?: string;
 	htmlDirectory?: string;

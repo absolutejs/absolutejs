@@ -1,8 +1,11 @@
 import type {
+	RouteDataEntry,
 	SvelteRouterSsrOutcome,
 	SvelteRouterSsrResolved,
 	SvelteRouterSsrState
 } from '../../types/svelteRouter';
+import { withLinkBasePath } from '../utils/linkBasePath';
+import { isNavigationRedirect } from './router/guards';
 import { readLazySource, toLazyComponent } from './router/lazyModule';
 
 /* Server side of the Svelte router's guards and lazy routes.
@@ -51,15 +54,24 @@ const toResolved = (value: unknown) => {
 	return resolved;
 };
 
+/* A route's data goes into the page inside a <script>: `<` is escaped so
+ * a string holding `</script>` cannot end it. */
+const scriptSafeJson = (value: unknown) =>
+	JSON.stringify(value).replace(/</g, '\\u003c');
+
 export const createSvelteRouterSsr = (request: Request | undefined) => {
 	const tasks: Array<() => Promise<void>> = [];
 	const pending = new Map<string, Promise<void>>();
 	const resolved = new Map<string, SvelteRouterSsrResolved>();
+	const queuedData = new Map<string, () => unknown>();
+	const routeData = new Map<string, RouteDataEntry>();
 	let outcome: SvelteRouterSsrOutcome | undefined;
+	let status: number | undefined;
 
 	const state: SvelteRouterSsrState = {
 		request,
 		resolved,
+		routeData,
 		settledGuards: new Set(),
 		afterRender: (task) => {
 			tasks.push(task);
@@ -78,10 +90,44 @@ export const createSvelteRouterSsr = (request: Request | undefined) => {
 				);
 			pending.set(key, settle);
 		},
+		loadData: (key, run) => {
+			if (routeData.has(key) || queuedData.has(key)) return;
+			queuedData.set(key, run);
+		},
 		outcome: () => outcome,
 		setOutcome: (next) => {
 			outcome ??= next;
+		},
+		setStatus: (next) => {
+			status ??= next;
 		}
+	};
+
+	/* Runs the loads the last pass queued, together. A load that
+	 * redirects ends the request like a guard's redirect. */
+	const runQueuedData = () => {
+		const queued = Array.from(queuedData);
+		queuedData.clear();
+
+		const redirectTo = (location: string) => {
+			outcome ??= {
+				kind: 'redirect',
+				location: location.startsWith('/')
+					? withLinkBasePath(location)
+					: location
+			};
+		};
+
+		return queued.map(async ([key, run]) => {
+			try {
+				const data = await run();
+				if (isNavigationRedirect(data)) redirectTo(data.redirect);
+				else routeData.set(key, { data });
+			} catch (error) {
+				if (isNavigationRedirect(error)) redirectTo(error.redirect);
+				else routeData.set(key, { error });
+			}
+		});
 	};
 
 	/** After a render pass: run the queued guards, then await the lazy
@@ -89,12 +135,12 @@ export const createSvelteRouterSsr = (request: Request | undefined) => {
 	const settle = async () => {
 		await runSequentially(tasks.splice(0));
 		if (outcome !== undefined) return false;
-		if (pending.size === 0) return false;
+		if (pending.size === 0 && queuedData.size === 0) return false;
 		const loads = Array.from(pending.values());
 		pending.clear();
-		await Promise.all(loads);
+		await Promise.all([...loads, ...runQueuedData()]);
 
-		return true;
+		return outcome === undefined;
 	};
 
 	/** The response a guard decided on (302 / 403), if any. */
@@ -113,18 +159,35 @@ export const createSvelteRouterSsr = (request: Request | undefined) => {
 		});
 	};
 
+	/* The data each route's `load` returned, for the browser to hydrate
+	 * with instead of loading again. An error is not sent: the browser
+	 * loads that route again. */
+	const routeDataScript = () => {
+		const loaded: Record<string, unknown> = {};
+		for (const [key, entry] of routeData) {
+			if ('data' in entry) loaded[key] = entry.data;
+		}
+		if (Object.keys(loaded).length === 0) return '';
+
+		return `window.__ABS_SVELTE_ROUTE_DATA__=${scriptSafeJson(loaded)};`;
+	};
+
 	/** Script that tells the hydration entry which lazy route modules to
 	 *  load before it hydrates, so the first client render matches the
-	 *  server HTML. Empty when the page rendered no lazy route. */
+	 *  server HTML, and carries the routes' loaded data. Empty when the
+	 *  page rendered neither. */
 	const bootstrapScript = () => {
 		const sources: Record<string, string> = {};
 		for (const [key, entry] of resolved) {
 			if ('component' in entry && entry.source)
 				sources[key] = entry.source;
 		}
-		if (Object.keys(sources).length === 0) return '';
+		const lazyScript =
+			Object.keys(sources).length === 0
+				? ''
+				: `window.__ABS_SVELTE_LAZY_ROUTES__=${JSON.stringify(sources)};`;
 
-		return `window.__ABS_SVELTE_LAZY_ROUTES__=${JSON.stringify(sources)};`;
+		return `${lazyScript}${routeDataScript()}`;
 	};
 
 	return {
@@ -133,6 +196,8 @@ export const createSvelteRouterSsr = (request: Request | undefined) => {
 			[SVELTE_ROUTER_SSR_CONTEXT_KEY, state]
 		]),
 		response,
-		settle
+		settle,
+		/** The status a route's `load` error asked for, if any. */
+		status: () => status
 	};
 };

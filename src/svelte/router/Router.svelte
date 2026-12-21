@@ -11,6 +11,8 @@
 			import('../../../types/svelteRouter').RouteGuard | undefined;
 		getLoader: () =>
 			import('../../../types/svelteRouter').LazyRouteLoader | undefined;
+		getLoad: () =>
+			import('../../../types/svelteRouter').RouteLoad | undefined;
 	};
 
 	type ActiveMatch = {
@@ -43,6 +45,7 @@
 		SvelteRouterSsrState
 	} from '../../../types/svelteRouter';
 	import { type GuardEntry, runGuardChain } from './guards';
+	import { routeDataKey } from './routeData.svelte';
 	import { buildHashHref, hashPathnameOf } from './hashMode';
 	import { linkBasePath, withLinkBasePath } from '../../utils/linkBasePath';
 	import { lazyCacheKey, loadLazy } from './lazy';
@@ -220,6 +223,22 @@
 		});
 	};
 
+	// The data the route `target` would render loads, for a navigation to
+	// run before it commits.
+	const loadFor = (target: URL) => {
+		const winner = computeWinnerFor(target.pathname);
+		const entry = winner ? routes.get(winner.id) : undefined;
+		const load = entry?.getLoad();
+		if (!winner || !entry || !load) return undefined;
+
+		return {
+			fullPath: entry.fullPath,
+			key: routeDataKey(entry.fullPath, target),
+			run: () =>
+				load({ params: winner.params, request: undefined, url: target })
+		};
+	};
+
 	if (isOutermost) {
 		setRouterMode(stackedMode);
 
@@ -282,6 +301,7 @@
 		const handle = {
 			depth: registry.depth,
 			guardsFor,
+			loadFor,
 			matches,
 			preload,
 			scrollBehavior: () => scrollBehavior

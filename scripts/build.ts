@@ -875,6 +875,11 @@ const PUBLISHED_AMBIENT_TYPE_FILES = [
 
 const SVELTE_ROUTER_PUBLIC_TYPE_FILES = ['svelteRouter.ts'];
 
+// The router's rune modules (`<name>.svelte.ts`), shipped compiled as
+// `<name>.js`. Every one must be listed: an import of `./<name>.svelte`
+// left as written resolves to nothing in dist.
+const SVELTE_ROUTER_RUNE_MODULES = ['page', 'routeData'];
+
 const rewriteSvelteRouterSource = (content: string) =>
 	// Two mechanical rewrites:
 	// 1. types/ path depth differs between src layout (3 ups) and dist
@@ -885,10 +890,13 @@ const rewriteSvelteRouterSource = (content: string) =>
 	//    cause my pre-compiled JS to be re-fed through Svelte. Renaming
 	//    the output to plain `.js` and rewriting the import path keeps
 	//    user-side compileSvelte from re-touching it.
-	content
-		.replaceAll('../../../types/', '../../types/')
-		.replaceAll("from './page.svelte'", "from './page.js'")
-		.replaceAll('from "./page.svelte"', 'from "./page.js"');
+	SVELTE_ROUTER_RUNE_MODULES.reduce(
+		(text, name) =>
+			text
+				.replaceAll(`from './${name}.svelte'`, `from './${name}.js'`)
+				.replaceAll(`from "./${name}.svelte"`, `from "./${name}.js"`),
+		content.replaceAll('../../../types/', '../../types/')
+	);
 
 const copyPublishedSvelteRouterSources = async () => {
 	const sourceDir = join('src', 'svelte', 'router');

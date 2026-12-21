@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { redirect } from '../../../src/svelte/router/guards';
 import { createSvelteRouterSsr } from '../../../src/svelte/routerSsr';
 import type { SvelteRouterSsrState } from '../../../types/svelteRouter';
 
@@ -88,5 +89,82 @@ describe('createSvelteRouterSsr', () => {
 		state.setOutcome({ kind: 'redirect', location: '/ignored' });
 
 		expect(ssr.response()?.status).toBe(403);
+	});
+
+	test('a route load runs after the guards and its data goes to the browser', async () => {
+		const ssr = createSvelteRouterSsr(undefined);
+		const state = stateOf(ssr);
+		const order: string[] = [];
+		state.afterRender(async () => {
+			order.push('guard');
+		});
+		state.loadData('/posts/:id\u0000/posts/7', () => {
+			order.push('load');
+
+			return { title: '</script><script>alert(1)</script>' };
+		});
+
+		expect(order).toEqual([]);
+		expect(await ssr.settle()).toBe(true);
+		expect(order).toEqual(['guard', 'load']);
+		expect(state.routeData.get('/posts/:id\u0000/posts/7')).toEqual({
+			data: { title: '</script><script>alert(1)</script>' }
+		});
+		const script = ssr.bootstrapScript();
+		expect(script).toStartWith('window.__ABS_SVELTE_ROUTE_DATA__=');
+		// A string cannot end the script the data travels in.
+		expect(script).not.toContain('</script>');
+		expect(await ssr.settle()).toBe(false);
+	});
+
+	test('a route load that redirects answers the request with a 302', async () => {
+		const ssr = createSvelteRouterSsr(undefined);
+		const state = stateOf(ssr);
+		state.loadData('/private', () => {
+			throw redirect('/login');
+		});
+
+		expect(await ssr.settle()).toBe(false);
+		expect(ssr.response()?.status).toBe(302);
+		expect(ssr.response()?.headers.get('location')).toBe('/login');
+	});
+
+	test('a returned redirect redirects too; a load that throws is kept as its error', async () => {
+		const ssr = createSvelteRouterSsr(undefined);
+		const state = stateOf(ssr);
+		const failure = new Error('broke');
+		state.loadData('/broken', () => {
+			throw failure;
+		});
+
+		expect(await ssr.settle()).toBe(true);
+		expect(state.routeData.get('/broken')).toEqual({ error: failure });
+		// An error is not sent: the browser loads that route again.
+		expect(ssr.bootstrapScript()).toBe('');
+		state.setStatus(404);
+		state.setStatus(500);
+		expect(ssr.status()).toBe(404);
+
+		const redirected = createSvelteRouterSsr(undefined);
+		stateOf(redirected).loadData('/old', () => redirect('/new'));
+		expect(await redirected.settle()).toBe(false);
+		expect(redirected.response()?.headers.get('location')).toBe('/new');
+	});
+
+	test('a guard that redirects stops the route loads from running', async () => {
+		const ssr = createSvelteRouterSsr(undefined);
+		const state = stateOf(ssr);
+		let loaded = false;
+		state.afterRender(async () => {
+			state.setOutcome({ kind: 'redirect', location: '/login' });
+		});
+		state.loadData('/account', () => {
+			loaded = true;
+
+			return {};
+		});
+
+		expect(await ssr.settle()).toBe(false);
+		expect(loaded).toBe(false);
 	});
 });
