@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "In production an Angular island that imports a component from the main entry (`CsrfFieldComponent`, `ImageComponent`, the defer and stream slots) failed its server render, so the island arrived without server HTML and the server logged an error; the browser then rendered it. The island's server module loaded `@absolutejs/absolute/angular` from node_modules, whose components compiled against a second copy of Angular. It now imports a copy of the main entry compiled once for island server renders, bound to the same Angular as the render.",
+					"kind": "fixed",
+					"summary": "Angular islands that use main-entry components render on the server in production"
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.20.0-beta.581"
+		},
+		{
+			"changes": [
+				{
 					"detail": "The Angular components imported from the main entry (`CsrfFieldComponent`, `ImageComponent`, `TPipe`, the defer and stream slots) now work under a Content-Security-Policy without 'unsafe-eval', which is `secureHeaders()`'s default. In production the browser compiled them with `new Function`, which that policy refuses, so the page did not hydrate. In development, a page and its island each loaded their own copy and Angular reported NG0912 for every component. The browser main entry now takes them from the precompiled `@absolutejs/absolute/angular/components`, and the Angular vendor follows a package's `browser` entry when it looks for packages to vendor, so a page and its islands share one linked copy. `ABSOLUTE_I18N` is also one token across both import paths, so `provideAbsoluteI18n` from one and `TPipe` from the other work together.",
 					"kind": "fixed",
 					"summary": "Angular components from the main entry work under a strict CSP"

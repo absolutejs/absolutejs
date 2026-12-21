@@ -190,6 +190,17 @@ afterAll(async () => {
 });
 
 describe(`Angular components from the main entry (${MODE})`, () => {
+	test('the island renders on the server, its main-entry component included', async () => {
+		// An island whose server render fails is still rendered by the
+		// browser, so check the server's HTML: the island's own markup and
+		// the CSRF field it imports from the main entry.
+		const html = await (await fetch(url('/'))).text();
+		const island = html.slice(html.indexOf('data-component="NgBadge"'));
+
+		expect(island).toContain('data-testid="badge"');
+		expect(island).toContain('name="_csrf"');
+	});
+
 	test('the page and its island hydrate under the default CSP', async () => {
 		const messages: string[] = [];
 		const session = await openPage(url('/'), {
