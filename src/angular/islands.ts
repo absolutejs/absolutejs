@@ -300,6 +300,58 @@ export const mountAngularIsland = async <Props extends Record<string, unknown>>(
 		restoreIslandSlots(element);
 	}
 };
+/* Angular warns (NG0912) when two component classes produce the same
+ * component ID. A re-mount brings a new class for the same component, and a
+ * logic-only edit leaves its ID unchanged, so every such edit would warn
+ * about the island colliding with its own previous version. Muted while a
+ * re-mount runs, and only that warning: a real collision between two
+ * different components already warned when they were first mounted. */
+const muteRemountIdCollisions = () => {
+	const { warn } = console;
+	console.warn = (...args: unknown[]) => {
+		const [first] = args;
+		if (typeof first === 'string' && first.includes('NG0912')) return;
+		warn.apply(console, args);
+	};
+
+	return () => {
+		console.warn = warn;
+	};
+};
+
+/** Dev HMR (client/islandRuntime.ts): mounts a rebuilt component into an
+ *  island in place of the old one, without reloading the page. The island's
+ *  own state starts over; everything else on the page keeps its state.
+ *  Slot content is lifted out before the old component is destroyed, since
+ *  it sits inside the `<absolute-slot>` elements that component rendered,
+ *  and islands inside it stay mounted. */
+export const remountAngularIsland = async <
+	Props extends Record<string, unknown>
+>(
+	component: import('@angular/core').Type<object>,
+	element: HTMLElement,
+	props: Props,
+	islandId: string
+) => {
+	const [{ disposeIslandsIn }, { liftIslandSlots }] = await Promise.all([
+		import('../client/islandDisposers'),
+		import('../client/islandSlots')
+	]);
+	liftIslandSlots(element);
+	await disposeIslandsIn(element, (island) => island !== element);
+	/* Whatever the destroyed component left in the island's root (empty
+	 * slot elements) would read as slot content to lift again. */
+	element
+		.querySelector(getAngularIslandSelector(islandId))
+		?.replaceChildren();
+	const unmute = muteRemountIdCollisions();
+	try {
+		return await mountAngularIsland(component, element, props, islandId);
+	} finally {
+		unmute();
+	}
+};
+
 export const renderAngularIslandToHtml = async <
 	Props extends Record<string, unknown>
 >(

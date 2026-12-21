@@ -1,7 +1,7 @@
 import { resolveDevClientDirectory } from '../dev/runtimePaths';
 import { readdir } from 'node:fs/promises';
 import { existsSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { build } from './build';
 import {
 	getAngularVendorPaths,
@@ -557,8 +557,19 @@ export const devBuild = async (config: BuildConfig) => {
 		setEmberVendorPaths(computeEmberVendorPaths());
 	}
 	const sourceDirs = collectDepVendorSourceDirs(config);
+	/* The islands registry's folder too, as the production build scans it
+	 * (core/build.ts): a package an Angular island imports
+	 * (`@absolutejs/absolute/angular/components`, an `ngx-*` library) is
+	 * then vendored, not copied into the island's bundle, where every
+	 * rebuilt bundle defined it again and an island's HMR printed NG0912
+	 * for each of its components. */
+	const angularSourceDirs = config.islands?.registry
+		? [...sourceDirs, dirname(resolve(config.islands.registry))]
+		: sourceDirs;
 	if (config.angularDirectory) {
-		setAngularVendorPaths(await computeAngularVendorPathsAsync(sourceDirs));
+		setAngularVendorPaths(
+			await computeAngularVendorPathsAsync(angularSourceDirs)
+		);
 		// §1.1 — dev mode does not vendor the server-side Angular packages.
 		// `compileAngular`'s SSR rewrite is gated on these paths being set,
 		// so leaving it null preserves bare `@angular/*` specifiers in the
@@ -946,7 +957,7 @@ export const devBuild = async (config: BuildConfig) => {
 			config.angularDirectory
 				? buildAngularVendor(
 						state.resolvedPaths.buildDir,
-						sourceDirs,
+						angularSourceDirs,
 						/* linkerJitMode */ true,
 						/* depVendorSpecifiers */ Object.keys(
 							globalThis.__depVendorPaths ?? {}
