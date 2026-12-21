@@ -558,7 +558,21 @@ const remountByFramework = async (
 		return true;
 	}
 
-	// Angular islands are bootstrapped applications; reload instead.
+	if (framework === 'angular') {
+		const { remountAngularIsland, isAngularComponent } =
+			await import('../angular/islands');
+		const { islandId } = element.dataset;
+		if (!isAngularComponent(component) || !islandId) return false;
+		await remountAngularIsland(
+			component,
+			element,
+			isPropsRecord(props) ? props : {},
+			islandId
+		);
+
+		return true;
+	}
+
 	return false;
 };
 

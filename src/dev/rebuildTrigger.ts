@@ -563,7 +563,7 @@ const buildFilesToProcess = (state: HMRState) => {
 		uniqueFilesByFramework.set(fwKey, new Set(filePaths));
 	});
 
-	uniqueFilesByFramework.forEach((filePathSet) => {
+	uniqueFilesByFramework.forEach((filePathSet, queuedFramework) => {
 		const validFiles: string[] = [];
 		const processedFiles = new Set<string>();
 
@@ -577,8 +577,15 @@ const buildFilesToProcess = (state: HMRState) => {
 			validFiles,
 			state
 		);
-		if (detectedFramework) {
-			filesToProcess.set(detectedFramework, validFiles);
+		// A file queued under a framework its path does not show (an
+		// Angular island's `.ts` outside every framework directory) keeps
+		// that framework: a rebuild reported as `unknown` reloads the page.
+		const framework =
+			detectedFramework === 'unknown' && queuedFramework !== 'unknown'
+				? queuedFramework
+				: detectedFramework;
+		if (framework) {
+			filesToProcess.set(framework, validFiles);
 		}
 	});
 
@@ -929,6 +936,20 @@ export const queueFileChange = async (
 	};
 	if (publicDir && (await handleStaticMirror(publicDir, ''))) return;
 	if (assetsDir && (await handleStaticMirror(assetsDir, 'assets'))) return;
+	/* An island's own component file outside every framework directory: an
+	 * Angular island's `.ts`, since the other frameworks' extensions already
+	 * name theirs. It is not server code: it takes the queue below under its
+	 * island's framework, like a framework file, so the rebuild remakes its
+	 * bundle and the islands path updates it in place
+	 * (handleIslandSourceReload). The content claimed
+	 * above is released, or the drain would see it unchanged and drop it.
+	 * A registry that cannot be read here counts as no island, so it never
+	 * stops backend HMR for server files. */
+	const [editedIsland] =
+		framework === 'unknown'
+			? await collectChangedIslands(config, [filePath]).catch(() => [])
+			: [];
+	if (editedIsland) state.fileHashes.delete(normalizePath(filePath));
 	// Shared files (workers, utils, etc.) that don't belong to any
 	// framework just need their transform cache invalidated — no
 	// per-framework rebuild for the file itself. BUT we still need
@@ -945,7 +966,7 @@ export const queueFileChange = async (
 	// fast path picks them up. If at least one angular dependent
 	// exists, fall through to the regular rebuild scheduling
 	// path; otherwise stop after invalidating the cache.
-	if (framework === 'unknown') {
+	if (framework === 'unknown' && !editedIsland) {
 		invalidateTransformCache(resolvePath(filePath));
 		const relPath = relative(process.cwd(), filePath);
 		logHmrUpdate(relPath);
@@ -1071,11 +1092,12 @@ export const queueFileChange = async (
 		}
 	}
 
-	if (!state.fileChangeQueue.has(framework)) {
-		state.fileChangeQueue.set(framework, []);
+	const queuedFramework = editedIsland?.framework ?? framework;
+	if (!state.fileChangeQueue.has(queuedFramework)) {
+		state.fileChangeQueue.set(queuedFramework, []);
 	}
 
-	const queue = state.fileChangeQueue.get(framework);
+	const queue = state.fileChangeQueue.get(queuedFramework);
 	if (queue && !queue.includes(filePath)) {
 		queue.push(filePath);
 	}
