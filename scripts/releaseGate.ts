@@ -106,6 +106,10 @@ await runStage('isolated integration inventory', [
 
 await runStage('package verification', [
 	{
+		command: ['bun', 'run', 'test:reproducible'],
+		name: 'clean archive comparison and installed Ember templates'
+	},
+	{
 		command: ['bun', 'run', 'test:packed-compile'],
 		name: 'fresh local package compile acceptance'
 	},
