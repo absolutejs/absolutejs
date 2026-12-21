@@ -13,6 +13,10 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { Elysia } from 'elysia';
 import { imageOptimizer } from '../../../src/plugins/imageOptimizer';
 import { pruneCache, readCacheSize } from '../../../src/utils/imageProcessing';
+import {
+	absoluteHealthEvents,
+	clearAbsoluteHealthLog
+} from '../../../src/health/log';
 
 const SOURCE_IMAGE = resolve(
 	import.meta.dir,
@@ -167,6 +171,26 @@ describe('image optimizer remote sources', () => {
 
 		expect(response.status).toBe(200);
 		expect(response.headers.get('content-type')).toBe('image/webp');
+	});
+
+	test('a remote host that keeps erroring reaches health; a missing image does not', async () => {
+		clearAbsoluteHealthLog();
+		const buildDir = await createBuildDirectory();
+		const missing = serve(() => new Response('gone', { status: 404 }));
+		await requestRemote(buildDir, `http://localhost:${missing.port}/a.png`);
+		expect(absoluteHealthEvents('images')).toHaveLength(0);
+
+		const failing = serve(() => new Response('down', { status: 503 }));
+		const response = await requestRemote(
+			buildDir,
+			`http://localhost:${failing.port}/b.png`
+		);
+		expect(response.status).toBe(502);
+		expect(absoluteHealthEvents('images').at(-1)).toMatchObject({
+			key: 'remote',
+			kind: 'down'
+		});
+		clearAbsoluteHealthLog();
 	});
 
 	test('a redirect to a host outside remotePatterns is refused', async () => {

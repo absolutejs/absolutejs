@@ -1,4 +1,5 @@
 import type { PageStore, PageStoreOptions } from '../../types/pageStore';
+import { watchAbsoluteCalls } from '../health/log';
 
 /* The page store an app registered, for `prepare()` to find.
  *
@@ -49,6 +50,10 @@ export const registerPageStore = (
 
 		return;
 	}
-	const registered: Registered = { options, store };
+	// Every store call is recorded (absolute_page_store); pageSync only logs.
+	const registered: Registered = {
+		options,
+		store: watchAbsoluteCalls('pages', store)
+	};
 	Reflect.set(globalThis, PAGE_STORE_KEY, registered);
 };

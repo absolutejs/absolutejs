@@ -42,6 +42,7 @@
 		"@absolutejs/changelog": "^0.10.5",
 		"@absolutejs/devices-expo": "0.0.13",
 		"@absolutejs/dispatch": "0.9.5",
+		"@absolutejs/health": "0.7.0",
 		"@absolutejs/manifest": "0.10.0",
 		"@absolutejs/scoped-state": "0.3.2",
 		"@absolutejs/sync": "4.0.0",
@@ -174,6 +175,10 @@
 		"./client/prefetch": {
 			"types": "./dist/src/client/prefetch.d.ts",
 			"import": "./dist/client/prefetch.js"
+		},
+		"./health": {
+			"types": "./dist/src/health/index.d.ts",
+			"import": "./dist/health/index.js"
 		},
 		"./i18n": {
 			"types": "./dist/src/i18n/index.d.ts",
@@ -500,6 +505,7 @@
 	},
 	"peerDependencies": {
 		"@absolutejs/devices-expo": "0.0.13",
+		"@absolutejs/health": ">=0.6.0 <0.8.0",
 		"@absolutejs/sync": ">=3.0.0 <5",
 		"@angular/animations": "^21.0.0",
 		"@angular/common": "^21.0.0",
@@ -543,6 +549,9 @@
 	},
 	"peerDependenciesMeta": {
 		"@absolutejs/devices-expo": {
+			"optional": true
+		},
+		"@absolutejs/health": {
 			"optional": true
 		},
 		"@absolutejs/sync": {
@@ -773,7 +782,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.593",
+	"version": "0.20.0-beta.594",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"

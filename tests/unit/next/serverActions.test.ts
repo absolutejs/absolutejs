@@ -11,6 +11,7 @@ import {
 	nextCapture,
 	nextServerActions
 } from '../../../src/next/serverActions';
+import { absoluteHealthEvents } from '../../../src/health/log';
 
 type Received = { args: unknown[] };
 
@@ -189,6 +190,10 @@ describe('nextServerActions', () => {
 			{ 'content-type': 'application/json' }
 		);
 		expect(refused.status).toBe(403);
+		// Both outcomes reach health: one capture opened, one did not.
+		expect(
+			absoluteHealthEvents('captures').map((event) => event.kind)
+		).toEqual(expect.arrayContaining(['success', 'key']));
 
 		const moved = new URL(bound.path, 'http://localhost');
 		const elsewhere = await post(
@@ -250,8 +255,9 @@ describe('nextServerActions', () => {
 		const echo = nextAction<(...args: unknown[]) => Promise<unknown[]>>(
 			'/_next/action/todos/echo'
 		);
-		const { fromWire, toWire } =
-			await import('../../../src/next/actionValues');
+		const { fromWire, toWire } = await import(
+			'../../../src/next/actionValues'
+		);
 		const binaries: (Blob | FormData)[] = [];
 		const wire = toWire(
 			[...rich, new File(['hi'], 'a.txt')],

@@ -12,6 +12,11 @@ import {
 	type AbsoluteRequestStore,
 	getAbsoluteRequestStoreFor
 } from './requestContext';
+import {
+	recordAbsoluteFailure,
+	recordAbsoluteProblem,
+	recordAbsoluteSuccess
+} from '../health/log';
 
 /* Live pages: a change on the server refreshes every open page that
  * shows it (docs/BEYOND_NEXT_PLAN.md).
@@ -162,13 +167,19 @@ export const liveHubOver = (bus: LiveChannelBus) => {
 			if (isBusMessage(message) && message.origin !== origin)
 				local.publish(message.topic);
 		})
-	).catch(() => undefined);
+	).then(
+		() => recordAbsoluteSuccess('bus', 'live.subscribe'),
+		// Live pages on this instance stop hearing the others' events.
+		() => recordAbsoluteProblem('bus', 'live.subscribe', 'unsubscribed')
+	);
 	const hub: LiveHub = {
 		subscribe: local.subscribe,
 		publish: (topic) => {
 			local.publish(topic);
-			void Promise.resolve(bus.publish({ origin, topic })).catch(
-				() => undefined
+			void Promise.resolve(bus.publish({ origin, topic })).then(
+				() => recordAbsoluteSuccess('bus', 'live.publish'),
+				(error: unknown) =>
+					recordAbsoluteFailure('bus', 'live.publish', error)
 			);
 		}
 	};

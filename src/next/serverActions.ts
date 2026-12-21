@@ -41,6 +41,7 @@ import {
 	type NextActionAnswer
 } from './actionProtocol';
 import { NextNavigationSignal } from './navigation';
+import { recordAbsoluteProblem, recordAbsoluteSuccess } from '../health/log';
 
 const HTTP_FORBIDDEN = 403;
 const CAPTURE_PURPOSE = 'next-action-capture';
@@ -127,11 +128,19 @@ const unseal = (sealed: string, action: string) => {
 		decipher.setAAD(Buffer.from(action));
 		decipher.setAuthTag(raw.subarray(IV_BYTES, IV_BYTES + TAG_BYTES));
 
-		return Buffer.concat([
+		const text = Buffer.concat([
 			decipher.update(raw.subarray(IV_BYTES + TAG_BYTES)),
 			decipher.final()
 		]).toString('utf8');
+		recordAbsoluteSuccess('captures', 'unseal');
+
+		return text;
 	} catch {
+		/* One visitor's altered capture is theirs; most of them failing is
+		 * instances holding different ABSOLUTE_SECRET values
+		 * (absolute_action_captures judges the share). */
+		recordAbsoluteProblem('captures', 'unseal', 'key');
+
 		return undefined;
 	}
 };

@@ -162,6 +162,9 @@ const SERVER_ENTRY_POINTS = [
 	// Published as `@absolutejs/absolute/server-only`. Its own entry point,
 	// not a re-export: importing it must pull in nothing else.
 	'src/serverOnly.ts',
+	// Published as `@absolutejs/absolute/health`: checks for
+	// `@absolutejs/health`, read only by apps that install it.
+	'src/health/index.ts',
 	'src/tunnel.ts',
 	// Published as `@absolutejs/absolute/testing`. Its own entry point so a
 	// test harness never pulls the build pipeline into a project's bundle.
@@ -244,6 +247,8 @@ const EXTERNALS = [
 	'@absolutejs/absolute/angular/components',
 	'@absolutejs/compute/*',
 	'@absolutejs/doctor',
+	// Type-only in the health entry; never bundled.
+	'@absolutejs/health',
 	'react',
 	'react-dom',
 	'react-router',

@@ -18,6 +18,11 @@
  * With neither, publishing is a no-op: there is no other instance. */
 
 import { randomUUID } from 'node:crypto';
+import {
+	recordAbsoluteFailure,
+	recordAbsoluteProblem,
+	recordAbsoluteSuccess
+} from '../health/log';
 
 const WORKER_BUS_MARK = 'absolutejs:worker-bus';
 const STATE_KEY = Symbol.for('absolutejs.instanceBus');
@@ -108,12 +113,17 @@ export const connectInstanceBus = (bus: InstanceBus | undefined) => {
 		bus.subscribe((message) => {
 			if (state.bus === bus) deliver(state, message);
 		})
-	).catch((error: unknown) => {
-		console.error(
-			'[absolutejs] the instance bus could not subscribe:',
-			error
-		);
-	});
+	).then(
+		() => recordAbsoluteSuccess('bus', 'subscribe'),
+		(error: unknown) => {
+			// This instance hears nothing from the others until it restarts.
+			recordAbsoluteProblem('bus', 'subscribe', 'unsubscribed');
+			console.error(
+				'[absolutejs] the instance bus could not subscribe:',
+				error
+			);
+		}
+	);
 };
 /** Whether a bus joins this instance to other machines. */
 export const instanceBusConnected = () => busState().bus !== undefined;
@@ -145,8 +155,10 @@ export const publishToWorkers = (channel: string, payload: unknown) => {
 		payload
 	};
 	if (state.bus) {
-		void Promise.resolve(state.bus.publish(message)).catch(
+		void Promise.resolve(state.bus.publish(message)).then(
+			() => recordAbsoluteSuccess('bus', 'publish'),
 			(error: unknown) => {
+				recordAbsoluteFailure('bus', 'publish', error);
 				console.error(
 					'[absolutejs] the instance bus could not publish:',
 					error
