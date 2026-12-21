@@ -139,6 +139,68 @@ const angularJitSourcePlugin = (): import('bun').BunPlugin => {
 	};
 };
 
+// The main entry is not linked: its server build keeps decorated classes
+// that compile on first use, against whichever Angular they import. Left
+// bare, an island's `@absolutejs/absolute/angular` loads it from
+// node_modules, so a component it exports (`CsrfFieldComponent`,
+// `ImageComponent`, …) compiles against node_modules' Angular and its
+// template fails inside the vendor's render. A page's server bundle has its
+// own copy, bundled against the vendor; islands get one too: the main entry
+// compiled once, with its own `@angular/*` imports pointed at the vendor.
+// Production only, like `collectVendorPaths`.
+const MAIN_ENTRY = '@absolutejs/absolute/angular';
+let mainEntryModule: Promise<string> | undefined;
+
+const buildMainEntryModule = async () => {
+	const result = await Bun.build({
+		entrypoints: [Bun.resolveSync(MAIN_ENTRY, process.cwd())],
+		format: 'esm',
+		packages: 'external',
+		target: 'bun',
+		throw: false
+	});
+	const entry = result.outputs.find(
+		(output) => output.kind === 'entry-point'
+	);
+	if (!result.success || !entry) {
+		const message = result.logs.map((log) => String(log)).join('\n');
+		throw new Error(
+			`Failed to compile ${MAIN_ENTRY} for Angular island server renders:\n${message}`
+		);
+	}
+	const code = await entry.text();
+	const modulePath = join(serverCacheRoot, '__main-entry.server.js');
+	await mkdir(dirname(modulePath), { recursive: true });
+	await Bun.write(
+		modulePath,
+		rewriteImportsInContent(code, collectVendorPaths(code))
+	);
+
+	return modulePath;
+};
+
+const mainEntryModulePath = () => {
+	mainEntryModule ??= buildMainEntryModule().catch((error: unknown) => {
+		mainEntryModule = undefined;
+		throw error;
+	});
+
+	return mainEntryModule;
+};
+
+const withMainEntry = async (
+	code: string,
+	vendorPaths: Record<string, string>
+) => {
+	if (!isProductionRuntime()) return vendorPaths;
+	const importsMainEntry = importScanner
+		.scanImports(code)
+		.some(({ path }) => path === MAIN_ENTRY);
+	if (!importsMainEntry) return vendorPaths;
+
+	return { ...vendorPaths, [MAIN_ENTRY]: await mainEntryModulePath() };
+};
+
 const buildAngularServerModule = async (sourcePath: string) => {
 	const result = await Bun.build({
 		entrypoints: [sourcePath],
@@ -168,7 +230,10 @@ const buildAngularServerModule = async (sourcePath: string) => {
 	}
 
 	const code = await entry.text();
-	const rewritten = rewriteImportsInContent(code, collectVendorPaths(code));
+	const rewritten = rewriteImportsInContent(
+		code,
+		await withMainEntry(code, collectVendorPaths(code))
+	);
 	const modulePath = getCachedModulePath(sourcePath);
 	await mkdir(dirname(modulePath), { recursive: true });
 	await Bun.write(modulePath, rewritten);
