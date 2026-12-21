@@ -46,7 +46,6 @@ describe('what is limited', () => {
 	test('nothing, by default', async () => {
 		const app = appWith(undefined);
 		for (let index = 0; index < 50; index += 1)
-			// eslint-disable-next-line no-await-in-loop -- sequential on purpose
 			expect((await get(app, '/')).status).toBe(200);
 	});
 
@@ -93,7 +92,6 @@ describe('the framework’s own endpoints', () => {
 		const app = appWith(undefined, '/__absolute/vitals');
 		const statuses: number[] = [];
 		for (let index = 0; index < 62; index += 1)
-			// eslint-disable-next-line no-await-in-loop -- the order is the test
 			statuses.push((await post(app, '/__absolute/vitals')).status);
 
 		expect(statuses.slice(0, 60).every((status) => status === 200)).toBe(
@@ -117,7 +115,6 @@ describe('the framework’s own endpoints', () => {
 		expect((await get(app, '/')).status).toBe(429);
 
 		for (let index = 0; index < 20; index += 1)
-			// eslint-disable-next-line no-await-in-loop -- sequential on purpose
 			expect((await get(app, '/__absolute/ready')).status).toBe(200);
 	});
 
@@ -144,7 +141,6 @@ describe('the framework’s own endpoints', () => {
 			'/__absolute/vitals/summary'
 		);
 		for (let index = 0; index < 100; index += 1)
-			// eslint-disable-next-line no-await-in-loop -- the order is the test
 			expect((await get(app, '/__absolute/vitals/summary')).status).toBe(
 				200
 			);
@@ -165,7 +161,6 @@ describe('the framework’s own endpoints', () => {
 		);
 		const statuses: number[] = [];
 		for (let index = 0; index < 602; index += 1)
-			// eslint-disable-next-line no-await-in-loop -- the order is the test
 			statuses.push(
 				(await get(app, '/__absolute/vitals/summary')).status
 			);
@@ -236,8 +231,6 @@ describe('what a refusal tells the client', () => {
 	});
 });
 
-/* A deployment that says it is behind a proxy says so once, at the top
- * level, and the limiter follows — unless it is told otherwise itself. */
 describe('the top-level trustProxy setting', () => {
 	const from = (app: ReturnType<typeof appWith>, client: string) =>
 		app.handle(
@@ -257,18 +250,18 @@ describe('the top-level trustProxy setting', () => {
 		}
 	};
 
-	test('is what the limiter uses when it has no setting of its own', async () => {
+	test('never enables forwarded rate keys', async () => {
 		await withDeploymentTrust(async () => {
 			const app = appWith({ limit: 1 });
 
 			expect((await from(app, '203.0.113.1')).status).toBe(200);
 			expect((await from(app, '203.0.113.1')).status).toBe(429);
-			/* A different client has its own allowance. */
-			expect((await from(app, '203.0.113.2')).status).toBe(200);
+
+			expect((await from(app, '203.0.113.2')).status).toBe(429);
 		});
 	});
 
-	test('is overridden by rateLimit.trustProxy: false', async () => {
+	test('retains explicit socket mode', async () => {
 		await withDeploymentTrust(async () => {
 			const app = appWith({ limit: 1, trustProxy: false });
 
@@ -284,4 +277,40 @@ describe('the top-level trustProxy setting', () => {
 		expect((await from(app, '203.0.113.1')).status).toBe(200);
 		expect((await from(app, '203.0.113.2')).status).toBe(429);
 	});
+});
+
+test('rejects implicit proxy trust and invalid limits at startup', () => {
+	expect(() =>
+		appWith({ limit: 1, trustProxy: true } as unknown as RateLimitConfig)
+	).toThrow('trustedProxyCidrs');
+	expect(() => appWith({ limit: 1, trustedProxies: 1 })).toThrow(
+		'trustedProxyCidrs'
+	);
+	expect(() => appWith({ limit: 0 })).toThrow();
+});
+
+test('a trusted socket counts only the rightmost forwarded client', async () => {
+	const networks = ['127.0.0.1/32'];
+	const app = appWith({
+		limit: 1,
+		trustedProxies: 1,
+		trustedProxyCidrs: networks
+	}).listen({ hostname: '127.0.0.1', port: 0 });
+	networks.length = 0;
+	try {
+		const send = async (value: string) => {
+			const response = await fetch(
+				`http://127.0.0.1:${app.server?.port}/`,
+				{ headers: { 'x-forwarded-for': value } }
+			);
+			await response.text();
+
+			return response.status;
+		};
+		expect(await send('203.0.113.1')).toBe(200);
+		expect(await send('203.0.113.2, 203.0.113.1')).toBe(429);
+		expect(await send('203.0.113.2')).toBe(200);
+	} finally {
+		await app.stop();
+	}
 });

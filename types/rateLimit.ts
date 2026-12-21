@@ -15,17 +15,16 @@ export type RateLimitConfig = {
 	 *  memory-exhaustion vector it exists to prevent. */
 	maxKeys?: number;
 	rules?: RateLimitRule[];
-	/** Count `x-forwarded-for`'s client hop instead of the connection
-	 *  address.
-	 *
-	 *  Off by default, and the default matters: a client that chooses its
-	 *  own key has no limit, so with this on in front of anything that is
-	 *  not a proxy setting that header, a fresh value per request is a
-	 *  fresh allowance per request. Turn it on only when a proxy you
-	 *  control sets it.
-	 *
-	 *  Left unset, it follows the top-level `trustProxy`. */
-	trustProxy?: boolean;
+	/** Number of forwarded hops to consider, starting at the socket. Default zero. */
+	trustedProxies?: number;
+	/** Required for forwarding. Every trusted proxy must match one of these networks. */
+	trustedProxyCidrs?: readonly string[];
+	/** Single client address header overwritten by exactly one trusted proxy. */
+	clientIpHeader?: string;
+	/** IPv6 grouping prefix. Default 64. */
+	ipv6Prefix?: number;
+	/** @deprecated Omit to count by socket address. */
+	trustProxy?: false;
 	/** Window length in milliseconds. Default 60000. */
 	windowMs?: number;
 };
