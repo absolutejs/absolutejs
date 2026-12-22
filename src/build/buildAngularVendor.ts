@@ -6,6 +6,7 @@ import { createAngularLinkerPlugin } from './angularLinkerPlugin';
 import { resolvePackageImport } from './resolvePackageImport';
 import { generateVendorEntrySource } from './vendorEntrySource';
 import { angularLocalizeVendorSpecifiers } from '../angular/localize';
+import { isAngularZoneMode } from '../angular/zoneRuntime';
 
 /** Always-vendored Angular packages.
  *  Required for any Angular page even if not imported in user code: the runtime
@@ -50,6 +51,8 @@ const isBuildOnlyAngularSpecifier = (spec: string) =>
 	BUILD_ONLY_ANGULAR_SPECIFIER_PREFIXES.some(
 		(prefix) => spec === prefix || spec.startsWith(`${prefix}/`)
 	);
+
+const ZONE_SPECIFIER = 'zone.js';
 
 const SCAN_SKIP_DIRS = new Set([
 	'node_modules',
@@ -317,6 +320,13 @@ const resolveAngularSpecifiers = async (
 	// `angular.localize`: the generated indexes import its browser half,
 	// which imports these; they are in no user file to be found.
 	for (const spec of angularLocalizeVendorSpecifiers()) angular.add(spec);
+	/* Zone mode in production: zone.js gets a vendor module of its own.
+	 * Inlined into a page's index, it evaluated after the Angular vendor
+	 * modules the index imports, since imported modules run first; as an
+	 * import of its own, listed first in the index, it patches the browser
+	 * before `@angular/core` evaluates, the order the Angular CLI's
+	 * polyfills give. Dev serves it unbundled as the first module already. */
+	if (!linkerJitMode && isAngularZoneMode()) angular.add(ZONE_SPECIFIER);
 	await collectTransitiveAngularSpecs(
 		[...angular, ...transitiveRoots],
 		angular
@@ -354,7 +364,10 @@ export const buildAngularServerVendor = async (
 		directories,
 		linkerJitMode
 	);
-	const allSpecs = new Set(browserSpecs);
+	// The server loads `zone.js/node` itself (angular/zoneRuntime.ts).
+	const allSpecs = new Set(
+		browserSpecs.filter((spec) => spec !== ZONE_SPECIFIER)
+	);
 	for (const spec of SERVER_ONLY_ANGULAR_SPECIFIERS) {
 		if (isResolvable(spec)) allSpecs.add(spec);
 	}
@@ -468,7 +481,10 @@ export const computeAngularServerVendorPathsAsync = async (
 		directories,
 		linkerJitMode
 	);
-	const allSpecs = new Set(browserSpecs);
+	// The server loads `zone.js/node` itself (angular/zoneRuntime.ts).
+	const allSpecs = new Set(
+		browserSpecs.filter((spec) => spec !== ZONE_SPECIFIER)
+	);
 	for (const spec of SERVER_ONLY_ANGULAR_SPECIFIERS) {
 		if (isResolvable(spec)) allSpecs.add(spec);
 	}

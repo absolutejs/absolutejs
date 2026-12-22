@@ -8,6 +8,7 @@ import {
 import { rewriteImportsInContent } from '../build/rewriteImportsPlugin';
 import { createAngularJitTranspiler } from '../build/angularJitSourcemap';
 import { addAngularSignalMetadata } from '../build/angularSignalJit';
+import { downlevelAsyncForZone } from '../build/downlevelAsyncForZone';
 import { isProductionRuntime } from '../utils/runtimeMode';
 
 // On-the-fly server-module compiler for cross-framework Angular islands —
@@ -128,10 +129,14 @@ const angularJitSourcePlugin = (): import('bun').BunPlugin => {
 				if (path.includes('/node_modules/')) return undefined;
 				const source = await Bun.file(path).text();
 
+				// Zone mode: async downleveled as a page's are, or the
+				// island's server render stops waiting at its first `await`.
 				return {
-					contents: transpile(
-						await addAngularSignalMetadata(path, source)
-					).code,
+					contents: downlevelAsyncForZone(
+						transpile(await addAngularSignalMetadata(path, source))
+							.code,
+						path
+					),
 					loader: 'js'
 				};
 			});
