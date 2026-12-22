@@ -1,7 +1,7 @@
 # Angular with zone.js (opt-in) — plan
 
-Status: Phase 1 implemented (uncommitted), verified in dev and production with a
-packed tarball. Phases 2–4 are open.
+Status: Phase 1 shipped. Phase 2 shipped apart from the `absolute add angular`
+item, moved to Phase 4. Phases 3 and 4 are open.
 
 ## Goal
 
@@ -171,7 +171,7 @@ zone.js 0.16.2, `ngx-infinite-scroll@21.0.0` as the zone-dependent library):
    downlevels those too. Most Angular internals use `PendingTasks` for SSR
    stability, so this mostly affects libraries that `await` before setting
    state.
-3. Production client evaluation order. In production the client index bundles
+3. (Fixed in Phase 2.) Production client evaluation order. In production the client index bundles
    zone.js inline, while the Angular vendor chunks are separate ES modules that
    evaluate first. Angular reads `Zone` lazily (at `NgZone` construction), so
    this works today, but anything that captures `Promise` or patches
@@ -180,8 +180,8 @@ zone.js 0.16.2, `ngx-infinite-scroll@21.0.0` as the zone-dependent library):
 4. Downleveling changes class-field semantics to assignment
    (`useDefineForClassFields: false`), which is what Angular expects, adds
    inline helpers per file, and turns `#private` fields into WeakMaps.
-5. Islands stay zoneless and log NG0914 in dev when zone.js is loaded.
-6. `fastHmrCompiler` update modules keep native `async`, so a method changed
+5. (Fixed in Phase 2.) Islands stay zoneless and log NG0914 in dev when zone.js is loaded.
+6. (Fixed in Phase 2.) `fastHmrCompiler` update modules keep native `async`, so a method changed
    through HMR loses zone tracking after its first `await` until a full
    reload.
 7. Standalone executables (`absolute compile`): `zone.js/node` is imported
@@ -190,23 +190,44 @@ zone.js 0.16.2, `ngx-infinite-scroll@21.0.0` as the zone-dependent library):
    `ngAfterViewInit` in dev. Unrelated to zone mode, but zone apps hit it
    because they use `ngAfterViewInit`. The e2e page uses `@ViewChild`.
 
-## Phase 2: correctness gaps
+## Phase 2 (done): correctness gaps
 
-- Vendor zone.js as its own browser module imported first (Angular vendor or
-  dep vendor), so production evaluation order matches dev and the CLI's
-  polyfills order.
-- Downlevel `async` in `fastHmrCompiler` update modules in zone mode.
-- Wrap `remountComponentClass` work in `NgZone.run` (harmless under
-  NoopNgZone) so remounted listeners are always created in the Angular zone.
-- Angular islands: follow the page mode (zone islands in zone apps), or at
-  least suppress NG0914.
-- Verify `@defer`, streaming slots and server islands in zone mode.
-- `absolute add angular`: add zone.js and the config key when asked for zone
-  mode.
+- [x] zone.js is its own production vendor module
+  (`/angular/vendor/zone.js.js`, `build/buildAngularVendor.ts`), the first
+  import of a page's index, so it evaluates before `@angular/core` as in dev.
+  The server vendor leaves it out (the server loads `zone.js/node`).
+- [x] `fastHmrCompiler`'s fresh-method module (tier 0) is emitted at ES2016
+  in zone mode, so an edited `async` method keeps zone tracking after its
+  first `await`.
+- [x] The per-component remount tier this item named was removed in
+  beta.346; the island re-mount is covered below instead.
+- [x] Angular islands follow the page mode. Server: zone change detection in
+  zone mode (no NG0914). Browser: zone change detection when zone.js is in
+  the document, and the mount, props updates and dev re-mount run inside the
+  island application's `NgZone`. In zone mode every Angular island entry
+  imports zone.js first, so an island on a React, Svelte, Vue or HTML page
+  gets zone mode too.
+- [x] The island's server module (`core/angularServerModule.ts`, its own
+  Bun.build) now downlevels `async` too; its server render stopped waiting at
+  the first `await`.
+- [x] The AOT cache key includes the mode, so switching modes does not
+  reuse the other mode's output.
+- [x] Verified: `@defer` and server islands in zone mode, and the server
+  streaming a slot's resolution.
+- Moved to Phase 4: `absolute add angular` adding zone.js and the config key.
 
-Exit criteria: e2e covering a production page with `@defer` + a streaming slot +
-an Angular island in zone mode; an HMR edit to an `async` method keeps zone
-tracking; no NG0914 in dev.
+Covered by `tests/integration/server/angular-zone-browser.test.ts` (start
+and dev) and `tests/unit/build/islandEntriesZone.test.ts`.
+
+Found, not zone-specific (zoneless does the same), left for its own piece:
+an Angular page with a `StreamSlotComponent` loses the streamed content in
+the browser. The index skips bootstrap while a raw slot
+(`data-absolute-raw-slot`) is in the page; the stream-swap runtime finds the
+slot with `getElementById`, which returns the host `<abs-stream-slot>`
+because it carries the same `id`, replaces the host's children and drops the
+payload; the page then bootstraps and hydration renders the fallback.
+Without `collectStreamingSlots`, the raw slot stays and the page never
+bootstraps at all.
 
 ## Phase 3: hardening the server patch
 
@@ -223,6 +244,10 @@ Exit criteria: full Angular integration suite and the example app passing with
 `changeDetection: 'zone'`; benchmark of SSR throughput zone vs zoneless.
 
 ## Phase 4: docs and packaging
+
+- `absolute add angular`: add zone.js and the config key when asked for zone
+  mode (moved from Phase 2; the command mirrors the create-absolutejs
+  scaffold).
 
 - Add `zone.js` as an optional peer dependency in `package.json`
   (`"peerDependencies": { "zone.js": "~0.16.0" }`,

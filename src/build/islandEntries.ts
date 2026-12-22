@@ -5,6 +5,7 @@ import type TS from 'typescript';
 import { ts } from '../utils/lazyTypescript';
 import type { IslandFramework, IslandRegistryInput } from '../../types/island';
 import { getIslandBuildReference } from '../core/islands';
+import { isAngularZoneMode } from '../angular/zoneRuntime';
 
 type RegistryModuleExport = {
 	default?: unknown;
@@ -619,10 +620,19 @@ export const generateIslandEntryPoints = async ({
 			? (cssPathMaps[definition.framework]?.get(source) ?? [])
 			: [];
 
+		/* Zone mode: an Angular island brings zone.js with it, first, so it
+		 * runs with zone change detection on any page, not only on an
+		 * Angular one (angular/islands.ts follows whether zone.js loaded).
+		 * One copy per document: it resolves to the Angular vendor's. */
+		const zoneImport =
+			definition.framework === 'angular' && isAngularZoneMode()
+				? `import 'zone.js';\n`
+				: '';
+
 		mkdirSync(dirname(entryPath), { recursive: true });
 		writeFileSync(
 			entryPath,
-			`${createCssImports(entryPath, cssPaths)}${entrySource}`
+			`${zoneImport}${createCssImports(entryPath, cssPaths)}${entrySource}`
 		);
 		entries.push({
 			component: definition.component,

@@ -1073,7 +1073,10 @@ export const compileAngularFiles = async (
 	const optionsFingerprint = safeStableStringify({
 		options,
 		stylePreprocessors: stylePreprocessors ?? null,
-		tsLibDir
+		tsLibDir,
+		// The emitted files are downleveled in zone mode, so a switch
+		// between modes must not reuse the other mode's output.
+		zoneMode: isAngularZoneMode()
 	});
 	const cacheKey = aotCacheKey({
 		entryPoints: inputPaths,

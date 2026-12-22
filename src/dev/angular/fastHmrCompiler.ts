@@ -25,6 +25,7 @@ import type {
 } from '@angular/compiler';
 import type TS from 'typescript';
 import { ts } from '../../utils/lazyTypescript';
+import { isAngularZoneMode } from '../../angular/zoneRuntime';
 import {
 	compileStyleFileIfNeeded,
 	compileStyleFileIfNeededSync
@@ -3123,10 +3124,19 @@ const buildFreshClassMethodsBlock = (
 	const wrappedSource = `class _Fresh {\n${memberSources.join('\n')}\n}`;
 	let transpiled: string;
 	try {
+		// Zone mode: method bodies get the same async downleveling as a
+		// full compile (`downlevelAsyncForZone`), or an edited `async`
+		// method resumes outside the Angular zone after its first `await`
+		// until the page reloads.
+		const zoneMode = isAngularZoneMode();
 		transpiled = ts.transpileModule(wrappedSource, {
 			compilerOptions: {
+				importHelpers: false,
 				module: ts.ModuleKind.ES2022,
-				target: ts.ScriptTarget.ES2022
+				target: zoneMode
+					? ts.ScriptTarget.ES2016
+					: ts.ScriptTarget.ES2022,
+				...(zoneMode ? { useDefineForClassFields: false } : {})
 			},
 			reportDiagnostics: false
 		}).outputText;

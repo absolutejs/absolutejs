@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "With `angular: { changeDetection: 'zone' }`: in production zone.js is its own vendor module, imported first, so it patches the browser before `@angular/core` evaluates, as it already did in dev. Angular islands follow the mode: their server render uses zone change detection (no more NG0914 warning on every island render) and waits for `async` work like a page, since the island's server module now gets the same async downleveling; in the browser they mount inside their application's zone, and every Angular island entry imports zone.js, so an island on a React, Svelte, Vue or HTML page runs in zone mode too. A dev HMR edit to an `async` method keeps zone tracking after its first `await`. The Angular AOT cache now keys on the mode, so switching modes does not reuse the other mode's output. zone.js 0.16.2 is a dev dependency for the new browser test (start and dev).",
+					"kind": "fixed",
+					"summary": "Angular zone mode: zone.js loads first in production, Angular islands follow the mode on every page, and HMR edits to async methods stay in the zone"
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.20.0-beta.595"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Runtime health checks at @absolutejs/absolute/health, for @absolutejs/health: the page store, the data cache store, the instance bus (a failed subscribe fails at once), image optimization and remote image hosts, and server-action captures. Each records itself; they judge the app's dependencies for a status page and stay off the readiness probe"
 				}

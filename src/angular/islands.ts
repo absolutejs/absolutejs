@@ -3,6 +3,7 @@ import { warnUndeclaredIslandProps } from '../core/undeclaredIslandProps';
 import { renderAngularApp } from './ssrRender';
 import { getSsrContextId } from '../utils/registerClientScript';
 import { readPageNonce } from '../dev/client/cspNonce';
+import { isAngularZoneMode } from './zoneRuntime';
 
 const angularIslandSelector = 'abs-angular-island';
 
@@ -48,27 +49,43 @@ const getClientAngularComponentSelector = (
 		: null;
 };
 
+/* zone.js is in the document when the app runs Angular in zone mode
+ * (`angular.changeDetection: 'zone'`): the Angular page's index and every
+ * Angular island entry import it first. Islands then follow the page,
+ * with zone change detection; without it they stay zoneless. */
+const isZoneLoaded = () =>
+	typeof Reflect.get(globalThis, 'Zone') === 'function';
+
 const createAngularIslandApp = async () => {
-	const { CSP_NONCE, EnvironmentInjector, provideZonelessChangeDetection } =
-		await import('@angular/core');
+	const {
+		CSP_NONCE,
+		EnvironmentInjector,
+		NgZone,
+		provideZoneChangeDetection,
+		provideZonelessChangeDetection
+	} = await import('@angular/core');
 	const { createApplication } = await import('@angular/platform-browser');
 	// Under secureHeaders(), the <style> elements Angular adds for island
 	// components need the page's nonce.
 	const nonce = readPageNonce();
 	const app = await createApplication({
 		providers: [
-			provideZonelessChangeDetection(),
+			isZoneLoaded()
+				? provideZoneChangeDetection({ eventCoalescing: true })
+				: provideZonelessChangeDetection(),
 			...(nonce ? [{ provide: CSP_NONCE, useValue: nonce }] : [])
 		]
 	});
 	const environmentInjector = app.injector.get(EnvironmentInjector);
+	const ngZone = app.injector.get(NgZone);
 
-	return { app, environmentInjector };
+	return { app, environmentInjector, ngZone };
 };
 
 let angularIslandAppPromise: Promise<{
 	app: import('@angular/core').ApplicationRef;
 	environmentInjector: import('@angular/core').EnvironmentInjector;
+	ngZone: import('@angular/core').NgZone;
 }> | null = null;
 
 const getAngularIslandApp = async () => {
@@ -219,7 +236,7 @@ export const mountAngularIsland = async <Props extends Record<string, unknown>>(
 	const { createComponent, reflectComponentType } =
 		await import('@angular/core');
 	const selector = getAngularIslandSelector(islandId);
-	const { app, environmentInjector } = await getAngularIslandApp();
+	const { app, environmentInjector, ngZone } = await getAngularIslandApp();
 	const [
 		{ registerIslandDisposer },
 		{ registerIslandPropsUpdater },
@@ -282,8 +299,10 @@ export const mountAngularIsland = async <Props extends Record<string, unknown>>(
 			componentRef.destroy();
 		});
 		registerIslandPropsUpdater(element, (next) => {
-			giveProps(next);
-			componentRef.changeDetectorRef.detectChanges();
+			ngZone.run(() => {
+				giveProps(next);
+				componentRef.changeDetectorRef.detectChanges();
+			});
 		});
 
 		return app;
@@ -295,7 +314,11 @@ export const mountAngularIsland = async <Props extends Record<string, unknown>>(
 	 * elements Angular renders take it back as they connect. */
 	liftIslandSlots(element);
 	try {
-		return mountIntoIsland();
+		/* Inside the island application's zone, so in zone mode the
+		 * listeners and timers the component sets up are tracked and run
+		 * change detection (the islands runtime calls this from outside
+		 * any zone). Zoneless, NgZone is a no-op and this is a plain call. */
+		return ngZone.run(mountIntoIsland);
 	} finally {
 		restoreIslandSlots(element);
 	}
@@ -393,7 +416,12 @@ export const renderAngularIslandToHtml = async <
 		| import('@angular/core').EnvironmentProviders
 	)[] = [
 		deps.provideServerRendering(),
-		deps.provideZonelessChangeDetection(),
+		// In zone mode the server has zone.js loaded: render the island
+		// with zone change detection like the pages, which also keeps
+		// Angular from warning (NG0914) on every island render.
+		isAngularZoneMode()
+			? deps.provideZoneChangeDetection({ eventCoalescing: true })
+			: deps.provideZonelessChangeDetection(),
 		{ provide: deps.APP_BASE_HREF, useValue: '/' },
 		{ provide: propsToken, useValue: props }
 	];
