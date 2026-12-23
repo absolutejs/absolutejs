@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "When an installed browser shim shared a name with a built-in module such as events, the compiler could redirect native imports to an unavailable file. Runtime package collection and import rewriting now respect built-in module resolution.",
+					"kind": "fixed",
+					"summary": "Preserve built-in modules in standalone executables"
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.20.0-beta.606"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Vue script edits now restore compatible local UI refs by component and key, including extra non-sensitive fields listed in hmr-preserve. Focus, text selection and scroll can recover after a remount. Invalid edits leave the page open for correction. Vue no longer copies the setup tree to session storage.",
 					"kind": "fixed",
 					"summary": "Keep Vue dialogs and draft fields open across development script edits"

@@ -51,7 +51,7 @@ import {
 	unlinkSync,
 	writeFileSync
 } from 'node:fs';
-import { createRequire } from 'node:module';
+import { createRequire, isBuiltin } from 'node:module';
 import {
 	basename,
 	dirname,
@@ -743,6 +743,7 @@ const copyChunkReferencedPackages = (distDir: string, seen: Set<string>) => {
 			const [, , , specifier] = match;
 			if (
 				!specifier ||
+				isBuiltin(specifier) ||
 				specifier.startsWith('.') ||
 				specifier.startsWith('/') ||
 				specifier.startsWith('#') ||
@@ -758,7 +759,7 @@ const copyChunkReferencedPackages = (distDir: string, seen: Set<string>) => {
 	}
 };
 
-const rewriteRuntimeModuleSpecifiers = (distDir: string) => {
+export const rewriteRuntimeModuleSpecifiers = (distDir: string) => {
 	const packageSpecifiers = collectRuntimePackageSpecifiers(distDir);
 	if (packageSpecifiers.length === 0) return;
 
@@ -785,6 +786,10 @@ const rewriteRuntimeModuleSpecifiers = (distDir: string) => {
 		const rewrittenMasked = masked.replace(
 			MODULE_SPECIFIER_RE,
 			(match, prefix, quote, specifier) => {
+				// A transitive browser shim can share a name with a built-in.
+				// Preserve native resolution even if that shim was copied.
+				if (isBuiltin(specifier)) return match;
+
 				if (
 					typeof specifier === 'string' &&
 					specifier.startsWith('.')
