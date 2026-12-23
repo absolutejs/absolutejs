@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"detail": "Regenerate and rebuild managed shells to use shared reconnect backoff during policy outages. Protected reads keep their original deadline. Writes require live permission. See docs/mobile-sync-47.md.",
+					"kind": "changed",
+					"summary": "Use Sync 4.7.2 for managed Expo and Capacitor sessions",
+					"symbols": [
+						"ABSOLUTE_EXPO_SYNC_CORE_VERSION"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.20.0-beta.608"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Regenerate Expo and Capacitor shells with Sync 4.7.1 after reviewing old queues. Configure the authenticated session endpoint and native route policy. Offline reads expire at the original deadline. Expo pages must replace raw socket and storage commands with named operations. See docs/mobile-sync-47.md.",
 					"kind": "changed",
 					"summary": "Require verified sessions for durable mobile Sync",

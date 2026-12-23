@@ -3,7 +3,13 @@ import { createHash } from 'node:crypto';
 import { dirname, extname, join, relative } from 'node:path';
 import type { NormalizedAbsoluteMobileConfig } from './config';
 import { inspectAbsoluteMobileBundle } from './mobileBundleInspection';
-import { projectUsesAbsoluteAuth, projectUsesAbsoluteSync } from './nativeAuth';
+import { ABSOLUTE_CAPACITOR_SYNC_VERSION } from './nativePackages';
+import {
+	ABSOLUTE_EXPO_SYNC_CORE_VERSION as syncCoreVersion,
+	ABSOLUTE_EXPO_SYNC_VERSION,
+	projectUsesAbsoluteAuth,
+	projectUsesAbsoluteSync
+} from './nativeAuth';
 import { discoverAbsoluteSyncSchema } from './syncSchema';
 import {
 	absoluteDeviceNativeRequirements,
@@ -2151,12 +2157,18 @@ export const inspectAbsoluteMobileRelease = async (
 			config.engine === 'expo'
 				? '@absolutejs/sync-expo'
 				: '@absolutejs/sync-capacitor';
-		const version = config.engine === 'expo' ? '0.1.0' : '0.10.0';
+		const version =
+			config.engine === 'expo'
+				? ABSOLUTE_EXPO_SYNC_VERSION
+				: ABSOLUTE_CAPACITOR_SYNC_VERSION;
 		const dependencies = await readJsonObject(manifest)
 			.then(packageDeclarations)
 			.catch(() => new Map<string, string>());
-		checks.push(
+		const managedPatch =
 			dependencies.get('@absolutejs/sync') === '4.7.1' &&
+			dependencies.get(adapter) === version;
+		checks.push(
+			dependencies.get('@absolutejs/sync') === syncCoreVersion &&
 				dependencies.get(adapter) === version
 				? warn(
 						'sync.session',
@@ -2166,9 +2178,13 @@ export const inspectAbsoluteMobileRelease = async (
 					)
 				: fail(
 						'sync.session',
-						'Legacy mobile Sync requires reviewed offline migration.',
+						managedPatch
+							? 'Update the managed mobile Sync client for offline policy outages.'
+							: 'Legacy mobile Sync requires reviewed offline migration.',
 						relative(projectRoot, manifest),
-						`Stop old workers, quarantine pending writes and regenerate with Sync 4.7.1 and ${adapter} ${version}.`
+						managedPatch
+							? `Regenerate and rebuild with Sync ${syncCoreVersion} and ${adapter} ${version}. Keep verified session storage.`
+							: `Stop old workers, quarantine pending writes and regenerate with Sync ${syncCoreVersion} and ${adapter} ${version}.`
 					)
 		);
 	}

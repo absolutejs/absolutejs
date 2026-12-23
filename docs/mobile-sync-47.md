@@ -1,10 +1,12 @@
 # Mobile Sync 4.7 migration
 
-Stop foreground and background writers before installing the new shell. Inventory every old namespace. Use Sync's quarantineSyncNamespace with a stopped-worker attestation, operator, reason and independent evidence. It deletes old snapshots and holds queued mutations. Use reviewSyncOperation to confirm completion or verified no effect. Reissue only verified no-effect operations after new approval under fresh IDs. Never relabel the old namespace.
+For managed 4.7.1 projects, update Sync to 4.7.2, regenerate the shells and rebuild. Keep the existing verified namespace and protected queue. Sync now handles connection backoff when the policy endpoint is unreachable or returns 502, 503 or 504. Check that a denial clears views immediately and that an outage never extends the saved deadline.
+
+For legacy namespace-only projects, stop foreground and background writers before installing the new shell. Inventory every old namespace. Use Sync's quarantineSyncNamespace with a stopped-worker attestation, operator, reason and independent evidence. It deletes old snapshots and holds queued mutations. Use reviewSyncOperation to confirm completion or verified no effect. Reissue only verified no-effect operations after new approval under fresh IDs. Never relabel the old namespace.
 
 ## Server
 
-Install @absolutejs/sync 4.7.1. Mount the policy at the production HTTPS origin behind authentication, origin and CSRF checks, and a request body limit. Disable redirects. Example with Elysia and application-owned callbacks
+Install @absolutejs/sync 4.7.2. Mount the policy at the production HTTPS origin behind authentication, origin and CSRF checks, and a request body limit. Disable redirects. Example with Elysia and application-owned callbacks
 
 ```ts
 import { createMobileSyncPolicy } from '@absolutejs/absolute/mobile/sync'

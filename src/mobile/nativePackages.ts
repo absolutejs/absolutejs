@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
+import { ABSOLUTE_EXPO_SYNC_CORE_VERSION as syncCoreVersion } from './nativeAuth';
+
 // One tested Devices pair for application provisioning and generated shells.
 export const ABSOLUTE_CAPACITOR_DEVICES_VERSION = '0.8.2';
 export const ABSOLUTE_CAPACITOR_SYNC_VERSION = '0.10.0';
@@ -28,7 +30,7 @@ export const CAPACITOR_PACKAGE_SPECS = [
 	`@absolutejs/devices-capacitor@${ABSOLUTE_CAPACITOR_DEVICES_VERSION}`
 ];
 export const CAPACITOR_SYNC_PACKAGE_SPECS = [
-	'@absolutejs/sync@4.7.1',
+	`@absolutejs/sync@${syncCoreVersion}`,
 	`@absolutejs/sync-capacitor@${ABSOLUTE_CAPACITOR_SYNC_VERSION}`,
 	'@capacitor-community/sqlite@8.1.1'
 ];

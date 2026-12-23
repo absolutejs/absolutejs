@@ -935,11 +935,11 @@ const storage={
  remove:(key:string)=>SecureStore.deleteItemAsync(key)
 };
 const controller=new AbortController();
-const open=async(foreground=false)=>{
+const open=async()=>{
  await startAbsoluteExpoAuth();
  const principal=await absoluteExpoAuth.principal();
  if(!principal)throw Error('Sign in to use Sync');
- return openMobileSession({foreground,principal:principal.namespace,storage,store,origin:PRODUCTION_ORIGIN,signal:controller.signal,createId: expoSyncRandomId,request:(url,init)=>absoluteExpoAuth.fetch(url,init)});
+ return openMobileSession({principal:principal.namespace,storage,store,origin:PRODUCTION_ORIGIN,signal:controller.signal,createId: expoSyncRandomId,request:(url,init)=>absoluteExpoAuth.fetch(url,init)});
 };
 defineExpoSyncBackgroundTask(BACKGROUND_TASK,async()=>({session:await open(),endpoint:BACKGROUND_ENDPOINT,fetch:(url,init)=>absoluteExpoAuth.fetch(url,init)}));
 let session:Awaited<ReturnType<typeof open>>|undefined;
@@ -956,7 +956,7 @@ export const startAbsoluteExpoSync=()=>startPromise??=(async()=>{
  });
  if(!principal)return;
  try{
- const active=await open(true);
+ const active=await open();
  if(!active.valid())return;
  session=active;
  removeRuntimeTransport=installSyncClientRuntimeTransport({
