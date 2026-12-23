@@ -313,10 +313,16 @@ if (command === 'dev') {
 	const outdir = parseNamedArg('--outdir');
 	const outfile = parseNamedArg('--outfile');
 	const configPath = parseNamedArg('--config');
-	const positionalArgs = stripNamedArgs('--outdir', '--outfile', '--config');
+	const target = parseNamedArg('--target');
+	const positionalArgs = stripNamedArgs(
+		'--outdir',
+		'--outfile',
+		'--config',
+		'--target'
+	);
 	const serverEntry = positionalArgs[0] ?? DEFAULT_SERVER_ENTRY;
 	const { compile } = await import('./scripts/compile');
-	await compile(serverEntry, outdir, outfile, configPath);
+	await compile(serverEntry, outdir, outfile, configPath, target);
 } else if (command === 'mobile') {
 	sendTelemetryEvent('cli:command', {
 		command: `mobile:${workspaceCommand ?? 'unknown'}`

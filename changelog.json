@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"detail": "`absolute compile --target linux-x64` (or `compile.target` in the config) builds the standalone executable for another platform: Linux on x64 or arm64, with glibc or musl, macOS, or Windows. Bun downloads that platform's runtime once. A target that names no platform stops the command before it builds. Native addons are built for one platform, so a cross-compile lists any the executable would embed for this machine. Verified by serving a page from a linux-arm64 executable, compiled on macOS, in a Linux container. `CompileConfig` gains the optional `target`. See docs/COMPILE_TARGETS.md.",
+					"kind": "added",
+					"summary": "`absolute compile --target` builds the executable for another platform",
+					"symbols": [
+						"CompileConfig"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.20.0-beta.601"
+		},
+		{
+			"changes": [
+				{
 					"detail": "With `navigation` on, the build bundles the navigation layer on its own to `/__absolute/navigation.js` (about 10 KB gzipped) and adds a module script for it to every static HTML and HTMX page. A visitor who opens a static page first can now soft-navigate out of it. Before, that page had no way to load the layer in a production app: the documented import is a bare specifier a browser cannot resolve, and the build served no copy of it. When the layer swaps a static page in, it leaves that script in place without running it again.",
 					"kind": "added",
 					"summary": "`navigation: true` now covers static HTML and HTMX pages a visitor opens first"

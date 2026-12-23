@@ -633,6 +633,16 @@ export type CompileConfig = {
 	 * lazy `require`). Runs after Absolute's internal compile plugins.
 	 */
 	plugins?: NonNullable<BunBuildConfig['plugins']>;
+	/**
+	 * The platform the executable is for, when it is not this machine:
+	 * `'linux-x64'`, `'linux-arm64'`, `'linux-x64-musl'`, `'darwin-arm64'`,
+	 * `'darwin-x64'` or `'windows-x64'`, optionally with `-baseline` or
+	 * `-modern`, with or without Bun's `bun-` prefix. `absolute compile
+	 * --target` overrides it. Bun downloads that platform's runtime once.
+	 * Native addons (`.node` files) are built for one platform, so a
+	 * cross-compile names any the executable would embed for this machine.
+	 */
+	target?: string;
 };
 
 export type HttpReadyConfig = {

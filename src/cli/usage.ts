@@ -56,7 +56,7 @@ const COMMAND_FLAGS: Readonly<
 		'--save': 'boolean'
 	},
 	build: { '--outdir': 'value', '--profile': 'boolean' },
-	compile: { '--outdir': 'value', '--outfile': 'value' },
+	compile: { '--outdir': 'value', '--outfile': 'value', '--target': 'value' },
 	dev: {
 		'--android-device': 'value',
 		'--eager': 'boolean',
@@ -102,7 +102,7 @@ export const COMMAND_USAGE: readonly string[] = [
 	'build [--outdir dir] [--profile] Build production assets',
 	'prepare [entry] [--outdir dir] Build production assets and server without launching',
 	'start [entry] [--outdir dir] [--prebuilt] Start production server',
-	'compile [entry] [--outdir dir] [--outfile path] Compile standalone executable',
+	'compile [entry] [--outdir dir] [--outfile path] [--target platform] Compile standalone executable',
 	'export [entry] [--to dir] [--outdir dir] [--flat] [--precompressed] [--json] Build, pre-render and assemble a directory for a static host',
 	'mobile <init|sync|assets|inspect|ci|pair|remotes|doctor|test> Manage Capacitor apps and the experimental Expo hybrid shell',
 	'config [--port n] Open the unified config UI (ESLint, tsconfig, Prettier)',
