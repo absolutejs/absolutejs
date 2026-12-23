@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "`absolute add angular --zone` sets up Angular with zone.js change detection: it installs zone.js (0.16.2) and sets `angular: { changeDetection: 'zone' }` in absolute.config.ts, keeping any other `angular` settings. Run on a project that already has Angular, it switches that project to zone mode. `zone.js` is now an optional peer dependency (`~0.16.0`). docs/ANGULAR_ZONE_MODE.md covers when to choose zone mode, the `async` downleveling, `HttpClient` against raw `fetch` in server renders, islands, and runtime plugins under zone.js.",
+					"kind": "added",
+					"summary": "`absolute add angular --zone`, zone.js as an optional peer, and Angular zone mode docs"
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.20.0-beta.597"
+		},
+		{
+			"changes": [
+				{
 					"detail": "With `angular: { changeDetection: 'zone' }`, `Bun.build` plugin callbacks and `HTMLRewriter` handlers that return a ZoneAwarePromise are now adopted into native promises, as `Bun.serve` handlers already were. Before, a build failed with \"Could not resolve\" and a rewriter dropped the handler's change. `instanceof Promise` also accepts native promises again under zone.js, so an `async` function's result passes it. Before, a Svelte island that used `await` rendered empty on the server. In the browser, a soft navigation away from a zone-mode Angular page ran the next page's scripts before the swap, so they never executed and the page never hydrated; client navigation and the React data router no longer rely on `instanceof Promise`. `Bun.plugin` runtime plugins cannot be wrapped: in zone mode their callbacks must be `async` functions or return plain values.",
 					"kind": "fixed",
 					"summary": "Angular zone mode: Bun.build plugins, HTMLRewriter, instanceof Promise and soft navigation work with zone.js loaded"

@@ -24,9 +24,50 @@ const findProperty = (object: TS.ObjectLiteralExpression, name: string) =>
 			property.name.text === name
 	);
 
+/* Returns the text with `name: valueText` set in `object`: the value
+ * replaced when the key exists, otherwise a new entry after the last one. */
+const setProperty = (
+	text: string,
+	sourceFile: TS.SourceFile,
+	object: TS.ObjectLiteralExpression,
+	name: string,
+	valueText: string
+) => {
+	const existing = findProperty(object, name);
+	if (existing) {
+		const start = existing.initializer.getStart(sourceFile);
+		const end = existing.initializer.getEnd();
+
+		return text.slice(0, start) + valueText + text.slice(end);
+	}
+	const entry = `${name}: ${valueText}`;
+	const last = object.properties[object.properties.length - 1];
+	if (last) {
+		const indent = indentBefore(text, last.getStart(sourceFile));
+		let insertionIndex = last.getEnd();
+		const hasComma = text[insertionIndex] === ',';
+		if (hasComma) insertionIndex += 1;
+		const insertion = `${hasComma ? '' : ','}\n${indent}${entry}`;
+
+		return (
+			text.slice(0, insertionIndex) +
+			insertion +
+			text.slice(insertionIndex)
+		);
+	}
+	const objectIndent = indentBefore(text, object.getStart(sourceFile));
+	const insertionIndex = object.getStart(sourceFile) + 1;
+	const insertion = `\n${objectIndent}\t${entry}\n${objectIndent}`;
+
+	return (
+		text.slice(0, insertionIndex) + insertion + text.slice(insertionIndex)
+	);
+};
+
 // Edits the `defineConfig({...})` object literal by splicing the source text
 // around TypeScript AST node positions — so imports, comments, and the rest of
-// the file are untouched. Only scalar values are written here.
+// the file are untouched. With `parent`, the key is set inside that
+// top-level object, which keeps the object's other entries.
 export const applyAbsoluteConfigEdit = (
 	configPath: string,
 	request: AbsoluteConfigEditRequest
@@ -66,54 +107,40 @@ export const applyAbsoluteConfigEdit = (
 			return { message: `Removed ${request.name}`, ok: true };
 		}
 
-		const valueText = serializeValue(request.value);
-
-		if (existing) {
-			const start = existing.initializer.getStart(sourceFile);
-			const end = existing.initializer.getEnd();
-			writeFileSync(
-				configPath,
-				text.slice(0, start) + valueText + text.slice(end),
-				'utf-8'
+		const parent = request.parent
+			? findProperty(object, request.parent)
+			: undefined;
+		if (request.parent && parent === undefined) {
+			const created = setProperty(
+				text,
+				sourceFile,
+				object,
+				request.parent,
+				serializeValue({ [request.name]: request.value })
 			);
+			writeFileSync(configPath, created, 'utf-8');
 
-			return { message: `Updated ${request.name}`, ok: true };
+			return { message: `Updated ${request.parent}`, ok: true };
 		}
-
-		const { properties } = object;
-		const entry = `${request.name}: ${valueText}`;
-		if (properties.length > 0) {
-			const last = properties[properties.length - 1];
-			if (!last) {
-				return {
-					message: 'Could not locate insertion point.',
-					ok: false
-				};
-			}
-			const indent = indentBefore(text, last.getStart(sourceFile));
-			let insertionIndex = last.getEnd();
-			const hasComma = text[insertionIndex] === ',';
-			if (hasComma) insertionIndex += 1;
-			const insertion = `${hasComma ? '' : ','}\n${indent}${entry}`;
-			writeFileSync(
-				configPath,
-				text.slice(0, insertionIndex) +
-					insertion +
-					text.slice(insertionIndex),
-				'utf-8'
-			);
-		} else {
-			const insertionIndex = object.getStart(sourceFile) + 1;
-			const indent = `${indentBefore(text, object.getStart(sourceFile))}\t`;
-			const insertion = `\n${indent}${entry}\n${indentBefore(text, object.getStart(sourceFile))}`;
-			writeFileSync(
-				configPath,
-				text.slice(0, insertionIndex) +
-					insertion +
-					text.slice(insertionIndex),
-				'utf-8'
-			);
+		const target = parent?.initializer ?? object;
+		if (!ts.isObjectLiteralExpression(target)) {
+			return {
+				message: `${request.parent} is not an object literal; set ${request.name} in it by hand.`,
+				ok: false
+			};
 		}
+		const level = request.parent ? 2 : 1;
+		writeFileSync(
+			configPath,
+			setProperty(
+				text,
+				sourceFile,
+				target,
+				request.name,
+				serializeValue(request.value, level)
+			),
+			'utf-8'
+		);
 
 		return { message: `Updated ${request.name}`, ok: true };
 	} catch (error) {

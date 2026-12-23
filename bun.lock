@@ -176,6 +176,7 @@
         "typescript": "^5.9.3",
         "vue": "^3.5.27",
         "vue-router": "^4.5.1 || ^5.0.0",
+        "zone.js": "~0.16.0",
       },
       "optionalPeers": [
         "@absolutejs/devices-expo",
@@ -219,6 +220,7 @@
         "typescript",
         "vue",
         "vue-router",
+        "zone.js",
       ],
     },
     "tests/fixtures/_packages/angular-lazy-package": {
