@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "After a script edit, a routed Vue child could import a new copy of a symbol that its mounted parent used for provide/inject. In development the client now preserves module-level symbol constants across the initial bundle and hot imports. Two declarations with the same description stay distinct. Vue errors reaching the page during a hot update mark the update as failed.",
+					"kind": "fixed",
+					"summary": "Vue hot updates retain provided symbol keys across script edits"
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.20.0-beta.604"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`gracefulShutdown` is also published on its own subpath, `@absolutejs/absolute/shutdown`. Importing it from the package root loads the whole framework (about 170 ms and 40 MB at startup) just to drain a plain Elysia server, such as a sidecar or an internal API, on SIGTERM. The subpath brings only the drain itself. The root export stays for apps that already import the framework.",
 					"kind": "added",
 					"summary": "gracefulShutdown on its own subpath, @absolutejs/absolute/shutdown, without loading the framework"

@@ -1,3 +1,4 @@
+import { preserveVueSymbols } from '../build/vueHmrSymbols';
 import { svelteAsyncEnabled } from '../build/svelteCompileSettings';
 import { mdxFrameworkOf, mdxModule } from '../build/mdxModule';
 import {
@@ -945,7 +946,9 @@ const transformPlainFile = (
 
 	// Vue composable HMR state tracking: wrap exported use* functions
 	// so ref values are captured and restored across HMR reloads.
-	if (!vueDir || !filePath.startsWith(vueDir) || !isTS) return transpiled;
+	if (!vueDir || !filePath.startsWith(vueDir)) return transpiled;
+	transpiled = preserveVueSymbols(transpiled, filePath);
+	if (!isTS) return transpiled;
 
 	const useExports = valueExports.filter((e) => e.startsWith('use'));
 	if (useExports.length === 0) return transpiled;

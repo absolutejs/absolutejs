@@ -53,6 +53,15 @@ const NEW_BUTTON = `<template>
 </style>
 `;
 
+const routeChild = (version: string) => `<script setup lang="ts">
+import {inject} from 'vue';
+import {first, second} from '../keys';
+const left=inject(first);
+const right=inject(second);
+const version='${version}';
+if(version==='broken' && typeof window!=='undefined') throw new Error('hot setup failure');
+</script><template><p class="injected">{{version}}:{{left}}:{{right}}</p></template>`;
+
 const FILES: Record<string, string> = {
 	'absolute.config.ts': `import { defineConfig } from '@absolutejs/absolute';
 
@@ -97,8 +106,8 @@ import PortalNav from './PortalNav.vue';
 		'NewButton',
 		'PortalButton'
 	),
-	'src/frontend/vue/components/RouteHome.vue': `<template><p class="route-home">ROUTE_HOME</p></template>
-`,
+	'src/frontend/vue/components/RouteHome.vue': routeChild('initial'),
+	'src/frontend/vue/keys.ts': `export const first=Symbol("same"); export const second=Symbol("same");`,
 	'src/frontend/vue/pages/Home.vue': `<script setup lang="ts">
 import Nav from '../components/Nav.vue';
 </script>
@@ -120,9 +129,15 @@ export const routes = defineRoutes([
 
 <script setup lang="ts">
 import Layout from '../components/Layout.vue';
+import {getCurrentInstance,provide,ref} from 'vue';
+import {first,second} from '../keys';
+const count=ref(1);
+provide(first,count);
+provide(second,42);
+getCurrentInstance().appContext.config.errorHandler=()=>{};
 </script>
 
-<template><Layout /></template>
+<template><button id="count" @click="count++">Increment</button><Layout /></template>
 `
 };
 
@@ -340,3 +355,38 @@ describe('a Vue component created while dev runs', () => {
 			expect(html).toContain('#0a141e');
 		}, 240_000);
 });
+
+test('hot routed setup keeps distinct injected keys and reports a handled failure', async () => {
+	const path = join(
+		running().root,
+		'src/frontend/vue/components/RouteHome.vue'
+	);
+	const session = await openPage(`${running().baseUrl}/portal/home`, {
+		waitUntil: 'load'
+	});
+	try {
+		const { page } = session;
+		await page.locator('#count').click();
+		const read = () => page.locator('.injected').innerText();
+		expect(await read()).toBe('initial:2:42');
+		for (const version of ['first', 'second']) {
+			await writeFile(path, routeChild(version));
+			const expected = `${version}:2:42`;
+			expect(await waitFor(read, (value) => value === expected)).toBe(
+				expected
+			);
+		}
+		await writeFile(path, routeChild('broken'));
+		await page.waitForFunction(() =>
+			window.__ABS_HMR_APPLIES__?.some(
+				(entry) => entry.outcome === 'failed'
+			)
+		);
+		await writeFile(path, routeChild('recovered'));
+		expect(await waitFor(read, (value) => value === 'recovered:2:42')).toBe(
+			'recovered:2:42'
+		);
+	} finally {
+		await session.close();
+	}
+}, 120_000);

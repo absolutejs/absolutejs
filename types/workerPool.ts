@@ -57,6 +57,7 @@ export type VueSfcCompileOutput = {
 export type TsHelperEmitInput = {
 	files: {
 		clientOutputPath: string;
+		devVue?: boolean;
 		serverOutputPath: string;
 		sourcePath: string;
 	}[];
