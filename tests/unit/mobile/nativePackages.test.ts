@@ -49,7 +49,7 @@ test('repairs stale Devices and Sync adapters, not just missing packages', async
 	).toEqual([
 		'@absolutejs/devices@0.7.2',
 		'@absolutejs/devices-capacitor@0.8.2',
-		'@absolutejs/sync@4.8.0',
+		'@absolutejs/sync@4.9.0',
 		'@absolutejs/sync-capacitor@0.10.0'
 	]);
 });

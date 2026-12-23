@@ -271,7 +271,10 @@ test('a real offline Sync client retains previously verified rows until the orig
 	});
 	const view = client.collection({ collection: 'items' });
 	try {
-		await Bun.sleep(50);
+		// Wait for protected hydration within the original verified lease.
+		while (view.get().data.length === 0 && Date.now() < grant.readUntil) {
+			await Bun.sleep(5);
+		}
 		expect(view.get().data).toEqual([{ id: 'one' }]);
 		await expect(
 			view.mutate({ args: {}, name: 'write' })
