@@ -263,7 +263,10 @@ const browserRouterFor = (options: DataRouterOptions) => {
 
 const BrowserDataRouter = (options: DataRouterOptions) => {
 	const pending = browserRouterFor(options);
-	const router = pending instanceof Promise ? use(pending) : pending;
+	// Not `instanceof Promise`: a router cached before zone.js loaded
+	// (Angular zone mode) is a native promise, which fails that check
+	// once the global `Promise` is ZoneAwarePromise.
+	const router = 'then' in pending ? use(pending) : pending;
 
 	return createElement(RouterProvider, { router });
 };
