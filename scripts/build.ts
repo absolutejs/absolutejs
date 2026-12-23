@@ -162,6 +162,9 @@ const SERVER_ENTRY_POINTS = [
 	// Published as `@absolutejs/absolute/server-only`. Its own entry point,
 	// not a re-export: importing it must pull in nothing else.
 	'src/serverOnly.ts',
+	// Published as `@absolutejs/absolute/shutdown`: the drain, without the
+	// framework behind it, for servers that are not framework apps.
+	'src/shutdown.ts',
 	// Published as `@absolutejs/absolute/health`: checks for
 	// `@absolutejs/health`, read only by apps that install it.
 	'src/health/index.ts',
@@ -1219,8 +1222,9 @@ const logAngularErrorsAndExit = (errors: ts.Diagnostic[]) => {
 const ROUTE_HREF_STAND_IN = './utils/routeHref';
 
 const compileAngularComponentsPartial = async () => {
-	const { readConfiguration, performCompilation, EmitFlags } =
-		await import('@angular/compiler-cli');
+	const { readConfiguration, performCompilation, EmitFlags } = await import(
+		'@angular/compiler-cli'
+	);
 
 	const finalDir = join(DIST, 'angular', 'components');
 	const finalTypesDir = join(DIST, 'src', 'angular', 'components');
