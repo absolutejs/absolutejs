@@ -133,8 +133,11 @@ export const injectSsrScripts = (
 
 	if (indexPath) {
 		const escapedIndexPath = JSON.stringify(indexPath);
+		// Streamed slot content (sent after this) waits for the app to
+		// hydrate instead of being patched into markup hydration then
+		// replaces; the index clears the flag once it has bootstrapped.
 		snippets.push(
-			`<script${nonceAttr()}>import(${escapeScriptContent(escapedIndexPath)});</script>`
+			`<script${nonceAttr()}>window.__ABS_SLOT_HYDRATION_PENDING__=true;import(${escapeScriptContent(escapedIndexPath)});</script>`
 		);
 	}
 

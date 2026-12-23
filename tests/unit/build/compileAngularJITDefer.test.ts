@@ -571,11 +571,14 @@ export class InterpolatePageComponent {
 			expect(indexContent).toContain(
 				'var pageHasStreamingSlots = Boolean(document.querySelector(\'[data-absolute-slot="true"]\'));'
 			);
+			// The page bootstraps whether or not a slot is still raw;
+			// streamed content waits for hydration instead.
+			expect(indexContent).not.toContain('pageHasRawStreamingSlots');
 			expect(indexContent).toContain(
-				'var pageHasRawStreamingSlots = Boolean(document.querySelector(\'[data-absolute-raw-slot="true"]\'));'
+				'window.__ABS_SLOT_HYDRATION_PENDING__ = true;'
 			);
 			expect(indexContent).toContain(
-				'window.__ABS_SLOT_HYDRATION_PENDING__ = pageHasRawStreamingSlots;'
+				'var absolutePageReady = bootstrapApplication('
 			);
 			expect(indexContent).toContain(
 				'window.__ABS_SLOT_HYDRATION_PENDING__ = false;'
@@ -604,7 +607,9 @@ export class InterpolatePageComponent {
 			expect(indexContent).toContain(
 				'restoreTranslation = prepareBrowserTranslationHydration(document.querySelector(_sel))'
 			);
-			expect(indexContent).toContain('}).finally(restoreTranslation)');
+			expect(indexContent).toContain(
+				'}).finally(function() {\n    releaseSlots();\n    restoreTranslation();\n});'
+			);
 
 			await rm(outDir, { force: true, recursive: true });
 		},
