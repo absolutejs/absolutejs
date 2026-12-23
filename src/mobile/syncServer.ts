@@ -1,4 +1,5 @@
 import { syncSessionKey, type SyncIdentity } from '@absolutejs/sync/client';
+import type { DurableMutationsOptions } from '@absolutejs/sync/engine';
 import type { MobileGrant } from './mobileSyncSession';
 
 export type MobileSyncPolicy = {
@@ -9,6 +10,13 @@ export type MobileSyncPolicy = {
 		operation: unknown
 	) => Promise<boolean>;
 };
+export type MobileSyncContext = Readonly<{
+	identity: SyncIdentity;
+	namespace: string;
+}>;
+export type MobileSyncTransactions = Required<
+	Pick<DurableMutationsOptions<MobileSyncContext>, 'run' | 'fence'>
+>;
 export const createMobileSyncPolicy = (policy: MobileSyncPolicy) => {
 	const resolve = async (
 		request: Request,
@@ -16,7 +24,11 @@ export const createMobileSyncPolicy = (policy: MobileSyncPolicy) => {
 		operation?: unknown,
 		expected?: string
 	) => {
-		const grant = await policy.authenticate(request);
+		const verified = await policy.authenticate(request);
+		const grant = Object.freeze({
+			...verified,
+			identity: Object.freeze({ ...verified.identity })
+		});
 		const key = syncSessionKey(grant.identity);
 		if (
 			!grant.namespace?.trim() ||
@@ -39,7 +51,64 @@ export const createMobileSyncPolicy = (policy: MobileSyncPolicy) => {
 		};
 	};
 
+	const requests = new WeakMap<
+		object,
+		{ bound: MobileSyncContext; request: Request }
+	>();
+	const context = async (request: Request) => {
+		const grant = await resolve(request, 'open');
+		const bound = Object.freeze({
+			identity: grant.identity,
+			namespace: grant.namespace
+		});
+		requests.set(bound, { bound, request });
+
+		return bound;
+	};
+	const check = async (
+		value: unknown,
+		action: string,
+		operation?: unknown
+	) => {
+		const binding =
+			typeof value === 'object' && value !== null
+				? requests.get(value)
+				: undefined;
+		if (!binding) throw Error('Verified mobile Sync context required');
+		const { bound, request } = binding;
+		const key = syncSessionKey(bound.identity);
+		const current = await resolve(request, action, operation, key);
+		if (current.namespace !== bound.namespace)
+			throw Error('Mobile Sync namespace changed');
+
+		return key;
+	};
+	const sessionKey = (value: unknown) => check(value, 'connect');
+	const engineOptions = (transactions: MobileSyncTransactions) => {
+		if (
+			typeof transactions?.fence !== 'function' ||
+			typeof transactions?.run !== 'function'
+		)
+			throw Error('Sync transaction fence and receipt runner required');
+
+		return {
+			durableMutations: {
+				fence: transactions.fence,
+				run: transactions.run,
+				scope: sessionKey
+			},
+			sessionKey,
+			authorizeSession: async (value: unknown, operation: unknown) => {
+				await check(value, 'dispatch', operation);
+
+				return true;
+			}
+		};
+	};
+
 	return {
+		context,
+		engineOptions,
 		scope: async (
 			request: Request,
 			identity: SyncIdentity,

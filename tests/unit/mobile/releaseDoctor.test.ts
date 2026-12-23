@@ -799,7 +799,8 @@ describe('mobile release doctor', () => {
 	test('distinguishes a managed Sync patch from a legacy offline cutover', async () => {
 		const { config, projectRoot } = await fixture();
 		for (const [version, status, hint] of [
-			['4.7.2', 'warn', 'revocation'],
+			['4.8.0', 'warn', 'revocation'],
+			['4.7.2', 'fail', 'historical receipt'],
 			['4.7.1', 'fail', 'Keep verified session storage'],
 			['4.6.0', 'fail', 'quarantine pending writes']
 		] as const) {

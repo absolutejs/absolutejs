@@ -315,3 +315,53 @@ test('delegates policy outages to Sync and clears the lease on explicit denial',
 		session.close();
 	}
 });
+
+test('managed engine binds a trusted request and rejects a changed namespace or revision', async () => {
+	const { policy, input, grant, state } = fixture();
+	const { createSyncEngine, defineMutation, headlessSyncRoute } =
+		await import('@absolutejs/sync/engine');
+	const ctx = await policy.context(new Request(input.origin));
+	let writes = 0;
+	let locks = 0;
+	const config = policy.engineOptions({
+		fence: async () => {
+			locks++;
+
+			return true;
+		},
+		run: async (_, execute) => ({
+			replayed: false,
+			result: await execute({})
+		})
+	});
+	const engine = createSyncEngine(config);
+	engine.registerMutation(
+		defineMutation({ name: 'change', handler: () => ++writes })
+	);
+	const route = headlessSyncRoute(engine, { resolveContext: () => ctx });
+	const sessionKey = syncSessionKey(ctx.identity);
+	const dispatch = () =>
+		route({
+			body: {
+				mutations: [
+					{ args: {}, name: 'change', operationId: 'stable' }
+				],
+				sessionKey,
+				version: 2
+			},
+			query: {}
+		});
+	await expect(config.sessionKey({ ...ctx })).rejects.toThrow();
+	expect((await dispatch()).mutations[0]?.status).toBe('ack');
+	expect(locks).toBe(2);
+	state.allowed = false;
+	await expect(dispatch()).rejects.toThrow();
+	state.allowed = true;
+	const saved = grant.namespace;
+	grant.namespace = 'new';
+	await expect(dispatch()).rejects.toThrow();
+	grant.namespace = saved;
+	grant.identity = { ...grant.identity, permissionRevision: '2' };
+	await expect(dispatch()).rejects.toThrow();
+	expect(writes).toBe(1);
+});
