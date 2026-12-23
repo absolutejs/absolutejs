@@ -260,7 +260,7 @@ test('a real offline Sync client retains previously verified rows until the orig
 	);
 	first.close();
 	state.offline = true;
-	const session = await openMobileSession({ ...input, foreground: true });
+	const session = await openMobileSession(input);
 	const client = createSyncClient({
 		durable: {
 			namespace: session.namespace,
@@ -285,25 +285,33 @@ test('a real offline Sync client retains previously verified rows until the orig
 		session.close();
 	}
 });
-test('connection approval waits through an outage, coalesces checks and never approves writes offline', async () => {
-	const { input, state } = fixture();
-	let checks = 0;
+test('delegates policy outages to Sync and clears the lease on explicit denial', async () => {
+	const { input, cache } = fixture();
+	let status = 200;
 	const session = await openMobileSession({
 		...input,
-		foreground: true,
-		request: async (url, init) => {
-			checks++;
-
-			return input.request(url, init);
-		}
+		request: (url, init) =>
+			status === 200
+				? input.request(url, init)
+				: Promise.resolve(new Response(null, { status }))
 	});
-	state.offline = true;
-	const a = session.check('connect');
-	const b = session.check('connect');
-	await expect(session.check('dispatch')).rejects.toThrow();
-	expect(checks).toBe(3);
-	state.offline = false;
-	await Promise.all([a, b]);
-	expect(checks).toBe(4);
-	session.close();
+	try {
+		for (status of [502, 503, 504]) {
+			for (const action of ['connect', 'dispatch', 'commit'] as const)
+				await expect(session.check(action)).rejects.toThrow(
+					'Sync policy unavailable'
+				);
+			expect(session.valid()).toBe(true);
+		}
+		status = 200;
+		await session.check('connect');
+		status = 403;
+		await expect(session.check('connect')).rejects.toThrow(
+			'Mobile Sync denied'
+		);
+		expect(cache.size).toBe(0);
+		expect(session.valid()).toBe(false);
+	} finally {
+		session.close();
+	}
 });

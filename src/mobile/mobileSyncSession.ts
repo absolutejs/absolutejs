@@ -20,7 +20,6 @@ export type LeaseStorage = {
 export const leaseKey = 'absolute.mobile.sync.47';
 export const openMobileSession = async (input: {
 	principal: string;
-	foreground?: boolean;
 	origin: string;
 	store: SyncLocalStore;
 	storage: LeaseStorage;
@@ -97,28 +96,6 @@ export const openMobileSession = async (input: {
 	if (!grant || signal.aborted)
 		throw Error('Verified mobile Sync lease unavailable');
 	const key = syncSessionKey(grant.identity);
-	// A rejected connect destroys the underlying client and all leased rows.
-	// Only wait for permission on the foreground connection, never on a write.
-	let waiting: Promise<MobileGrant | null> | undefined;
-	const connect: (delay?: number) => Promise<MobileGrant | null> = async (
-		delay = 1000
-	) => {
-		const current = active.session;
-		if (!current?.valid()) return null;
-		const result = await ask('connect', key);
-		if (result || !current.valid()) return result;
-		await new Promise<void>((resolve) => {
-			const finish = () => {
-				clearTimeout(timer);
-				current.signal.removeEventListener('abort', finish);
-				resolve();
-			};
-			const timer = setTimeout(finish, delay);
-			current.signal.addEventListener('abort', finish, { once: true });
-		});
-
-		return connect(Math.min(delay * 2, 30000));
-	};
 	const verify: SyncSessionOptions['verify'] = async (
 		_,
 		action,
@@ -126,13 +103,8 @@ export const openMobileSession = async (input: {
 		operation
 	) => {
 		if (action === 'read') return Date.now() < until;
-		const current =
-			input.foreground && action === 'connect'
-				? await (waiting ??= connect().finally(() => {
-						waiting = undefined;
-					}))
-				: await ask(action, key, operation);
-		if (!current) return false;
+		const current = await ask(action, key, operation);
+		if (!current) return 'unavailable';
 		if (
 			syncSessionKey(current.identity) !== key ||
 			current.namespace !== grant.namespace ||

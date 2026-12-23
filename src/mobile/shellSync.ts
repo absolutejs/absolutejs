@@ -181,7 +181,6 @@ export const installAbsoluteMobileShellSync = async (
 	});
 	if (namespace && store && config && (await schemaReady)) {
 		session = await openMobileSession({
-			foreground: true,
 			origin: new URL(config.background.endpoint).origin,
 			principal: namespace,
 			signal: controller.signal,

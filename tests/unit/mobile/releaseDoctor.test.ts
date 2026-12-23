@@ -796,6 +796,35 @@ describe('mobile release doctor', () => {
 		);
 	});
 
+	test('distinguishes a managed Sync patch from a legacy offline cutover', async () => {
+		const { config, projectRoot } = await fixture();
+		for (const [version, status, hint] of [
+			['4.7.2', 'warn', 'revocation'],
+			['4.7.1', 'fail', 'Keep verified session storage'],
+			['4.6.0', 'fail', 'quarantine pending writes']
+		] as const) {
+			await writeFile(
+				join(projectRoot, 'package.json'),
+				JSON.stringify({
+					dependencies: {
+						'@absolutejs/auth': '0.76.3',
+						'@absolutejs/sync': version,
+						'@absolutejs/sync-capacitor': '0.10.0'
+					},
+					name: 'release-fixture'
+				})
+			);
+			const result = await inspectAbsoluteMobileRelease(
+				config,
+				projectRoot
+			);
+			const check = result.checks.find(
+				(item) => item.id === 'sync.session'
+			);
+			expect(check?.status).toBe(status);
+			expect(check?.remediation).toContain(hint);
+		}
+	});
 	test('rejects an invalid generated offline schema plan', async () => {
 		const { config, projectRoot } = await fixture();
 		await writeFile(
