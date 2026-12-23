@@ -15,7 +15,7 @@
 		"@absolutejs/deploy": "0.35.0",
 		"@absolutejs/devices": "0.7.2",
 		"@absolutejs/devices-capacitor": "0.8.2",
-		"@absolutejs/doctor": "0.103.0",
+		"@absolutejs/doctor": "0.104.0",
 		"@absolutejs/http": "0.1.0",
 		"@absolutejs/pwa": "^0.18.2",
 		"@absolutejs/rate-limit": "0.10.1",
@@ -45,7 +45,7 @@
 		"@absolutejs/health": "0.7.0",
 		"@absolutejs/manifest": "0.10.0",
 		"@absolutejs/scoped-state": "0.3.2",
-		"@absolutejs/sync": "4.7.2",
+		"@absolutejs/sync": "4.8.0",
 		"@absolutejs/sync-capacitor": "0.10.0",
 		"@absolutejs/sync-expo": "0.1.0",
 		"@angular/animations": "21.2.6",
@@ -795,7 +795,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.608",
+	"version": "0.20.0-beta.609",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"

@@ -67,10 +67,11 @@ export const createAuthenticatedReleaseProofBackend = async ({
 		'PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS proof_rows (id TEXT PRIMARY KEY, owner TEXT NOT NULL, value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS proof_receipts (scope TEXT NOT NULL, operation TEXT NOT NULL, fingerprint TEXT NOT NULL, result TEXT NOT NULL, PRIMARY KEY(scope, operation));'
 	);
 	let tail = Promise.resolve();
-	const run: DurableMutationRunner = (operation, execute) => {
+	const run: DurableMutationRunner = (operation, execute, verifyReplay) => {
 		const task = tail.then(async () => {
 			const fingerprint = JSON.stringify([
 				operation.name,
+				operation.args !== undefined,
 				operation.args
 			]);
 			db.exec('BEGIN IMMEDIATE');
@@ -86,6 +87,9 @@ export const createAuthenticatedReleaseProofBackend = async ({
 				if (receipt) {
 					if (receipt.fingerprint !== fingerprint)
 						throw new Error('Proof operation identity reused');
+					if (!verifyReplay)
+						throw Error('Proof replay verification required');
+					await verifyReplay(db);
 					db.exec('COMMIT');
 
 					return {
@@ -124,8 +128,14 @@ export const createAuthenticatedReleaseProofBackend = async ({
 	});
 	const scope = (context: unknown) => syncSessionKey(identity(context));
 	const engine = createSyncEngine({
-		durableMutations: { run, scope },
-		sessionKey: scope
+		durableMutations: {
+			run,
+			scope,
+			fence: async (tx, key, _operation, ctx) =>
+				tx === db && db.inTransaction && key === scope(ctx)
+		},
+		sessionKey: scope,
+		authorizeSession: (ctx) => Boolean(subject(ctx))
 	});
 	engine.register(
 		defineCollection<AuthenticatedProofRow>({

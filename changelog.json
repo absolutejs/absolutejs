@@ -5,6 +5,23 @@
 		{
 			"changes": [
 				{
+					"detail": "Stop writers, review every existing receipt offline and configure session authorization and transaction fences before rebuilding clients. Use the mobile policy context and engineOptions for authenticated HTTP and sockets. See docs/mobile-sync-47.md.",
+					"kind": "changed",
+					"summary": "Use Sync 4.8 managed authorization and Doctor 0.104 in mobile projects",
+					"symbols": [
+						"ABSOLUTE_EXPO_SYNC_CORE_VERSION",
+						"createMobileSyncPolicy",
+						"MobileSyncContext",
+						"MobileSyncTransactions"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.20.0-beta.609"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Regenerate and rebuild managed shells to use shared reconnect backoff during policy outages. Protected reads keep their original deadline. Writes require live permission. See docs/mobile-sync-47.md.",
 					"kind": "changed",
 					"summary": "Use Sync 4.7.2 for managed Expo and Capacitor sessions",

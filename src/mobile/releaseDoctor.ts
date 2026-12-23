@@ -2165,8 +2165,9 @@ export const inspectAbsoluteMobileRelease = async (
 			.then(packageDeclarations)
 			.catch(() => new Map<string, string>());
 		const managedPatch =
-			dependencies.get('@absolutejs/sync') === '4.7.1' &&
-			dependencies.get(adapter) === version;
+			['4.7.1', '4.7.2'].includes(
+				dependencies.get('@absolutejs/sync') ?? ''
+			) && dependencies.get(adapter) === version;
 		checks.push(
 			dependencies.get('@absolutejs/sync') === syncCoreVersion &&
 				dependencies.get(adapter) === version
@@ -2174,16 +2175,16 @@ export const inspectAbsoluteMobileRelease = async (
 						'sync.session',
 						'Verify the authenticated /__absolute/sync/session endpoint and offline cutover before enabling durable Sync.',
 						undefined,
-						'Test revocation and approved native routes with a new session.'
+						'Verify transaction fences, receipt review, idle revocation and approved native routes with a new session.'
 					)
 				: fail(
 						'sync.session',
 						managedPatch
-							? 'Update the managed mobile Sync client for offline policy outages.'
+							? 'Managed Sync requires a server authorization and receipt migration.'
 							: 'Legacy mobile Sync requires reviewed offline migration.',
 						relative(projectRoot, manifest),
 						managedPatch
-							? `Regenerate and rebuild with Sync ${syncCoreVersion} and ${adapter} ${version}. Keep verified session storage.`
+							? `Stop writers and review every historical receipt offline before enabling transaction fences. Regenerate and rebuild with Sync ${syncCoreVersion} and ${adapter} ${version}. Keep verified session storage.`
 							: `Stop old workers, quarantine pending writes and regenerate with Sync ${syncCoreVersion} and ${adapter} ${version}.`
 					)
 		);
