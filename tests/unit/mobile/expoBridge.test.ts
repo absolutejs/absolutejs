@@ -30,12 +30,12 @@ describe('Expo bridge protocol', () => {
 					format: ABSOLUTE_EXPO_BRIDGE_FORMAT,
 					id: 'sync_1',
 					kind: 'request',
-					method: 'sync.store.begin',
+					method: 'sync.managed',
 					params: { mode: 'readwrite' },
 					path: '/tasks'
 				})
 			)
-		).toMatchObject({ method: 'sync.store.begin' });
+		).toMatchObject({ method: 'sync.managed' });
 		expect(() =>
 			parseAbsoluteExpoBridgeMessage(
 				JSON.stringify({

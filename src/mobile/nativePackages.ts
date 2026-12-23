@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 
 // One tested Devices pair for application provisioning and generated shells.
 export const ABSOLUTE_CAPACITOR_DEVICES_VERSION = '0.8.2';
-export const ABSOLUTE_CAPACITOR_SYNC_VERSION = '0.9.5';
+export const ABSOLUTE_CAPACITOR_SYNC_VERSION = '0.10.0';
 // The registry `absolute mobile` writes and an app's own release modules must
 // agree on one record format, so the CLI installs exactly the framework's pin.
 export const ABSOLUTE_DEPLOY_VERSION = '0.35.0';
@@ -12,6 +12,7 @@ export const ABSOLUTE_EXPO_DEVICES_VERSION = '0.0.13';
 export const ABSOLUTE_NATIVE_EXACT_PACKAGES = new Set([
 	'@absolutejs/devices',
 	'@absolutejs/devices-capacitor',
+	'@absolutejs/sync',
 	'@absolutejs/sync-capacitor'
 ]);
 export const CAPACITOR_PACKAGE_SPECS = [
@@ -27,6 +28,7 @@ export const CAPACITOR_PACKAGE_SPECS = [
 	`@absolutejs/devices-capacitor@${ABSOLUTE_CAPACITOR_DEVICES_VERSION}`
 ];
 export const CAPACITOR_SYNC_PACKAGE_SPECS = [
+	'@absolutejs/sync@4.7.1',
 	`@absolutejs/sync-capacitor@${ABSOLUTE_CAPACITOR_SYNC_VERSION}`,
 	'@capacitor-community/sqlite@8.1.1'
 ];

@@ -126,18 +126,22 @@ class AbsoluteEmbeddedAssetsModule : Module() {
 }
 
 class AbsoluteEmbeddedWebViewManager : RNCWebViewManager() {
+  private val entries = WeakHashMap<RNCWebViewWrapper, String>()
   private val scripts = WeakHashMap<RNCWebViewWrapper, ScriptHandler>()
   override fun getName() = "AbsoluteEmbeddedWebView"
   override fun setNewSource(view: RNCWebViewWrapper, value: ReadableMap?) {
     Log.i("AbsoluteJS", "Expo embedded web phase: source-assigned")
+    entries.remove(view)
+    value?.getString("uri")?.let { entries[view] = it }
     super.setNewSource(view, value)
   }
   override fun setMessagingEnabled(view: RNCWebViewWrapper, value: Boolean) {
+    check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
     super.setMessagingEnabled(view, value)
     // Upstream reports sourceOrigin as event.url and accepts subframe messages.
     // Retain its event dispatch, but bind this bridge to our main-frame origin
     // and attach the native-observed document URL, never a JS-supplied URL.
-    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+
     WebViewCompat.removeWebMessageListener(view.webView, "ReactNativeWebView")
     if (!value) return
     WebViewCompat.addWebMessageListener(view.webView, "ReactNativeWebView", setOf("https://" + HOST)) {
@@ -146,7 +150,7 @@ class AbsoluteEmbeddedWebViewManager : RNCWebViewManager() {
           message.type == WebMessageCompat.TYPE_STRING) {
         val url = webView.url
         val data = message.data
-        if (url != null && data != null) view.webView.onMessage(data, url)
+        if (url != null && url == entries[view] && data != null) view.webView.onMessage(data, url)
       }
     }
   }
@@ -204,15 +208,51 @@ module.exports = config => withMainApplication(config, value => {
 });
 `;
 
+const apple = `${header}import ExpoModulesCore
+import WebKit
+import ObjectiveC
+
+public final class AbsoluteEmbeddedAssetsModule: Module {
+  private static var entry: String?
+  private static let guarded: Bool = {
+    guard let cls = NSClassFromString("RNCWebViewImpl"),
+      let method = class_getInstanceMethod(cls, #selector(WKScriptMessageHandler.userContentController(_:didReceive:))) else { return false }
+    let selector = method_getName(method)
+    typealias Original = @convention(c) (AnyObject, Selector, WKUserContentController, WKScriptMessage) -> Void
+    let original = unsafeBitCast(method_getImplementation(method), to: Original.self)
+    let guarded: @convention(block) (AnyObject, WKUserContentController, WKScriptMessage) -> Void = { receiver, controller, message in
+      guard message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
+        url.absoluteString == entry, message.webView?.url == url else { return }
+      original(receiver, selector, controller, message)
+    }
+    method_setImplementation(method, imp_implementationWithBlock(guarded))
+    return true
+  }()
+  public func definition() -> ModuleDefinition {
+    Name("AbsoluteEmbeddedAssets")
+    AsyncFunction("selectEntry") { (uri: String) -> String in
+      guard Self.guarded, let url = URL(string: uri), url.isFileURL,
+        url.lastPathComponent == "index.html", url.query == nil, url.fragment == nil,
+        url.resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent() ==
+          FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("absolutejs-web", isDirectory: true).resolvingSymlinksInPath(),
+        FileManager.default.fileExists(atPath: url.path) else { throw NSError(domain: "AbsoluteEmbeddedAssets", code: 1) }
+      Self.entry = url.absoluteString
+      return url.absoluteString
+    }.runOnQueue(.main)
+  }
+}
+`;
+
 const runtime = `${header}import { requireNativeModule } from 'expo-modules-core';
 import { Platform, requireNativeComponent } from 'react-native';
 
 export const absoluteEmbeddedNativeConfig = Platform.OS === 'android'
-  ? { component: requireNativeComponent('AbsoluteEmbeddedWebView') }
+  ? { component: requireNativeComponent<import('react-native-webview/lib/RNCWebViewNativeComponent').NativeProps>('AbsoluteEmbeddedWebView') }
   : undefined;
 
 export const registerAbsoluteEmbeddedBundle = async (rootUri: string, paths: string[], indexUri: string): Promise<string> => {
-  if (Platform.OS !== 'android') return indexUri;
+  if (Platform.OS === 'ios') return requireNativeModule<{selectEntry(uri:string):Promise<string>}>('AbsoluteEmbeddedAssets').selectEntry(indexUri);
+  if (Platform.OS !== 'android') throw Error('Unsupported embedded platform');
   const native = requireNativeModule<{ registerBundle(root: string, paths: string[]): Promise<string> }>('AbsoluteEmbeddedAssets');
   return native.registerBundle(rootUri, paths);
 };
@@ -222,6 +262,25 @@ export const absoluteExpoEmbeddedAssetsFiles = (project: string) => {
 	const root = join(project, 'modules/absolute-embedded-assets');
 
 	return new Map([
+		[join(root, 'ios/AbsoluteEmbeddedAssetsModule.swift'), apple],
+		[
+			join(root, 'ios/AbsoluteEmbeddedAssets.podspec'),
+			`Pod::Spec.new do |s|
+ s.name='AbsoluteEmbeddedAssets'
+ s.version='1.0.0'
+ s.summary='AbsoluteJS embedded frame verification'
+ s.homepage='https://absolutejs.com'
+ s.author='AbsoluteJS'
+ s.license='MIT'
+ s.source={:git=>'https://github.com/absolutejs/absolutejs.git'}
+ s.platform=:ios,'16.0'
+ s.static_framework=true
+ s.swift_version='5.9'
+ s.dependency 'ExpoModulesCore'
+ s.source_files='*.swift'
+end
+`
+		],
 		[
 			join(root, 'expo-module.config.json'),
 			`${JSON.stringify(
@@ -231,7 +290,8 @@ export const absoluteExpoEmbeddedAssetsFiles = (project: string) => {
 							'expo.modules.absoluteembeddedassets.AbsoluteEmbeddedAssetsModule'
 						]
 					},
-					platforms: ['android']
+					apple: { modules: ['AbsoluteEmbeddedAssetsModule'] },
+					platforms: ['android', 'apple']
 				},
 				null,
 				2

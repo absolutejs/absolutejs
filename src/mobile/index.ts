@@ -65,3 +65,4 @@ export * from './updateRuntime';
 export * from './updateRollout';
 export * from './updateSigning';
 export * from './updateServer';
+export { getMobilePageSync } from './pageSync';

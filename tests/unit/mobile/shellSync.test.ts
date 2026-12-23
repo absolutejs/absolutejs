@@ -1,241 +1,156 @@
 import { expect, test } from 'bun:test';
-import { createMemorySyncLocalStore } from '@absolutejs/sync/client';
+import {
+	createMemorySyncLocalStore,
+	syncSessionKey
+} from '@absolutejs/sync/client';
 import { getSyncClientRuntimeTransport } from '@absolutejs/sync/client/runtime';
-import type { CapacitorSyncLocalStoreOptions } from '@absolutejs/sync-capacitor';
-import type { AbsoluteMobileShellPrincipal } from '../../../src/mobile/shellBootstrap';
 import { installAbsoluteMobileShellSync } from '../../../src/mobile/shellSync';
+import { openMobileSession } from '../../../src/mobile/mobileSyncSession';
+import { createMobileSyncPolicy } from '../../../src/mobile/syncServer';
 
-test('provisions account-bound native durability and lifecycle without page wiring', async () => {
-	let principalListener:
-		((principal: AbsoluteMobileShellPrincipal | null) => void) | undefined;
-	let principalListenerRemoved = 0;
-	let lifecycleRemoved = 0;
-	let reloads = 0;
-	const statuses: unknown[] = [];
-	const schemaStates: unknown[] = [];
-	let backgroundConfiguration: unknown;
-	let storeOptions: CapacitorSyncLocalStoreOptions | undefined;
-	const store = createMemorySyncLocalStore();
-	const dispose = installAbsoluteMobileShellSync(
+function fixture() {
+	const identity = {
+		actor: 'a',
+		account: 'account',
+		tenant: 'tenant',
+		sessionId: 'sid',
+		permissionRevision: '1'
+	};
+	const grant = {
+		identity,
+		namespace: 'unique',
+		readUntil: Date.now() + 60000,
+		retry: 'review' as const
+	};
+	const state = { allowed: true, offline: false };
+	const policy = createMobileSyncPolicy({
+		authenticate: async () => grant,
+		authorize: async () => state.allowed
+	});
+	const cache = new Map<string, string>();
+	const storage = {
+		get: async (key: string) => cache.get(key) ?? null,
+		set: async (key: string, value: string) => {
+			cache.set(key, value);
+		},
+		remove: async (key: string) => {
+			cache.delete(key);
+		}
+	};
+	const fixtureStore = createMemorySyncLocalStore({
+		protection: {
+			prepare: async () => ({
+				id: 'test',
+				seal: (v) => v,
+				open: (v) => v
+			})
+		}
+	});
+	// Model native transaction metadata in this offline fixture. Plain memory is rejected below.
+	const store: typeof fixtureStore = {
+		...fixtureStore,
+		transaction: (name, mode, run) =>
+			fixtureStore.transaction(name, mode, (tx) =>
+				run({ ...tx, protectedPersistence: true })
+			)
+	};
+	const request = async (url: string, init: RequestInit) => {
+		if (state.offline) throw Error('offline');
+		return policy.session(new Request(url, init));
+	};
+	const input = {
+		principal: 'a',
+		origin: 'https://app.example',
+		store,
+		storage,
+		request,
+		signal: new AbortController().signal
+	};
+	return { grant, policy, state, cache, input };
+}
+test('allows a bounded protected restart with no online authority for mutations or reconnect', async () => {
+	const { input, state, cache } = fixture();
+	const first = await openMobileSession(input);
+	await first.check('connect');
+	first.close();
+	const prior = [...cache.values()];
+	state.offline = true;
+	await expect(
+		openMobileSession({ ...input, principal: 'b' })
+	).rejects.toThrow();
+	const resumed = await openMobileSession(input);
+	await resumed.check('read');
+	for (const action of ['connect', 'enqueue', 'dispatch', 'commit'] as const)
+		await expect(resumed.check(action)).rejects.toThrow();
+	expect([...cache.values()]).toEqual(prior);
+	state.offline = false;
+	state.allowed = false;
+	await expect(resumed.check('connect')).rejects.toThrow();
+	expect(resumed.valid()).toBe(false);
+	expect(cache.size).toBe(0);
+});
+test('rechecks scope and refuses a replaced permission revision', async () => {
+	const { input, policy, grant } = fixture();
+	const active = await openMobileSession(input);
+	const request = new Request(input.origin);
+	expect(await policy.scope(request, active.identity, {})).toBe(
+		syncSessionKey(grant.identity)
+	);
+	grant.identity.permissionRevision = '2';
+	await expect(policy.scope(request, active.identity, {})).rejects.toThrow();
+	await expect(active.check('dispatch')).rejects.toThrow();
+	expect(active.valid()).toBe(false);
+});
+test('logout fences protected data and rejects the old namespace', async () => {
+	const { input } = fixture();
+	const active = await openMobileSession(input);
+	await active.logout();
+	await expect(openMobileSession(input)).rejects.toThrow();
+	await expect(
+		openMobileSession({ ...input, store: createMemorySyncLocalStore() })
+	).rejects.toThrow();
+});
+test('installs the server namespace and clears it on sign-out', async () => {
+	const { input, cache } = fixture();
+	let notify: () => void = () => {};
+	let reloaded = false;
+	const dispose = await installAbsoluteMobileShellSync(
 		{
-			clientId: 'native-client',
-			fetch,
-			issuer: 'https://app.example',
-			principal: { namespace: 'principal-a' },
-			redirectUri: 'com.example.app://auth/callback',
+			clientId: 'app',
+			issuer: input.origin,
+			redirectUri: 'app://auth',
+			fetch: (url, init) => input.request(String(url), init ?? {}),
+			principal: { namespace: 'a' },
 			onPrincipalChange: (listener) => {
-				principalListener = listener;
-
-				return () => {
-					principalListenerRemoved += 1;
-				};
+				notify = () => listener(null);
+				return () => {};
 			},
 			socketTicket: async () => 'ticket'
 		},
 		{
-			background: {
-				endpoint: 'https://app.example/__absolute/sync/background',
-				intervalMinutes: 15
-			},
 			socketTickets: true,
-			storageSchema: {
-				components: [{ id: '@absolutejs/app', version: 1 }]
-			}
+			background: { endpoint: input.origin, intervalMinutes: 15 },
+			storageSchema: { components: [] }
 		},
 		{
-			configureBackground: async (configuration) => {
-				backgroundConfiguration = configuration;
-			},
-			createStore: (options) => {
-				storeOptions = options;
-
-				return store;
-			},
-			installLifecycle: async () => () => {
-				lifecycleRemoved += 1;
-			},
+			storage: input.storage,
+			createStore: () => input.store,
+			clearBackground: async () => {},
+			reportSchemaState: () => {},
 			reload: () => {
-				reloads += 1;
-			},
-			reportSchemaState: (state) => schemaStates.push(state),
-			reportStatus: (status) => statuses.push(status)
-		}
-	);
-	const runtime = getSyncClientRuntimeTransport();
-	expect(runtime?.durable).toEqual({
-		namespace: 'principal-a',
-		store
-	});
-	expect(runtime?.socketTicket).toBeDefined();
-	expect(storeOptions).toMatchObject({
-		storageSchema: {
-			components: [{ id: '@absolutejs/app', version: 1 }]
-		}
-	});
-	expect(storeOptions?.protection?.prepare).toBeFunction();
-	expect(await runtime?.socketTicket?.()).toBe('ticket');
-	await new Promise((resolve) => setTimeout(resolve, 0));
-	expect(backgroundConfiguration).toEqual({
-		clientId: 'native-client',
-		endpoint: 'https://app.example/__absolute/sync/background',
-		intervalMinutes: 15,
-		issuer: 'https://app.example',
-		namespace: 'principal-a'
-	});
-	expect(schemaStates).toEqual([
-		{ state: 'preparing' },
-		{
-			minimumCompatibleVersion: 1,
-			state: 'ready',
-			storedVersion: 1,
-			targetVersion: 1
-		}
-	]);
-	let statusListenerRemoved = 0;
-	const removeClient = runtime?.registerClient?.({
-		discardDeadLetter: async () => undefined,
-		flush: async () => ({ deadLetters: 0, pending: 0, timedOut: false }),
-		listDeadLetters: async () => [],
-		rebaseDeadLetter: async () => 'rebased',
-		reconnect: () => undefined,
-		retryDeadLetter: async () => undefined,
-		status: () => ({
-			automaticResolutions: 0,
-			conflicts: 1,
-			connection: 'online',
-			deadLetters: 1,
-			pending: 0
-		}),
-		subscribeStatus: (listener) => {
-			listener({
-				automaticResolutions: 0,
-				conflicts: 1,
-				connection: 'online',
-				deadLetters: 1,
-				pending: 0
-			});
-
-			return () => {
-				statusListenerRemoved += 1;
-			};
-		}
-	});
-	expect(statuses).toEqual([
-		{
-			automaticResolutions: 0,
-			conflicts: 1,
-			connection: 'online',
-			deadLetters: 1,
-			pending: 0
-		}
-	]);
-	removeClient?.();
-	await new Promise((resolve) => setTimeout(resolve, 0));
-	expect(lifecycleRemoved).toBe(1);
-	expect(statusListenerRemoved).toBe(1);
-
-	principalListener?.({ namespace: 'principal-a' });
-	expect(reloads).toBe(0);
-	principalListener?.(null);
-	expect(reloads).toBe(1);
-
-	dispose();
-	dispose();
-	expect(principalListenerRemoved).toBe(1);
-});
-
-test('configures native background sync only after foreground schema preparation', async () => {
-	let resolveSchema: (() => void) | undefined;
-	const calls: string[] = [];
-	const store = createMemorySyncLocalStore();
-	store.getSchemaStatus = () =>
-		new Promise((resolve) => {
-			resolveSchema = () =>
-				resolve({
-					minimumCompatibleVersion: 1,
-					state: 'ready',
-					storedVersion: 1,
-					targetVersion: 1
-				});
-		});
-	const dispose = installAbsoluteMobileShellSync(
-		{
-			clientId: 'native-client',
-			fetch,
-			issuer: 'https://app.example',
-			principal: { namespace: 'principal-a' },
-			redirectUri: 'com.example.app://auth/callback',
-			onPrincipalChange: () => () => undefined,
-			socketTicket: async () => 'ticket'
-		},
-		{
-			background: {
-				endpoint: 'https://app.example/__absolute/sync/background',
-				intervalMinutes: 15
-			},
-			socketTickets: true,
-			storageSchema: {
-				components: [{ id: '@absolutejs/app', version: 1 }]
+				reloaded = true;
 			}
-		},
-		{
-			configureBackground: async () => {
-				calls.push('background');
-			},
-			createStore: () => store,
-			installLifecycle: async () => () => undefined,
-			reportSchemaState: (state) => calls.push(`schema:${state.state}`)
 		}
 	);
-
-	await Promise.resolve();
-	expect(calls).toEqual(['schema:preparing']);
-	resolveSchema?.();
-	await new Promise((resolve) => setTimeout(resolve, 0));
-	expect(calls).toEqual(['schema:preparing', 'schema:ready', 'background']);
+	const durable = getSyncClientRuntimeTransport()?.durable;
+	expect(durable?.namespace).toBe('unique');
+	notify();
+	expect(durable?.session?.valid()).toBe(false);
+	await Bun.sleep(5);
+	expect(cache.size).toBe(0);
+	expect(reloaded).toBe(true);
 	dispose();
 });
-
-test('does not configure native background sync when schema preparation fails', async () => {
-	let backgroundConfigurations = 0;
-	const store = createMemorySyncLocalStore();
-	store.getSchemaStatus = async () =>
-		Promise.reject(new Error('schema failed'));
-	const dispose = installAbsoluteMobileShellSync(
-		{
-			clientId: 'native-client',
-			fetch,
-			issuer: 'https://app.example',
-			principal: { namespace: 'principal-a' },
-			redirectUri: 'com.example.app://auth/callback',
-			onPrincipalChange: () => () => undefined,
-			socketTicket: async () => 'ticket'
-		},
-		{
-			background: {
-				endpoint: 'https://app.example/__absolute/sync/background',
-				intervalMinutes: 15
-			},
-			socketTickets: true,
-			storageSchema: {
-				components: [{ id: '@absolutejs/app', version: 1 }]
-			}
-		},
-		{
-			configureBackground: async () => {
-				backgroundConfigurations += 1;
-			},
-			createStore: () => store,
-			installLifecycle: async () => () => undefined,
-			reportSchemaState: () => undefined
-		}
-	);
-
-	await new Promise((resolve) => setTimeout(resolve, 0));
-	expect(backgroundConfigurations).toBe(0);
-	dispose();
-});
-
 test('reports only typed schema failure evidence from native migration errors', async () => {
 	const schemaStates: unknown[] = [];
 	const store = createMemorySyncLocalStore();
@@ -246,7 +161,7 @@ test('reports only typed schema failure evidence from native migration errors', 
 			storedVersion: 1,
 			targetVersion: 2
 		});
-	const dispose = installAbsoluteMobileShellSync(
+	const dispose = await installAbsoluteMobileShellSync(
 		{
 			clientId: 'native-client',
 			fetch,
@@ -281,7 +196,7 @@ test('reports only typed schema failure evidence from native migration errors', 
 test('does not expose a locked partition and clears native work while signed out', async () => {
 	let createdStore = 0;
 	let backgroundClears = 0;
-	const dispose = installAbsoluteMobileShellSync(
+	const dispose = await installAbsoluteMobileShellSync(
 		{
 			clientId: 'native-client',
 			fetch,

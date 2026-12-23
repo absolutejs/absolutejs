@@ -1,9 +1,14 @@
+import { createCapacitorSecureStorage } from '@absolutejs/devices-capacitor';
+import {
+	leaseKey,
+	openMobileSession,
+	type LeaseStorage
+} from './mobileSyncSession';
 import { lifecycle, network } from '@absolutejs/devices';
 import {
 	createCapacitorSyncLocalStore,
 	createCapacitorSyncProtection,
 	AbsoluteBackgroundSync,
-	configureCapacitorBackgroundSync,
 	installCapacitorSyncLifecycle,
 	type CapacitorSyncLifecycleOptions,
 	type CapacitorSyncLocalStoreOptions
@@ -26,7 +31,7 @@ export type AbsoluteMobileShellSyncOptions = {
 	reload?: () => void;
 	reportStatus?: (status: SyncClientStatus) => void;
 	reportSchemaState?: (state: AbsoluteMobileSyncSchemaState) => void;
-	configureBackground?: typeof configureCapacitorBackgroundSync;
+	storage?: LeaseStorage;
 	clearBackground?: () => Promise<void>;
 };
 
@@ -122,7 +127,7 @@ const reportShellStatus = (status: SyncClientStatus) =>
  * foreground/connectivity reconnects. An identity change reloads the shell so
  * no page-held client can retain the previous account's in-memory rows.
  */
-export const installAbsoluteMobileShellSync = (
+export const installAbsoluteMobileShellSync = async (
 	auth: AbsoluteMobileShellAuthRuntime,
 	config?: NonNullable<AbsoluteMobileClientManifest['sync']>,
 	options: AbsoluteMobileShellSyncOptions = {}
@@ -143,8 +148,6 @@ export const installAbsoluteMobileShellSync = (
 	const reportStatus = options.reportStatus ?? reportShellStatus;
 	const reportSchemaState =
 		options.reportSchemaState ?? reportShellSchemaState;
-	const configureBackground =
-		options.configureBackground ?? configureCapacitorBackgroundSync;
 	const clearBackground =
 		options.clearBackground ?? (() => AbsoluteBackgroundSync.clear());
 	let schemaReady = Promise.resolve(true);
@@ -163,30 +166,42 @@ export const installAbsoluteMobileShellSync = (
 				return false;
 			});
 	}
-	if (namespace && config) {
-		void schemaReady
-			.then((ready) => {
-				if (!ready) return undefined;
-
-				return configureBackground({
-					clientId: auth.clientId,
-					endpoint: config.background.endpoint,
-					intervalMinutes: config.background.intervalMinutes,
-					issuer: auth.issuer,
-					namespace
-				});
-			})
-			.catch((error) =>
-				console.error(
-					'[Absolute Mobile] Background Sync configuration failed:',
-					error
-				)
+	const controller = new AbortController();
+	const storage = options.storage ?? createCapacitorSecureStorage();
+	let session: Awaited<ReturnType<typeof openMobileSession>> | undefined;
+	const reload = options.reload ?? reloadShell;
+	const removePrincipalListener = auth.onPrincipalChange((principal) => {
+		if (principal?.namespace === namespace) return;
+		controller.abort();
+		void Promise.allSettled([
+			storage.remove(leaseKey),
+			session?.logout(),
+			clearBackground()
+		]).then(reload);
+	});
+	if (namespace && store && config && (await schemaReady)) {
+		try {
+			session = await openMobileSession({
+				principal: namespace,
+				signal: controller.signal,
+				origin: new URL(config.background.endpoint).origin,
+				storage,
+				store,
+				request: (url, init) => auth.fetch(url, init)
+			});
+		} catch {
+			console.warn(
+				'[Absolute Mobile] Durable Sync blocked. Check verified session policy and offline migration.'
 			);
-	} else {
-		void clearBackground().catch(() => undefined);
-	}
+		}
+	} else if (!namespace) await clearBackground().catch(() => undefined);
+	if (!session || controller.signal.aborted) return removePrincipalListener;
 	const removeTransport = installSyncClientRuntimeTransport({
-		...(namespace && store ? { durable: { namespace, store } } : {}),
+		durable: {
+			namespace: session.namespace,
+			store: session.store,
+			session
+		},
 		socketTicket: auth.socketTicket,
 		registerClient: (client) => {
 			let active = true;
@@ -215,15 +230,12 @@ export const installAbsoluteMobileShellSync = (
 		}
 	});
 	const removeRemediation = installAbsoluteMobileSyncRemediation();
-	const reload = options.reload ?? reloadShell;
-	const removePrincipalListener = auth.onPrincipalChange((principal) => {
-		if (principal?.namespace !== namespace) reload();
-	});
 	let active = true;
 
 	return () => {
 		if (!active) return;
 		active = false;
+		controller.abort();
 		removePrincipalListener();
 		removeRemediation();
 		removeTransport();

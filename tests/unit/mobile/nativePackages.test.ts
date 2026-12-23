@@ -49,7 +49,8 @@ test('repairs stale Devices and Sync adapters, not just missing packages', async
 	).toEqual([
 		'@absolutejs/devices@0.7.2',
 		'@absolutejs/devices-capacitor@0.8.2',
-		'@absolutejs/sync-capacitor@0.9.5'
+		'@absolutejs/sync@4.7.1',
+		'@absolutejs/sync-capacitor@0.10.0'
 	]);
 });
 
@@ -89,7 +90,7 @@ test('matching native versions are idempotent and missing installs are repaired'
 			declared,
 			ABSOLUTE_NATIVE_EXACT_PACKAGES
 		)
-	).toEqual(['@absolutejs/sync-capacitor@0.9.5']);
+	).toEqual(['@absolutejs/sync-capacitor@0.10.0']);
 });
 
 test('accepts hoisted packages but rejects stale or malformed nearer installations', async () => {
@@ -118,7 +119,7 @@ test('accepts hoisted packages but rejects stale or malformed nearer installatio
 	await writeFile(shadow, '{');
 	await expect(
 		assertNativePackageVersions(app, specs, ABSOLUTE_NATIVE_EXACT_PACKAGES)
-	).rejects.toThrow('@absolutejs/sync-capacitor@0.9.5');
+	).rejects.toThrow('@absolutejs/sync-capacitor@0.10.0');
 });
 
 test('provisioned Capacitor versions match installed framework dependencies and peer contracts', async () => {
