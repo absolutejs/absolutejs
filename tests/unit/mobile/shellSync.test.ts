@@ -8,41 +8,48 @@ import { installAbsoluteMobileShellSync } from '../../../src/mobile/shellSync';
 import { openMobileSession } from '../../../src/mobile/mobileSyncSession';
 import { createMobileSyncPolicy } from '../../../src/mobile/syncServer';
 
-function fixture() {
-	const identity = {
-		actor: 'a',
+const fixture = () => {
+	const identity: Record<
+		'tenant' | 'actor' | 'account' | 'sessionId' | 'permissionRevision',
+		string
+	> = {
 		account: 'account',
-		tenant: 'tenant',
+		actor: 'a',
+		permissionRevision: '1',
 		sessionId: 'sid',
-		permissionRevision: '1'
+		tenant: 'tenant'
 	};
-	const grant = {
+	const grant: import('../../../src/mobile/mobileSyncSession').MobileGrant = {
 		identity,
 		namespace: 'unique',
 		readUntil: Date.now() + 60000,
 		retry: 'review' as const
 	};
-	const state = { allowed: true, offline: false };
+	const state: { allowed: boolean; offline: boolean } = {
+		allowed: true,
+		offline: false
+	};
 	const policy = createMobileSyncPolicy({
 		authenticate: async () => grant,
 		authorize: async () => state.allowed
 	});
 	const cache = new Map<string, string>();
-	const storage = {
-		get: async (key: string) => cache.get(key) ?? null,
-		set: async (key: string, value: string) => {
-			cache.set(key, value);
-		},
-		remove: async (key: string) => {
-			cache.delete(key);
-		}
-	};
+	const storage: import('../../../src/mobile/mobileSyncSession').LeaseStorage =
+		{
+			get: async (key: string) => cache.get(key) ?? null,
+			remove: async (key: string) => {
+				cache.delete(key);
+			},
+			set: async (key: string, value: string) => {
+				cache.set(key, value);
+			}
+		};
 	const fixtureStore = createMemorySyncLocalStore({
 		protection: {
 			prepare: async () => ({
 				id: 'test',
-				seal: (v) => v,
-				open: (v) => v
+				open: (v) => v,
+				seal: (v) => v
 			})
 		}
 	});
@@ -56,18 +63,20 @@ function fixture() {
 	};
 	const request = async (url: string, init: RequestInit) => {
 		if (state.offline) throw Error('offline');
+
 		return policy.session(new Request(url, init));
 	};
-	const input = {
-		principal: 'a',
+	const input: Parameters<typeof openMobileSession>[0] = {
 		origin: 'https://app.example',
-		store,
-		storage,
+		principal: 'a',
 		request,
-		signal: new AbortController().signal
+		signal: new AbortController().signal,
+		storage,
+		store
 	};
-	return { grant, policy, state, cache, input };
-}
+
+	return { cache, grant, input, policy, state };
+};
 test('allows a bounded protected restart with no online authority for mutations or reconnect', async () => {
 	const { input, state, cache } = fixture();
 	const first = await openMobileSession(input);
@@ -118,28 +127,29 @@ test('installs the server namespace and clears it on sign-out', async () => {
 		{
 			clientId: 'app',
 			issuer: input.origin,
+			principal: { namespace: 'a' },
 			redirectUri: 'app://auth',
 			fetch: (url, init) => input.request(String(url), init ?? {}),
-			principal: { namespace: 'a' },
 			onPrincipalChange: (listener) => {
 				notify = () => listener(null);
+
 				return () => {};
 			},
 			socketTicket: async () => 'ticket'
 		},
 		{
-			socketTickets: true,
 			background: { endpoint: input.origin, intervalMinutes: 15 },
+			socketTickets: true,
 			storageSchema: { components: [] }
 		},
 		{
 			storage: input.storage,
-			createStore: () => input.store,
 			clearBackground: async () => {},
-			reportSchemaState: () => {},
+			createStore: () => input.store,
 			reload: () => {
 				reloaded = true;
-			}
+			},
+			reportSchemaState: () => {}
 		}
 	);
 	const durable = getSyncClientRuntimeTransport()?.durable;

@@ -30,6 +30,7 @@ export const createMobileSyncPolicy = (policy: MobileSyncPolicy) => {
 			grant.readUntil <= Date.now()
 		)
 			throw Error('Sync denied');
+
 		return {
 			identity: grant.identity,
 			namespace: grant.namespace,
@@ -37,7 +38,23 @@ export const createMobileSyncPolicy = (policy: MobileSyncPolicy) => {
 			retry: grant.retry
 		};
 	};
+
 	return {
+		scope: async (
+			request: Request,
+			identity: SyncIdentity,
+			operation: unknown
+		) =>
+			syncSessionKey(
+				(
+					await resolve(
+						request,
+						'dispatch',
+						operation,
+						syncSessionKey(identity)
+					)
+				).identity
+			),
 		session: async (request: Request) => {
 			try {
 				if (
@@ -57,6 +74,7 @@ export const createMobileSyncPolicy = (policy: MobileSyncPolicy) => {
 					].includes(action)
 				)
 					return new Response(null, { status: 400 });
+
 				return Response.json(
 					await resolve(request, action, operation, key),
 					{ headers: { 'Cache-Control': 'no-store' } }
@@ -64,21 +82,6 @@ export const createMobileSyncPolicy = (policy: MobileSyncPolicy) => {
 			} catch {
 				return new Response(null, { status: 403 });
 			}
-		},
-		scope: async (
-			request: Request,
-			identity: SyncIdentity,
-			operation: unknown
-		) =>
-			syncSessionKey(
-				(
-					await resolve(
-						request,
-						'dispatch',
-						operation,
-						syncSessionKey(identity)
-					)
-				).identity
-			)
+		}
 	};
 };

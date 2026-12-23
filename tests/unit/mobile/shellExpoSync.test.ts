@@ -13,12 +13,13 @@ test('Expo pages receive only named requests and projected events', async () => 
 	const dispose = installAbsoluteExpoShellSync(
 		{
 			clientId: 'c',
-			issuer: 'https://example.com',
-			redirectUri: 'app://auth',
 			fetch,
+			issuer: 'https://example.com',
 			principal: { namespace: 'a' },
+			redirectUri: 'app://auth',
 			onPrincipalChange: (listener) => {
 				change = () => listener(null);
+
 				return () => {};
 			},
 			socketTicket: async () => {
@@ -27,20 +28,22 @@ test('Expo pages receive only named requests and projected events', async () => 
 		},
 		undefined,
 		{
-			reload: () => {
-				reloads++;
-			},
 			provider: {
 				on: (event, listener) => {
 					expect(event).toBe('sync.update');
 					emit = listener;
+
 					return () => {};
 				},
 				request: async (method, message) => {
 					expect(method).toBe('sync.managed');
 					requests.push(message);
+
 					return 'ok';
 				}
+			},
+			reload: () => {
+				reloads++;
 			}
 		}
 	);

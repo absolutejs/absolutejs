@@ -256,9 +256,11 @@ const expoPackage = (
 			: {}),
 		react: '19.2.3',
 		'react-native': '0.86.3',
+		'react-native-reanimated': '4.5.1',
 		'react-native-safe-area-context': '~5.7.0',
 		'react-native-screens': '4.26.0',
 		'react-native-webview': '13.16.1',
+		'react-native-worklets': '0.10.1',
 		...packageDependencies(devices)
 	},
 	devDependencies: {
@@ -1682,6 +1684,10 @@ const pruneManagedFiles = async (paths: string[]) => {
 			const source = await readFile(path, 'utf8');
 			if (
 				!source.startsWith(EXPO_GENERATED_HEADER) &&
+				!(
+					path.endsWith('.podspec') &&
+					source.startsWith(EXPO_GENERATED_HEADER.replace('//', '#'))
+				) &&
 				!path.endsWith('expo-module.config.json')
 			)
 				return false;

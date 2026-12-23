@@ -17,8 +17,8 @@ const config = normalizeAbsoluteMobileConfig(
 	{
 		appId: 'com.example.frames',
 		appName: 'Frames',
-		engine: 'expo',
 		deepLinks: { hosts: ['app.example.com'], scheme: 'frames' },
+		engine: 'expo',
 		server: { productionOrigin: 'https://api.example.com' }
 	},
 	root

@@ -10,6 +10,8 @@ import {
 	createInMemorySocketTicketStore,
 	generateSigningKey
 } from '@absolutejs/auth';
+import { createMobileSyncPolicy } from '../../src/mobile/syncServer';
+import { syncSessionKey } from '@absolutejs/sync/client';
 import { syncSocket } from '@absolutejs/sync';
 import {
 	createSyncEngine,
@@ -113,8 +115,17 @@ export const createAuthenticatedReleaseProofBackend = async ({
 
 		return task;
 	};
+	const identity = (context: unknown) => ({
+		account: subject(context),
+		actor: subject(context),
+		permissionRevision: '1',
+		sessionId: challenge,
+		tenant: 'proof'
+	});
+	const scope = (context: unknown) => syncSessionKey(identity(context));
 	const engine = createSyncEngine({
-		durableMutations: { run, scope: subject }
+		durableMutations: { run, scope },
+		sessionKey: scope
 	});
 	engine.register(
 		defineCollection<AuthenticatedProofRow>({
@@ -236,6 +247,26 @@ export const createAuthenticatedReleaseProofBackend = async ({
 	// instance instead of exporting Auth's entire inferred route graph.
 	app.use(authPlugin);
 	app.use(syncSocket({ engine }));
+	app.post('/__absolute/sync/session', { parse: 'none' }, (context) =>
+		createMobileSyncPolicy({
+			authenticate: async (request) => {
+				const bridge: import('@absolutejs/auth').AbsoluteAuthSyncBridge<SyntheticUser> =
+					Reflect.get(context, 'absoluteAuthSync');
+				const principal = await bridge.resolveBearer({
+					authorization:
+						request.headers.get('authorization') ?? undefined
+				});
+
+				return {
+					identity: identity(principal),
+					namespace: `proof-${subject(principal)}`,
+					readUntil: Date.now() + 600000,
+					retry: 'durable-receipts'
+				};
+			},
+			authorize: async () => syncEnabled
+		}).session(context.request)
+	);
 	app.get('/__proof', facts)
 		.post('/__proof/sync-gate', { parse: 'none' }, async ({ request }) => {
 			if (request.headers.get('x-proof-control') !== challenge)

@@ -18,7 +18,7 @@ export type LeaseStorage = {
 	remove(key: string): Promise<void>;
 };
 export const leaseKey = 'absolute.mobile.sync.47';
-export async function openMobileSession(input: {
+export const openMobileSession = async (input: {
 	principal: string;
 	origin: string;
 	store: SyncLocalStore;
@@ -26,14 +26,15 @@ export async function openMobileSession(input: {
 	signal: AbortSignal;
 	request: (url: string, init: RequestInit) => Promise<Response>;
 	createId?: () => string;
-}) {
+}) => {
 	const { storage, principal, signal, origin } = input;
 	if (!principal || new URL(origin).protocol !== 'https:')
 		throw Error('Verified Sync origin required');
 	const endpoint = new URL('/__absolute/sync/session', origin).href;
-	let active: Awaited<ReturnType<typeof openSyncSession>> | undefined;
+	const active: { session?: Awaited<ReturnType<typeof openSyncSession>> } =
+		{};
 	const deny = async () => {
-		active?.close();
+		active.session?.close();
 		await storage.remove(leaseKey);
 		throw Error(
 			'Mobile Sync denied. Configure the verified session endpoint.'
@@ -49,19 +50,32 @@ export async function openMobileSession(input: {
 			if (signal.aborted) throw Error('Sync closed');
 			const response = await input
 				.request(endpoint, {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
 					body,
-					signal: timer.signal,
+					cache: 'no-store',
+					headers: { 'Content-Type': 'application/json' },
+					method: 'POST',
 					redirect: 'error',
-					cache: 'no-store'
+					signal: timer.signal
 				})
 				.catch(() => null);
 			if (!response) return null;
 			if (response.status !== 200 || response.redirected) {
 				return deny();
 			}
-			return (await response.json()) as MobileGrant;
+			const result: MobileGrant | null = await response
+				.json()
+				.catch(() => null);
+			if (
+				!result ||
+				!result.identity ||
+				typeof result.namespace !== 'string' ||
+				!result.namespace.trim() ||
+				!Number.isSafeInteger(result.readUntil) ||
+				!['review', 'durable-receipts'].includes(result.retry)
+			)
+				return deny();
+
+			return result;
 		} finally {
 			clearTimeout(timeout);
 			signal.removeEventListener('abort', stop);
@@ -97,38 +111,40 @@ export async function openMobileSession(input: {
 			current.retry !== grant.retry
 		)
 			await deny();
+
 		return true;
 	};
 	const session = await openSyncSession({
+		createId: input.createId,
 		identity: grant.identity,
 		namespace: grant.namespace,
 		readUntil: grant.readUntil,
 		retry: grant.retry,
-		store: input.store,
 		signal,
-		verify,
-		createId: input.createId
+		store: input.store,
+		verify
 	});
-	try {
-		active = session;
-		if (live)
-			await storage.set(
+	active.session = session;
+	if (live)
+		await storage
+			.set(
 				leaseKey,
 				JSON.stringify({
+					grant,
 					origin,
 					principal,
-					grant,
 					savedAt: Date.now()
 				})
-			);
-		if (signal.aborted) {
-			await session.logout();
-			await storage.remove(leaseKey);
-			throw Error('Sync closed');
-		}
-		return session;
-	} catch (error) {
-		session.close();
-		throw error;
+			)
+			.catch((error) => {
+				session.close();
+				throw error;
+			});
+	if (signal.aborted) {
+		await session.logout();
+		await storage.remove(leaseKey);
+		throw Error('Sync closed');
 	}
-}
+
+	return session;
+};

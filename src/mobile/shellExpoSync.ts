@@ -22,8 +22,8 @@ export const installAbsoluteExpoShellSync = (
 		options.provider ?? Reflect.get(globalThis, '__absoluteExpoBridge');
 	if (!bridge?.request || !bridge.on) throw Error('Expo bridge unavailable');
 	const client = createExpoSyncPageClient({
-		request: (message) => bridge.request('sync.managed', message),
-		onEvent: (listener) => bridge.on('sync.update', listener)
+		onEvent: (listener) => bridge.on('sync.update', listener),
+		request: (message) => bridge.request('sync.managed', message)
 	});
 	const key = Symbol.for('absolute.mobile.sync.page');
 	Reflect.set(globalThis, key, client);
@@ -33,6 +33,7 @@ export const installAbsoluteExpoShellSync = (
 			(options.reload ?? (() => globalThis.location.reload()))();
 		}
 	});
+
 	return () => {
 		stop();
 		client.close();

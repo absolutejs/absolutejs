@@ -180,27 +180,27 @@ export const installAbsoluteMobileShellSync = async (
 		]).then(reload);
 	});
 	if (namespace && store && config && (await schemaReady)) {
-		try {
-			session = await openMobileSession({
-				principal: namespace,
-				signal: controller.signal,
-				origin: new URL(config.background.endpoint).origin,
-				storage,
-				store,
-				request: (url, init) => auth.fetch(url, init)
-			});
-		} catch {
+		session = await openMobileSession({
+			origin: new URL(config.background.endpoint).origin,
+			principal: namespace,
+			signal: controller.signal,
+			storage,
+			store,
+			request: (url, init) => auth.fetch(url, init)
+		}).catch(() => {
 			console.warn(
 				'[Absolute Mobile] Durable Sync blocked. Check verified session policy and offline migration.'
 			);
-		}
+
+			return undefined;
+		});
 	} else if (!namespace) await clearBackground().catch(() => undefined);
 	if (!session || controller.signal.aborted) return removePrincipalListener;
 	const removeTransport = installSyncClientRuntimeTransport({
 		durable: {
 			namespace: session.namespace,
-			store: session.store,
-			session
+			session,
+			store: session.store
 		},
 		socketTicket: auth.socketTicket,
 		registerClient: (client) => {
