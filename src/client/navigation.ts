@@ -60,6 +60,7 @@ import { relocateIslandSlotSources } from '../core/islandSlotSources';
  * bundles its own), and read by the Svelte `<Link>` to decide whether a
  * URL no `<Router>` matches should be handed to the browser. */
 import { announcePage, resetFocus } from './navigationFocus';
+import { NAVIGATION_SCRIPT_MARKER } from './navigationScriptMarker';
 
 const RUNTIME_KEY = Symbol.for('absolutejs.navigation');
 const STATE_KEY = '__absoluteNavigation';
@@ -933,6 +934,14 @@ const runScript = async (
 	live: Map<string, HTMLScriptElement>
 ) => {
 	if (!pending.placeholder.isConnected) return;
+	/* The static page's own copy of this layer: installed already, since
+	 * it is what is swapping the page in. Kept in the document, not run
+	 * (navigationScriptMarker.ts). */
+	if (pending.source.hasAttribute(NAVIGATION_SCRIPT_MARKER)) {
+		pending.placeholder.replaceWith(pending.source);
+
+		return;
+	}
 	/* A third-party script the live document is already running is moved
 	 * into the new page rather than recreated, which would run it again.
 	 * See client/scriptReuse.ts for why this is keyed on an identity

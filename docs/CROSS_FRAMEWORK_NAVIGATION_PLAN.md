@@ -611,16 +611,15 @@ hydration: the numbers come from the global `ngDevMode` counters, which
 never reset, while the live-app check above shows one Angular
 application at a time. The test excludes that line and nothing else.
 
-**A gap the matrix makes visible, not fixed here:** a static HTML or
+**A gap the matrix made visible, fixed in 0.20.0-beta.600 (4g):** a static HTML or
 HTMX page that is the session's ENTRY point has no supported way to
 load the layer in a production app. `navigation: true` injects into
 hydration indexes, and a static page has none (4g); the cold-entry test
 in `static-page-navigation-browser` imports `/dist/client/navigation.js`
 through a route that serves the package's own `dist/`, which a real app
-does not have. Every static page in the matrix is reached by a swap,
-which is why it passes. Closing it means either emitting a navigation
-entry in the build that `navigation: true` adds to static pages, or
-documenting a supported path to import.
+does not have. Every static page in the matrix was reached by a swap,
+which is why it passed. Closed by the first of the two options: the
+build bundles the layer for static pages and tags them with it.
 
 ## 4g. `navigation: true` (phase 4, partly shipped)
 
@@ -655,10 +654,30 @@ document requests and the target is interactive; without it the same
 pages do a full document load. The second case is what makes the first
 mean anything.
 
-**Not covered.** A static HTML or HTMX page that is the ENTRY point has
+~~**Not covered.** A static HTML or HTMX page that is the ENTRY point has
 no hydration index to inject into, so it still imports the client module
 and calls `enableNavigation()` itself; one swapped in by another page
-needs nothing (4b).
+needs nothing (4b).~~ **Covered since 0.20.0-beta.600.** That workaround
+was not one a production app could use: `@absolutejs/absolute/client/navigation`
+is a bare specifier a browser cannot resolve, and the build served no
+copy of the module (the cold-entry test in
+`static-page-navigation-browser` reaches it through a route serving the
+package's own `dist/`). With `navigation` on, the build now bundles the
+layer on its own to `/__absolute/navigation.js` (30 KB, 10 KB gzipped)
+and adds a module script for it to every static page, the way the web
+vitals reporter reaches them. Fixed rather than hashed, like the
+reporter, so an incremental build that re-copies one page can tag it.
+
+Two copies of the layer in one document are expected (a framework page's
+index has its own) and harmless: `enableNavigation()` returns at once when
+a runtime is registered under its `Symbol.for` key, whichever bundle the
+call came from. The tag carries `data-absolute-navigation-layer`, and the layer
+leaves it in place without running it when it swaps a static page in;
+otherwise every return to a static page would fetch the bundle again
+under a fresh module URL to run a copy that does nothing. Tested in
+`navigation-matrix-browser`: an HTML and an HTMX page opened first, out
+to React and back, in start and dev, with no second request for the
+script.
 
 ## 4h. `navigate`-event interception (phase 4, shipped)
 

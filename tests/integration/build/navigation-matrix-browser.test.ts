@@ -27,8 +27,10 @@ import { ensureDistBuild } from '../../helpers/ensureDistBuild';
  *     inline script, the HTMX page's `hx-get`.
  *
  * The walk starts on the React page, which installs the layer
- * (`navigation: true`); the HTML and HTMX pages are only ever swapped in,
- * since a static page entered cold has to load the layer itself.
+ * (`navigation: true`). A second test opens each static page first: with
+ * `navigation: true` the build gives it a script tag for the layer
+ * (build/navigationAutoEnable.ts), so leaving it is a swap too, and
+ * coming back to it does not load that script again.
  *
  * Built against dist/, as an app gets the package. Runs `absolute start`,
  * or `absolute dev` with NAVIGATION_MATRIX_MODE=dev. */
@@ -457,4 +459,80 @@ describe(`cross-framework navigation, every pair (${MODE})`, () => {
 			failures
 		}).toEqual({ errors: [], failures: [] });
 	}, 240_000);
+
+	for (const kind of ['html', 'htmx'] as const) {
+		test(`a ${kind} page opened first installs the layer and is swapped back in without it running again`, async () => {
+			const messages: string[] = [];
+			const session = await openPage(url(`/${kind}`), {
+				consoleLog: (message) => messages.push(message)
+			});
+			try {
+				const { page } = session;
+				page.on('pageerror', (error) =>
+					messages.push(`pageerror: ${error.message}`)
+				);
+				await page.waitForFunction(
+					() =>
+						Reflect.get(
+							globalThis,
+							Symbol.for('absolutejs.navigation')
+						) !== undefined,
+					undefined,
+					{ timeout: 15_000 }
+				);
+				const scriptLoads: string[] = [];
+				page.on('request', (request) => {
+					if (request.url().includes('/__absolute/navigation.js'))
+						scriptLoads.push(request.url());
+				});
+				await page.evaluate(() => {
+					Reflect.set(document, '__matrixMark', true);
+				});
+				await page.click('#to-react');
+				await page.waitForFunction(
+					() => Reflect.get(window, '__live')?.react === 1,
+					undefined,
+					{ timeout: 15_000 }
+				);
+				await page.click(`#to-${kind}`);
+				await page.waitForSelector(pageOf(kind), { timeout: 15_000 });
+				await page.click(`#count-${kind}`);
+				const responded = await page
+					.waitForFunction(
+						(name) =>
+							name === 'htmx'
+								? document.querySelector('#hx-loaded') !== null
+								: document
+										.querySelector(`#count-${name}`)
+										?.textContent?.trim() === 'COUNT 1',
+						kind,
+						{ timeout: 10_000 }
+					)
+					.then(() => true)
+					.catch(() => false);
+				const state = await page.evaluate(() => ({
+					live: Reflect.get(window, '__live') ?? {},
+					same: Reflect.get(document, '__matrixMark') === true,
+					tags: document.querySelectorAll(
+						'script[data-absolute-navigation-layer]'
+					).length
+				}));
+
+				expect({ ...state, responded, scriptLoads }).toEqual({
+					live: {},
+					responded: true,
+					same: true,
+					scriptLoads: [],
+					tags: 1
+				});
+			} finally {
+				await session.close();
+			}
+			expect(
+				messages.filter((message) =>
+					/pageerror|error|NG0|hydrat/i.test(message)
+				)
+			).toEqual([]);
+		}, 60_000);
+	}
 });

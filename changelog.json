@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "With `navigation` on, the build bundles the navigation layer on its own to `/__absolute/navigation.js` (about 10 KB gzipped) and adds a module script for it to every static HTML and HTMX page. A visitor who opens a static page first can now soft-navigate out of it. Before, that page had no way to load the layer in a production app: the documented import is a bare specifier a browser cannot resolve, and the build served no copy of it. When the layer swaps a static page in, it leaves that script in place without running it again.",
+					"kind": "added",
+					"summary": "`navigation: true` now covers static HTML and HTMX pages a visitor opens first"
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.20.0-beta.600"
+		},
+		{
+			"changes": [
+				{
 					"detail": "A new browser test walks every ordered pair of React, Svelte, Vue, Angular, HTML and HTMX pages in one session, against both a production build and the dev server. Each of the 30 soft navigations must keep the same document, leave exactly the destination app running and the page responsive, and log no page errors or hydration warnings. No framework code changed.",
 					"kind": "internal",
 					"summary": "Cross-framework soft navigation is tested for every pair of the six page kinds"
