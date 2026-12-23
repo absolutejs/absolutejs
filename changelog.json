@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "Vue script edits now restore compatible local UI refs by component and key, including extra non-sensitive fields listed in hmr-preserve. Focus, text selection and scroll can recover after a remount. Invalid edits leave the page open for correction. Vue no longer copies the setup tree to session storage.",
+					"kind": "fixed",
+					"summary": "Keep Vue dialogs and draft fields open across development script edits"
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.20.0-beta.605"
+		},
+		{
+			"changes": [
+				{
 					"detail": "After a script edit, a routed Vue child could import a new copy of a symbol that its mounted parent used for provide/inject. In development the client now preserves module-level symbol constants across the initial bundle and hot imports. Two declarations with the same description stay distinct. Vue errors reaching the page during a hot update mark the update as failed.",
 					"kind": "fixed",
 					"summary": "Vue hot updates retain provided symbol keys across script edits"

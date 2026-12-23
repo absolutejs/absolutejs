@@ -12,6 +12,7 @@
  *  cache, output writes) stays on the main thread and only the CPU-bound
  *  compile ships here. */
 export type VueSfcCompileInput = {
+	dev?: boolean;
 	/** Absolute path of the compiled `.vue` output for the client tree
 	 *  — only used to relativise bare package imports, never written. */
 	clientOutputPath: string;

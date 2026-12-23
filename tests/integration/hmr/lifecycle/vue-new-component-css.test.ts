@@ -53,14 +53,27 @@ const NEW_BUTTON = `<template>
 </style>
 `;
 
-const routeChild = (version: string) => `<script setup lang="ts">
-import {inject} from 'vue';
+const routeChild = (
+	version: string
+) => `<script setup lang="ts" hmr-preserve="draft password busy">
+import {inject,ref} from 'vue';
+const selected=ref('');
+const draft=ref('');
+const query=ref('${version === 'changed' ? 'new' : ''}');
+const password=ref('');
+const busy=ref(false);
 import {first, second} from '../keys';
 const left=inject(first);
 const right=inject(second);
 const version='${version}';
 if(version==='broken' && typeof window!=='undefined') throw new Error('hot setup failure');
-</script><template><p class="injected">{{version}}:{{left}}:{{right}}</p></template>`;
+</script><template><p class="injected">{{version}}:{{left}}:{{right}}</p>
+<button id="open" @click="selected='item';busy=true">open</button>
+<div v-if="selected" role="dialog" id="detail" style="height:100px;overflow:auto">
+<input id="query" v-model="query"><input id="password" type="password" v-model="password">
+<div style="height:130px">{{busy?'busy':'idle'}}</div>
+<input id="draft" v-model="draft"><div style="height:130px"></div>
+</div></template>`;
 
 const FILES: Record<string, string> = {
 	'absolute.config.ts': `import { defineConfig } from '@absolutejs/absolute';
@@ -369,22 +382,96 @@ test('hot routed setup keeps distinct injected keys and reports a handled failur
 		await page.locator('#count').click();
 		const read = () => page.locator('.injected').innerText();
 		expect(await read()).toBe('initial:2:42');
-		for (const version of ['first', 'second']) {
+		await page.locator('#open').click();
+		await page.locator('#query').fill('local');
+		await page.locator('#password').fill('synthetic');
+		await page.locator('#draft').fill('edit');
+		await page.evaluate(() => {
+			document
+				.querySelector<HTMLInputElement>('#draft')
+				?.setSelectionRange(1, 3);
+			const el = document.querySelector('#detail');
+			if (el) el.scrollTop = 120;
+		});
+		const ui = () =>
+			page.evaluate(() => {
+				const draft =
+					document.querySelector<HTMLInputElement>('#draft');
+
+				return [
+					draft?.value,
+					document.activeElement === draft,
+					draft?.selectionStart,
+					draft?.selectionEnd,
+					document.querySelector('#detail')?.scrollTop,
+					document.querySelector<HTMLInputElement>('#password')
+						?.value,
+					document.querySelector('#detail')?.textContent,
+					sessionStorage.getItem('__VUE_HMR_STATE__')
+				];
+			});
+		for (const version of ['first', 'second', 'changed']) {
 			await writeFile(path, routeChild(version));
 			const expected = `${version}:2:42`;
 			expect(await waitFor(read, (value) => value === expected)).toBe(
 				expected
 			);
+			expect(await ui()).toEqual([
+				'edit',
+				true,
+				1,
+				3,
+				120,
+				'',
+				'idle',
+				null
+			]);
+			expect(await page.locator('#query').inputValue()).toBe(
+				version === 'changed' ? 'new' : 'local'
+			);
 		}
+		const origin = await page.evaluate(() => performance.timeOrigin);
+		await writeFile(
+			path,
+			routeChild('invalid').replace('const selected=', 'const =')
+		);
+		await page.waitForFunction(
+			() =>
+				document.getElementById('absolutejs-error-overlay') ||
+				window.__ABS_HMR_APPLIES__?.some(
+					(entry) => entry.outcome === 'failed'
+				),
+			undefined,
+			{ timeout: 10000 }
+		);
+		await writeFile(path, routeChild('fixed'));
+		expect(await waitFor(read, (value) => value === 'fixed:2:42')).toBe(
+			'fixed:2:42'
+		);
+		expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
+		expect(await page.locator('#draft').inputValue({ timeout: 2000 })).toBe(
+			'edit'
+		);
+		const failures = await page.evaluate(
+			() =>
+				window.__ABS_HMR_APPLIES__?.filter(
+					(entry) => entry.outcome === 'failed'
+				).length ?? 0
+		);
 		await writeFile(path, routeChild('broken'));
-		await page.waitForFunction(() =>
-			window.__ABS_HMR_APPLIES__?.some(
-				(entry) => entry.outcome === 'failed'
-			)
+		await page.waitForFunction(
+			(prior) =>
+				(window.__ABS_HMR_APPLIES__?.filter(
+					(entry) => entry.outcome === 'failed'
+				).length ?? 0) > prior,
+			failures
 		);
 		await writeFile(path, routeChild('recovered'));
 		expect(await waitFor(read, (value) => value === 'recovered:2:42')).toBe(
 			'recovered:2:42'
+		);
+		expect(await page.locator('#draft').inputValue({ timeout: 2000 })).toBe(
+			'edit'
 		);
 	} finally {
 		await session.close();

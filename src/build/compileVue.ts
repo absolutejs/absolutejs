@@ -277,7 +277,9 @@ type VueCompiler = {
 
 /** Runs the pure per-SFC compile (`compileVueSfc`) — on a build worker
  *  or inline; decided once per `compileVue` call (see `selectSfcRunner`). */
-type SfcRunner = (input: VueSfcCompileInput) => Promise<VueSfcCompileOutput>;
+type SfcRunner = ((
+	input: VueSfcCompileInput
+) => Promise<VueSfcCompileOutput>) & { dev: boolean };
 
 /** Batches below the pool's threshold (a single HMR edit) compile on the
  *  main thread; a cold dev boot or `absolute build` fans the SFCs out
@@ -313,20 +315,20 @@ const runHelperEmit = async (files: TsHelperEmitInput['files']) => {
 	);
 };
 
-const selectSfcRunner = (entryCount: number) => {
+const selectSfcRunner = (entryCount: number, dev: boolean) => {
 	const pool = getBuildWorkerPool();
 	const inline = !pool.shouldUse(entryCount);
 	// Each worker's first job would otherwise pay the ~1s
 	// `@vue/compiler-sfc` + `typescript` load; start that now so it
 	// overlaps the main thread's own compiler load and entry scan.
 	if (!inline) pool.warm('vue-sfc');
-	const runSfc: SfcRunner = (input) =>
+	const runSfc = (input: VueSfcCompileInput) =>
 		pool.run('vue-sfc', input, {
 			affinity: dirname(input.sourceFilePath),
 			inline
 		});
 
-	return runSfc;
+	return Object.assign(runSfc, { dev }) satisfies SfcRunner;
 };
 
 // addAutoRouterSetupApp moved to ./vueAutoRouterTransform — shared
@@ -799,7 +801,7 @@ const compileVueFileUncached = async (
 	const cacheKeyStartedAt = performance.now();
 	const cacheKey = computeVueCompileCacheKey({
 		childResults: childBuildResults,
-		contentHash,
+		contentHash: runSfc.dev ? `dev-ui:${contentHash}` : contentHash,
 		fingerprint: currentVueCompileFingerprint(
 			compiler,
 			outputDirs,
@@ -877,6 +879,7 @@ const compileVueFileUncached = async (
 			runSfc({
 				clientOutputPath,
 				componentId,
+				dev: runSfc.dev,
 				hmrId,
 				packageImportRewrites,
 				serverOutputPath,
@@ -1040,7 +1043,7 @@ export const compileVue = async (
 		cacheMissReasons: {},
 		cacheWriteFailures: {}
 	};
-	const runSfc = selectSfcRunner(entryPoints.length);
+	const runSfc = selectSfcRunner(entryPoints.length, isDev);
 	const compilerLoadStartedAt = performance.now();
 	const compiler: VueCompiler = await loadVueCompiler();
 	const compilerLoadMs = performance.now() - compilerLoadStartedAt;
@@ -1179,33 +1182,7 @@ export const compileVue = async (
 						'import { createSSRApp, createApp } from "vue";',
 						'import { prepareBrowserTranslationHydration } from "@absolutejs/absolute/vue";',
 						'',
-						'// HMR State Preservation: Check for preserved state from HMR',
-						'let preservedState = (typeof window !== "undefined" && window.__HMR_PRESERVED_STATE__) ? window.__HMR_PRESERVED_STATE__ : {};',
-						'',
-						'// Fallback: check sessionStorage if window state is empty (only during active HMR, not full page refresh)',
-						'if (typeof window !== "undefined" && Object.keys(preservedState).length === 0 && sessionStorage.getItem("__HMR_ACTIVE__")) {',
-						'  try {',
-						'    const stored = sessionStorage.getItem("__VUE_HMR_STATE__");',
-						'    if (stored) {',
-						'      preservedState = JSON.parse(stored);',
-						'      sessionStorage.removeItem("__VUE_HMR_STATE__");',
-						'    }',
-						'  } catch (e) {}',
-						'}',
-						'// Clean up stale HMR state on full page refresh',
-						'if (typeof window !== "undefined" && !sessionStorage.getItem("__HMR_ACTIVE__")) {',
-						'  sessionStorage.removeItem("__VUE_HMR_STATE__");',
-						'}',
-						'',
-						'const initialProps = window.__INITIAL_PROPS__ ?? {};',
-						'// Only merge preserved state keys that match declared props (avoids passing refs/components as attributes)',
-						'const mergedProps = { ...initialProps };',
-						'Object.keys(preservedState).forEach(function(key) {',
-						'  if (key in initialProps) {',
-						'    mergedProps[key] = preservedState[key];',
-						'  }',
-						'});',
-						'',
+						'const mergedProps = { ...window.__INITIAL_PROPS__ };',
 						"// `setupApp` hook. Reflect.get hides the lookup from Bun's",
 						"// static analyzer so non-SPA pages without it don't trigger",
 						'// "always undefined" warnings. Pages that export `routes`',
@@ -1314,51 +1291,6 @@ export const compileVue = async (
 						'  window.__ABSOLUTE_PAGE_UPDATE__.index = import.meta.url;',
 						'}',
 						'',
-						'// Post-mount: Apply preserved state to reactive refs in component tree',
-						'// This restores state that lives in refs (like count) rather than props',
-						'if (typeof window !== "undefined" && Object.keys(preservedState).length > 0) {',
-						'  requestAnimationFrame(function() {',
-						'    if (window.__VUE_APP__ && window.__VUE_APP__._instance) {',
-						'      applyPreservedState(window.__VUE_APP__._instance, preservedState);',
-						'    }',
-						'  });',
-						'}',
-						'',
-						'function applyPreservedState(instance, state) {',
-						'  // Apply to root component setupState',
-						'  if (instance.setupState) {',
-						'    Object.keys(state).forEach(function(key) {',
-						'      const ref = instance.setupState[key];',
-						'      if (ref && typeof ref === "object" && "value" in ref) {',
-						'        ref.value = state[key];',
-						'      }',
-						'    });',
-						'  }',
-						'  // Also apply to child components',
-						'  if (instance.subTree) {',
-						'    walkAndApply(instance.subTree, state);',
-						'  }',
-						'}',
-						'',
-						'function walkAndApply(vnode, state) {',
-						'  if (!vnode) return;',
-						'  if (vnode.component && vnode.component.setupState) {',
-						'    Object.keys(state).forEach(function(key) {',
-						'      const ref = vnode.component.setupState[key];',
-						'      if (ref && typeof ref === "object" && "value" in ref) {',
-						'        ref.value = state[key];',
-						'      }',
-						'    });',
-						'  }',
-						'  if (vnode.children && Array.isArray(vnode.children)) {',
-						'    vnode.children.forEach(function(child) { walkAndApply(child, state); });',
-						'  }',
-						'  if (vnode.component && vnode.component.subTree) {',
-						'    walkAndApply(vnode.component.subTree, state);',
-						'  }',
-						'}',
-						'',
-						'// Clear preserved state after applying',
 						'if (typeof window !== "undefined") {',
 						'  window.__ABS_SLOT_HYDRATION_PENDING__ = shouldHydrate;',
 						'  var releaseStreamingSlots = function() {',
@@ -1376,9 +1308,6 @@ export const compileVue = async (
 						'  } else if (typeof setTimeout === "function") {',
 						'    setTimeout(releaseStreamingSlots, 0);',
 						'  }',
-						'}',
-						'if (typeof window !== "undefined") {',
-						'  window.__HMR_PRESERVED_STATE__ = undefined;',
 						'}'
 					].join('\n')
 				)

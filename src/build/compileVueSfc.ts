@@ -1,3 +1,4 @@
+import { vueUiRefs } from './vueUiRefs';
 /* The pure, per-SFC half of `compileVueFile` — everything from
  * `@vue/compiler-sfc` parse through to the final client/server
  * intermediates with their inline sourcemaps. It reads only its input
@@ -176,6 +177,7 @@ export const compileVueSfc = async (input: VueSfcCompileInput) => {
 };
 
 const compileVueSfcOnce = async ({
+	dev,
 	clientOutputPath,
 	componentId,
 	hmrId,
@@ -310,6 +312,7 @@ const compileVueSfcOnce = async ({
 			? `
 // Vue Native HMR Registration
 script.__hmrId = ${JSON.stringify(hmrId)};
+${dev && 'scriptSetupAst' in compiledScript ? `script.__absoluteUi = ${JSON.stringify(vueUiRefs(compiledScript))};` : ''}
 if (typeof __VUE_HMR_RUNTIME__ !== 'undefined') {
   __VUE_HMR_RUNTIME__.createRecord(script.__hmrId, script);
   if (typeof window !== 'undefined') {

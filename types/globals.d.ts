@@ -202,6 +202,7 @@ declare global {
 		__REACT_ROOT__?: { render: (element: unknown) => void };
 		/** Gives the mounted page new props without unmounting it
 		 *  (client/refreshInPlace.ts). Returns `false` when it could not. */
+		__ABSOLUTE_PAGE_READY__?: Promise<void>;
 		__ABSOLUTE_PAGE_UPDATE__?: ((
 			props: Record<string, unknown>
 		) => boolean) & {

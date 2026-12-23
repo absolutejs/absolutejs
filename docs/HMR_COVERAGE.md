@@ -292,6 +292,23 @@ remounting the page from its module instead of Fast Refresh.
 
 ## Vue
 
+Template edits keep the running instance. On a script reload, AbsoluteJS
+restores compatible local UI refs in memory after Vue runs the new setup.
+The [routed browser test](../tests/integration/hmr/lifecycle/vue-new-component-css.test.ts)
+covers repeated saves, new defaults, focus, text selection, scroll, syntax
+errors and failed setup recovery.
+
+Direct `const selected = ref('')` declarations and common tab, query, filter,
+sort, pagination and dialog names are recognized automatically. Use
+`<script setup lang="ts" hmr-preserve="draft selectedCheck">` for additional
+non-sensitive fields or `hmr-preserve="false"` to disable recovery in that
+component. Only direct imports of Vue's `ref` with string, boolean or number
+literal defaults qualify. Give repeated components distinct stable keys.
+Unkeyed ambiguous siblings, changed defaults, computed values and objects
+are skipped. Keep credentials, server results, approvals and in-flight
+actions out of the list. This is a development convenience, never durable
+form storage. Reloading the browser clears the state.
+
 ### Baseline HMR
 
 | Scenario | Test |

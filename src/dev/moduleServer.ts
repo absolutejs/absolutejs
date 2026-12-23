@@ -1,3 +1,4 @@
+import { vueUiRefs } from '../build/vueUiRefs';
 import { preserveVueSymbols } from '../build/vueHmrSymbols';
 import { svelteAsyncEnabled } from '../build/svelteCompileSettings';
 import { mdxFrameworkOf, mdxModule } from '../build/mdxModule';
@@ -1483,7 +1484,16 @@ const transformVueFile = async (
 
 	// Inject Vue HMR: rerender() keeps state for a template or style edit;
 	// a script edit reloads (servedVueVersions above says why).
-	code = injectVueHmr(code, filePath, projectRoot, vueDir, reloadOnUpdate);
+	code = injectVueHmr(
+		code,
+		filePath,
+		projectRoot,
+		vueDir,
+		reloadOnUpdate,
+		'scriptSetupAst' in compiledScript
+			? JSON.stringify(vueUiRefs(compiledScript))
+			: '{}'
+	);
 
 	return rewriteImports(code, filePath, projectRoot, rewriter);
 };
@@ -1494,7 +1504,8 @@ const injectVueHmr = (
 	filePath: string,
 	projectRoot: string,
 	vueDir: string | undefined,
-	reloadOnUpdate: boolean
+	reloadOnUpdate: boolean,
+	uiFields: string
 ) => {
 	const hmrBase = vueDir ? resolve(vueDir) : projectRoot;
 	const hmrId = relative(hmrBase, filePath)
@@ -1503,11 +1514,12 @@ const injectVueHmr = (
 	let result = code.replace(/export\s+default\s+/, 'var __hmr_comp__ = ');
 	result += [
 		'',
-		`__hmr_comp__.__hmrId = ${JSON.stringify(hmrId)};`,
+		`__hmr_comp__.__hmrId = ${JSON.stringify(hmrId)}; __hmr_comp__.__absoluteUi = ${uiFields};`,
 		`if (typeof __VUE_HMR_RUNTIME__ !== "undefined") {`,
 		`  __VUE_HMR_RUNTIME__.createRecord(${JSON.stringify(hmrId)}, __hmr_comp__);`,
 		reloadOnUpdate
-			? `  __VUE_HMR_RUNTIME__.reload(${JSON.stringify(hmrId)}, __hmr_comp__);`
+			? `  window.dispatchEvent(new CustomEvent("absolute:vue-reload",{detail:${JSON.stringify(hmrId)}}));
+  __VUE_HMR_RUNTIME__.reload(${JSON.stringify(hmrId)}, __hmr_comp__);`
 			: `  __VUE_HMR_RUNTIME__.rerender(${JSON.stringify(hmrId)}, __hmr_comp__.render);`,
 		`}`,
 		'export default __hmr_comp__;'
