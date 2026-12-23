@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import {
 	createMemorySyncLocalStore,
+	createSyncClient,
 	syncSessionKey
 } from '@absolutejs/sync/client';
 import { getSyncClientRuntimeTransport } from '@absolutejs/sync/client/runtime';
@@ -244,4 +245,65 @@ test('does not expose a locked partition and clears native work while signed out
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	expect(backgroundClears).toBe(1);
 	dispose();
+});
+
+test('a real offline Sync client retains previously verified rows until the original deadline', async () => {
+	const { input, state, grant } = fixture();
+	grant.readUntil = Date.now() + 650;
+	const first = await openMobileSession(input);
+	await first.store.transaction(first.namespace, 'readwrite', (tx) =>
+		tx.putCollection('items', {
+			collection: 'items',
+			rows: [{ id: 'one' }],
+			version: 1
+		})
+	);
+	first.close();
+	state.offline = true;
+	const session = await openMobileSession({ ...input, foreground: true });
+	const client = createSyncClient({
+		durable: {
+			namespace: session.namespace,
+			session,
+			store: session.store
+		},
+		url: 'wss://unused.invalid'
+	});
+	const view = client.collection({ collection: 'items' });
+	try {
+		await Bun.sleep(50);
+		expect(view.get().data).toEqual([{ id: 'one' }]);
+		await expect(
+			view.mutate({ args: {}, name: 'write' })
+		).rejects.toThrow();
+		expect(client.status().pending).toBe(0);
+		await Bun.sleep(700);
+		expect(view.get().data).toEqual([]);
+		expect(client.status().connection).toBe('closed');
+	} finally {
+		client.close();
+		session.close();
+	}
+});
+test('connection approval waits through an outage, coalesces checks and never approves writes offline', async () => {
+	const { input, state } = fixture();
+	let checks = 0;
+	const session = await openMobileSession({
+		...input,
+		foreground: true,
+		request: async (url, init) => {
+			checks++;
+
+			return input.request(url, init);
+		}
+	});
+	state.offline = true;
+	const a = session.check('connect');
+	const b = session.check('connect');
+	await expect(session.check('dispatch')).rejects.toThrow();
+	expect(checks).toBe(3);
+	state.offline = false;
+	await Promise.all([a, b]);
+	expect(checks).toBe(4);
+	session.close();
 });
