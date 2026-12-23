@@ -1,118 +1,63 @@
 import { expect, test } from 'bun:test';
-import { createMemorySyncLocalStore } from '@absolutejs/sync/client';
-import { getSyncClientRuntimeTransport } from '@absolutejs/sync/client/runtime';
-import { createExpoSyncBridgeHost } from '@absolutejs/sync-expo/bridge';
-import type { AbsoluteMobileShellPrincipal } from '../../../src/mobile/shellBootstrap';
-import {
-	installAbsoluteExpoShellSync,
-	type AbsoluteExpoShellSyncOptions
-} from '../../../src/mobile/shellExpoSync';
-
-test('provisions WebView Sync through a single native-owned principal', async () => {
-	const nativeStore = createMemorySyncLocalStore();
-	const host = createExpoSyncBridgeHost({
-		namespace: 'principal-a',
-		store: nativeStore,
-		createId: () => 'transaction-1'
-	});
-	const listeners = new Map<
-		string,
-		Set<(payload: Record<string, unknown>) => void>
-	>();
-	const provider: NonNullable<AbsoluteExpoShellSyncOptions['provider']> = {
-		request: host.request,
-		on: (
-			event: 'sync.socket' | 'sync.wake',
-			listener: (payload: Record<string, unknown>) => void
-		) => {
-			const values = listeners.get(event) ?? new Set();
-			values.add(listener);
-			listeners.set(event, values);
-
-			return () => values.delete(listener);
-		}
-	};
-	let principalListener:
-		((principal: AbsoluteMobileShellPrincipal | null) => void) | undefined;
+import { getMobilePageSync } from '../../../src/mobile/pageSync';
+import { installAbsoluteExpoShellSync } from '../../../src/mobile/shellExpoSync';
+test('Expo pages receive only named requests and projected events', async () => {
+	let emit: (value: {
+		name: string;
+		state: 'update';
+		value: string;
+	}) => void = () => {};
+	let change: () => void = () => {};
 	let reloads = 0;
+	const requests: unknown[] = [];
 	const dispose = installAbsoluteExpoShellSync(
 		{
-			clientId: 'native-client',
+			clientId: 'c',
 			fetch,
-			issuer: 'https://api.example.com',
-			principal: { namespace: 'principal-a' },
-			redirectUri: 'example://auth/callback',
+			issuer: 'https://example.com',
+			principal: { namespace: 'a' },
+			redirectUri: 'app://auth',
 			onPrincipalChange: (listener) => {
-				principalListener = listener;
+				change = () => listener(null);
 
-				return () => undefined;
+				return () => {};
 			},
 			socketTicket: async () => {
-				throw new Error('ticket must remain native');
+				throw Error();
 			}
 		},
+		undefined,
 		{
-			background: {
-				endpoint: 'https://api.example.com/__absolute/sync/background',
-				intervalMinutes: 15
-			},
-			socketTickets: true,
-			storageSchema: {
-				components: [{ id: '@absolutejs/app', version: 1 }]
-			}
-		},
-		{ provider, reload: () => (reloads += 1) }
-	);
-	const runtime = getSyncClientRuntimeTransport();
-	expect(runtime?.durable?.namespace).toBe('principal-a');
-	expect(runtime?.socketTicket).toBeUndefined();
-	expect(runtime?.webSocketImpl).toBeFunction();
-	await runtime?.durable?.store.transaction(
-		'page-controlled-namespace',
-		'readwrite',
-		(tx) => tx.setInstallationId('native-installation')
-	);
-	await expect(
-		nativeStore.transaction('principal-a', 'readonly', (tx) =>
-			tx.getInstallationId()
-		)
-	).resolves.toBe('native-installation');
-	await expect(
-		nativeStore.transaction('page-controlled-namespace', 'readonly', (tx) =>
-			tx.getInstallationId()
-		)
-	).resolves.toBeUndefined();
-	let reconnects = 0;
-	let flushes = 0;
-	const removeClient = runtime?.registerClient?.({
-		discardDeadLetter: async () => undefined,
-		flush: async () => {
-			flushes += 1;
+			provider: {
+				on: (event, listener) => {
+					expect(event).toBe('sync.update');
+					emit = listener;
 
-			return { deadLetters: 0, pending: 0, timedOut: false };
-		},
-		listDeadLetters: async () => [],
-		rebaseDeadLetter: async () => 'rebased',
-		reconnect: () => {
-			reconnects += 1;
-		},
-		retryDeadLetter: async () => undefined,
-		status: () => ({
-			automaticResolutions: 0,
-			conflicts: 0,
-			connection: 'offline',
-			deadLetters: 0,
-			pending: 1
-		}),
-		subscribeStatus: () => () => undefined
-	});
-	for (const listener of listeners.get('sync.wake') ?? []) listener({});
-	await Promise.resolve();
-	expect({ flushes, reconnects }).toEqual({ flushes: 1, reconnects: 1 });
-	principalListener?.({ namespace: 'principal-a' });
-	principalListener?.({ namespace: 'principal-b' });
+					return () => {};
+				},
+				request: async (method, message) => {
+					expect(method).toBe('sync.managed');
+					requests.push(message);
+
+					return 'ok';
+				}
+			},
+			reload: () => {
+				reloads++;
+			}
+		}
+	);
+	const page = getMobilePageSync();
+	expect(await page.read('tasks')).toBe('ok');
+	await page.mutate('add', { x: 1 });
+	const values: unknown[] = [];
+	await page.subscribe('tasks', (value) => values.push(value));
+	emit({ name: 'tasks', state: 'update', value: 'projected' });
+	expect(values).toEqual(['projected']);
+	expect(requests.length).toBe(3);
+	change();
 	expect(reloads).toBe(1);
-	removeClient?.();
+	expect(() => page.read('tasks')).toThrow();
 	dispose();
-	await host.close();
+	expect(() => getMobilePageSync()).toThrow();
 });

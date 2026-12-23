@@ -7,6 +7,8 @@ import {
 import {
 	createMemorySyncLocalStore,
 	createSyncClient,
+	openSyncSession,
+	syncSessionKey,
 	type SyncClient
 } from '@absolutejs/sync/client';
 import { pollNative } from '../helpers/androidLocalHttps';
@@ -86,10 +88,24 @@ test('authenticated release proof uses real PKCE, bearer Sync, atomic receipts a
 
 		return body.access_token;
 	};
+	const grant = async (token: string) => {
+		const response = await request('/__absolute/sync/session', {
+			body: JSON.stringify({ action: 'open' }),
+			headers: {
+				Authorization: `Bearer ${token}`,
+				'Content-Type': 'application/json'
+			},
+			method: 'POST'
+		});
+		expect(response.status).toBe(200);
+
+		return response.json();
+	};
 	const exchange = async (
 		token?: string,
 		operation = 'operation-one',
-		challenge = 'synthetic-proof'
+		challenge = 'synthetic-proof',
+		actor = 'account-a'
 	) => {
 		const response = await request('/__absolute/sync/background', {
 			body: JSON.stringify({
@@ -101,7 +117,14 @@ test('authenticated release proof uses real PKCE, bearer Sync, atomic receipts a
 					}
 				],
 				pulls: [{ collection: 'authenticated-proof', id: 'rows' }],
-				version: 1
+				sessionKey: syncSessionKey({
+					account: actor,
+					actor,
+					permissionRevision: '1',
+					sessionId: 'synthetic-proof',
+					tenant: 'proof'
+				}),
+				version: 2
 			}),
 			headers: {
 				'Content-Type': 'application/json',
@@ -161,7 +184,8 @@ test('authenticated release proof uses real PKCE, bearer Sync, atomic receipts a
 				})
 			).status
 		).toBe(200);
-		const second = await exchange(b);
+		expect((await exchange(b)).status).not.toBe(200);
+		const second = await exchange(b, undefined, undefined, 'account-b');
 		expect(second.body.mutations[0]?.status).toBe('ack');
 		expect(second.body.pulls[0]?.rows).toHaveLength(1);
 		expect(second.body.pulls[0]?.rows[0]?.owner).toBe('account-b');
@@ -175,10 +199,20 @@ test('authenticated release proof uses real PKCE, bearer Sync, atomic receipts a
 		if (!backend.app.server)
 			throw new Error('Synthetic Sync server did not start');
 		let tickets = 0;
+		const session = await openSyncSession({
+			...(await grant(a)),
+			signal: new AbortController().signal,
+			store: createMemorySyncLocalStore(),
+			synthetic: true,
+			verify: async (identity) =>
+				syncSessionKey(identity) ===
+				syncSessionKey((await grant(a)).identity)
+		});
 		client = createSyncClient({
 			durable: {
-				namespace: 'synthetic-account-a',
-				store: createMemorySyncLocalStore()
+				namespace: session.namespace,
+				session,
+				store: session.store
 			},
 			url: `ws://127.0.0.1:${backend.app.server.port}/sync/ws`,
 			socketTicket: async () => {

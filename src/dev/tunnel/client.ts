@@ -88,7 +88,9 @@ export const startTunnelClient = (options: TunnelClientOptions) => {
 			);
 			for (const frame of entry.pending) {
 				local.send(
-					frame.binary ? frame.bytes : frame.bytes.toString('utf8')
+					frame.binary
+						? Uint8Array.from(frame.bytes)
+						: frame.bytes.toString('utf8')
 				);
 			}
 			entry.pending = [];

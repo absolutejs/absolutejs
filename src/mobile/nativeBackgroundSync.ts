@@ -122,7 +122,7 @@ export const applyAbsoluteNativeBackgroundSync = async (
 		!projectUsesAbsoluteSync(projectRoot)
 	)
 		return { changed: false };
-	const identifier = `${config.appId}.absolutejs.background-sync`;
+	const identifier = `${config.appId}.absolutejs.managed-sync`;
 	const infoPath = join(
 		config.nativeProjectDirectory,
 		'ios/App/App/Info.plist'
@@ -154,7 +154,7 @@ export const applyAbsoluteNativeBackgroundSync = async (
 	}
 	const swiftStart = '// absolutejs:background-sync:start';
 	const swiftEnd = '// absolutejs:background-sync:end';
-	const swiftRegion = `        ${swiftStart}\n        AbsoluteBackgroundSyncPlugin.registerBackgroundTask()\n        ${swiftEnd}\n`;
+	const swiftRegion = `        ${swiftStart}\n        AbsoluteBackgroundSyncPlugin.registerBackgroundTask()\n        _ = ManagedSyncWorker.register()\n        ${swiftEnd}\n`;
 	const launch = delegate.indexOf('didFinishLaunchingWithOptions');
 	const brace = launch < 0 ? -1 : delegate.indexOf('{', launch);
 	const nextDelegate = replaceRegion(

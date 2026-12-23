@@ -65,23 +65,7 @@ export const ABSOLUTE_EXPO_BRIDGE_METHODS = [
 	'auth.signIn',
 	'auth.signOut',
 	'auth.status',
-	'sync.store.begin',
-	'sync.store.deleteNamespace',
-	'sync.store.end',
-	'sync.store.schema',
-	'sync.tx.deleteCollection',
-	'sync.tx.deleteMutation',
-	'sync.tx.getCollection',
-	'sync.tx.getInstallationId',
-	'sync.tx.getMutation',
-	'sync.tx.listCollections',
-	'sync.tx.listMutations',
-	'sync.tx.putCollection',
-	'sync.tx.putMutation',
-	'sync.tx.setInstallationId',
-	'sync.socket.close',
-	'sync.socket.open',
-	'sync.socket.sendChunk'
+	'sync.managed'
 ] as const;
 
 export type AbsoluteExpoBridgeMethod =
@@ -107,8 +91,7 @@ export type AbsoluteExpoBridgeResponse = {
 export type AbsoluteExpoBridgeEvent = {
 	format: typeof ABSOLUTE_EXPO_BRIDGE_FORMAT;
 	kind: 'event';
-	event:
-		'ready' | 'navigation' | 'auth.principal' | 'sync.socket' | 'sync.wake';
+	event: 'ready' | 'navigation' | 'auth.principal' | 'sync.update';
 	path: string;
 	payload?: Record<string, unknown>;
 };
@@ -288,8 +271,7 @@ const parseEvent = (value: Record<string, unknown>) => {
 		value.event !== 'ready' &&
 		value.event !== 'navigation' &&
 		value.event !== 'auth.principal' &&
-		value.event !== 'sync.socket' &&
-		value.event !== 'sync.wake'
+		value.event !== 'sync.update'
 	) {
 		throw new TypeError('Expo bridge event is not allowed.');
 	}

@@ -20,7 +20,7 @@ const moduleConfig = `${JSON.stringify(
 )}
 `;
 
-const podspec = `${HEADER}Pod::Spec.new do |s|
+const podspec = `${HEADER.replace('//', '#')}Pod::Spec.new do |s|
   s.name = 'AbsoluteMobileObservability'
   s.version = '0.0.1'
   s.summary = 'AbsoluteJS provider-neutral native process diagnostics'

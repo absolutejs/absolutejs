@@ -150,7 +150,7 @@ export type AbsoluteMobileShellOptions = {
 	installSync?: (
 		auth: AbsoluteMobileShellAuthRuntime,
 		config: NonNullable<AbsoluteMobileClientManifest['sync']>
-	) => void | (() => void);
+	) => void | (() => void) | Promise<void | (() => void)>;
 	installUpdates?: (manifest: AbsoluteMobileClientManifest) => Promise<void>;
 };
 
@@ -522,7 +522,7 @@ export const startAbsoluteMobileShell = async (
 	installAbsoluteMobileShellHttp(manifest.productionOrigin, applicationFetch);
 	if (auth) options.connectPush?.(auth);
 	if (auth && manifest.sync?.socketTickets)
-		options.installSync?.(auth, manifest.sync);
+		await options.installSync?.(auth, manifest.sync);
 	const snapshots = new Map<string, AbsoluteMobileDocumentSnapshot>();
 	const targetEntries = new WeakMap<
 		AbsoluteMobileNavigationRequest,

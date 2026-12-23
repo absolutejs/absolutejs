@@ -870,218 +870,36 @@ describe('experimental Expo project', () => {
 		expect(devices).not.toContain('getExpoPushTokenAsync');
 	});
 
-	test('rebinds the generated Sync bridge after login and isolates account transitions', async () => {
+	test('preserves native host policy and emits main-frame guards for both platforms', async () => {
 		const { config, root } = await fixture(true, true);
 		await writeAbsoluteExpoProject(config, { projectRoot: root });
-		const source = await readFile(
+		const path = join(config.nativeProjectDirectory, 'src/syncPolicy.ts');
+		expect(await readFile(path, 'utf8')).toContain('async()=>false');
+		await writeFile(path, '// host');
+		await writeAbsoluteExpoProject(config, { projectRoot: root });
+		expect(await readFile(path, 'utf8')).toBe('// host');
+		const dir = join(
+			config.nativeProjectDirectory,
+			'modules/absolute-embedded-assets'
+		);
+		const swift = await readFile(
+			join(dir, 'ios/AbsoluteEmbeddedAssetsModule.swift'),
+			'utf8'
+		);
+		expect(swift).toContain('message.frameInfo.isMainFrame');
+		expect(swift).toContain('url.absoluteString == entry');
+		const kotlin = await readFile(
 			join(
-				config.nativeProjectDirectory,
-				'src/generated/AbsoluteSync.ts'
+				dir,
+				'android/src/main/java/expo/modules/absoluteembeddedassets/AbsoluteEmbeddedAssetsModule.kt'
 			),
 			'utf8'
 		);
-		const executable = new Bun.Transpiler({ loader: 'ts' }).transformSync(
-			source
-				.slice(
-					source.indexOf('export const createAbsoluteExpoSyncBridge')
-				)
-				.replace('export const', 'const')
+		expect(kotlin).toContain('url == entries[view]');
+		expect(kotlin).toContain(
+			'check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))'
 		);
-		type Principal = { namespace: string } | undefined;
-		let principal: Principal;
-		let readPrincipal = async () => principal;
-		const listeners = new Set<(value: Principal) => void>();
-		const closed: string[] = [];
-		const emitters: Array<(payload: Record<string, unknown>) => void> = [];
-		const events: unknown[] = [];
-		let releaseRequest: ((value: string) => void) | undefined;
-		let releaseTicket: ((value: string) => void) | undefined;
-		const ticketProviders: Array<() => Promise<string>> = [];
-		const createBridge = runInNewContext(
-			`${executable}\ncreateAbsoluteExpoSyncBridge;`,
-			{
-				absoluteExpoAuth: {
-					onPrincipalChange: (
-						listener: (value: Principal) => void
-					) => {
-						listeners.add(listener);
-
-						return () => listeners.delete(listener);
-					},
-					principal: () => readPrincipal(),
-					socketTicket: () =>
-						new Promise<string>((resolve) => {
-							releaseTicket = resolve;
-						})
-				},
-				PRODUCTION_ORIGIN: 'https://example.test',
-				store: {},
-				createExpoSyncBridgeHost: ({
-					namespace
-				}: {
-					namespace: string;
-				}) => ({
-					close: async () => {
-						closed.push(namespace);
-					},
-					request: async (method: string) =>
-						method === 'sync.pending'
-							? new Promise<string>((resolve) => {
-									releaseRequest = resolve;
-								})
-							: namespace
-				}),
-				createExpoSyncSocketBridgeHost: ({
-					emit,
-					socketTicket
-				}: {
-					emit: (payload: Record<string, unknown>) => void;
-					socketTicket: () => Promise<string>;
-				}) => {
-					emitters.push(emit);
-					ticketProviders.push(socketTicket);
-
-					return {
-						close: async () => undefined,
-						request: async () => undefined
-					};
-				},
-				expoSyncRandomId: () => 'synthetic-id',
-				installExpoSyncLifecycle: () => () => undefined,
-				startAbsoluteExpoSync: async () => undefined
-			}
-		);
-		const change = (value: Principal) => {
-			principal = value;
-			for (const listener of listeners) listener(value);
-		};
-		const bridge = await createBridge((...args: unknown[]) =>
-			events.push(args)
-		);
-		await expect(bridge.request('sync.read', {})).rejects.toThrow(
-			'authenticated principal'
-		);
-		change({ namespace: 'account-a' });
-		expect(await bridge.request('sync.read', {})).toBe('account-a');
-		const pending = bridge.request('sync.pending', {});
-		await Promise.resolve();
-		expect(releaseRequest).toBeDefined();
-		const [ticketProvider] = ticketProviders;
-		if (!ticketProvider)
-			throw new Error('Missing synthetic ticket provider');
-		const ticket = ticketProvider();
-		change({ namespace: 'account-b' });
-		releaseTicket?.('synthetic-delayed-ticket');
-		await expect(ticket).rejects.toThrow('principal changed');
-		emitters[0]?.({ oldAccount: true });
-		releaseRequest?.('private account-a response');
-		await expect(pending).rejects.toThrow('principal changed');
-		await expect(bridge.request('sync.read', {})).rejects.toThrow(
-			'principal changed'
-		);
-		expect(closed).toEqual(['account-a']);
-		expect(events).toEqual([]);
-		change({ namespace: 'account-a' });
-		await expect(bridge.request('sync.read', {})).rejects.toThrow(
-			'principal changed'
-		);
-		await bridge.close();
-		change({ namespace: 'account-b' });
-		const nextBridge = await createBridge((...args: unknown[]) =>
-			events.push(args)
-		);
-		expect(await nextBridge.request('sync.read', {})).toBe('account-b');
-		emitters[1]?.({ currentAccount: true });
-		expect(events).toHaveLength(1);
-		change(undefined);
-		await expect(nextBridge.request('sync.read', {})).rejects.toThrow(
-			'principal changed'
-		);
-		await nextBridge.close();
-		expect(closed).toEqual(['account-a', 'account-b']);
-		const lastBridge = await createBridge(() => undefined);
-		change({ namespace: 'skipped-account' });
-		const superseded = lastBridge.request('sync.read', {});
-		change({ namespace: 'account-a' });
-		await expect(superseded).rejects.toThrow('principal changed');
-		expect(await lastBridge.request('sync.read', {})).toBe('account-a');
-		change({ namespace: 'never-mounted-account' });
-		await lastBridge.close();
-		await lastBridge.close();
-		expect(listeners.size).toBe(0);
-		expect(closed).toEqual(['account-a', 'account-b', 'account-a']);
-		expect(emitters).toHaveLength(3);
-		await expect(bridge.request('sync.read', {})).rejects.toThrow(
-			'principal changed'
-		);
-		const readStarted = Promise.withResolvers<void>();
-		const initialPrincipal = Promise.withResolvers<Principal>();
-		readPrincipal = () => {
-			readStarted.resolve();
-
-			return initialPrincipal.promise;
-		};
-		const starting = createBridge(() => undefined);
-		await readStarted.promise;
-		change({ namespace: 'latest-account' });
-		initialPrincipal.resolve({ namespace: 'stale-startup-account' });
-		const started = await starting;
-		expect(await started.request('sync.read', {})).toBe('latest-account');
-		await started.close();
-		expect(closed).toEqual([
-			'account-a',
-			'account-b',
-			'account-a',
-			'latest-account'
-		]);
-		expect(listeners.size).toBe(0);
 	});
-
-	test('resets account runtime without requiring or activating an OTA update', async () => {
-		const { config, root } = await fixture(true, true);
-		await writeAbsoluteExpoProject(config, { projectRoot: root });
-		const source = await readFile(
-			join(
-				config.nativeProjectDirectory,
-				'src/generated/AbsoluteSync.ts'
-			),
-			'utf8'
-		);
-		const handler = source.slice(
-			source.indexOf('absoluteExpoAuth.onPrincipalChange(principal => {'),
-			source.indexOf('export const createAbsoluteExpoSyncBridge')
-		);
-		let listener:
-			((principal: { namespace: string } | null) => void) | undefined;
-		const calls: unknown[] = [];
-		runInNewContext(handler, {
-			absoluteExpoAuth: {
-				onPrincipalChange: (callback: typeof listener) => {
-					listener = callback;
-				}
-			},
-			activeNamespace: 'account-a',
-			console: { warn: (...args: unknown[]) => calls.push(args) },
-			started: true,
-			installRuntimeTransport: () => calls.push('transport'),
-			reloadAppAsync: async (reason: string) => {
-				calls.push(reason);
-				throw new Error('synthetic-secret-not-for-logs');
-			}
-		});
-		listener?.({ namespace: 'account-a' });
-		expect(calls).toEqual([]);
-		listener?.(null);
-		await Promise.resolve();
-		expect(calls).toEqual([
-			'transport',
-			'absolutejs-auth-principal-changed',
-			[
-				'AbsoluteJS could not reset the account runtime. Restart the app before continuing.'
-			]
-		]);
-	});
-
 	test('provisions one native-owned Sync store for WebView, native routes, and background work', async () => {
 		const { config, root } = await fixture(true, true);
 		await writeAbsoluteExpoProject(config, { projectRoot: root });
@@ -1101,7 +919,7 @@ describe('experimental Expo project', () => {
 				)
 			]);
 
-		expect(packageSource).toContain('"@absolutejs/sync-expo": "0.0.4"');
+		expect(packageSource).toContain('"@absolutejs/sync-expo": "0.1.0"');
 		expect(packageSource).toContain('expo-background-task');
 		expect(packageSource).toContain('expo-sqlite');
 		expect(appConfig).toContain('expo-background-task');
@@ -1109,10 +927,8 @@ describe('experimental Expo project', () => {
 		expect(syncSource).toContain('createExpoSyncLocalStore');
 		expect(syncSource).toContain('createId: expoSyncRandomId');
 		expect(syncSource).toContain('removeRuntimeTransport?.()');
-		expect(syncSource).toContain('installRuntimeTransport(principal)');
-		expect(syncSource).toContain(
-			"if (previousNamespace !== undefined) void reloadAppAsync('absolutejs-auth-principal-changed')"
-		);
+		expect(syncSource).toContain('session?.logout()');
+		expect(syncSource).toContain('openMobileSession');
 		expect(syncSource).toContain("import { reloadAppAsync } from 'expo'");
 		expect(syncSource).not.toContain("from 'expo-updates'");
 		expect(syncSource).toContain('getAbsoluteExpoSyncSchemaStatus');
@@ -1123,11 +939,11 @@ describe('experimental Expo project', () => {
 		expect(syncSource).toContain(
 			'AbsoluteJS could not register Expo background Sync.'
 		);
-		expect(syncSource).toContain('runHeadlessSync');
+		expect(syncSource).toContain('createExpoManagedSyncBridge');
 		expect(syncSource).toContain('createAbsoluteExpoSyncBridge');
 		expect(syncSource).toContain('absoluteExpoAuth.socketTicket');
 		expect(syncSource).not.toContain('native-secret-ticket');
-		expect(webHost).toContain("message.method.startsWith('sync.')");
+		expect(webHost).toContain("message.method === 'sync.managed'");
 		expect(webHost).toContain('const BRIDGE_FORMAT = 3');
 		expect(webHost).not.toContain('socketTicket');
 		await expect(

@@ -1,241 +1,167 @@
 import { expect, test } from 'bun:test';
-import { createMemorySyncLocalStore } from '@absolutejs/sync/client';
+import {
+	createMemorySyncLocalStore,
+	createSyncClient,
+	syncSessionKey
+} from '@absolutejs/sync/client';
 import { getSyncClientRuntimeTransport } from '@absolutejs/sync/client/runtime';
-import type { CapacitorSyncLocalStoreOptions } from '@absolutejs/sync-capacitor';
-import type { AbsoluteMobileShellPrincipal } from '../../../src/mobile/shellBootstrap';
 import { installAbsoluteMobileShellSync } from '../../../src/mobile/shellSync';
+import { openMobileSession } from '../../../src/mobile/mobileSyncSession';
+import { createMobileSyncPolicy } from '../../../src/mobile/syncServer';
 
-test('provisions account-bound native durability and lifecycle without page wiring', async () => {
-	let principalListener:
-		((principal: AbsoluteMobileShellPrincipal | null) => void) | undefined;
-	let principalListenerRemoved = 0;
-	let lifecycleRemoved = 0;
-	let reloads = 0;
-	const statuses: unknown[] = [];
-	const schemaStates: unknown[] = [];
-	let backgroundConfiguration: unknown;
-	let storeOptions: CapacitorSyncLocalStoreOptions | undefined;
-	const store = createMemorySyncLocalStore();
-	const dispose = installAbsoluteMobileShellSync(
+const fixture = () => {
+	const identity: Record<
+		'tenant' | 'actor' | 'account' | 'sessionId' | 'permissionRevision',
+		string
+	> = {
+		account: 'account',
+		actor: 'a',
+		permissionRevision: '1',
+		sessionId: 'sid',
+		tenant: 'tenant'
+	};
+	const grant: import('../../../src/mobile/mobileSyncSession').MobileGrant = {
+		identity,
+		namespace: 'unique',
+		readUntil: Date.now() + 60000,
+		retry: 'review' as const
+	};
+	const state: { allowed: boolean; offline: boolean } = {
+		allowed: true,
+		offline: false
+	};
+	const policy = createMobileSyncPolicy({
+		authenticate: async () => grant,
+		authorize: async () => state.allowed
+	});
+	const cache = new Map<string, string>();
+	const storage: import('../../../src/mobile/mobileSyncSession').LeaseStorage =
 		{
-			clientId: 'native-client',
-			fetch,
-			issuer: 'https://app.example',
-			principal: { namespace: 'principal-a' },
-			redirectUri: 'com.example.app://auth/callback',
-			onPrincipalChange: (listener) => {
-				principalListener = listener;
-
-				return () => {
-					principalListenerRemoved += 1;
-				};
+			get: async (key: string) => cache.get(key) ?? null,
+			remove: async (key: string) => {
+				cache.delete(key);
 			},
-			socketTicket: async () => 'ticket'
-		},
-		{
-			background: {
-				endpoint: 'https://app.example/__absolute/sync/background',
-				intervalMinutes: 15
-			},
-			socketTickets: true,
-			storageSchema: {
-				components: [{ id: '@absolutejs/app', version: 1 }]
+			set: async (key: string, value: string) => {
+				cache.set(key, value);
 			}
-		},
-		{
-			configureBackground: async (configuration) => {
-				backgroundConfiguration = configuration;
-			},
-			createStore: (options) => {
-				storeOptions = options;
-
-				return store;
-			},
-			installLifecycle: async () => () => {
-				lifecycleRemoved += 1;
-			},
-			reload: () => {
-				reloads += 1;
-			},
-			reportSchemaState: (state) => schemaStates.push(state),
-			reportStatus: (status) => statuses.push(status)
+		};
+	const fixtureStore = createMemorySyncLocalStore({
+		protection: {
+			prepare: async () => ({
+				id: 'test',
+				open: (v) => v,
+				seal: (v) => v
+			})
 		}
-	);
-	const runtime = getSyncClientRuntimeTransport();
-	expect(runtime?.durable).toEqual({
-		namespace: 'principal-a',
+	});
+	// Model native transaction metadata in this offline fixture. Plain memory is rejected below.
+	const store: typeof fixtureStore = {
+		...fixtureStore,
+		transaction: (name, mode, run) =>
+			fixtureStore.transaction(name, mode, (tx) =>
+				run({ ...tx, protectedPersistence: true })
+			)
+	};
+	const request = async (url: string, init: RequestInit) => {
+		if (state.offline) throw Error('offline');
+
+		return policy.session(new Request(url, init));
+	};
+	const input: Parameters<typeof openMobileSession>[0] = {
+		origin: 'https://app.example',
+		principal: 'a',
+		request,
+		signal: new AbortController().signal,
+		storage,
 		store
-	});
-	expect(runtime?.socketTicket).toBeDefined();
-	expect(storeOptions).toMatchObject({
-		storageSchema: {
-			components: [{ id: '@absolutejs/app', version: 1 }]
-		}
-	});
-	expect(storeOptions?.protection?.prepare).toBeFunction();
-	expect(await runtime?.socketTicket?.()).toBe('ticket');
-	await new Promise((resolve) => setTimeout(resolve, 0));
-	expect(backgroundConfiguration).toEqual({
-		clientId: 'native-client',
-		endpoint: 'https://app.example/__absolute/sync/background',
-		intervalMinutes: 15,
-		issuer: 'https://app.example',
-		namespace: 'principal-a'
-	});
-	expect(schemaStates).toEqual([
-		{ state: 'preparing' },
-		{
-			minimumCompatibleVersion: 1,
-			state: 'ready',
-			storedVersion: 1,
-			targetVersion: 1
-		}
-	]);
-	let statusListenerRemoved = 0;
-	const removeClient = runtime?.registerClient?.({
-		discardDeadLetter: async () => undefined,
-		flush: async () => ({ deadLetters: 0, pending: 0, timedOut: false }),
-		listDeadLetters: async () => [],
-		rebaseDeadLetter: async () => 'rebased',
-		reconnect: () => undefined,
-		retryDeadLetter: async () => undefined,
-		status: () => ({
-			automaticResolutions: 0,
-			conflicts: 1,
-			connection: 'online',
-			deadLetters: 1,
-			pending: 0
-		}),
-		subscribeStatus: (listener) => {
-			listener({
-				automaticResolutions: 0,
-				conflicts: 1,
-				connection: 'online',
-				deadLetters: 1,
-				pending: 0
-			});
+	};
 
-			return () => {
-				statusListenerRemoved += 1;
-			};
-		}
-	});
-	expect(statuses).toEqual([
-		{
-			automaticResolutions: 0,
-			conflicts: 1,
-			connection: 'online',
-			deadLetters: 1,
-			pending: 0
-		}
-	]);
-	removeClient?.();
-	await new Promise((resolve) => setTimeout(resolve, 0));
-	expect(lifecycleRemoved).toBe(1);
-	expect(statusListenerRemoved).toBe(1);
-
-	principalListener?.({ namespace: 'principal-a' });
-	expect(reloads).toBe(0);
-	principalListener?.(null);
-	expect(reloads).toBe(1);
-
-	dispose();
-	dispose();
-	expect(principalListenerRemoved).toBe(1);
+	return { cache, grant, input, policy, state };
+};
+test('allows a bounded protected restart with no online authority for mutations or reconnect', async () => {
+	const { input, state, cache } = fixture();
+	const first = await openMobileSession(input);
+	await first.check('connect');
+	first.close();
+	const prior = [...cache.values()];
+	state.offline = true;
+	await expect(
+		openMobileSession({ ...input, principal: 'b' })
+	).rejects.toThrow();
+	const resumed = await openMobileSession(input);
+	await resumed.check('read');
+	for (const action of ['connect', 'enqueue', 'dispatch', 'commit'] as const)
+		await expect(resumed.check(action)).rejects.toThrow();
+	expect([...cache.values()]).toEqual(prior);
+	state.offline = false;
+	state.allowed = false;
+	await expect(resumed.check('connect')).rejects.toThrow();
+	expect(resumed.valid()).toBe(false);
+	expect(cache.size).toBe(0);
 });
-
-test('configures native background sync only after foreground schema preparation', async () => {
-	let resolveSchema: (() => void) | undefined;
-	const calls: string[] = [];
-	const store = createMemorySyncLocalStore();
-	store.getSchemaStatus = () =>
-		new Promise((resolve) => {
-			resolveSchema = () =>
-				resolve({
-					minimumCompatibleVersion: 1,
-					state: 'ready',
-					storedVersion: 1,
-					targetVersion: 1
-				});
-		});
-	const dispose = installAbsoluteMobileShellSync(
+test('rechecks scope and refuses a replaced permission revision', async () => {
+	const { input, policy, grant } = fixture();
+	const active = await openMobileSession(input);
+	const request = new Request(input.origin);
+	expect(await policy.scope(request, active.identity, {})).toBe(
+		syncSessionKey(grant.identity)
+	);
+	grant.identity = { ...grant.identity, permissionRevision: '2' };
+	await expect(policy.scope(request, active.identity, {})).rejects.toThrow();
+	await expect(active.check('dispatch')).rejects.toThrow();
+	expect(active.valid()).toBe(false);
+});
+test('logout fences protected data and rejects the old namespace', async () => {
+	const { input } = fixture();
+	const active = await openMobileSession(input);
+	await active.logout();
+	await expect(openMobileSession(input)).rejects.toThrow();
+	await expect(
+		openMobileSession({ ...input, store: createMemorySyncLocalStore() })
+	).rejects.toThrow();
+});
+test('installs the server namespace and clears it on sign-out', async () => {
+	const { input, cache } = fixture();
+	let notify: () => void = () => {};
+	let reloaded = false;
+	const dispose = await installAbsoluteMobileShellSync(
 		{
-			clientId: 'native-client',
-			fetch,
-			issuer: 'https://app.example',
-			principal: { namespace: 'principal-a' },
-			redirectUri: 'com.example.app://auth/callback',
-			onPrincipalChange: () => () => undefined,
+			clientId: 'app',
+			issuer: input.origin,
+			principal: { namespace: 'a' },
+			redirectUri: 'app://auth',
+			fetch: (url, init) => input.request(String(url), init ?? {}),
+			onPrincipalChange: (listener) => {
+				notify = () => listener(null);
+
+				return () => {};
+			},
 			socketTicket: async () => 'ticket'
 		},
 		{
-			background: {
-				endpoint: 'https://app.example/__absolute/sync/background',
-				intervalMinutes: 15
-			},
+			background: { endpoint: input.origin, intervalMinutes: 15 },
 			socketTickets: true,
-			storageSchema: {
-				components: [{ id: '@absolutejs/app', version: 1 }]
-			}
+			storageSchema: { components: [] }
 		},
 		{
-			configureBackground: async () => {
-				calls.push('background');
+			storage: input.storage,
+			clearBackground: async () => {},
+			createStore: () => input.store,
+			reload: () => {
+				reloaded = true;
 			},
-			createStore: () => store,
-			installLifecycle: async () => () => undefined,
-			reportSchemaState: (state) => calls.push(`schema:${state.state}`)
+			reportSchemaState: () => {}
 		}
 	);
-
-	await Promise.resolve();
-	expect(calls).toEqual(['schema:preparing']);
-	resolveSchema?.();
-	await new Promise((resolve) => setTimeout(resolve, 0));
-	expect(calls).toEqual(['schema:preparing', 'schema:ready', 'background']);
+	const durable = getSyncClientRuntimeTransport()?.durable;
+	expect(durable?.namespace).toBe('unique');
+	notify();
+	expect(durable?.session?.valid()).toBe(false);
+	await Bun.sleep(5);
+	expect(cache.size).toBe(0);
+	expect(reloaded).toBe(true);
 	dispose();
 });
-
-test('does not configure native background sync when schema preparation fails', async () => {
-	let backgroundConfigurations = 0;
-	const store = createMemorySyncLocalStore();
-	store.getSchemaStatus = async () =>
-		Promise.reject(new Error('schema failed'));
-	const dispose = installAbsoluteMobileShellSync(
-		{
-			clientId: 'native-client',
-			fetch,
-			issuer: 'https://app.example',
-			principal: { namespace: 'principal-a' },
-			redirectUri: 'com.example.app://auth/callback',
-			onPrincipalChange: () => () => undefined,
-			socketTicket: async () => 'ticket'
-		},
-		{
-			background: {
-				endpoint: 'https://app.example/__absolute/sync/background',
-				intervalMinutes: 15
-			},
-			socketTickets: true,
-			storageSchema: {
-				components: [{ id: '@absolutejs/app', version: 1 }]
-			}
-		},
-		{
-			configureBackground: async () => {
-				backgroundConfigurations += 1;
-			},
-			createStore: () => store,
-			installLifecycle: async () => () => undefined,
-			reportSchemaState: () => undefined
-		}
-	);
-
-	await new Promise((resolve) => setTimeout(resolve, 0));
-	expect(backgroundConfigurations).toBe(0);
-	dispose();
-});
-
 test('reports only typed schema failure evidence from native migration errors', async () => {
 	const schemaStates: unknown[] = [];
 	const store = createMemorySyncLocalStore();
@@ -246,7 +172,7 @@ test('reports only typed schema failure evidence from native migration errors', 
 			storedVersion: 1,
 			targetVersion: 2
 		});
-	const dispose = installAbsoluteMobileShellSync(
+	const dispose = await installAbsoluteMobileShellSync(
 		{
 			clientId: 'native-client',
 			fetch,
@@ -281,7 +207,7 @@ test('reports only typed schema failure evidence from native migration errors', 
 test('does not expose a locked partition and clears native work while signed out', async () => {
 	let createdStore = 0;
 	let backgroundClears = 0;
-	const dispose = installAbsoluteMobileShellSync(
+	const dispose = await installAbsoluteMobileShellSync(
 		{
 			clientId: 'native-client',
 			fetch,
@@ -319,4 +245,65 @@ test('does not expose a locked partition and clears native work while signed out
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	expect(backgroundClears).toBe(1);
 	dispose();
+});
+
+test('a real offline Sync client retains previously verified rows until the original deadline', async () => {
+	const { input, state, grant } = fixture();
+	grant.readUntil = Date.now() + 650;
+	const first = await openMobileSession(input);
+	await first.store.transaction(first.namespace, 'readwrite', (tx) =>
+		tx.putCollection('items', {
+			collection: 'items',
+			rows: [{ id: 'one' }],
+			version: 1
+		})
+	);
+	first.close();
+	state.offline = true;
+	const session = await openMobileSession({ ...input, foreground: true });
+	const client = createSyncClient({
+		durable: {
+			namespace: session.namespace,
+			session,
+			store: session.store
+		},
+		url: 'wss://unused.invalid'
+	});
+	const view = client.collection({ collection: 'items' });
+	try {
+		await Bun.sleep(50);
+		expect(view.get().data).toEqual([{ id: 'one' }]);
+		await expect(
+			view.mutate({ args: {}, name: 'write' })
+		).rejects.toThrow();
+		expect(client.status().pending).toBe(0);
+		await Bun.sleep(700);
+		expect(view.get().data).toEqual([]);
+		expect(client.status().connection).toBe('closed');
+	} finally {
+		client.close();
+		session.close();
+	}
+});
+test('connection approval waits through an outage, coalesces checks and never approves writes offline', async () => {
+	const { input, state } = fixture();
+	let checks = 0;
+	const session = await openMobileSession({
+		...input,
+		foreground: true,
+		request: async (url, init) => {
+			checks++;
+
+			return input.request(url, init);
+		}
+	});
+	state.offline = true;
+	const a = session.check('connect');
+	const b = session.check('connect');
+	await expect(session.check('dispatch')).rejects.toThrow();
+	expect(checks).toBe(3);
+	state.offline = false;
+	await Promise.all([a, b]);
+	expect(checks).toBe(4);
+	session.close();
 });

@@ -182,6 +182,7 @@ const SERVER_ENTRY_POINTS = [
 	'src/islands/browser.ts',
 	'src/islands/index.ts',
 	'src/mobile/browser.ts',
+	'src/mobile/syncServer.ts',
 	'src/mobile/index.ts',
 	// Published as `@absolutejs/absolute/next`, `/next/router` and
 	// `/next/navigation`: what a converted Next.js app imports

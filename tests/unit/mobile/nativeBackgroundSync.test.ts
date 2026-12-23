@@ -54,7 +54,7 @@ test('idempotently provisions iOS background processing for Auth + Sync apps', a
 	).toBe(false);
 	const info = await readFile(join(app, 'Info.plist'), 'utf8');
 	const delegate = await readFile(join(app, 'AppDelegate.swift'), 'utf8');
-	expect(info).toContain('com.example.app.absolutejs.background-sync');
+	expect(info).toContain('com.example.app.absolutejs.managed-sync');
 	expect(info).toContain('<string>processing</string>');
 	expect(info).toContain('<string>audio</string>');
 	expect(info.match(/<key>UIBackgroundModes<\/key>/g)).toHaveLength(1);

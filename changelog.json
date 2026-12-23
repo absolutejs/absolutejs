@@ -5,6 +5,24 @@
 		{
 			"changes": [
 				{
+					"detail": "Regenerate Expo and Capacitor shells with Sync 4.7.1 after reviewing old queues. Configure the authenticated session endpoint and native route policy. Offline reads expire at the original deadline. Expo pages must replace raw socket and storage commands with named operations. See docs/mobile-sync-47.md.",
+					"kind": "changed",
+					"summary": "Require verified sessions for durable mobile Sync",
+					"symbols": [
+						"ABSOLUTE_EXPO_BRIDGE_METHODS",
+						"AbsoluteExpoBridgeEvent",
+						"parseAbsoluteExpoBridgeMessage",
+						"ABSOLUTE_EXPO_SYNC_CORE_VERSION",
+						"ABSOLUTE_EXPO_SYNC_VERSION"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.20.0-beta.607"
+		},
+		{
+			"changes": [
+				{
 					"detail": "When an installed browser shim shared a name with a built-in module such as events, the compiler could redirect native imports to an unavailable file. Runtime package collection and import rewriting now respect built-in module resolution.",
 					"kind": "fixed",
 					"summary": "Preserve built-in modules in standalone executables"

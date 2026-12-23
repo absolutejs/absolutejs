@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { dirname, extname, join, relative } from 'node:path';
 import type { NormalizedAbsoluteMobileConfig } from './config';
 import { inspectAbsoluteMobileBundle } from './mobileBundleInspection';
-import { projectUsesAbsoluteSync } from './nativeAuth';
+import { projectUsesAbsoluteAuth, projectUsesAbsoluteSync } from './nativeAuth';
 import { discoverAbsoluteSyncSchema } from './syncSchema';
 import {
 	absoluteDeviceNativeRequirements,
@@ -2141,6 +2141,37 @@ export const inspectAbsoluteMobileRelease = async (
 				: await inspectIosRelease(config, projectRoot))
 		);
 	const syncSchema = syncSchemaReleaseCheck(projectRoot);
+	if (syncSchema && projectUsesAbsoluteAuth(projectRoot)) {
+		const project =
+			config.engine === 'expo'
+				? config.nativeProjectDirectory
+				: projectRoot;
+		const manifest = join(project, 'package.json');
+		const adapter =
+			config.engine === 'expo'
+				? '@absolutejs/sync-expo'
+				: '@absolutejs/sync-capacitor';
+		const version = config.engine === 'expo' ? '0.1.0' : '0.10.0';
+		const dependencies = await readJsonObject(manifest)
+			.then(packageDeclarations)
+			.catch(() => new Map<string, string>());
+		checks.push(
+			dependencies.get('@absolutejs/sync') === '4.7.1' &&
+				dependencies.get(adapter) === version
+				? warn(
+						'sync.session',
+						'Verify the authenticated /__absolute/sync/session endpoint and offline cutover before enabling durable Sync.',
+						undefined,
+						'Test revocation and approved native routes with a new session.'
+					)
+				: fail(
+						'sync.session',
+						'Legacy mobile Sync requires reviewed offline migration.',
+						relative(projectRoot, manifest),
+						`Stop old workers, quarantine pending writes and regenerate with Sync 4.7.1 and ${adapter} ${version}.`
+					)
+		);
+	}
 	if (syncSchema) {
 		checks.push({
 			...syncSchema,

@@ -1,3 +1,5 @@
+// @ts-expect-error Bun embeds the checked TypeScript module as source for Metro.
+import sessionSource from './mobileSyncSession.ts' with { type: 'text' };
 import {
 	access,
 	mkdir,
@@ -254,9 +256,11 @@ const expoPackage = (
 			: {}),
 		react: '19.2.3',
 		'react-native': '0.86.3',
+		'react-native-reanimated': '4.5.1',
 		'react-native-safe-area-context': '~5.7.0',
 		'react-native-screens': '4.26.0',
 		'react-native-webview': '13.16.1',
+		'react-native-worklets': '0.10.1',
 		...packageDependencies(devices)
 	},
 	devDependencies: {
@@ -903,19 +907,12 @@ const syncRuntimeSource = (
 	).href;
 	const backgroundTask = `${config.appId}.absolutejs.sync`;
 
-	return `${EXPO_GENERATED_HEADER}import { runHeadlessSync } from '@absolutejs/sync/client/headless';
+	return `${EXPO_GENERATED_HEADER}import {createExpoManagedSyncBridge,createExpoSyncLocalStore,createExpoSyncProtection,defineExpoSyncBackgroundTask,expoSyncRandomId,installExpoSyncLifecycle,registerExpoSyncBackgroundTask} from '@absolutejs/sync-expo';
+import * as SecureStore from 'expo-secure-store';
+import {openMobileSession,leaseKey} from './MobileSyncSession';
+import {pagePolicy} from '../syncPolicy';
 import type { SyncLocalStoreSchemaBundle } from '@absolutejs/sync/client';
 import { installSyncClientRuntimeTransport } from '@absolutejs/sync/client/runtime';
-import {
-	createExpoSyncBridgeHost,
-	createExpoSyncLocalStore,
-	createExpoSyncProtection,
-	createExpoSyncSocketBridgeHost,
-	defineExpoSyncBackgroundTask,
-	expoSyncRandomId,
-	installExpoSyncLifecycle,
-	registerExpoSyncBackgroundTask
-} from '@absolutejs/sync-expo';
 import { reloadAppAsync } from 'expo';
 import { absoluteExpoAuth, startAbsoluteExpoAuth } from './AbsoluteAuth';
 
@@ -932,143 +929,55 @@ const store = createExpoSyncLocalStore({
 /** Redacted generated-store migration state for diagnostics and conformance. */
 export const getAbsoluteExpoSyncSchemaStatus = () => store.getSchemaStatus?.();
 
-const runBackgroundSync = async () => {
-	await startAbsoluteExpoAuth();
-	const principal = await absoluteExpoAuth.principal();
-	if (!principal) return;
-	await runHeadlessSync({
-		endpoint: BACKGROUND_ENDPOINT,
-		fetch: (url, init) => absoluteExpoAuth.fetch(url, init),
-		namespace: principal.namespace,
-		store
-	});
+const storage={
+ get:(key:string)=>SecureStore.getItemAsync(key),
+ set:(key:string,value:string)=>SecureStore.setItemAsync(key,value,{keychainAccessible:SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY}),
+ remove:(key:string)=>SecureStore.deleteItemAsync(key)
 };
-defineExpoSyncBackgroundTask(BACKGROUND_TASK, runBackgroundSync);
-
-let activeNamespace: string | undefined;
-let removeRuntimeTransport: (() => void) | undefined;
-let started = false;
-let startPromise: Promise<void> | undefined;
-const installRuntimeTransport = (principal: Awaited<ReturnType<typeof absoluteExpoAuth.principal>>) => {
-	activeNamespace = principal?.namespace;
-	removeRuntimeTransport?.();
-	removeRuntimeTransport = installSyncClientRuntimeTransport({
-		...(principal ? { durable: { createId: expoSyncRandomId, namespace: principal.namespace, store }, socketTicket: () => absoluteExpoAuth.socketTicket() } : {}),
-		registerClient: client => installExpoSyncLifecycle({ client })
-	});
+const controller=new AbortController();
+const open=async(foreground=false)=>{
+ await startAbsoluteExpoAuth();
+ const principal=await absoluteExpoAuth.principal();
+ if(!principal)throw Error('Sign in to use Sync');
+ return openMobileSession({foreground,principal:principal.namespace,storage,store,origin:PRODUCTION_ORIGIN,signal:controller.signal,createId: expoSyncRandomId,request:(url,init)=>absoluteExpoAuth.fetch(url,init)});
 };
-export const startAbsoluteExpoSync = () => {
-	startPromise ??= (async () => {
-		await startAbsoluteExpoAuth();
-		const principal = await absoluteExpoAuth.principal();
-		installRuntimeTransport(principal);
-		started = true;
-		void registerExpoSyncBackgroundTask(BACKGROUND_TASK, { minimumInterval: 15 }).catch(error => {
-			console.warn('AbsoluteJS could not register Expo background Sync.', error);
-		});
-	})();
-
-	return startPromise;
-};
-
-absoluteExpoAuth.onPrincipalChange(principal => {
-	if (!started || principal?.namespace === activeNamespace) return;
-	const previousNamespace = activeNamespace;
-	installRuntimeTransport(principal);
-	if (previousNamespace !== undefined) void reloadAppAsync('absolutejs-auth-principal-changed').catch(() => {
-		console.warn('AbsoluteJS could not reset the account runtime. Restart the app before continuing.');
-	});
-});
-
-export const createAbsoluteExpoSyncBridge = async (
-	emit: (event: 'sync.socket' | 'sync.wake', payload: Record<string, unknown>) => void
-) => {
-	await startAbsoluteExpoSync();
-	const bind = (namespace: string, generation: number) => {
-		const emitCurrent = (event: 'sync.socket' | 'sync.wake', payload: Record<string, unknown>) => {
-			if (!closed && generation === revision) emit(event, payload);
-		};
-		const transactions = createExpoSyncBridgeHost({ createId: expoSyncRandomId, namespace, store });
-		const sockets = createExpoSyncSocketBridgeHost({
-			allowedOrigin: PRODUCTION_ORIGIN,
-			emit: payload => emitCurrent('sync.socket', payload),
-			socketTicket: async audience => {
-				if (closed || generation !== revision) throw new Error('Expo Sync principal changed.');
-				const ticket = await absoluteExpoAuth.socketTicket(audience);
-				if (closed || generation !== revision) throw new Error('Expo Sync principal changed.');
-				return ticket;
-			}
-		});
-		const removeLifecycle = installExpoSyncLifecycle({
-			client: { reconnect: () => emitCurrent('sync.wake', {}) }
-		});
-		return {
-			close: async () => {
-				removeLifecycle();
-				await Promise.all([transactions.close(), sockets.close()]);
-			},
-			request: (method: string, params: Record<string, unknown>) =>
-				method.startsWith('sync.socket.') ? sockets.request(method, params) : transactions.request(method, params)
-		};
-	};
-	let closed = false;
-	let revoked = false;
-	let boundNamespace: string | undefined;
-	let revision = 0;
-	let bridge: ReturnType<typeof bind> | undefined;
-	let ready = Promise.resolve();
-	const replace = (principal: Awaited<ReturnType<typeof absoluteExpoAuth.principal>>) => {
-		if (closed) return;
-		// A mounted page may bind its first login, but must never inherit another
-		// account's authority. Account changes require the existing runtime reload.
-		if (boundNamespace !== undefined && principal?.namespace !== boundNamespace) revoked = true;
-		const generation = ++revision;
-		const previous = bridge;
-		bridge = undefined;
-		ready = ready.then(async () => {
-			await previous?.close();
-			if (!closed && !revoked && generation === revision && principal) {
-				boundNamespace = principal.namespace;
-				bridge = bind(principal.namespace, generation);
-			}
-		});
-		// Keep background transitions handled; requests still observe setup failures.
-		void ready.catch(() => undefined);
-	};
-	const stop = absoluteExpoAuth.onPrincipalChange(replace);
-	try {
-		const initialRevision = revision;
-		const principal = await absoluteExpoAuth.principal();
-		if (revision === initialRevision) replace(principal);
-		await ready;
-	} catch (error) {
-		stop();
-		closed = true;
-		await bridge?.close();
-		throw error;
-	}
-
-	return {
-		close: async () => {
-			if (closed) return;
-			closed = true;
-			++revision;
-			stop();
-			const previous = bridge;
-			bridge = undefined;
-			await Promise.all([ready, previous?.close()]);
-		},
-		request: async (method: string, params: Record<string, unknown>) => {
-			const generation = revision;
-			await ready;
-			if (closed || revoked || generation !== revision) throw new Error('Expo Sync principal changed.');
-			if (!bridge) throw new Error('Expo Sync requires an authenticated principal.');
-			const result = await bridge.request(method, params);
-			if (closed || revoked || generation !== revision) throw new Error('Expo Sync principal changed.');
-			return result;
-		}
-	};
-};
+defineExpoSyncBackgroundTask(BACKGROUND_TASK,async()=>({session:await open(),endpoint:BACKGROUND_ENDPOINT,fetch:(url,init)=>absoluteExpoAuth.fetch(url,init)}));
+let session:Awaited<ReturnType<typeof open>>|undefined;
+let startPromise:Promise<void>|undefined;
+let removeRuntimeTransport:(()=>void)|undefined;
+export const startAbsoluteExpoSync=()=>startPromise??=(async()=>{
+ await startAbsoluteExpoAuth();
+ const principal=await absoluteExpoAuth.principal();
+ absoluteExpoAuth.onPrincipalChange(next=>{
+ if(next?.namespace===principal?.namespace||controller.signal.aborted)return;
+ controller.abort();
+ removeRuntimeTransport?.();
+ void Promise.allSettled([session?.logout(),storage.remove(leaseKey)]).then(()=>reloadAppAsync('absolutejs-auth-principal-changed')).catch(()=>console.warn('Restart the app to reconnect Sync.'));
+ });
+ if(!principal)return;
+ try{
+ const active=await open(true);
+ if(!active.valid())return;
+ session=active;
+ removeRuntimeTransport=installSyncClientRuntimeTransport({
+ durable:{session:active,namespace:active.namespace,store:active.store,createId: expoSyncRandomId},
+ socketTicket:async()=>{await active.check('connect');return absoluteExpoAuth.socketTicket()},
+ registerClient:client=>installExpoSyncLifecycle({client})
+ });
+ void registerExpoSyncBackgroundTask(BACKGROUND_TASK).catch(()=>console.warn('AbsoluteJS could not register Expo background Sync.'));
+ }catch{console.warn('Durable Sync blocked. Check verified session policy and offline migration.')}
+})();
+export async function createAbsoluteExpoSyncBridge(emit:(event:'sync.update',payload:Record<string,unknown>)=>void){
+ await startAbsoluteExpoSync();
+ const document=new AbortController();
+ const active=session;
+ if(!active?.valid())return undefined;
+ const bridge=createExpoManagedSyncBridge({...pagePolicy(active),session:active,signal:document.signal,origin:PRODUCTION_ORIGIN,emit:event=>emit('sync.update',event)});
+ return {close:()=>document.abort(),request:async(method:string,params:Record<string,unknown>)=>{
+ if(method!=='sync.managed')throw Error('Sync method denied');
+ return bridge.request({mainFrame:true,origin:PRODUCTION_ORIGIN},params);
+ }};
+}
 `;
 };
 
@@ -1228,7 +1137,7 @@ const bridgeBootstrap = (path: string, safeAreaInsets: { bottom: number; left: n
 const bridgeFetch = async (params: Record<string, unknown>) => {
 	if (typeof params.method !== 'string' || !['DELETE', 'GET', 'PATCH', 'POST', 'PUT'].includes(params.method) || typeof params.url !== 'string' || typeof params.headers !== 'object' || params.headers === null || Array.isArray(params.headers) || params.body !== undefined && typeof params.body !== 'string') throw new Error('Expo bridge HTTP request is invalid.');
 	const url = new URL(params.url);
-	if (url.origin !== PRODUCTION_ORIGIN || url.username || url.password) throw new Error('Expo bridge HTTP request left productionOrigin.');
+	if (decodeURIComponent(url.pathname).startsWith('/__absolute/sync/') || url.origin !== PRODUCTION_ORIGIN || url.username || url.password) throw new Error('Expo bridge HTTP request left productionOrigin.');
 	const headers = new Headers();
 	for (const [name, value] of Object.entries(params.headers as Record<string, unknown>)) {
 		const normalized = name.toLowerCase();
@@ -1296,13 +1205,13 @@ export function AbsoluteWebHost({ path }: AbsoluteWebHostProps = {}) {
 		void ${sync ? 'startAbsoluteExpoSync' : 'startAbsoluteExpoAuth'}().then(async () => {
 			${
 				sync
-					? `const bridge = await createAbsoluteExpoSyncBridge((event, payload) => {
+					? `if (!DEV_ORIGIN) {const bridge = await createAbsoluteExpoSyncBridge((event, payload) => {
 				if (!active) return;
 				const source = JSON.stringify({ event, format: BRIDGE_FORMAT, kind: 'event', path: activeWebPath.current, payload });
 				webView.current?.injectJavaScript(\`globalThis.__absoluteExpoReceive(\${JSON.stringify(source)}); true;\`);
 			});
-			if (!active) { await bridge.close(); return; }
-			syncBridge.current = bridge;`
+			if (!active) { await bridge?.close(); return; }
+			syncBridge.current = bridge;}`
 					: ''
 			}
 			if (active) setRuntimeReady(true);
@@ -1438,9 +1347,9 @@ export function AbsoluteWebHost({ path }: AbsoluteWebHostProps = {}) {
 				}
 			} else if (message.method === 'auth.status') {
 				respond({ format: BRIDGE_FORMAT, id: message.id, kind: 'response', result: await authStatus() });
-			} else if (typeof message.method === 'string' && message.method.startsWith('sync.')) {
-				if (!syncBridge.current) throw new Error('Expo Sync bridge is unavailable.');
-				respond({ format: BRIDGE_FORMAT, id: message.id, kind: 'response', result: await syncBridge.current.request(message.method, message.params as Record<string, unknown>) });
+			} else if (message.method === 'sync.managed') {
+				if (DEV_ORIGIN || sourceUrl!==indexUri || !syncBridge.current) throw new Error('Expo Sync bridge is unavailable.');
+				const current=syncBridge.current; const result=await current.request(message.method,message.params as Record<string,unknown>); if(current===syncBridge.current)respond({format:BRIDGE_FORMAT,id:message.id,kind:'response',result});
 			} else {
 				throw new Error('Expo bridge method is not allowed.');
 			}
@@ -1478,7 +1387,7 @@ export function AbsoluteWebHost({ path }: AbsoluteWebHostProps = {}) {
 			activeWebPath.current = route.pathname + route.search + route.hash;
 		}}
 		onShouldStartLoadWithRequest={request => {
-			if (DEV_ORIGIN ? hasOrigin(request.url, DEV_ORIGIN) : request.url.startsWith(webSource.uri.slice(0, webSource.uri.lastIndexOf('/') + 1))) return true;
+			if (DEV_ORIGIN ? hasOrigin(request.url, DEV_ORIGIN) : request.url===webSource.uri) return true;
 			if (/^https?:/.test(request.url)) void Linking.openURL(request.url);
 			return false;
 		}}
@@ -1775,6 +1684,10 @@ const pruneManagedFiles = async (paths: string[]) => {
 			const source = await readFile(path, 'utf8');
 			if (
 				!source.startsWith(EXPO_GENERATED_HEADER) &&
+				!(
+					path.endsWith('.podspec') &&
+					source.startsWith(EXPO_GENERATED_HEADER.replace('//', '#'))
+				) &&
 				!path.endsWith('expo-module.config.json')
 			)
 				return false;
@@ -1978,6 +1891,22 @@ export const writeAbsoluteExpoProject = async (
 		);
 	}
 	if (syncSchema) {
+		files.set(
+			join(project, 'src', 'generated', 'MobileSyncSession.ts'),
+			EXPO_GENERATED_HEADER + sessionSource
+		);
+		const policy = join(project, 'src', 'syncPolicy.ts');
+		if (!(await exists(policy)))
+			files.set(
+				policy,
+				`// Host owned. Register only approved routes and project each result.
+import type { ExpoManagedBridgeOptions } from '@absolutejs/sync-expo';
+export const pagePolicy = (_session: ExpoManagedBridgeOptions['session']): Pick<ExpoManagedBridgeOptions,'authorize'|'routes'> => ({
+ authorize:async()=>false,
+ routes:new Map()
+});
+`
+			);
 		files.set(
 			join(project, 'src', 'generated', 'AbsoluteSync.ts'),
 			syncRuntimeSource(config, syncSchema)
