@@ -42,10 +42,10 @@ test('keeps built-ins native when the extracted runtime includes a same-name pac
 		const server = join(dir, 'server.js');
 		const native =
 			"require('events'); import('events'); import { once } from 'node:events';";
-		writeFileSync(server, native + " require('ordinary');");
+		writeFileSync(server, `${native} require('ordinary');`);
 		rewriteRuntimeModuleSpecifiers(dir);
 		expect(readFileSync(server, 'utf8')).toBe(
-			native + " require('./node_modules/ordinary/index.js');"
+			`${native} require('./node_modules/ordinary/index.js');`
 		);
 	} finally {
 		rmSync(dir, { force: true, recursive: true });
