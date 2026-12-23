@@ -546,7 +546,8 @@
 		"tailwindcss": "^4.1.0",
 		"typescript": "^5.9.3",
 		"vue": "^3.5.27",
-		"vue-router": "^4.5.1 || ^5.0.0"
+		"vue-router": "^4.5.1 || ^5.0.0",
+		"zone.js": "~0.16.0"
 	},
 	"peerDependenciesMeta": {
 		"@absolutejs/devices-expo": {
@@ -671,6 +672,9 @@
 		},
 		"vue-router": {
 			"optional": true
+		},
+		"zone.js": {
+			"optional": true
 		}
 	},
 	"publishConfig": {
@@ -783,7 +787,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.596",
+	"version": "0.20.0-beta.597",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"

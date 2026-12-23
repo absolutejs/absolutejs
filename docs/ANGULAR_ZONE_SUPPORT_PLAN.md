@@ -278,16 +278,16 @@ Covered by `tests/integration/angular/zoneRuntime.test.ts` (the API probes
 and `instanceof`) and the soft-navigation case in
 `tests/integration/server/angular-zone-browser.test.ts`.
 
-## Phase 4: docs and packaging
+## Phase 4 (done): docs and packaging
 
-- `absolute add angular`: add zone.js and the config key when asked for zone
-  mode (moved from Phase 2; the command mirrors the create-absolutejs
-  scaffold).
-
-- Add `zone.js` as an optional peer dependency in `package.json`
-  (`"peerDependencies": { "zone.js": "~0.16.0" }`,
-  `"peerDependenciesMeta": { "zone.js": { "optional": true } }`). Not changed
-  in Phase 1 (shared file); zone.js is already in `scripts/build.ts`'s external
-  list.
-- User docs: when to choose zone mode, the async downleveling, `HttpClient`
-  vs raw `fetch`, islands behaviour.
+- [x] `zone.js` is an optional peer dependency (`~0.16.0`); it was already
+  external in `scripts/build.ts`.
+- [x] `absolute add angular --zone` installs zone.js (pinned 0.16.2, kept out
+  of the create-absolutejs version table, which has no zone option) and sets
+  `angular.changeDetection: 'zone'` inside any existing `angular` object.
+  Run on a project that already has Angular, it switches that project's
+  mode. The config editor gained a `parent` key for the nested write.
+- [x] User docs: `docs/ANGULAR_ZONE_MODE.md` (when to choose it, the `async`
+  downleveling, `HttpClient` against raw `fetch`, islands, `Bun.plugin`).
+- Still open from the risks: standalone executables do not embed zone.js
+  (risk 7).

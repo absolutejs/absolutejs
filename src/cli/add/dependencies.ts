@@ -38,6 +38,11 @@ export const SCAFFOLD_VERSIONS = {
 	'vue-tsc': '3.3.14'
 } as const;
 
+/* `absolute add angular --zone` (Angular's zone.js change detection).
+ * Not in SCAFFOLD_VERSIONS: create-absolutejs has no zone option, and the
+ * framework declares zone.js as an optional peer (~0.16.0). */
+export const ZONE_JS_SPEC = 'zone.js@0.16.2';
+
 type ScaffoldPackage = keyof typeof SCAFFOLD_VERSIONS;
 
 type FrameworkPackages = {

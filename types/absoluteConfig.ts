@@ -14,6 +14,9 @@ export type AbsoluteConfigState = {
 
 export type AbsoluteConfigEditRequest = {
 	name: string;
+	/** Set `name` inside this top-level object key (`angular`), creating
+	 *  it when absent and keeping its other entries. */
+	parent?: string;
 	remove?: boolean;
 	value?: unknown;
 };

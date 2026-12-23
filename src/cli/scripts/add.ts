@@ -4,7 +4,11 @@ import { configuredFrameworks, resolveProject } from '../generate/context';
 import { generatePage } from '../generate/generatePage';
 import { isFrameworkKey } from '../generate/frameworkKey';
 import { frameworks } from '../generate/frameworks';
-import { installFrameworkDependencies } from '../add/dependencies';
+import {
+	installFrameworkDependencies,
+	installPackages,
+	ZONE_JS_SPEC
+} from '../add/dependencies';
 import { addIntegration } from '../integrations/addPlugin';
 import { isIntegrationId } from '../integrations/catalog';
 import { scaffoldAuthFeature } from '../config/auth/scaffoldAuthFeature';
@@ -70,9 +74,39 @@ const addAuthFeatureCli = (id: string, install: boolean) => {
 	);
 };
 
+/* `--zone`: zone.js and `angular: { changeDetection: 'zone' }`. Run on a
+ * project that already has Angular, it switches that project's mode. */
+const enableAngularZone = (configPath: string, install: boolean) => {
+	const edit = applyAbsoluteConfigEdit(configPath, {
+		name: 'changeDetection',
+		parent: 'angular',
+		value: 'zone'
+	});
+	if (!edit.ok) {
+		fail(`Could not update absolute.config.ts: ${edit.message}`);
+
+		return undefined;
+	}
+	if (!install) return `Skipped installing ${ZONE_JS_SPEC} (--no-install).`;
+	write(`${colors.dim}Installing ${ZONE_JS_SPEC}…${colors.reset}`);
+
+	return installPackages(process.cwd(), [ZONE_JS_SPEC])
+		? `Installed ${ZONE_JS_SPEC}.`
+		: `Installing ${ZONE_JS_SPEC} failed — run \`bun add ${ZONE_JS_SPEC}\` manually.`;
+};
+
+const ZONE_NOTE =
+	'Angular pages and islands use zone.js change detection (angular.changeDetection).';
+
 export const runAdd = async (args: string[]) => {
 	const [framework] = args.filter((arg) => !arg.startsWith('--'));
 	const noInstall = args.includes('--no-install');
+	const zone = args.includes('--zone');
+	if (zone && framework !== 'angular') {
+		fail('--zone applies to Angular only: absolute add angular --zone');
+
+		return;
+	}
 
 	if (framework?.startsWith('auth:')) {
 		addAuthFeatureCli(framework.slice('auth:'.length), !noInstall);
@@ -88,7 +122,7 @@ export const runAdd = async (args: string[]) => {
 
 	if (!framework || !isFrameworkKey(framework)) {
 		fail(
-			'Usage: absolute add <react|svelte|vue|angular|html|htmx | openapi|telemetry|cors|jwt|cron> [--no-install]'
+			'Usage: absolute add <react|svelte|vue|angular|html|htmx | openapi|telemetry|cors|jwt|cron> [--no-install] [--zone (Angular)]'
 		);
 
 		return;
@@ -105,6 +139,15 @@ export const runAdd = async (args: string[]) => {
 	}
 	if (!project.configPath) {
 		fail('No absolute.config.ts found in this project.');
+
+		return;
+	}
+	if (project.frameworkDirs[framework] && zone) {
+		const zoneNote = enableAngularZone(project.configPath, !noInstall);
+		if (zoneNote === undefined) return;
+		write(`${colors.green}✓${colors.reset} ${ZONE_NOTE}\n`);
+		write(`  ${zoneNote}`);
+		printList('Updated', [project.configPath], cwd);
 
 		return;
 	}
@@ -143,6 +186,11 @@ export const runAdd = async (args: string[]) => {
 		return;
 	}
 
+	const zoneNote = zone
+		? enableAngularZone(project.configPath, !noInstall)
+		: undefined;
+	if (zone && zoneNote === undefined) return;
+
 	// Re-importing the just-edited config would hit Bun's module cache (stale),
 	// so inject the new directory into the resolved project directly.
 	const updated: Awaited<ReturnType<typeof resolveProject>> = {
@@ -160,6 +208,7 @@ export const runAdd = async (args: string[]) => {
 		`${colors.green}✓${colors.reset} Added ${frameworks[framework].label} to your project\n`
 	);
 	write(`  ${depNote}`);
+	if (zoneNote) write(`  ${zoneNote} ${ZONE_NOTE}`);
 	printList('Created', [...created, ...outcome.created], cwd);
 	printList('Updated', [project.configPath, ...outcome.updated], cwd);
 	if (outcome.manual) {

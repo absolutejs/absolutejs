@@ -38,7 +38,7 @@ import type { AngularChangeDetection } from '../../types/build';
 
 const ZONE_NODE_SPECIFIER = 'zone.js/node';
 const MISSING_ZONE_MESSAGE =
-	'angular.changeDetection is "zone" but zone.js could not be loaded. Install it in your app (bun add zone.js).';
+	'angular.changeDetection is "zone" but zone.js could not be loaded. Install it in your app: absolute add angular --zone, or bun add zone.js@~0.16.0.';
 
 export const isAngularZoneMode = () =>
 	globalThis.__absoluteAngularChangeDetection === 'zone';

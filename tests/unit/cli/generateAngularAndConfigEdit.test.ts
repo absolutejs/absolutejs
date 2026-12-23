@@ -65,6 +65,69 @@ describe('config editing on a scaffolded config', () => {
 		).toBe(true);
 	});
 
+	/* `absolute add angular --zone`: `changeDetection` goes inside
+	 * `angular`, which may not exist yet or may hold other settings. */
+	const editInAngular = async (config: string) => {
+		const dir = await mkdtemp(join(tmpdir(), 'absolute-add-zone-'));
+		directories.push(dir);
+		const configPath = join(dir, 'absolute.config.ts');
+		await writeFile(configPath, config);
+		const edit = applyAbsoluteConfigEdit(configPath, {
+			name: 'changeDetection',
+			parent: 'angular',
+			value: 'zone'
+		});
+
+		return { edit, text: await readFile(configPath, 'utf8') };
+	};
+
+	test('creates the parent object when it is missing', async () => {
+		const { edit, text } = await editInAngular(SCAFFOLD_CONFIG);
+
+		expect(edit.ok).toBe(true);
+		expect(text).toContain(
+			"publicDirectory: 'public',\n\tangular: {\n\t\tchangeDetection: 'zone'\n\t}"
+		);
+	});
+
+	test('keeps the other settings of an existing parent object', async () => {
+		const { edit, text } = await editInAngular(
+			SCAFFOLD_CONFIG.replace(
+				"publicDirectory: 'public'",
+				"publicDirectory: 'public',\n\tangular: {\n\t\trouter: { preloading: 'all' }\n\t}"
+			)
+		);
+
+		expect(edit.ok).toBe(true);
+		expect(text).toContain(
+			"angular: {\n\t\trouter: { preloading: 'all' },\n\t\tchangeDetection: 'zone'\n\t}"
+		);
+	});
+
+	test('replaces the value when the key is already set', async () => {
+		const { text } = await editInAngular(
+			SCAFFOLD_CONFIG.replace(
+				"publicDirectory: 'public'",
+				"publicDirectory: 'public',\n\tangular: { changeDetection: 'zoneless' }"
+			)
+		);
+
+		expect(text).toContain("angular: { changeDetection: 'zone' }");
+	});
+
+	test('refuses a parent that is not an object literal', async () => {
+		const { edit, text } = await editInAngular(
+			SCAFFOLD_CONFIG.replace(
+				"publicDirectory: 'public'",
+				"publicDirectory: 'public',\n\tangular: angularSettings"
+			)
+		);
+
+		expect(edit.ok).toBe(false);
+		expect(text).toContain('angular: angularSettings');
+		expect(text).not.toContain('changeDetection');
+	});
+
 	test('finds defineAuthSettings after an import', () => {
 		const object = findAuthSettingsObject(
 			parse(`import { defineAuthSettings } from '@absolutejs/auth'

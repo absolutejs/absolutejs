@@ -765,8 +765,10 @@ export type BaseBuildConfig = {
 		compiler?: ReactCompilerConfig;
 	};
 	angular?: {
-		/** `'zone'` opts every Angular page into zone.js change detection
-		 *  (zone.js must be installed in the app). Defaults to `'zoneless'`. */
+		/** `'zone'` opts every Angular page and island into zone.js change
+		 *  detection (zone.js ~0.16 must be installed in the app;
+		 *  `absolute add angular --zone` does both). Defaults to
+		 *  `'zoneless'`. See docs/ANGULAR_ZONE_MODE.md. */
 		changeDetection?: AngularChangeDetection;
 		/** How the router the build wires up for a page that exports
 		 *  `routes` behaves. */
