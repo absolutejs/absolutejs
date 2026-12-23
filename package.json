@@ -320,6 +320,10 @@
 			"types": "./dist/src/serverOnly.d.ts",
 			"import": "./dist/serverOnly.js"
 		},
+		"./shutdown": {
+			"types": "./dist/src/shutdown.d.ts",
+			"import": "./dist/shutdown.js"
+		},
 		"./asset-module-shim": {
 			"types": "./dist/types/asset-module-shim.d.ts"
 		},
@@ -787,7 +791,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.602",
+	"version": "0.20.0-beta.603",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"

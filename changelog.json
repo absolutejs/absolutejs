@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "`gracefulShutdown` is also published on its own subpath, `@absolutejs/absolute/shutdown`. Importing it from the package root loads the whole framework (about 170 ms and 40 MB at startup) just to drain a plain Elysia server, such as a sidecar or an internal API, on SIGTERM. The subpath brings only the drain itself. The root export stays for apps that already import the framework.",
+					"kind": "added",
+					"summary": "gracefulShutdown on its own subpath, @absolutejs/absolute/shutdown, without loading the framework"
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.20.0-beta.603"
+		},
+		{
+			"changes": [
+				{
 					"detail": "The drain `prepare()` installs for framework apps (finish in-flight requests on SIGTERM/SIGINT, flip readiness first, hard deadlines, conventional exit codes) was only reachable through `prepare()`. A plain Elysia server, such as a sidecar or an internal API started with `.listen()`, had no supported way to use it. Run as PID 1 in a container without a signal handler, such a server ignores SIGTERM and is killed only when the orchestrator's grace period runs out, dropping every request it holds. It is now exported as `gracefulShutdown`: `new Elysia().use(gracefulShutdown({ drainTimeoutMs: 30_000 })).listen(port)`. It takes the same options as the `shutdown` config, or `false` to mount nothing.",
 					"kind": "added",
 					"summary": "gracefulShutdown drains any Elysia server on SIGTERM, not only framework apps",
