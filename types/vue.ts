@@ -81,11 +81,19 @@ export type VuePropsOf<C> = C extends new () => { $props: infer Props }
 		: Record<string, never>;
 
 export type VueVNode = {
+	suspense?: { activeBranch?: VueVNode };
 	children?: VueVNode[];
 	component?: VueComponentInstance;
 };
 
 export type VueComponentInstance = {
+	uid: number;
+	vnode: { key?: unknown };
+	type: {
+		__hmrId?: string;
+		__absoluteUi?: Record<string, string | boolean | number>;
+		name?: string;
+	};
 	setupState?: Record<string, unknown>;
 	subTree?: VueVNode;
 };

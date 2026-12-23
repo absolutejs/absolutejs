@@ -1,109 +1,10 @@
+import { showErrorOverlay } from '../errorOverlay';
+import { beginVueUpdate } from '../vueState';
 /* Vue HMR update handler */
 
-import type { VueComponentInstance, VueVNode } from '../../../../types/vue';
-import { saveDOMState, restoreDOMState } from '../domState';
 import { detectCurrentFramework, findIndexPath } from '../frameworkDetect';
 import { sendAbsoluteHmrTiming } from '../hmrTiming';
 import { swapCSSStylesheet } from '../cssUtils';
-
-/* Collect reactive value from a setup state entry into the target record */
-const collectSetupValue = (
-	target: Record<string, unknown>,
-	key: string,
-	value: unknown
-) => {
-	if (value && typeof value === 'object' && 'value' in value) {
-		target[key] = value.value;
-
-		return;
-	}
-
-	if (typeof value !== 'function') {
-		target[key] = value;
-	}
-};
-
-/* Copy all setup state entries from a record into the target */
-const collectSetupState = (
-	target: Record<string, unknown>,
-	setupState: Record<string, unknown>
-) => {
-	const keys = Object.keys(setupState);
-	for (let idx = 0; idx < keys.length; idx++) {
-		const key = keys[idx];
-		if (key === undefined) continue;
-		collectSetupValue(target, key, setupState[key]);
-	}
-};
-
-/* Walk a VNode tree and collect setup state from all child components */
-const walkVNode = (
-	vnode: VueVNode | undefined,
-	state: Record<string, unknown>
-) => {
-	if (!vnode) return;
-
-	if (vnode.component && vnode.component.setupState) {
-		collectSetupState(state, vnode.component.setupState);
-	}
-
-	if (vnode.children && Array.isArray(vnode.children)) {
-		vnode.children.forEach((child) => {
-			walkVNode(child, state);
-		});
-	}
-
-	if (vnode.component && vnode.component.subTree) {
-		walkVNode(vnode.component.subTree, state);
-	}
-};
-
-/* Extract state from child Vue component instances recursively */
-const extractChildComponentState = (
-	instance: VueComponentInstance,
-	state: Record<string, unknown>
-) => {
-	if (!instance || !instance.subTree) return;
-
-	walkVNode(instance.subTree, state);
-};
-
-/* Extract Vue reactive state from app instance */
-const extractVueAppState = (vuePreservedState: Record<string, unknown>) => {
-	if (!window.__VUE_APP__ || !window.__VUE_APP__._instance) return;
-
-	const instance = window.__VUE_APP__._instance;
-
-	if (instance.setupState) {
-		collectSetupState(vuePreservedState, instance.setupState);
-	}
-
-	extractChildComponentState(instance, vuePreservedState);
-};
-
-/* DOM fallback: extract count from button text when app instance is unavailable */
-const extractCountFromDOM = (vuePreservedState: Record<string, unknown>) => {
-	if (Object.keys(vuePreservedState).length > 0) return;
-
-	const countButton = document.querySelector('button');
-	if (!countButton || !countButton.textContent) return;
-
-	const countMatch = countButton.textContent.match(/count is (\d+)/i);
-	if (!countMatch) return;
-
-	vuePreservedState.initialCount = parseInt(countMatch[1] ?? '0', 10);
-};
-
-/* Handle completion of Vue module reimport */
-const handleVueImportSuccess = (
-	vueRoot: HTMLElement | null,
-	vueDomState: ReturnType<typeof saveDOMState> | null
-) => {
-	if (vueRoot && vueDomState) {
-		restoreDOMState(vueRoot, vueDomState);
-	}
-	sessionStorage.removeItem('__HMR_ACTIVE__');
-};
 
 /* Force-reload a Vue component via HMR runtime when setup() must re-run */
 const forceReloadVueComponent = (mod: Record<string, unknown>) => {
@@ -261,37 +162,6 @@ export const handleVueUpdate = (message: {
 
 	sessionStorage.setItem('__HMR_ACTIVE__', 'true');
 
-	const vueRoot = document.getElementById('root');
-	const vueDomState = vueRoot ? saveDOMState(vueRoot) : null;
-
-	/* Extract Vue reactive state from app instance (not DOM) */
-	const vuePreservedState: Record<string, unknown> = {};
-
-	extractVueAppState(vuePreservedState);
-
-	/* DOM fallback if app instance not available */
-	extractCountFromDOM(vuePreservedState);
-
-	/* Map count -> initialCount for prop-based state (used by CountButton) */
-	if (
-		vuePreservedState.count !== undefined &&
-		vuePreservedState.initialCount === undefined
-	) {
-		vuePreservedState.initialCount = vuePreservedState.count;
-	}
-
-	/* Backup to sessionStorage for resilience */
-	try {
-		sessionStorage.setItem(
-			'__VUE_HMR_STATE__',
-			JSON.stringify(vuePreservedState)
-		);
-	} catch {
-		/* ignore */
-	}
-
-	window.__HMR_PRESERVED_STATE__ = vuePreservedState;
-
 	// O(1) Vue HMR: import the changed module directly.
 	// __VUE_HMR_RUNTIME__.reload() inside the module hot-swaps the
 	// component in place — same pattern as React Fast Refresh.
@@ -300,6 +170,17 @@ export const handleVueUpdate = (message: {
 		const clientStart = performance.now();
 		const modulePath = `${pageModuleUrl}?t=${Date.now()}`;
 
+		// Snapshot immediately before reload, so edits made while the module downloads survive.
+		let finish: ReturnType<typeof beginVueUpdate> | undefined;
+		const onReload = (event: Event) => {
+			if (
+				event instanceof CustomEvent &&
+				typeof event.detail === 'string' &&
+				pageModuleUrl.endsWith(`/${event.detail}.vue`)
+			)
+				finish ??= beginVueUpdate(pageModuleUrl);
+		};
+		window.addEventListener('absolute:vue-reload', onReload);
 		let failed = false;
 		const onVueError = (event: Event) => {
 			if (!(event instanceof CustomEvent)) return;
@@ -315,12 +196,14 @@ export const handleVueUpdate = (message: {
 				// force reload via __VUE_HMR_RUNTIME__ so setup() re-runs.
 				// Vue's rerender only swaps the template, not the setup closure.
 				if (message.data.forceReload) {
+					finish ??= beginVueUpdate(pageModuleUrl);
 					forceReloadVueComponent(mod);
 				}
 				sessionStorage.removeItem('__HMR_ACTIVE__');
 
 				// Let Vue flush the remount before publishing an applied timing.
 				await Promise.resolve();
+				await finish?.(failed);
 				if (failed) {
 					sendAbsoluteHmrTiming({
 						clientStart,
@@ -359,26 +242,35 @@ export const handleVueUpdate = (message: {
 
 				return undefined;
 			})
-			.finally(() =>
-				window.removeEventListener('absolute:vue-error', onVueError)
-			)
+			.finally(() => {
+				window.removeEventListener('absolute:vue-reload', onReload);
+				window.removeEventListener('absolute:vue-error', onVueError);
+			})
 			.catch((err: unknown) => {
-				console.warn('[HMR] Vue HMR failed, reloading:', err);
+				if (!document.getElementById('absolutejs-error-overlay'))
+					showErrorOverlay({
+						file: message.data.sourceFile,
+						framework: 'vue',
+						kind: 'compilation',
+						message:
+							err instanceof Error ? err.message : String(err)
+					});
 				sessionStorage.removeItem('__HMR_ACTIVE__');
 				sendAbsoluteHmrTiming({
 					clientStart,
 					kind: 'component',
-					outcome: 'reloaded',
+					outcome: 'failed',
 					serverMs: message.data.serverDuration,
 					source: message.data.sourceFile,
 					updateId: message.timestamp
 				});
-				window.location.reload();
 			});
 
 		return;
 	}
 
+	const vueRoot = document.getElementById('root');
+	const finishBundle = beginVueUpdate('bundle');
 	/* CSS pre-update: swap stylesheet BEFORE unmounting to prevent FOUC */
 	if (message.data.cssUrl) {
 		const cssBaseName = message.data.cssBaseName || '';
@@ -414,8 +306,10 @@ export const handleVueUpdate = (message: {
 
 	const modulePath = `${indexPath}?t=${Date.now()}`;
 	import(modulePath)
-		.then(() => {
-			handleVueImportSuccess(vueRoot, vueDomState);
+		.then(async () => {
+			await window.__ABSOLUTE_PAGE_READY__;
+			await finishBundle(false);
+			sessionStorage.removeItem('__HMR_ACTIVE__');
 
 			return undefined;
 		})

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { relative } from 'node:path';
 import {
 	detectFramework,
 	getWatchPaths,
@@ -216,7 +217,9 @@ describe('getWatchPaths', () => {
 			reactDirectory: 'example/react',
 			svelteDirectory: 'example/svelte'
 		});
-		const joined = paths.join(' ');
+		const joined = paths
+			.map((path) => relative(process.cwd(), path))
+			.join(' ');
 		expect(joined).toContain('react');
 		expect(joined).toContain('svelte');
 	});
@@ -228,7 +231,9 @@ describe('getWatchPaths', () => {
 
 	test('skips unconfigured frameworks', () => {
 		const paths = getWatchPaths({ reactDirectory: 'example/react' });
-		const joined = paths.join(' ');
+		const joined = paths
+			.map((path) => relative(process.cwd(), path))
+			.join(' ');
 		expect(joined).not.toContain('svelte');
 		expect(joined).not.toContain('vue');
 		expect(joined).not.toContain('angular');

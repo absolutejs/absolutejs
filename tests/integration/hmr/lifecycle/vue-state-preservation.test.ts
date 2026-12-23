@@ -65,9 +65,9 @@ const startAll = async () => {
  * instance. `ref()` values, `reactive()` proxies, and component
  * setup-scope variables all survive a template-only edit.
  *
- * Script edits force a full reload (state lost — that's intentional;
- * the new setup() body has to run against a fresh closure). We test
- * the template-edit case here. */
+ * Script edits create a fresh setup closure. The routed fixture in
+ * vue-new-component-css.test.ts covers restoration of compatible UI refs
+ * across those remounts. */
 describe('Vue state preservation across template edits', () => {
 	test(
 		'count survives a template-only edit (Vue HMR rerender preserves setup state)',
