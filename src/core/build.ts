@@ -86,7 +86,12 @@ import {
 	islandFrameworkDirectoryMessage
 } from '../build/islandFrameworkDirectories';
 import { copyClientRuntimeChunks } from '../build/islandRuntimeChunks';
-import { setNavigationAutoEnable } from '../build/navigationAutoEnable';
+import {
+	injectNavigationScriptHtml,
+	materializeNavigationScript,
+	navigationAutoEnabled,
+	setNavigationAutoEnable
+} from '../build/navigationAutoEnable';
 import {
 	createClientProcessEnvPlugin,
 	createServerOnlyPlugin,
@@ -1733,6 +1738,14 @@ const buildUnlocked = async ({
 					})
 				)
 			: undefined;
+	// `navigation: true` on an app with static pages: the layer bundled on
+	// its own for their script tag (build/navigationAutoEnable.ts).
+	// Incremental builds reuse the full build's copy, as vitals does.
+	if (navigationAutoEnabled() && (htmlDir || htmxDir) && !isIncremental) {
+		await tracePhase('navigation/materialize', () =>
+			materializeNavigationScript({ buildPath, generatedRoot, isDev })
+		);
+	}
 	// Prepended to every framework client bundle: the PWA bootstrap and the
 	// web vitals reporter, each loaded with a dynamic import.
 	const clientBanner =
@@ -4288,6 +4301,10 @@ const buildUnlocked = async ({
 			if (vitalsArtifacts) {
 				const source = readFileSync(pageFile, 'utf8');
 				writeFileSync(pageFile, injectVitalsReporterHtml(source));
+			}
+			if (navigationAutoEnabled()) {
+				const source = readFileSync(pageFile, 'utf8');
+				writeFileSync(pageFile, injectNavigationScriptHtml(source));
 			}
 			const sourceFile = join(sourceDir, relative(outputDir, pageFile));
 			/* A route is keyed by its flat page name, so `routes/about.html`

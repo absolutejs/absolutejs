@@ -19,15 +19,31 @@
  * overwrites it rather than inheriting it. Same shape as
  * `setSvelteVendorPaths` and `setCurrentIslandManifest`.
  *
- * Not covered: a STATIC HTML or HTMX page that is the entry point. It has
- * no hydration index to inject into, so it still loads the client module
- * and calls `enableNavigation()` itself. One swapped in by another page
- * needs nothing — the layer marks it as having no framework app to tear
- * down (client/navigation.ts). */
+ * A STATIC HTML or HTMX page has no hydration index to inject into, so
+ * the build bundles the layer on its own to `NAVIGATION_SCRIPT_PATH` and
+ * every static page gets a module script tag for it — the way the web
+ * vitals reporter reaches those pages (build/vitals.ts). Before that, a
+ * static page a visitor opened first had no supported way to load the
+ * layer in a production app: `@absolutejs/absolute/client/navigation` is
+ * a bare specifier a browser cannot resolve, and the build serves no copy
+ * of it. A second copy of the layer is harmless — `enableNavigation()`
+ * returns at once when one is installed (a `Symbol.for` key), whichever
+ * bundle it came from — and the layer skips the tag when it swaps a static
+ * page in (client/navigationScriptMarker.ts). */
 
+import { existsSync } from 'node:fs';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { NAVIGATION_SCRIPT_MARKER } from '../client/navigationScriptMarker';
 import type { BuildConfig } from '../../types/build';
 
 type NavigationSetting = BuildConfig['navigation'];
+
+/** Where the build writes the static pages' copy of the layer, under the
+ *  build directory, and the URL it is served at. Fixed rather than hashed,
+ *  like the vitals reporter, so an incremental build that re-copies a page
+ *  can tag it without the full build's output in hand. */
+export const NAVIGATION_SCRIPT_PATH = '/__absolute/navigation.js';
 
 let setting: NavigationSetting = false;
 
@@ -44,6 +60,16 @@ import { enableNavigation as __absoluteEnableNavigation__ } from '@absolutejs/ab
 if (typeof window !== 'undefined') __absoluteEnableNavigation__(${optionsSource()});
 `;
 
+/** Adds the layer's script to a static HTML/HTMX page, once. */
+export const injectNavigationScriptHtml = (html: string) => {
+	const script = `<script type="module" src="${NAVIGATION_SCRIPT_PATH}" ${NAVIGATION_SCRIPT_MARKER}></script>`;
+	if (html.includes(script)) return html;
+	const closingHead = html.toLowerCase().indexOf('</head>');
+
+	return closingHead >= 0
+		? `${html.slice(0, closingHead)}${script}${html.slice(closingHead)}`
+		: `${script}${html}`;
+};
 export const navigationAutoEnabled = () =>
 	setting === true || typeof setting === 'object';
 /** Called by `build()` from `config.navigation`. */
@@ -52,3 +78,60 @@ export const setNavigationAutoEnable = (value: NavigationSetting) => {
 };
 export const withNavigationAutoEnable = (source: string) =>
 	navigationAutoEnabled() ? `${source}\n${autoEnableSource()}` : source;
+
+/* The layer's source, by path rather than by package name: a project's
+ * build resolves `@absolutejs/absolute` from wherever it is installed, but
+ * this module knows where it is itself. From `src/build` it is
+ * `src/client/navigation.ts`; from the published package it is
+ * `dist/client/navigation.js`, reached from a module at `dist/` or in
+ * `dist/cli/`. */
+const navigationModulePath = () =>
+	[
+		resolve(import.meta.dir, '../client/navigation.ts'),
+		resolve(import.meta.dir, '../client/navigation.js'),
+		resolve(import.meta.dir, './client/navigation.js')
+	].find((candidate) => existsSync(candidate)) ??
+	Bun.resolveSync('@absolutejs/absolute/client/navigation', import.meta.dir);
+
+/** Bundles the layer for static pages to `NAVIGATION_SCRIPT_PATH`, calling
+ *  `enableNavigation()` with the config's options. */
+export const materializeNavigationScript = async ({
+	buildPath,
+	generatedRoot,
+	isDev
+}: {
+	buildPath: string;
+	generatedRoot: string;
+	isDev: boolean;
+}) => {
+	const entry = join(generatedRoot, 'navigation', 'navigation.ts');
+	await mkdir(join(generatedRoot, 'navigation'), { recursive: true });
+	await writeFile(
+		entry,
+		`import { enableNavigation } from ${JSON.stringify(navigationModulePath().replace(/\\/gu, '/'))};
+enableNavigation(${optionsSource()});
+`
+	);
+	const outdir = join(buildPath, '__absolute');
+	const outfile = join(buildPath, NAVIGATION_SCRIPT_PATH);
+	await rm(outfile, { force: true });
+	const result = await Bun.build({
+		define: {
+			'process.env.NODE_ENV': JSON.stringify(
+				isDev ? 'development' : 'production'
+			)
+		},
+		entrypoints: [entry],
+		format: 'esm',
+		minify: true,
+		naming: { entry: 'navigation.js' },
+		outdir,
+		target: 'browser'
+	});
+	if (!result.success) {
+		throw new AggregateError(
+			result.logs,
+			'Failed to build the AbsoluteJS navigation script for static pages.'
+		);
+	}
+};

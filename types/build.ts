@@ -810,11 +810,10 @@ export type BaseBuildConfig = {
 	 *  on one page silently turns every link out of that page into a full
 	 *  document load.
 	 *
-	 *  A static HTML or HTMX page that is the ENTRY point is not covered:
-	 *  it has no hydration index to inject into, so it still imports
-	 *  `@absolutejs/absolute/client/navigation` and calls
-	 *  `enableNavigation()` itself. One swapped in by another page needs
-	 *  nothing.
+	 *  A static HTML or HTMX page has no hydration index, so it gets a
+	 *  module script for `/__absolute/navigation.js`, the layer bundled on
+	 *  its own (about 10 KB gzipped). A visitor who opens a static page
+	 *  first can then soft-navigate out of it too.
 	 *
 	 *  An object turns the layer on with options: `{ inPlace: false }`
 	 *  has a navigation that changes only the query string replace the
