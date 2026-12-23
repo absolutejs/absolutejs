@@ -10,6 +10,14 @@ import {
 	withBuildMeasurement
 } from '../../build/buildPerformance';
 import { env } from 'bun';
+import {
+	COMPILE_TARGET_EXAMPLES,
+	type CompileTarget,
+	compileOutfileFor,
+	crossCompileNativeWarning,
+	isCrossCompile,
+	parseCompileTarget
+} from '../compileTarget';
 import { withStaticLocales } from '../../utils/staticLocales';
 import { prepareCompiledClientGraph } from '../../build/compiledClientGraph';
 import { createExternalAssetPlugin } from '../../build/externalAssetPlugin';
@@ -1591,7 +1599,8 @@ export const compile = async (
 	serverEntry: string,
 	outdir?: string,
 	outfile?: string,
-	configPath?: string
+	configPath?: string,
+	target?: string
 ) => {
 	const resolvedOutdir = resolve(outdir ?? 'dist');
 
@@ -1604,7 +1613,8 @@ export const compile = async (
 					serverEntry,
 					resolvedOutdir,
 					outfile,
-					configPath
+					configPath,
+					target
 				)
 		)
 	);
@@ -1627,11 +1637,52 @@ const releaseCompileMemory = (
 	});
 };
 
+/* The target from `--target`, else `compile.target`. A value naming no
+ * platform stops the command before the build rather than after it. */
+const resolveCompileTarget = (
+	given: string | undefined,
+	configured: string | undefined
+) => {
+	const value = given ?? configured;
+	if (value === undefined) return undefined;
+	const target = parseCompileTarget(value);
+	if (!target) {
+		console.error(
+			cliTag(
+				'\x1b[31m',
+				`Unknown compile target "${value}". Use one of: ${COMPILE_TARGET_EXAMPLES}, optionally with -baseline or -modern (then -musl on Linux), with or without Bun's bun- prefix.`
+			)
+		);
+		process.exit(1);
+	}
+
+	return target;
+};
+
+/* Before a cross-compile: the native addons the executable would embed
+ * built for this machine (compileTarget.ts). */
+const warnAboutHostNativeAddons = (
+	target: CompileTarget,
+	resolvedOutdir: string,
+	buildConfig: BuildConfig
+) => {
+	const embedded = collectFiles(resolvedOutdir)
+		.filter((file) => file.endsWith('.node'))
+		.map((file) => relative(resolvedOutdir, file))
+		.sort();
+	const declared = resolveCompileNativeAssets(buildConfig).map(
+		(asset) => asset.import
+	);
+	for (const line of crossCompileNativeWarning(target, embedded, declared))
+		console.warn(cliTag('\x1b[33m', line));
+};
+
 const compileUnlocked = async (
 	serverEntry: string,
 	resolvedOutdir: string,
 	outfile?: string,
-	configPath?: string
+	configPath?: string,
+	givenTarget?: string
 ) => {
 	// Runtime packages copied for a previous standalone build are not regular
 	// build outputs, so core build cleanup does not remove them. Leaving them in
@@ -1657,7 +1708,7 @@ const compileUnlocked = async (
 	killStaleProcesses(prerenderPort);
 
 	const entryName = basename(serverEntry).replace(/\.[^.]+$/, '');
-	const resolvedOutfile = resolve(outfile ?? 'compiled-server');
+	const requestedOutfile = resolve(outfile ?? 'compiled-server');
 
 	// A prior standalone compile leaves its server bundle in the asset directory.
 	// Remove compiler-owned outputs before build() compresses public assets: on a
@@ -1689,10 +1740,16 @@ const compileUnlocked = async (
 	});
 
 	// ── Step 1: Build assets ────────────────────────────────────
+	const buildConfig = await loadConfig(configPath);
+	// Before anything is built, so a mistyped target costs nothing.
+	const target = resolveCompileTarget(
+		givenTarget,
+		buildConfig.compile?.target
+	);
+	const resolvedOutfile = compileOutfileFor(requestedOutfile, target);
 	const buildStart = performance.now();
 	process.stdout.write(cliTag('\x1b[36m', 'Building assets'));
 
-	const buildConfig = await loadConfig(configPath);
 	buildConfig.buildDirectory = resolvedOutdir;
 	buildConfig.mode = 'production';
 	if (buildConfig.mobile)
@@ -1959,6 +2016,9 @@ export default server;
 		});
 	}
 
+	if (target && isCrossCompile(target))
+		warnAboutHostNativeAddons(target, resolvedOutdir, buildConfig);
+
 	// ── Step 4: Generate compile entrypoint ─────────────────────
 	journal({ event: 'compile-stage', name: 'entrypoint' });
 	const compileStart = performance.now();
@@ -1985,7 +2045,9 @@ export default server;
 			journal({ event: 'compile-stage', name: 'standalone-binary' });
 
 			return Bun.build({
-				compile: { outfile: resolvedOutfile },
+				compile: target
+					? { outfile: resolvedOutfile, target: target.bun }
+					: { outfile: resolvedOutfile },
 				define: resolveProductionServerDefine(buildConfig),
 				entrypoints: [entrypointPath],
 				plugins: [
@@ -2034,7 +2096,14 @@ export default server;
 			`Compiled to ${resolvedOutfile} (${size}MB) in ${totalDuration}`
 		)
 	);
-	console.log(cliTag('\x1b[2m', `Run with: ./${basename(resolvedOutfile)}`));
+	console.log(
+		cliTag(
+			'\x1b[2m',
+			target && isCrossCompile(target)
+				? `Built for ${target.os}-${target.arch}: run ./${basename(resolvedOutfile)} on that platform.`
+				: `Run with: ./${basename(resolvedOutfile)}`
+		)
+	);
 
 	sendTelemetryEvent('compile:complete', {
 		durationMs: Math.round(performance.now() - totalStart),
