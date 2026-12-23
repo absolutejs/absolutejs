@@ -105,7 +105,7 @@ test('rechecks scope and refuses a replaced permission revision', async () => {
 	expect(await policy.scope(request, active.identity, {})).toBe(
 		syncSessionKey(grant.identity)
 	);
-	grant.identity.permissionRevision = '2';
+	grant.identity = { ...grant.identity, permissionRevision: '2' };
 	await expect(policy.scope(request, active.identity, {})).rejects.toThrow();
 	await expect(active.check('dispatch')).rejects.toThrow();
 	expect(active.valid()).toBe(false);
