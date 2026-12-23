@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "With `angular: { changeDetection: 'zone' }`, `Bun.build` plugin callbacks and `HTMLRewriter` handlers that return a ZoneAwarePromise are now adopted into native promises, as `Bun.serve` handlers already were. Before, a build failed with \"Could not resolve\" and a rewriter dropped the handler's change. `instanceof Promise` also accepts native promises again under zone.js, so an `async` function's result passes it. Before, a Svelte island that used `await` rendered empty on the server. In the browser, a soft navigation away from a zone-mode Angular page ran the next page's scripts before the swap, so they never executed and the page never hydrated; client navigation and the React data router no longer rely on `instanceof Promise`. `Bun.plugin` runtime plugins cannot be wrapped: in zone mode their callbacks must be `async` functions or return plain values.",
+					"kind": "fixed",
+					"summary": "Angular zone mode: Bun.build plugins, HTMLRewriter, instanceof Promise and soft navigation work with zone.js loaded"
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.20.0-beta.596"
+		},
+		{
+			"changes": [
+				{
 					"detail": "With `angular: { changeDetection: 'zone' }`: in production zone.js is its own vendor module, imported first, so it patches the browser before `@angular/core` evaluates, as it already did in dev. Angular islands follow the mode: their server render uses zone change detection (no more NG0914 warning on every island render) and waits for `async` work like a page, since the island's server module now gets the same async downleveling; in the browser they mount inside their application's zone, and every Angular island entry imports zone.js, so an island on a React, Svelte, Vue or HTML page runs in zone mode too. A dev HMR edit to an `async` method keeps zone tracking after its first `await`. The Angular AOT cache now keys on the mode, so switching modes does not reuse the other mode's output. zone.js 0.16.2 is a dev dependency for the new browser test (start and dev).",
 					"kind": "fixed",
 					"summary": "Angular zone mode: zone.js loads first in production, Angular islands follow the mode on every page, and HMR edits to async methods stay in the zone"

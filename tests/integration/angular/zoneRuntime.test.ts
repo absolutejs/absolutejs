@@ -9,9 +9,18 @@ const PROBE_PORT = 4648;
 
 type ProbeResult = {
 	asyncRoute: string;
+	build: string;
 	downleveledNote: string | null;
+	errorHandler: string;
+	instanceofChecks: {
+		asyncResult: boolean;
+		plainThenable: boolean;
+		zoneAware: boolean;
+	};
 	nativeAsyncNote: string | null;
 	promiseName: string;
+	rewriter: string;
+	runtimePlugin: string;
 	syncRoute: string;
 };
 
@@ -53,5 +62,30 @@ describe('Angular zone.js runtime on Bun', () => {
 		// Native async/await resumes outside the zone: SSR misses the update.
 		expect(result.nativeAsyncNote).toBe('pending');
 		expect(result.downleveledNote).toBe('resolved after await');
+	}, 60_000);
+
+	test('Bun APIs that need a native promise from a callback take a ZoneAwarePromise', async () => {
+		const result = await runProbe();
+
+		// Unwrapped, each of these fails with zone.js loaded: the build
+		// "Could not resolve", the error page Bun's own, and the rewriter's
+		// change dropped. A runtime plugin cannot be wrapped; its async
+		// callback (the documented form) works.
+		expect(result.build).toBe('built');
+		expect(result.runtimePlugin).toBe('loaded');
+		expect(result.errorHandler).toBe('handled');
+		expect(result.rewriter).toBe('<p>rewritten</p>');
+	}, 60_000);
+
+	test('an async function result is still instanceof Promise', async () => {
+		const result = await runProbe();
+
+		// Svelte's server renderer checks `instanceof Promise`; without the
+		// widened check an `await` in an island rendered nothing.
+		expect(result.instanceofChecks).toEqual({
+			asyncResult: true,
+			plainThenable: false,
+			zoneAware: true
+		});
 	}, 60_000);
 });

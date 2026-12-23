@@ -163,8 +163,8 @@ zone.js 0.16.2, `ngx-infinite-scroll@21.0.0` as the zone-dependent library):
    `fs` callbacks and more for the whole server, including React/Svelte/Vue
    SSR and user code. Phase 1 only fixes the one Bun incompatibility it found
    (`Bun.serve`). Other Bun APIs that require a native Promise from a
-   callback could fail the same silent way. Nothing failed in the e2e runs,
-   including dev builds (`Bun.build` plugins) and HMR.
+   callback could fail the same silent way. Phase 3 audited and wrapped
+   them; `Bun.plugin` cannot be wrapped (see Phase 3).
 2. Third-party code with native `async` is not downleveled. Only the app's
    Angular sources go through `downlevelAsyncForZone`; Angular's own FESM
    bundles and libraries in `node_modules` keep native `async`. The Angular CLI
@@ -229,19 +229,54 @@ payload; the page then bootstraps and hydration renders the fallback.
 Without `collectStreamingSlots`, the raw slot stays and the page never
 bootstraps at all.
 
-## Phase 3: hardening the server patch
+## Phase 3 (done): hardening the server patch
 
-- Audit Bun APIs that take callbacks returning promises (`Bun.build` plugin
-  hooks, `Bun.serve` websocket handlers, `Bun.spawn` hooks, `bun:sqlite`,
-  `Bun.file().stream` sources) under zone.js; wrap any that reject
-  ZoneAwarePromise.
-- Option: downlevel `async` in Angular-related vendor packages and libraries
-  (as the CLI does), behind a flag, with a build-time cost measurement.
-- A per-page opt-in (zone for some pages only) is possible because zoneless
-  pages run fine with zone.js loaded; decide whether to expose it.
+- [x] Audit of Bun APIs that take callbacks returning promises, under
+  zone.js 0.16.2 on Bun 1.4.4. Broken, now wrapped by `zoneRuntime.ts` to
+  adopt a thenable into a native promise: `Bun.build` plugin
+  `onResolve`/`onLoad` ("Could not resolve", "onLoad plugins must return an
+  object with contents") and `HTMLRewriter` element and document handlers
+  (the promise was not awaited and the change dropped). `Bun.serve`
+  `error` was already covered with `fetch` and `routes`. Unaffected:
+  websocket handlers, `ReadableStream`/`TransformStream` sources,
+  `Bun.spawn`, `bun:sqlite`, `Bun.file`, `onStart`.
+- [x] `Bun.plugin` (runtime plugins) breaks the same way but cannot be
+  wrapped: the property is neither writable nor configurable. In zone mode
+  its callbacks must be `async` functions or return plain values; the
+  framework's own are. Documented in `zoneRuntime.ts`.
+- [x] The reverse direction: an `async` function returns a native promise,
+  which fails `instanceof Promise` once `Promise` is ZoneAwarePromise.
+  Svelte's server renderer makes that check, so a Svelte island using
+  `await` rendered empty. The server runtime widens `instanceof` on
+  ZoneAwarePromise to accept native promises (zone.js's own checks are
+  unaffected: its resolver also requires its state symbol).
+- [x] Browser: client navigation read the View Transition's
+  `updateCallbackDone` with `instanceof Promise`, so with zone.js in the
+  page it did not wait, ran the incoming page's scripts before the swap,
+  into the parsed document, and they never executed. Navigation and the
+  React data router use a thenable check instead.
+- Decided, not built: downleveling `async` in Angular vendor packages and
+  libraries (as the CLI does). Angular's internals use `PendingTasks` for
+  SSR stability; nothing in the suite needed it. Revisit if a library that
+  `await`s before setting state shows up.
+- Decided, not exposed: a per-page zone opt-in. zone.js patches the whole
+  process and every page's browser globals once loaded, so a per-page
+  switch would be a per-page change-detection provider, not isolation;
+  little to gain over the app-wide mode.
 
-Exit criteria: full Angular integration suite and the example app passing with
-`changeDetection: 'zone'`; benchmark of SSR throughput zone vs zoneless.
+Exit criteria met:
+- The 26 suites that exercise Angular pages and islands (start and dev,
+  navigation, islands of every framework, HMR, slots, deferred islands,
+  localize, prerender) pass in zone mode: 143 tests, 0 failures. Before
+  the fixes above, 7 failed.
+- SSR throughput, a 50-item page with an async `ngOnInit`, production
+  build, 8 s per run: zoneless 3,653 rps at concurrency 1 (p99 1.06 ms)
+  and 5,982 rps at 16 (p99 8.71 ms); zone 2,908 rps (p99 1.52 ms) and
+  4,857 rps (p99 9.62 ms). About 20% slower, no failed requests.
+
+Covered by `tests/integration/angular/zoneRuntime.test.ts` (the API probes
+and `instanceof`) and the soft-navigation case in
+`tests/integration/server/angular-zone-browser.test.ts`.
 
 ## Phase 4: docs and packaging
 

@@ -619,6 +619,15 @@ const loadDocument = async (
 	return loaded;
 };
 
+/* Not `instanceof Promise`: with zone.js loaded (Angular zone mode) the
+ * global `Promise` is ZoneAwarePromise, and promises the browser makes
+ * itself — a View Transition's `updateCallbackDone`, an `async` function's
+ * result — are native ones that fail that check. Missing them here ran the
+ * incoming page's scripts before the swap, into the parsed document, where
+ * they never execute. */
+const isThenable = (value: unknown): value is PromiseLike<unknown> =>
+	value instanceof Object && typeof Reflect.get(value, 'then') === 'function';
+
 const isExecutableScript = (script: HTMLScriptElement) =>
 	JAVASCRIPT_TYPES.has(
 		(script.getAttribute('type') ?? '').trim().toLowerCase()
@@ -975,7 +984,7 @@ const pollForPage = async (deadline: number): Promise<void> => {
 const waitForPageReady = async (hasModules: boolean) => {
 	if (hasModules) await pollForPage(Date.now() + PAGE_READY_TIMEOUT_MS);
 	const ready: unknown = Reflect.get(window, READY_GLOBAL);
-	if (ready instanceof Promise) await ready.catch(() => undefined);
+	if (isThenable(ready)) await Promise.resolve(ready).catch(() => undefined);
 };
 
 const loadsModules = (scripts: PendingScript[]) =>
@@ -1064,7 +1073,7 @@ const readPromise = (value: unknown, name: string) => {
 	if (typeof value !== 'object' || value === null) return undefined;
 	const promise: unknown = Reflect.get(value, name);
 
-	return promise instanceof Promise ? promise : undefined;
+	return isThenable(promise) ? Promise.resolve(promise) : undefined;
 };
 
 const runSwap = async (

@@ -62,6 +62,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 			<p>deferred placeholder</p>
 		}
 		<absolute-island component="ZoneBadge" framework="angular"></absolute-island>
+		<a data-testid="to-react" href="/react">react</a>
 	\`
 })
 export class ZonePage {
@@ -79,6 +80,11 @@ export class ZonePage {
 
 	async ngOnInit() {
 		if (this.browser) {
+			void import('@absolutejs/absolute/client/navigation').then(
+				({ enableNavigation }) => {
+					enableNavigation();
+				}
+			);
 			setTimeout(() => {
 				this.timer = 'timer fired';
 			}, 50);
@@ -188,6 +194,9 @@ export const ReactHost = () => (
 		</head>
 		<body>
 			<Island component="ZoneBadge" framework="angular" props={{}} />
+			<script
+				dangerouslySetInnerHTML={{ __html: 'window.__reactHostRan = true;' }}
+			/>
 		</body>
 	</html>
 );
@@ -379,6 +388,52 @@ describe(`Angular zone mode (${MODE})`, () => {
 			expect(
 				messages.filter((message) => /error|NG0/i.test(message))
 			).toEqual([]);
+		} finally {
+			await session.close();
+		}
+	}, 60_000);
+
+	test('a soft navigation away from a zone-mode page runs the next page', async () => {
+		const messages: string[] = [];
+		const session = await openPage(url('/'), {
+			consoleLog: (message) => messages.push(message)
+		});
+		try {
+			const { page } = session;
+			page.on('pageerror', (error) =>
+				messages.push(`pageerror: ${error.message}`)
+			);
+			await islandHydrated(page);
+			await page.evaluate(() => {
+				Reflect.set(document, '__documentMark', true);
+			});
+			/* zone.js makes the global Promise ZoneAwarePromise, and the
+			 * View Transition's promises are native: the navigation layer
+			 * once missed them, ran the React page's scripts before the swap
+			 * into the parsed document, and nothing ever hydrated. */
+			await page.getByTestId('to-react').click();
+			await page.waitForFunction(
+				() => document.title === 'React host',
+				undefined,
+				{ timeout: 15_000 }
+			);
+			await islandHydrated(page);
+			await page.getByTestId('badge').click();
+			await waitForText(page, 'badge', 'BADGE 1', messages);
+
+			// The page's own inline script ran (the island alone would not
+			// show it: the islands runtime already on the page hydrates it).
+			await page.waitForFunction(
+				() => Reflect.get(window, '__reactHostRan') === true,
+				undefined,
+				{ timeout: 15_000 }
+			);
+
+			expect(
+				await page.evaluate(
+					() => Reflect.get(document, '__documentMark') === true
+				)
+			).toBe(true);
 		} finally {
 			await session.close();
 		}
