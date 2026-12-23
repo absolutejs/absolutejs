@@ -23,6 +23,7 @@
  *     same opt-out (`ABSOLUTE_COMPILE_CACHE=0`).
  */
 
+import { preserveVueSymbols } from './vueHmrSymbols';
 import { file, Transpiler, write } from 'bun';
 import { copyFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
@@ -130,14 +131,15 @@ const publishCacheEntry = async (
 const writeBoth = async (
 	clientOutputPath: string,
 	serverOutputPath: string,
-	content: string
+	content: string,
+	clientContent: string
 ) => {
 	await Promise.all([
 		mkdir(dirname(clientOutputPath), { recursive: true }),
 		mkdir(dirname(serverOutputPath), { recursive: true })
 	]);
 	await Promise.all([
-		write(clientOutputPath, content),
+		write(clientOutputPath, clientContent),
 		write(serverOutputPath, content)
 	]);
 };
@@ -221,11 +223,14 @@ const rewriteMirrorImports = (code: string, sourcePath: string) => {
 
 const emitOne = async ({
 	clientOutputPath,
+	devVue,
 	serverOutputPath,
 	sourcePath
 }: TsHelperEmitInput['files'][number]) => {
 	const sourceCode = await file(sourcePath).text();
-	const key = cacheKey(sourcePath, sourceCode);
+	// Never cache a dev-only transform as the shared server/client output.
+	const symbols = devVue && /\bSymbol\s*\(/u.test(sourceCode);
+	const key = symbols ? null : cacheKey(sourcePath, sourceCode);
 	const directory = cacheDir();
 	const fileName = key ? `${key.path}-${key.content}.js` : null;
 	const cachedPath = fileName ? join(directory, fileName) : null;
@@ -241,10 +246,14 @@ const emitOne = async ({
 	// Append an inline map back to the .ts source (TS-stripping is
 	// line-preserving) so the production external-sourcemap chain
 	// resolves stacks to the .ts, not this transpiled intermediate.
-	const withMap =
-		transpiledCode +
-		inlineLineMapComment(sourcePath, sourceCode, transpiledCode);
-	await writeBoth(clientOutputPath, serverOutputPath, withMap);
+	const map = inlineLineMapComment(sourcePath, sourceCode, transpiledCode);
+	const withMap = transpiledCode + map;
+	await writeBoth(
+		clientOutputPath,
+		serverOutputPath,
+		withMap,
+		symbols ? preserveVueSymbols(transpiledCode, sourcePath) + map : withMap
+	);
 	if (key && fileName) {
 		await publishCacheEntry(directory, fileName, key.path, withMap);
 	}

@@ -300,8 +300,17 @@ export const handleVueUpdate = (message: {
 		const clientStart = performance.now();
 		const modulePath = `${pageModuleUrl}?t=${Date.now()}`;
 
+		let failed = false;
+		const onVueError = (event: Event) => {
+			if (!(event instanceof CustomEvent)) return;
+			const id: unknown = event.detail;
+			if (typeof id === 'string' && !pageModuleUrl.endsWith(`/${id}.vue`))
+				return;
+			failed = true;
+		};
+		window.addEventListener('absolute:vue-error', onVueError);
 		import(modulePath)
-			.then((mod) => {
+			.then(async (mod) => {
 				// When a composable/utility file changed (not the .vue file itself),
 				// force reload via __VUE_HMR_RUNTIME__ so setup() re-runs.
 				// Vue's rerender only swaps the template, not the setup closure.
@@ -310,12 +319,27 @@ export const handleVueUpdate = (message: {
 				}
 				sessionStorage.removeItem('__HMR_ACTIVE__');
 
+				// Let Vue flush the remount before publishing an applied timing.
+				await Promise.resolve();
+				if (failed) {
+					sendAbsoluteHmrTiming({
+						clientStart,
+						kind: 'component',
+						outcome: 'failed',
+						serverMs: message.data.serverDuration,
+						source: message.data.sourceFile,
+						updateId: message.timestamp
+					});
+
+					return undefined;
+				}
 				if (syncVueRoutes(mod) === 'reload') {
 					sendAbsoluteHmrTiming({
 						clientStart,
 						kind: 'component',
 						outcome: 'reloaded',
 						serverMs: message.data.serverDuration,
+						source: message.data.sourceFile,
 						updateId: message.timestamp
 					});
 					window.location.reload();
@@ -328,12 +352,16 @@ export const handleVueUpdate = (message: {
 						clientStart,
 						kind: 'component',
 						serverMs: message.data.serverDuration,
+						source: message.data.sourceFile,
 						updateId: message.timestamp
 					});
 				}
 
 				return undefined;
 			})
+			.finally(() =>
+				window.removeEventListener('absolute:vue-error', onVueError)
+			)
 			.catch((err: unknown) => {
 				console.warn('[HMR] Vue HMR failed, reloading:', err);
 				sessionStorage.removeItem('__HMR_ACTIVE__');
@@ -342,6 +370,7 @@ export const handleVueUpdate = (message: {
 					kind: 'component',
 					outcome: 'reloaded',
 					serverMs: message.data.serverDuration,
+					source: message.data.sourceFile,
 					updateId: message.timestamp
 				});
 				window.location.reload();

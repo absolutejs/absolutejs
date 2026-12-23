@@ -1260,7 +1260,16 @@ export const compileVue = async (
 						'  const restoreBrowserTranslation = shouldHydrate',
 						'    ? prepareBrowserTranslationHydration(document.querySelector("#root"))',
 						'    : () => undefined;',
-						...(isDev ? VUE_DEV_HYDRATION_WATCH : []),
+						...(isDev
+							? [
+									// Vue may forward a setup failure to the app handler without rejecting
+									// the module import. Observe once at the root, preserving propagation.
+									'  app.mixin({ errorCaptured(error, instance, info) {',
+									'    if (!this.$parent) window.dispatchEvent(new CustomEvent("absolute:vue-error", { detail: instance?.$?.type?.__hmrId }));',
+									'  } });',
+									...VUE_DEV_HYDRATION_WATCH
+								]
+							: []),
 						'  try {',
 						'    app.mount("#root");',
 						'  } finally {',
@@ -1459,6 +1468,7 @@ export const compileVue = async (
 	// the emitted bytes do not depend on which thread ran it.
 	const helperFiles = Array.from(allTsHelperPaths).map((tsPath) => ({
 		clientOutputPath: vueModuleOutputPath(clientOutputDir, tsPath),
+		devVue: isDev,
 		serverOutputPath: vueModuleOutputPath(serverOutputDir, tsPath),
 		sourcePath: tsPath
 	}));
