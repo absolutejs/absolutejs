@@ -64,6 +64,20 @@ const streamSwapRuntime = () => {
 		return '';
 	};
 
+	/* The slot element itself, not the first element with its id: an
+	 * Angular `<abs-stream-slot id="…">` host keeps the attribute too and
+	 * comes first, and patching it dropped the slot element. */
+	const slotElement = (id: string) => {
+		const first = document.getElementById(id);
+		if (first === null || first.hasAttribute('data-absolute-slot'))
+			return first;
+		const marked = Array.from(
+			document.querySelectorAll('[data-absolute-slot="true"]')
+		).find((element) => element.id === id);
+
+		return marked ?? first;
+	};
+
 	const apply = (id: string, pendingEntry: unknown) => {
 		const payload = unwrapPendingPayload(pendingEntry);
 		if (!canApplyImmediately()) {
@@ -97,7 +111,7 @@ const streamSwapRuntime = () => {
 
 			return;
 		}
-		const node = document.getElementById(id);
+		const node = slotElement(id);
 		if (!node) {
 			pending[id] = payload;
 

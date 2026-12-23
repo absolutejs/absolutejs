@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "An Angular page with a `StreamSlotComponent` lost the streamed content in the browser: the swap runtime looked the slot up by id, found the `<abs-stream-slot>` host (which keeps the same `id`), replaced its children, and hydration then put the fallback back. Streamed content now waits until the page has hydrated and goes to the slot itself, and the swap runtime patches the slot element rather than the first element with its id. A page with a slot also skipped bootstrapping whenever the slot was still in the page, so without `collectStreamingSlots` nothing on it ever responded; it now always hydrates.",
+					"kind": "fixed",
+					"summary": "Angular StreamSlot keeps its streamed content in the browser, and pages with a slot hydrate"
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.20.0-beta.598"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`absolute add angular --zone` sets up Angular with zone.js change detection: it installs zone.js (0.16.2) and sets `angular: { changeDetection: 'zone' }` in absolute.config.ts, keeping any other `angular` settings. Run on a project that already has Angular, it switches that project to zone mode. `zone.js` is now an optional peer dependency (`~0.16.0`). docs/ANGULAR_ZONE_MODE.md covers when to choose zone mode, the `async` downleveling, `HttpClient` against raw `fetch` in server renders, islands, and runtime plugins under zone.js.",
 					"kind": "added",
 					"summary": "`absolute add angular --zone`, zone.js as an optional peer, and Angular zone mode docs"

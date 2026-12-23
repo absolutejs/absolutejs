@@ -182,7 +182,7 @@ describe('handleAngularPageRequest streaming', () => {
 		expect(html).toContain('id="angular-fast"');
 		expect(html).toContain('id="angular-slow"');
 		expect(html).toContain(
-			'<script>import("/angular-test-index.js");</script>'
+			'<script>window.__ABS_SLOT_HYDRATION_PENDING__=true;import("/angular-test-index.js");</script>'
 		);
 		expect(html).toContain('__ABSOLUTE_SSR_TEXT_BASELINES__');
 		expect(html.indexOf('__ABSOLUTE_SSR_TEXT_BASELINES__')).toBeLessThan(
@@ -214,7 +214,7 @@ describe('handleAngularPageRequest streaming', () => {
 		expect(html).toMatch(/id="absolute-angular-defer-[0-9a-f]{6}-0"/);
 		expect(html).toMatch(/id="absolute-angular-defer-[0-9a-f]{6}-1"/);
 		expect(html).toContain(
-			'<script>import("/angular-defer-test-index.js");</script>'
+			'<script>window.__ABS_SLOT_HYDRATION_PENDING__=true;import("/angular-defer-test-index.js");</script>'
 		);
 		expect(html).toContain('angular defer fast resolved');
 		expect(html).toContain('angular defer slow resolved');

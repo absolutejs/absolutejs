@@ -2936,7 +2936,6 @@ var requestContext = Object.prototype.hasOwnProperty.call(window, '__ABS_ANGULAR
     ? window.__ABS_ANGULAR_REQUEST_CONTEXT__
     : null;
 var pageHasIslands = Boolean(pageModule.__ABSOLUTE_PAGE_HAS_ISLANDS__) || Boolean(document.querySelector('[data-island="true"]'));
-var pageHasRawStreamingSlots = Boolean(document.querySelector('[data-absolute-raw-slot="true"]'));
 var pageHasStreamingSlots = Boolean(document.querySelector('[data-absolute-slot="true"]'));
 var isClientRender = window.__ABSOLUTE_PAGE_RENDER_MODE__ === 'client';
 // The page's data, two ways (angular/composables/usePageData.ts).
@@ -3029,30 +3028,28 @@ if (!isClientRender && !window.__HMR_SKIP_HYDRATION__ && !pageHasIslands) {
 delete window.__HMR_SKIP_HYDRATION__;
 providers.push.apply(providers, pageProviders);
 providers.push.apply(providers, contextProviders);
-window.__ABS_SLOT_HYDRATION_PENDING__ = pageHasRawStreamingSlots;
-var absolutePageReady = Promise.resolve();
-
-if (pageHasRawStreamingSlots) {
+// Streamed slot content that arrives before the app has hydrated waits
+// in the swap runtime (the server's inline script set the flag); the
+// StreamSlot takes it once it mounts, and the flush below hands over the
+// rest. Patching it into the DOM first would be undone by hydration.
+window.__ABS_SLOT_HYDRATION_PENDING__ = true;
+var releaseSlots = function() {
     window.__ABS_SLOT_HYDRATION_PENDING__ = false;
     if (typeof window.__ABS_SLOT_FLUSH__ === 'function') {
         requestAnimationFrame(function() {
             window.__ABS_SLOT_FLUSH__();
         });
     }
-} else {
-    absolutePageReady = bootstrapApplication(${componentClassName}, {
-        providers: providers
-    }).then(function (appRef) {
-        window.__ANGULAR_APP__ = appRef;
-        window.__ABS_SLOT_HYDRATION_PENDING__ = false;
-        if (typeof window.__ABS_SLOT_FLUSH__ === 'function') {
-            requestAnimationFrame(function() {
-                window.__ABS_SLOT_FLUSH__();
-            });
-        }
-        return appRef;
-    }).finally(restoreTranslation);
-}
+};
+var absolutePageReady = bootstrapApplication(${componentClassName}, {
+    providers: providers
+}).then(function (appRef) {
+    window.__ANGULAR_APP__ = appRef;
+    return appRef;
+}).finally(function() {
+    releaseSlots();
+    restoreTranslation();
+});
 window.__ABSOLUTE_PAGE_READY__ = absolutePageReady;
 window.__ABSOLUTE_PAGE_DISPOSE__ = async function() {
     await absolutePageReady;
@@ -3094,7 +3091,6 @@ var requestContext = Object.prototype.hasOwnProperty.call(window, '__ABS_ANGULAR
     ? window.__ABS_ANGULAR_REQUEST_CONTEXT__
     : null;
 var pageHasIslands = Boolean(pageModule.__ABSOLUTE_PAGE_HAS_ISLANDS__) || Boolean(document.querySelector('[data-island="true"]'));
-var pageHasRawStreamingSlots = Boolean(document.querySelector('[data-absolute-raw-slot="true"]'));
 var pageHasStreamingSlots = Boolean(document.querySelector('[data-absolute-slot="true"]'));
 var isClientRender = window.__ABSOLUTE_PAGE_RENDER_MODE__ === 'client';
 // The page's data, two ways (angular/composables/usePageData.ts).
@@ -3163,30 +3159,28 @@ if (!isClientRender && !pageHasIslands) {
     providers.unshift(provideClientHydration(withEventReplay(), withIncrementalHydration(), withHttpTransferCacheOptions(absoluteHttpTransferCacheOptions)${i18nHydration}));
     restoreTranslation = prepareBrowserTranslationHydration(document.querySelector(_sel));
 }
-window.__ABS_SLOT_HYDRATION_PENDING__ = pageHasRawStreamingSlots;
-var absolutePageReady = Promise.resolve();
-
-if (pageHasRawStreamingSlots) {
+// Streamed slot content that arrives before the app has hydrated waits
+// in the swap runtime (the server's inline script set the flag); the
+// StreamSlot takes it once it mounts, and the flush below hands over the
+// rest. Patching it into the DOM first would be undone by hydration.
+window.__ABS_SLOT_HYDRATION_PENDING__ = true;
+var releaseSlots = function() {
     window.__ABS_SLOT_HYDRATION_PENDING__ = false;
     if (typeof window.__ABS_SLOT_FLUSH__ === 'function') {
         requestAnimationFrame(function() {
             window.__ABS_SLOT_FLUSH__();
         });
     }
-} else {
-    absolutePageReady = bootstrapApplication(${componentClassName}, {
-        providers: providers
-    }).then(function (appRef) {
-        window.__ANGULAR_APP__ = appRef;
-        window.__ABS_SLOT_HYDRATION_PENDING__ = false;
-        if (typeof window.__ABS_SLOT_FLUSH__ === 'function') {
-            requestAnimationFrame(function() {
-                window.__ABS_SLOT_FLUSH__();
-            });
-        }
-        return appRef;
-    }).finally(restoreTranslation);
-}
+};
+var absolutePageReady = bootstrapApplication(${componentClassName}, {
+    providers: providers
+}).then(function (appRef) {
+    window.__ANGULAR_APP__ = appRef;
+    return appRef;
+}).finally(function() {
+    releaseSlots();
+    restoreTranslation();
+});
 window.__ABSOLUTE_PAGE_READY__ = absolutePageReady;
 window.__ABSOLUTE_PAGE_DISPOSE__ = async function() {
     await absolutePageReady;

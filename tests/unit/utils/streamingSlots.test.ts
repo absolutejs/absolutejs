@@ -220,11 +220,16 @@ describe('streamingSlots', () => {
 		const attributes = new Map<string, string>();
 		const slotNode: {
 			getAttribute(name: string): string | null;
+			hasAttribute(name: string): boolean;
 			innerHTML: string;
 			setAttribute(name: string, value: string): void;
 		} = {
 			getAttribute(name: string) {
 				return attributes.get(name) ?? null;
+			},
+			// A slot element, as the runtime looks for one.
+			hasAttribute(name: string) {
+				return name === 'data-absolute-slot' || attributes.has(name);
 			},
 			get innerHTML() {
 				return '';

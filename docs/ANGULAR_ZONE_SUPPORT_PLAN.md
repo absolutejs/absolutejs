@@ -219,7 +219,7 @@ zone.js 0.16.2, `ngx-infinite-scroll@21.0.0` as the zone-dependent library):
 Covered by `tests/integration/server/angular-zone-browser.test.ts` (start
 and dev) and `tests/unit/build/islandEntriesZone.test.ts`.
 
-Found, not zone-specific (zoneless does the same), left for its own piece:
+Found, not zone-specific (zoneless does the same), fixed in its own piece (beta.598):
 an Angular page with a `StreamSlotComponent` loses the streamed content in
 the browser. The index skips bootstrap while a raw slot
 (`data-absolute-raw-slot`) is in the page; the stream-swap runtime finds the

@@ -22,9 +22,8 @@ import { ensureDistBuild } from '../../helpers/ensureDistBuild';
  * - In the browser, timers and a click whose update lands in a timer
  *   repaint: on the page, in a `@defer` block, and in an Angular island,
  *   on the Angular page and on a React page.
- * - The server streams the streaming slot's resolution. (Its browser half
- *   is not asserted: an Angular page loses a streamed slot's content in
- *   zoneless mode as well, a separate defect.)
+ * - The server streams the streaming slot's resolution, and the browser
+ *   keeps it through hydration.
  * - Angular never warns that zone.js is loaded under zoneless change
  *   detection (NG0914).
  * - Dev: an HMR edit to an `async` method keeps zone tracking after its
@@ -356,6 +355,7 @@ describe(`Angular zone mode (${MODE})`, () => {
 				messages.push(`pageerror: ${error.message}`)
 			);
 			await islandHydrated(page);
+			await waitForText(page, 'slot', 'zone slot resolved', messages);
 			await waitForText(page, 'timer', 'timer fired', messages);
 			await waitForText(page, 'deferred', 'deferred tick', messages);
 			await page.getByTestId('later').click();
