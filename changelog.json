@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "A new browser test walks every ordered pair of React, Svelte, Vue, Angular, HTML and HTMX pages in one session, against both a production build and the dev server. Each of the 30 soft navigations must keep the same document, leave exactly the destination app running and the page responsive, and log no page errors or hydration warnings. No framework code changed.",
+					"kind": "internal",
+					"summary": "Cross-framework soft navigation is tested for every pair of the six page kinds"
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.20.0-beta.599"
+		},
+		{
+			"changes": [
+				{
 					"detail": "An Angular page with a `StreamSlotComponent` lost the streamed content in the browser: the swap runtime looked the slot up by id, found the `<abs-stream-slot>` host (which keeps the same `id`), replaced its children, and hydration then put the fallback back. Streamed content now waits until the page has hydrated and goes to the slot itself, and the swap runtime patches the slot element rather than the first element with its id. A page with a slot also skipped bootstrapping whenever the slot was still in the page, so without `collectStreamingSlots` nothing on it ever responded; it now always hydrates.",
 					"kind": "fixed",
 					"summary": "Angular StreamSlot keeps its streamed content in the browser, and pages with a slot hydrate"

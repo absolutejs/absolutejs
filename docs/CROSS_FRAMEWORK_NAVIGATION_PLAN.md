@@ -581,9 +581,46 @@ pathname rather than as a timeout. Clear the flag, click, then wait.
 
 | Angular, routed page ↔ React | `angular-router-page-navigation-browser` | `routerLink` hand-off; a matched `routerLink` stays the router's |
 
-Phase 3 still needs, for a complete 5×5: the remaining Angular pairs —
+~~Phase 3 still needs, for a complete 5×5: the remaining Angular pairs —
 which need the spawned-app harness of 4e rather than an in-process
-server — and the HTMX pairs.
+server — and the HTMX pairs.~~ **Done, 0.20.0-beta.599** — and as a 6×6,
+with HTML and HTMX as separate rows:
+
+| Row | Test | Note |
+| --- | --- | --- |
+| Every ordered pair of React, Svelte, Vue, Angular, HTML, HTMX | `navigation-matrix-browser` | Production build and dev server; one session |
+
+One spawned app (the 4e harness) with a page per kind and
+`navigation: true`, walked as a single Euler circuit: 30 directed
+transitions in 30 clicks, starting at React, so every page is entered
+both cold-from-the-walk and as a swap from each of the other five. Per
+step it asserts the same document (a mark on `document` survives), the
+URL, the page responding to a click (a counter for framework pages, an
+inline script for HTML, an `hx-get` for HTMX), and the set of live
+framework apps — exactly the destination's for a framework page and
+empty for a static one, so an app the layer failed to tear down shows
+up on the very next step rather than as a slow leak. It ends with no
+page errors, no `NG0` codes and no hydration warnings in the console.
+One sequential session rather than 30 isolated tests on purpose: the
+defects here have been state a previous page left behind (beta.234,
+beta.236), which isolated pairs reset away.
+
+Angular's dev build logs `Angular hydrated N component(s)…` on every
+Angular visit with N growing by one each time. It is not a repeat
+hydration: the numbers come from the global `ngDevMode` counters, which
+never reset, while the live-app check above shows one Angular
+application at a time. The test excludes that line and nothing else.
+
+**A gap the matrix makes visible, not fixed here:** a static HTML or
+HTMX page that is the session's ENTRY point has no supported way to
+load the layer in a production app. `navigation: true` injects into
+hydration indexes, and a static page has none (4g); the cold-entry test
+in `static-page-navigation-browser` imports `/dist/client/navigation.js`
+through a route that serves the package's own `dist/`, which a real app
+does not have. Every static page in the matrix is reached by a swap,
+which is why it passes. Closing it means either emitting a navigation
+entry in the build that `navigation: true` adds to static pages, or
+documenting a supported path to import.
 
 ## 4g. `navigation: true` (phase 4, partly shipped)
 
