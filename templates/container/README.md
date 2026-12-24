@@ -2,7 +2,8 @@
 
 A Dockerfile that runs an AbsoluteJS app on platforms that start a container
 per request burst and stop it when idle: Cloud Run, Fly Machines with
-auto-stop, Railway, Render, Knative, ECS/Fargate. AbsoluteJS does not run on
+auto-stop, Railway, Render, Knative, ECS/Fargate, and AWS Lambda as a
+container image (see [AWS Lambda](#aws-lambda)). AbsoluteJS does not run on
 Cloudflare Workers, Vercel Edge or Deno Deploy; see
 `docs/SERVERLESS_TARGETS_PLAN.md` in the framework repo for why.
 
@@ -62,3 +63,51 @@ server-rendered.
   controller process that spawns `bun dist/server.js`; running the bundle
   directly saved about 300 ms of cold start in the measurement above. The
   `ENV` block in the Dockerfile carries what `start` would have set.
+
+## AWS Lambda
+
+`--target lambda` is the `binary` target plus
+[AWS Lambda Web Adapter](https://github.com/awslabs/aws-lambda-web-adapter),
+which runs as a Lambda extension: it starts with the function, waits until
+the server answers `/__absolute/ready`, and turns each Lambda event into an
+ordinary HTTP request to it. The app needs no Lambda handler and no code
+change.
+
+```sh
+docker build --platform linux/arm64 -t my-app --target lambda .
+```
+
+Then push the image to Amazon ECR and create a function from it, with the
+same architecture as the build (`arm64` above; build with
+`--platform linux/amd64` for `x86_64`), and put a Function URL, an API
+Gateway HTTP API or an Application Load Balancer in front of it.
+
+What to know:
+
+- **Verified locally, not on AWS.** The recipe was run under AWS's
+  [Lambda Runtime Interface Emulator](https://github.com/aws/aws-lambda-runtime-interface-emulator),
+  which serves the same Runtime and Extensions APIs, with a read-only root
+  and a writable `/tmp` as Lambda has: pages, query strings, bodies, cookies
+  both ways and the framework's 404 all come through Function URL events.
+  The framework's own test does that on every nightly
+  (`tests/integration/cli/lambda-web-adapter.test.ts`). The first request to
+  a new instance took about 0.5 s there, later ones about 10 ms. A real
+  Lambda cold start adds image pull and scheduling on top.
+- **`/tmp` holds the unpacked runtime.** The executable unpacks about 80 MB
+  into `/tmp` on the first server-rendered request. Lambda's default
+  ephemeral storage (512 MB) is enough; memory is what you size for (start
+  at 512 MB).
+- **No WebSockets.** Function URLs and the adapter answer one request with
+  one response. Live updates and anything else on `.ws()` need a server
+  that stays up: use the `server` or `binary` target on a container
+  platform.
+- **Streaming.** By default the adapter buffers the whole response, so a
+  streamed page arrives at once. To stream, set
+  `AWS_LWA_INVOKE_MODE=response_stream` on the function and give the
+  Function URL the `RESPONSE_STREAM` invoke mode (not verified here).
+- **One request per instance.** Lambda sends each instance one request at a
+  time, so `cluster` and connection draining do nothing there; Lambda
+  scales by adding instances.
+- **Pre-rendered pages and ISR** behave as in the `binary` target: pages
+  pre-rendered at compile time are served from the executable, and
+  regenerated pages do not outlive the instance.

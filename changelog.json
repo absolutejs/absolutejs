@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "`templates/container/Dockerfile` has a `lambda` target: the compiled executable plus AWS Lambda Web Adapter, which turns Lambda events (Function URL, API Gateway, ALB) into HTTP requests and waits for `/__absolute/ready` before the first one. No Lambda handler or code change is needed. The template README covers building for the function's architecture, `/tmp`, streaming, and the absence of WebSockets. A new integration test runs the recipe under AWS's Lambda Runtime Interface Emulator with Function URL events (page, query, body, cookies both ways, 404). It was not deployed to AWS.",
+					"kind": "added",
+					"summary": "Add an AWS Lambda target to the container template"
+				}
+			],
+			"date": "2026-12-24",
+			"version": "0.20.0-beta.617"
+		},
+		{
+			"changes": [
+				{
 					"detail": "The Bun entries in `UPSTREAM_ISSUES.md` were re-run on stock Bun 1.4.4 and 1.5.0. Tailwind at-rule warnings, `String.raw` escaping, `Bun.Transpiler` ignoring `reactFastRefresh` and `gunzipSync` ignoring `maxOutputLength` still reproduce on 1.5.0. `node:net` raising no `EADDRINUSE` is fixed in 1.5.0. `Bun.serve` binding an occupied port no longer reproduces at all and moved to Resolved. The Vue instance leak is marked as worked around (beta.388). No workaround was removed: the `engines` floor is still Bun 1.4.4, and the atomic-save recovery scan in the dev watcher is kept because it also recovers edits dropped by the open clock-step bug.",
 					"kind": "internal",
 					"summary": "Re-check the upstream issue tracker on Bun 1.5.0"
