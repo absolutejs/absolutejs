@@ -2,9 +2,37 @@
 
 Features missing from AbsoluteJS that Next.js provides, ordered by priority. Each entry includes what Next.js does, what AbsoluteJS currently has, and what needs to be built.
 
+## Status, 24 December 2026
+
+This list was written in October and November 2026, when every item below was
+missing. Almost all of it has shipped since. Each section keeps its original
+proposal as a record of what was asked for. Its "What AbsoluteJS has today"
+paragraph describes the framework **before** the work, not now. What shipped
+is in `CHANGELOG.md` and in the doc named here.
+
+| Item                          | Status                                                                                                                | Where it is documented                    |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| 1. Cross-framework navigation | Shipped: `navigation: true`, `<Link>` in every framework, `persist` islands                                           | `docs/CROSS_FRAMEWORK_NAVIGATION_PLAN.md` |
+| 2. Detached slot transport    | Not built, by decision: it needs server state per response. Edge mode's holes request does the same thing statelessly | `docs/PARTIAL_PRERENDERING_PLAN.md`       |
+| 3. Form actions               | Shipped, Phases 1 to 3, all four frameworks                                                                           | `docs/FORM_ACTIONS_PLAN.md`               |
+| 4. Security headers           | Shipped                                                                                                               | `docs/SECURITY_HEADERS.md`                |
+| 6. Middleware                 | Shipped as folder guards (`layout.server.ts`) plus a guide; no root `middleware.ts`                                   | `docs/MIDDLEWARE.md`                      |
+| 7. Partial prerendering       | Shipped, with route-level holes and edge mode                                                                         | `docs/PARTIAL_PRERENDERING_PLAN.md`       |
+| 8. Web vitals                 | Shipped, with a summary endpoint and a dev overlay                                                                    | `docs/WEB_VITALS.md`                      |
+| 10. Health checks             | Shipped                                                                                                               | `docs/HEALTH.md`                          |
+| 11. Structured logging        | Shipped                                                                                                               | `docs/LOGGING.md`                         |
+| 12. Parallel data loading     | Shipped as `defineLoader` and `loadAll`                                                                               | `docs/DATA_LOADING.md`                    |
+| 13. Page generator            | Shipped as `absolute generate`                                                                                        | `absolute generate --help`                |
+| 14. Framework adder           | Shipped as `absolute add`                                                                                             | `absolute add --help`                     |
+| 15. i18n                      | Shipped: the `i18n` config key, localized pathnames, `href()`, extract and check                                      | `docs/I18N_PLAN.md`                       |
+| 16. Fonts                     | Shipped as the `fonts` config key                                                                                     | `docs/FONTS.md`                           |
+| 17. Edge and serverless       | Partly: the scale-to-zero container path is built; edge is rejected; a Lambda recipe is open                          | `docs/SERVERLESS_TARGETS_PLAN.md`         |
+
+The file has no items 5 or 9.
+
 ---
 
-## 1. P2 — Cross-Framework Navigation with `<Link>`
+## 1. Shipped — Cross-Framework Navigation with `<Link>`
 
 **What this is:**
 The original "Next.js-style smooth navigation" story — a shared client-side navigation module that lets a React page link to a Svelte page (or Vue → Angular) without a full page load, with persistent layouts spanning framework boundaries.
@@ -80,7 +108,7 @@ _Cross-framework navigation:_
 
 ---
 
-## 2. P2 — Detached Slot Transport / Early-Closing Streaming
+## 2. Not built, by decision — Detached Slot Transport / Early-Closing Streaming
 
 **What this would add:**
 The current implementation keeps one HTML document response open and streams slot patches through that same response. This is the simplest and most SSR-native model, but it means the browser can continue showing a page-load spinner until the final slot patch arrives.
@@ -122,7 +150,7 @@ This follow-up would add an optional detached transport mode where:
 
 ---
 
-## 3. P1 — Form Actions with Progressive Enhancement
+## 3. Shipped — Form Actions with Progressive Enhancement
 
 **What SvelteKit and Remix do:**
 Forms submit to the server as plain HTML `<form action="/submit" method="POST">` — this works with zero JavaScript. The server processes the form, validates input, and returns a result (redirect, error, or updated page). When JavaScript IS available, the framework intercepts the submission, sends it via `fetch()` instead, and updates the page without a full reload. The developer writes one handler that works both ways.
@@ -222,7 +250,7 @@ _Type safety:_
 
 `secureHeaders()` sends a nonce-based Content-Security-Policy (`'strict-dynamic'`, no `'unsafe-inline'` for scripts) plus `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors` and `Permissions-Policy`, each overridable. Every inline script and style AbsoluteJS writes carries the per-request nonce, including on pre-rendered and ISR pages. See [docs/SECURITY_HEADERS.md](docs/SECURITY_HEADERS.md).
 
-## 6. P2 — Middleware
+## 6. Shipped — Middleware
 
 **What Next.js does:**
 A single `middleware.ts` at the project root that runs before every request. Can rewrite URLs, redirect, set headers, check auth, do A/B testing, geolocation-based routing. Runs on the edge (lightweight V8 isolate).
@@ -244,7 +272,7 @@ Elysia's full middleware system — `onBeforeHandle`, `onAfterHandle`, `.use()` 
 
 ---
 
-## 7. P2 — Partial Prerendering
+## 7. Shipped — Partial Prerendering
 
 **Status: Phase 1 shipped (React, Svelte).** Plan and later phases: `docs/PARTIAL_PRERENDERING_PLAN.md`.
 
@@ -280,7 +308,7 @@ A page is split into a static shell (navbar, footer, layout — cached) and dyna
 
 ---
 
-## 8. P2 — Web Vitals Reporting
+## 8. Shipped — Web Vitals Reporting
 
 **The problem:**
 43% of sites fail the INP (Interaction to Next Paint) threshold. Most developers don't measure real user performance until complaints come in. Adding analytics requires third-party scripts that themselves hurt performance. Vercel has `reportWebVitals()` for Next.js but no other meta-framework has this built in.
@@ -363,7 +391,7 @@ _Integration with OpenTelemetry:_
 
 ---
 
-## 10. P2 — Health Check Endpoints
+## 10. Shipped — Health Check Endpoints
 
 **The problem:**
 Every Kubernetes, Docker, ECS, or Fly.io deployment needs health check endpoints. Without them, the orchestrator can't tell if your app is alive, ready to accept traffic, or stuck. Every team implements these ad-hoc with slightly different patterns.
@@ -453,7 +481,7 @@ _Configuration:_
 
 ---
 
-## 11. P2 — Structured Logging with Request Context
+## 11. Shipped — Structured Logging with Request Context
 
 **The problem:**
 `console.log` in production is useless — no request context, no correlation, no structured format. When something breaks, developers grep through unstructured text logs trying to match a request to its errors. Every log line should know which request it belongs to without the developer passing a logger through every function.
@@ -543,7 +571,7 @@ _Integration with existing systems:_
 
 ---
 
-## 12. P2 — Parallel Data Loading
+## 12. Shipped — Parallel Data Loading
 
 **The problem:**
 Request waterfalls are the #1 hidden performance killer. A parent component fetches data, renders a child, which fetches its own data, creating sequential roundtrips. On a page with 3 data sources each taking 100ms, a waterfall takes 300ms while parallel loading takes 100ms.
@@ -661,7 +689,7 @@ _Error handling:_
 
 ---
 
-## 13. P2 — CLI Scaffolding / Page Generator
+## 13. Shipped — CLI Scaffolding / Page Generator
 
 **The problem:**
 Adding a new page to an AbsoluteJS app requires: creating the page component file with the right structure, creating a CSS file, adding the route to `server.ts` with the correct page handler import and manifest keys, and updating the build config if needed. This is 3-5 files and getting the imports/manifest keys wrong is a common mistake.
@@ -767,7 +795,7 @@ bun abs generate component Button --framework react
 
 ---
 
-## 14. P2 — CLI Framework Adder
+## 14. Shipped — CLI Framework Adder
 
 **The problem:**
 A project starts with React only. Six months later the team wants to add a Svelte page for a performance-critical widget, or a Vue page because a new hire knows Vue. Today this requires manually creating the framework directory, installing dependencies, updating `absolute.config.ts`, adding the page handler import to `server.ts`, and knowing the correct handler API for that framework. It's error-prone and undocumented.
@@ -897,7 +925,7 @@ bun abs remove svelte
 
 ---
 
-## 15. P3 — Internationalization (i18n)
+## 15. Shipped — Internationalization (i18n)
 
 **What Next.js does:**
 Built-in locale routing (`/en/about`, `/fr/about`), locale detection from Accept-Language header, and domain-based routing. Integrates with i18n libraries like next-intl.
@@ -920,7 +948,7 @@ Nothing.
 
 ---
 
-## 16. P3 — Font Optimization
+## 16. Shipped — Font Optimization
 
 **What Next.js does:**
 `next/font` automatically downloads Google Fonts at build time (no external requests), subsets them, adds `font-display: swap`, and inlines the CSS. Self-hosted fonts get the same optimizations. Zero layout shift from font loading.
@@ -943,7 +971,7 @@ Nothing.
 
 ---
 
-## 17. P3 — Edge Runtime / Serverless Deployment
+## 17. Partly built — Edge Runtime / Serverless Deployment
 
 **What Next.js does:**
 Routes can opt into the Edge Runtime (lightweight V8) for lower latency at the edge. Serverless function deployment on Vercel, AWS Lambda, Cloudflare Workers. Middleware always runs on edge.
