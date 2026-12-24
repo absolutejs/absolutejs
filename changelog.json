@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "`ROADMAP.md` opens with a status table: fourteen of its items shipped, one was declined and one is partly built, each with the doc that covers it. The i18n and form-actions plans say all four phases are done. `docs/ELYSIA_2_MIGRATION.md` says the migration is finished and what is left (moving off the release candidate). `CLAUDE.md` now lists the seven bundling passes, the directories it left out, the current command set and how Angular HMR works. `AGENT.md`, a stale second copy, points to `CLAUDE.md`.",
+					"kind": "internal",
+					"summary": "Refresh the roadmap, plan statuses and agent instructions"
+				}
+			],
+			"date": "2026-12-24",
+			"version": "0.20.0-beta.611"
+		},
+		{
+			"changes": [
+				{
 					"detail": "For collaboration, retire legacy writers and review visible text before opening protected editor sessions. See docs/mobile-sync-47.md.",
 					"kind": "changed",
 					"summary": "Use Sync 4.9 managed documents and Doctor 0.105 in mobile projects",
