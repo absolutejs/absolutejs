@@ -117,6 +117,8 @@ every command and the global flags; these are the ones reached for most:
 | `absolute dev [entry]`                    | Development server: builds a page on first request, hot-reloads edits, and serves configured mobile targets unless `--no-mobile`                                             |
 | `absolute build [--outdir dir]`           | Production assets                                                                                                                                                            |
 | `absolute start [entry] [--prebuilt]`     | Production server                                                                                                                                                            |
+| `absolute preview [entry]`                | The same as `start`, under the name other frameworks use                                                                                                                     |
+| `absolute test [--dom] [args]`            | `bun test`, with `.svelte`, `.vue` and stylesheet imports handled. See [Testing components](#testing-components)                                                             |
 | `absolute prepare [entry]`                | Build assets and server without launching                                                                                                                                    |
 | `absolute compile [entry]`                | Standalone executable                                                                                                                                                        |
 | `absolute export [entry] [--to dir]`      | Build, pre-render and assemble a directory for a static host. See [docs/STATIC_EXPORT.md](docs/STATIC_EXPORT.md)                                                             |
@@ -698,6 +700,43 @@ a `change` rather than a `rename`), `createFile`, `renameFile`, and
 `withFileMutation`, which puts the file back even when the assertion inside
 throws. `restoreAllFiles()` in an `afterEach` returns the tree to what git
 has, whatever happened.
+
+### Testing components
+
+`bun test` cannot import a `.svelte` or `.vue` file. `absolute test` can: it
+runs `bun test` with a preload that compiles them with your project's own
+Svelte and Vue, compiles `.svelte.ts` rune modules, and turns stylesheet
+imports into empty modules (a CSS module's class names read back as
+themselves). Every other argument goes to `bun test` unchanged.
+
+```ts
+import { expect, test } from 'bun:test';
+import { render } from 'svelte/server';
+import Counter from './Counter.svelte';
+
+test('renders the starting count', () => {
+	const { body } = render(Counter, { props: { start: 2 } });
+
+	expect(body).toContain('Count 2');
+});
+```
+
+Svelte compiles for the server by default. `absolute test --dom` compiles
+for the browser and resolves packages with the `browser` condition, for
+tests that `mount` into a DOM such as happy-dom's. Vue components work
+either way.
+
+To get the same from a plain `bun test`, name the preload in `bunfig.toml`:
+
+```toml
+[test]
+preload = ["@absolutejs/absolute/testing/preload"]
+```
+
+The `--dom` equivalent there is `ABSOLUTE_TEST_DOM=1 bun test --conditions=browser`.
+
+Angular components are not compiled: one with a `templateUrl` needs the
+build's resource inlining. Test Angular pages through `startProject` above.
 
 The browser helpers are deliberately not here: they need Playwright, and a
 test harness should not make a browser a dependency of the framework.
