@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "`ROADMAP.md` opens with a status table: fourteen of its items shipped, one was declined and one is partly built, each with the doc that covers it. The i18n and form-actions plans say all four phases are done. `docs/ELYSIA_2_MIGRATION.md` says the migration is finished and what is left (moving off the release candidate). `CLAUDE.md` now lists the seven bundling passes, the directories it left out, the current command set and how Angular HMR works. `AGENT.md`, a stale second copy, points to `CLAUDE.md`.",
+					"kind": "internal",
+					"summary": "Refresh the roadmap, plan statuses and agent instructions"
+				}
+			],
+			"date": "2026-12-24",
+			"version": "0.20.0-beta.613"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`absolute test` runs `bun test` with a preload that compiles `.svelte` files, `.svelte.ts` rune modules and `.vue` files with the project's own compilers and turns stylesheet imports into empty modules, so a project can unit-test its components. Every other argument goes to `bun test`. Svelte compiles for the server unless `--dom` is passed, which compiles for the browser and resolves packages with the `browser` condition. The preload is also published as `@absolutejs/absolute/testing/preload` for a plain `bun test` through `bunfig.toml`. Angular components are not compiled. `absolute preview` is `absolute start` under the name other frameworks use. There is no `absolute deploy`: there is no web deploy target to run it against.",
 					"kind": "added",
 					"summary": "Add `absolute test` and `absolute preview`"
