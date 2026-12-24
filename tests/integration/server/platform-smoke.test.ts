@@ -67,7 +67,7 @@ describe('production build and serve on this platform', () => {
 		const stagingRoot = resolve(PROJECT_ROOT, '.test-builds');
 		await mkdir(stagingRoot, { recursive: true });
 		outdir = await mkdtemp(join(stagingRoot, 'platform-smoke-'));
-		const env = {
+		const env: Record<string, string | undefined> = {
 			...process.env,
 			FORCE_COLOR: '0',
 			NODE_ENV: 'production',
@@ -130,7 +130,11 @@ describe('production build and serve on this platform', () => {
 			PAGES.map(async (path) => {
 				const response = await fetch(`${baseUrl}${path}`);
 
-				return { body: await response.text(), path, status: response.status };
+				return {
+					body: await response.text(),
+					path,
+					status: response.status
+				};
 			})
 		);
 		expect(
