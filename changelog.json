@@ -5,6 +5,22 @@
 		{
 			"changes": [
 				{
+					"detail": "`absolute build` and `absolute prepare` failed on Windows for any app with Angular pages (ENOENT on a `.absolutejs/generated/angular` path that contained the project path twice). The TypeScript compiler reports its output paths with forward slashes on Windows, so the prefix check against the backslash out directory missed and the absolute path was joined onto the out directory again. Output paths are now mapped with `path.relative`. Once built, the server then failed to start (`Cannot find module './angularendorserverangular_core.js'`): the relative import to the Angular server vendor was written with backslashes, and `\\v` read as an escape. Those imports now use forward slashes.",
+					"kind": "fixed",
+					"summary": "Angular pages build on Windows"
+				},
+				{
+					"detail": "Windows had never been run. A new CI job on `windows-latest` builds the package, then builds the example app with `absolute prepare`, serves it and fetches every framework page and each client bundle they load (`tests/integration/server/platform-smoke.test.ts`, which runs on any platform). The unit suite runs after it on Windows for information only until its Windows failures are fixed.",
+					"kind": "internal",
+					"summary": "Run a production build and serve on Windows in CI"
+				}
+			],
+			"date": "2026-12-24",
+			"version": "0.20.0-beta.618"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`templates/container/Dockerfile` has a `lambda` target: the compiled executable plus AWS Lambda Web Adapter, which turns Lambda events (Function URL, API Gateway, ALB) into HTTP requests and waits for `/__absolute/ready` before the first one. No Lambda handler or code change is needed. The template README covers building for the function's architecture, `/tmp`, streaming, and the absence of WebSockets. A new integration test runs the recipe under AWS's Lambda Runtime Interface Emulator with Function URL events (page, query, body, cookies both ways, 404). It was not deployed to AWS.",
 					"kind": "added",
 					"summary": "Add an AWS Lambda target to the container template"

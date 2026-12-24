@@ -43,6 +43,10 @@ build/
 !src/build/**
 !tests/**/build/
 !tests/**/build/**
+# ...but a fixture's own build output is generated and never committed.
+# One was, and its `vendor/node:path.js` made the repository impossible to
+# check out on Windows, where a file name cannot contain a colon.
+tests/fixtures/*/build/
 dist/
 **/dist/
 
