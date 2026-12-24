@@ -172,6 +172,9 @@ const SERVER_ENTRY_POINTS = [
 	// Published as `@absolutejs/absolute/testing`. Its own entry point so a
 	// test harness never pulls the build pipeline into a project's bundle.
 	'src/testing/index.ts',
+	// Published as `@absolutejs/absolute/testing/preload`: the `bun test`
+	// preload `absolute test` passes, and a project's bunfig.toml can name.
+	'src/testing/preload.ts',
 	'src/angular/index.ts',
 	'src/angular/browser.ts',
 	// Published as `@absolutejs/absolute/angular/localize`: what a page's

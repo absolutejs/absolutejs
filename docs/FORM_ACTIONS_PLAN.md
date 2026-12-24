@@ -1,6 +1,6 @@
 # Form actions — plan
 
-Status: Phase 1 implemented (server, no-JS, React, static HTML, HTMX), declared as a `form` schema on a normal route since the API review (the proposal in PR #116). Phases 2–4 below.
+Status (24 December 2026): all four phases implemented. Phase 1 (server, no-JS, React, static HTML, HTMX) is declared as a `form` schema on a normal route since the API review (the proposal in PR #116); Phase 2 added the Svelte, Vue and Angular bindings, Phase 3 the signed result cookie, CSRF tokens and the streaming body limit, and Phase 4 a file route's own `action` and named `actions`.
 
 ROADMAP.md §3 ("P1 — Form Actions with Progressive Enhancement") asks for one action model that works from any framework's page, with forms that work without JavaScript and enhance when it's present.
 
@@ -241,14 +241,14 @@ const signup = actions.useFormAction('/actions/signup', { initialState: signupSt
     - 27/27 browser checks under both `absolute build` + `start` (production) and `absolute dev`;
     - the app typechecks, including the Eden check that a missing `email` field fails.
 
-### Phase 2: Svelte, Vue, Angular, auth binding, prerender
+### Phase 2 (done): Svelte, Vue, Angular, auth binding, prerender
 
 - Svelte: `formAction(path)` returning a store `{ state, pending, errors, values }` plus `use:enhance`. Vue: `useFormAction` composable returning refs and `formProps`. Angular: `[absoluteAction]` directive plus `FormActionService` (signals). All three are thin wrappers over `submitFormAction` and `applyActionResult`.
 - `getActionState` documented for each framework's props path (Svelte/Vue/Angular handlers already take props).
 - Prerender bypass when the result cookie is present.
 - Exit: the Phase 1 browser matrix extended to Svelte, Vue and Angular pages, JS on and off, in dev and production.
 
-### Phase 3: hardening
+### Phase 3 (done): hardening
 
 - ~~Signed CSRF tokens (`getCsrfToken`, `csrfField`, automatic in the helpers) as an opt-in `csrf: { token: true }`.~~ Shipped; see Security above.
 - ~~A signed result cookie.~~ Shipped; see Security above.
@@ -270,12 +270,14 @@ const signup = actions.useFormAction('/actions/signup', { initialState: signupSt
   - fuzzed cookies never break rendering;
   - an oversized chunked upload gets 413.
 
-### Phase 4: file router
+### Phase 4 (done): file router
 
 - Co-located page actions mounted by the file router as `form` routes at the page URL, with in-place no-JS rendering.
 - The RSC server-action adapter once planned here was dropped with React Server Components (docs/WHY_NO_RSC.md).
 
 ## Known limitations (Phase 1)
+
+As recorded when Phase 1 shipped. Phase 3 lifted the first (nested fields are normalised and echoed) and the last (the result cookie is signed), and Phase 2 the third (the prerender bypass).
 
 - Values are echoed only for top-level fields, and nested schemas validate but aren't normalised.
 - A form inside a streaming slot isn't rewritten without JS.

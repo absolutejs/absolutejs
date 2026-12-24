@@ -1,10 +1,14 @@
 # Internationalization (i18n) plan
 
-Status: Phase 1 implemented (locale routing, typed catalogs, React and Svelte
-APIs, hreflang + per-locale sitemap). Phases 2–4 are proposals.
+Status (24 December 2026): all four phases implemented. Phase 1 shipped
+locale routing, typed catalogs, the React and Svelte APIs, hreflang and the
+per-locale sitemap; Phases 2 to 4 followed (Vue, Angular, HTML and HTMX
+bindings, the `i18n` config key, localized pathnames, `href()`,
+`absolute i18n extract` and `check --unused`, per-locale prerender, rich
+text and catalog reload in dev). `CHANGELOG.md` has each release.
 
-ROADMAP.md §15 lists i18n as "Nothing". This document is the design for all
-of it and the record of what Phase 1 shipped.
+When this was written, ROADMAP.md §15 listed i18n as "Nothing". This
+document is the design for all of it.
 
 ## Goals and non-goals
 
@@ -395,20 +399,20 @@ Exit criteria (all met):
   in `absolute dev` and a production build (`hydrated` text matches SSR,
   `<html lang dir>`, hreflang links, sitemap entries).
 
-### Phase 2 — Vue, Angular, HTML/HTMX; CLI; global typing
+### Phase 2 — Vue, Angular, HTML/HTMX; CLI; global typing ✅
 
 Exit: each framework has SSR+hydration tests and a scaffold e2e;
 `absolute i18n check` catches the four classes above on a fixture with exit
 codes; `I18nRegister` augmentation makes `useI18n()` typed without a generic.
 
-### Phase 3 — static output and caching
+### Phase 3 — static output and caching ✅
 
 Exit: `static.routes` prerenders every locale; ISR revalidates per locale;
 islands get per-island namespaces; HTML pages can be emitted per locale at
 build time; a dev-server edit to a catalog hot-reloads messages without a
 server restart.
 
-### Phase 4 — ergonomics
+### Phase 4 — ergonomics ✅
 
 Rich text as components (`t.rich('k', { b: (chunks) => <b>{chunks}</b> })`;
 `html()` covers it as HTML), message

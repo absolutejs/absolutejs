@@ -456,6 +456,10 @@
 			"types": "./dist/src/testing/index.d.ts",
 			"import": "./dist/testing/index.js"
 		},
+		"./testing/preload": {
+			"types": "./dist/src/testing/preload.d.ts",
+			"import": "./dist/testing/preload.js"
+		},
 		"./tunnel": {
 			"types": "./dist/src/tunnel.d.ts",
 			"import": "./dist/tunnel.js"
@@ -795,7 +799,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.611",
+	"version": "0.20.0-beta.615",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"
