@@ -28,6 +28,7 @@ repro retires an entry**.
 | 11  | POSIX `fs.watch` drops edits after backward clock steps | [bun#50166](https://github.com/oven-sh/bun/issues/50166) (ours) open              | No (1.4.4 / 1.4.5) |
 | 12  | `Bun.Transpiler` cannot return a source map             | bun#30538 (ours) closed as not planned                                            | No (1.4.5)         |
 | 13  | `Bun.gunzipSync` ignores `maxOutputLength`              | [bun#49960](https://github.com/oven-sh/bun/issues/49960) open; fix PR #49966 open | No (1.4.5)         |
+| 14  | `server.reload()` does not swap a TLS certificate       | [bun#43815](https://github.com/oven-sh/bun/issues/43815) open                     | No (1.5.0)         |
 
 The Bun entries (#5, #6, #7) were re-run on **Bun 1.4.3** on 2026-10-12, and
 all three still reproduce. 1.4.3's React Fast Refresh fixes are in the dev
@@ -561,7 +562,46 @@ so selecting Bun 1.4.5 does not silently run a 1.4.4 dev-server child.
 - **Remove when:** a Bun release we run honours `maxOutputLength` in
   `Bun.gunzipSync`; then switch `compressionCache.ts`'s gzip check to it.
 
+## 14. `server.reload()` does not swap a TLS certificate
+
+- **Dependency:** Bun (`bun`)
+- **Upstream:** [oven-sh/bun#43815](https://github.com/oven-sh/bun/issues/43815)
+  (not ours), open since 2026-09-22: `reload()` accepts `tls` and ignores it,
+  and nothing else rotates a certificate in a running server.
+- **Status:** **reproduces on stock Bun 1.4.4 and 1.5.0** (checked
+  2026-12-24 in `oven/bun:*-slim` on Linux). A server started with
+  certificate A and reloaded with `tls` naming certificate B still presents
+  A to a new connection.
+- **Why it matters here:** production TLS (5.7, `docs/PRODUCTION_TLS.md`)
+  cannot pick up a renewed certificate without a restart.
+- **Our answer:** none needed in code. The docs say renewal means a restart,
+  which `absolute start`'s connection draining makes safe.
+- **Remove when:** a Bun release we run swaps the certificate on `reload()`;
+  then the docs can offer a reload instead of a restart.
+
+## By design, not filed
+
+### `require()` of a module an `import` is still loading throws
+
+Bun refuses to `require()` an ES module whose evaluation an `import` has
+started and not finished (`require() async module ... is unsupported`).
+That is Bun's documented rule, not a bug. It crashed `absolute dev` at
+startup in 5 of 12 boots, because Elysia 2 `require()`s TypeBox
+synchronously while the dev bootstrap imports the runtime and the app in
+parallel. Fixed here in beta.382 by loading TypeBox to completion first
+(`src/dev/preloadTypebox.ts`). Code that mixes `require()` and parallel
+`import()` of the same module can hit it anywhere.
+
 ## Resolved
+
+### `Bun.build` kept a file's old name after a case-only rename (Linux)
+
+In one process, building after renaming `home.tsx` to `Home.tsx` threw
+`File not found ".../home.tsx"`: a per-process cache still held the old
+name. Three test fixtures were renamed to avoid it (beta.375). Reproduced on
+stock Bun 1.4.4 and **fixed in Bun 1.5.0** (checked 2026-12-24 in Docker on
+Linux), so it was never filed. It matters again only while the engines floor
+is below 1.5.0: a long-lived dev server on Linux can still hit it on 1.4.x.
 
 ### Elysia `status("No Content")` sent a malformed 204 (was #1)
 
