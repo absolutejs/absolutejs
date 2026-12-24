@@ -1,6 +1,8 @@
-# Mobile Sync 4.8 migration
+# Mobile Sync 4.9 migration
 
-For managed 4.7 projects, complete server cutover first, update Sync to 4.8.0, regenerate the shells and rebuild. Keep the existing verified namespace and protected queue. Sync now handles connection backoff when the policy endpoint is unreachable or returns 502, 503 or 504. Check that a denial clears views immediately and that an outage never extends the saved deadline.
+From 4.8, retain the existing verified session and transaction fence. Regenerate both shells and rebuild. For collaboration, stop old writers, inventory retired IDs and follow the [document cutover guide](https://github.com/absolutejs/sync/blob/a4e1e258fcea51d61e03b84f7945dc8ec6eab27e/docs/documents-49.md). Use registerDocument and a new protected openDocumentSession child per editor. Verify that withdrawing one document leaves other documents usable and that drafts require fresh access for review.
+
+For managed 4.7 projects, complete server cutover first, update Sync to 4.9.0, regenerate the shells and rebuild. Keep the existing verified namespace and protected queue. Sync now handles connection backoff when the policy endpoint is unreachable or returns 502, 503 or 504. Check that a denial clears views immediately and that an outage never extends the saved deadline.
 
 For legacy namespace-only projects, stop foreground and background writers before installing the new shell. Inventory every old namespace. Use Sync's quarantineSyncNamespace with a stopped-worker attestation, operator, reason and independent evidence. It deletes old snapshots and holds queued mutations. Use reviewSyncOperation to confirm completion or verified no effect. Reissue only verified no-effect operations after new approval under fresh IDs. Never relabel the old namespace.
 
@@ -8,7 +10,7 @@ For legacy namespace-only projects, stop foreground and background writers befor
 
 Stop all writers and follow [Sync’s offline receipt review](https://github.com/absolutejs/sync/blob/b9d67f3db6311a6ed75ce965048585e87e47ea7d/docs/managed-48.md). Every old receipt needs independent review. Keep unverifiable operations permanently fenced. Do not start clients until the review and grant inventory are complete.
 
-Install @absolutejs/sync 4.8.0. Mount the policy at the production HTTPS origin behind authentication, origin and CSRF checks, and a request body limit. Disable redirects. Example with Elysia and application-owned callbacks
+Install @absolutejs/sync 4.9.0. Mount the policy at the production HTTPS origin behind authentication, origin and CSRF checks, and a request body limit. Disable redirects. Example with Elysia and application-owned callbacks
 
 ```ts
 import { createMobileSyncPolicy } from '@absolutejs/absolute/mobile/sync'

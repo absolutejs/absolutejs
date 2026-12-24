@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"detail": "For collaboration, retire legacy writers and review visible text before opening protected editor sessions. See docs/mobile-sync-47.md.",
+					"kind": "changed",
+					"summary": "Use Sync 4.9 managed documents and Doctor 0.105 in mobile projects",
+					"symbols": [
+						"ABSOLUTE_EXPO_SYNC_CORE_VERSION"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.20.0-beta.610"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Stop writers, review every existing receipt offline and configure session authorization and transaction fences before rebuilding clients. Use the mobile policy context and engineOptions for authenticated HTTP and sockets. See docs/mobile-sync-47.md.",
 					"kind": "changed",
 					"summary": "Use Sync 4.8 managed authorization and Doctor 0.104 in mobile projects",

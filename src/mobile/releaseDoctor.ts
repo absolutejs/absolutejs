@@ -2164,10 +2164,19 @@ export const inspectAbsoluteMobileRelease = async (
 		const dependencies = await readJsonObject(manifest)
 			.then(packageDeclarations)
 			.catch(() => new Map<string, string>());
+		const documentUpgrade =
+			dependencies.get('@absolutejs/sync') === '4.8.0' &&
+			dependencies.get(adapter) === version;
 		const managedPatch =
 			['4.7.1', '4.7.2'].includes(
 				dependencies.get('@absolutejs/sync') ?? ''
 			) && dependencies.get(adapter) === version;
+		const migrationSteps = managedPatch
+			? `Stop writers and review every historical receipt offline before enabling transaction fences. Regenerate and rebuild with Sync ${syncCoreVersion} and ${adapter} ${version}. Keep verified session storage.`
+			: `Stop old workers, quarantine pending writes and regenerate with Sync ${syncCoreVersion} and ${adapter} ${version}.`;
+		const migrationMessage = managedPatch
+			? 'Managed Sync requires a server authorization and receipt migration.'
+			: 'Legacy mobile Sync requires reviewed offline migration.';
 		checks.push(
 			dependencies.get('@absolutejs/sync') === syncCoreVersion &&
 				dependencies.get(adapter) === version
@@ -2175,17 +2184,17 @@ export const inspectAbsoluteMobileRelease = async (
 						'sync.session',
 						'Verify the authenticated /__absolute/sync/session endpoint and offline cutover before enabling durable Sync.',
 						undefined,
-						'Verify transaction fences, receipt review, idle revocation and approved native routes with a new session.'
+						'Verify transaction fences, receipt review, idle revocation and approved native routes with a new session. Check document generations and per-editor recovery when using collaboration.'
 					)
 				: fail(
 						'sync.session',
-						managedPatch
-							? 'Managed Sync requires a server authorization and receipt migration.'
-							: 'Legacy mobile Sync requires reviewed offline migration.',
+						documentUpgrade
+							? 'Upgrade managed document storage and editor sessions.'
+							: migrationMessage,
 						relative(projectRoot, manifest),
-						managedPatch
-							? `Stop writers and review every historical receipt offline before enabling transaction fences. Regenerate and rebuild with Sync ${syncCoreVersion} and ${adapter} ${version}. Keep verified session storage.`
-							: `Stop old workers, quarantine pending writes and regenerate with Sync ${syncCoreVersion} and ${adapter} ${version}.`
+						documentUpgrade
+							? `Stop collaboration writers and adopt independently verified visible text into new document generations. Regenerate and rebuild with Sync ${syncCoreVersion}. Keep the parent session and isolate editor namespaces.`
+							: migrationSteps
 					)
 		);
 	}
