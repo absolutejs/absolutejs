@@ -1384,7 +1384,11 @@ const compileAngularComponentsPartial = async () => {
 		host.writeFile = (fileName, text) => {
 			const absFileName = resolve(fileName);
 			if (!absFileName.startsWith(resolvedSrcInOut)) return;
-			const rel = absFileName.substring(resolvedSrcInOut.length + 1);
+			// POSIX separators, so the top-level check below also skips
+			// subdirectory output on Windows.
+			const rel = absFileName
+				.substring(resolvedSrcInOut.length + 1)
+				.replaceAll('\\', '/');
 			emitted[rel] = text;
 		};
 
