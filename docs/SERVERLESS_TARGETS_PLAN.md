@@ -14,7 +14,7 @@ read in the source or measured on this machine.
 | Target | Verdict | Effort |
 | --- | --- | --- |
 | Bun in a container on a scale-to-zero platform (Cloud Run, Fly Machines, Railway, Render, Knative, Fargate) | **Supported now.** Dockerfile in `templates/container/`, measured, tested | Done (this change) |
-| AWS Lambda, container image + AWS Lambda Web Adapter | Likely works with the same image and no framework change **(unverified: not deployed)** | 1-2 days to verify and document |
+| AWS Lambda, container image + AWS Lambda Web Adapter | Works with no framework change: `--target lambda` in `templates/container/Dockerfile`, verified under AWS's Lambda Runtime Interface Emulator (not deployed to AWS) | Done |
 | AWS Lambda, zip + Bun custom runtime layer | Not worth it: needs a Lambda event to `Request` handler and a build that fits the zip limit | 1-2 weeks |
 | Cloudflare Workers, Vercel Edge | **Not supported.** Needs a second, Fetch-API-only server build and runtime | 2-3 months, and a different framework at the end |
 | Deno Deploy | **Not supported.** Same blockers as Workers, minus a few | 1-2 months |
@@ -127,9 +127,12 @@ Elysia: native target (Bun adapter).
 Two shapes:
 
 - **Container image + AWS Lambda Web Adapter.** The adapter runs the
-  container's HTTP server and translates Lambda events to HTTP. The same
-  image as above should work with the adapter copied in and `PORT` set
-  **(unverified: not deployed)**. Lambda's filesystem is read-only except
+  container's HTTP server and translates Lambda events to HTTP. **Built
+  (24 December 2026):** the template's `lambda` target is the `binary`
+  target with the adapter copied in, and
+  `tests/integration/cli/lambda-web-adapter.test.ts` runs it under AWS's
+  Lambda Runtime Interface Emulator with Function URL events (pages, query,
+  body, cookies both ways, 404). Not deployed to AWS. Lambda's filesystem is read-only except
   `/tmp`, which is exactly the setup the read-only test covers. No
   WebSockets. Response streaming needs the adapter's streaming mode
   **(unverified)**. Container images up to 10 GB **(unverified)**.
@@ -275,7 +278,9 @@ First requests after the first byte, prepared server: `/react` 5 ms,
 - **Unpack the compiled executable's runtime at boot, or lazily per page.**
   Today the first non-prerendered request pays 200-1100 ms for an 80 MB
   unpack.
-- **Lambda Web Adapter recipe**, verified on AWS.
+- **Lambda Web Adapter recipe**: built and verified under the Lambda
+  emulator (`templates/container`, `--target lambda`); a deploy to AWS itself
+  is still to do.
 - **A `prepare` mode that skips `node_modules`** (bundle everything except
   the single-instance runtimes) to shrink the prepared image; 237 MB of
   `node_modules` is most of it.
