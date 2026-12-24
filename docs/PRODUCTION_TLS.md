@@ -64,8 +64,9 @@ on.
 ## Renewing a certificate
 
 **A renewed certificate is picked up when the server restarts.** Bun does
-not swap the certificate of a listening server (measured on 1.4.4:
-`server.reload()` with a new certificate keeps serving the old one), so
+not swap the certificate of a listening server (measured on 1.4.4 and
+1.5.0: `server.reload()` with a new certificate keeps serving the old one;
+[oven-sh/bun#43815](https://github.com/oven-sh/bun/issues/43815)), so
 there is no reload signal to send.
 
 With `shutdown` draining (on by default) a restart finishes in-flight

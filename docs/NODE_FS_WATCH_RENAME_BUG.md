@@ -1,5 +1,16 @@
 # Node — `fs.watch(recursive: true)` drops `IN_MOVED_TO` on overwrite renames (Linux)
 
+**Status (24 December 2026): no longer reproduces on Bun 1.4.4, so it was
+not filed.** The minimal repro below, run in `oven/bun:1.4.4-slim` on Linux,
+now reports the destination: after the `sed*` temp file's events comes
+`{ event: "rename", filename: "file.ts" }`, with `recursive: true` and
+without it. Plan row 6.16 asked for this to be reported upstream; there is
+nothing left to report. The workaround below is still in place; taking it
+out is the retire-the-workarounds row (6.17), following "What to do when
+Node fixes it" at the end of this file.
+
+The rest of this document is the record as it was before that check.
+
 **Tracking:** none filed yet — search `nodejs/node` issues before opening,
 behavior is well-known but I haven't pinned a single canonical bug.
 **Status:** Reproduces deterministically on Node-API parity surface
