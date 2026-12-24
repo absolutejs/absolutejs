@@ -89,9 +89,14 @@ export const compileSpecifierRewriter = (
 	if (cached) return cached;
 
 	// Longest first so a specifier never partially matches a longer one.
-	const replacements = Object.entries(vendorPaths).sort(
-		([specA], [specB]) => specB.length - specA.length
-	);
+	// Targets are written into source as import specifiers, which take `/`:
+	// a Windows path's `\v` or `\s` would read as an escape and vanish.
+	const replacements = Object.entries(vendorPaths)
+		.map(
+			([specifier, target]) =>
+				[specifier, target.replaceAll('\\', '/')] as const
+		)
+		.sort(([specA], [specB]) => specB.length - specA.length);
 	const alternation = replacements
 		.map(([specifier]) => escapeRegex(specifier))
 		.join('|');

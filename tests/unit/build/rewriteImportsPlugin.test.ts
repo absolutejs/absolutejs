@@ -35,6 +35,17 @@ describe('rewriteImportsPlugin', () => {
 		expect(output).not.toContain('from "rxjs"');
 	});
 
+	test('writes a Windows vendor path with forward slashes', () => {
+		// `\v` in `angular\vendor` would read as an escape in the output.
+		const output = rewriteImportsInContent(
+			`import { Component } from "@angular/core";\n`,
+			{ '@angular/core': '.\\angular\\vendor\\server\\angular_core.js' }
+		);
+		expect(output).toContain(
+			'from "./angular/vendor/server/angular_core.js"'
+		);
+	});
+
 	test('rewrites side-effect and dynamic imports too', () => {
 		const input = [
 			'import "rxjs/operators";',
