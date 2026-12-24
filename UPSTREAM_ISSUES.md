@@ -9,8 +9,9 @@ bumped past it.
 
 ## Current status
 
-Last full re-check: **2026-10-05**, on **Bun 1.4.2** and **Elysia
-2.0.0-beta.21**. Every entry was re-run against those versions, not judged by
+Last full re-check of the Bun entries: **2026-12-24**, on **Bun 1.4.4
+and 1.5.0** (see below). Before that, every entry on **2026-10-05**, on
+**Bun 1.4.2** and **Elysia 2.0.0-beta.21**. Every entry was re-run against those versions, not judged by
 its issue's state. Upstream closes issues that are not fixed (as a duplicate,
 "unable to reproduce", or "fixed" for a narrower case), so **only a passing
 repro retires an entry**.
@@ -19,15 +20,14 @@ repro retires an entry**.
 | --- | ------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------ |
 | 3   | `@playwright/mcp` orphans Chrome trees                  | playwright#41013 closed (dismissed), #43098 open                                  | No                 |
 | 4   | Svelte HMR drops `$state`                               | svelte#17995 (ours) open                                                          | No                 |
-| 5   | Tailwind v4 at-rule warnings                            | bun#12878 open                                                                    | No (1.4.4)         |
-| 6   | `String.raw` escapes non-ASCII on `target: "bun"`       | bun#8745 closed 2026-11-22; fix is in 1.4.6, not 1.4.5                            | No (1.4.5)         |
-| 7   | `Bun.Transpiler` ignores `reactFastRefresh`             | bun#32919 (ours) open                                                             | No (1.4.5)         |
-| 8   | `Bun.serve` binds a port another server holds           | not filed yet                                                                     | No (1.4.4)         |
-| 9   | A thrown Vue render leaks `getCurrentInstance()`        | not filed yet                                                                     | No (3.5.27)        |
-| 10  | `node:net` `listen` does not raise `EADDRINUSE`         | not filed yet                                                                     | No (1.4.4)         |
+| 5   | Tailwind v4 at-rule warnings                            | bun#12878 open                                                                    | No (1.5.0)         |
+| 6   | `String.raw` escapes non-ASCII on `target: "bun"`       | bun#8745 closed 2026-11-22; not fixed in 1.4.5 or 1.5.0                           | No (1.5.0)         |
+| 7   | `Bun.Transpiler` ignores `reactFastRefresh`             | bun#32919 (ours) open                                                             | No (1.5.0)         |
+| 9   | A thrown Vue render leaks `getCurrentInstance()`        | not filed yet                                                                     | Worked around here |
+| 10  | `node:net` `listen` does not raise `EADDRINUSE`         | not filed yet                                                                     | Yes, in 1.5.0      |
 | 11  | POSIX `fs.watch` drops edits after backward clock steps | [bun#50166](https://github.com/oven-sh/bun/issues/50166) (ours) open              | No (1.4.4 / 1.4.5) |
 | 12  | `Bun.Transpiler` cannot return a source map             | bun#30538 (ours) closed as not planned                                            | No (1.4.5)         |
-| 13  | `Bun.gunzipSync` ignores `maxOutputLength`              | [bun#49960](https://github.com/oven-sh/bun/issues/49960) open; fix PR #49966 open | No (1.4.5)         |
+| 13  | `Bun.gunzipSync` ignores `maxOutputLength`              | [bun#49960](https://github.com/oven-sh/bun/issues/49960) open; fix PR #49966 open | No (1.5.0)         |
 | 14  | `server.reload()` does not swap a TLS certificate       | [bun#43815](https://github.com/oven-sh/bun/issues/43815) open                     | No (1.5.0)         |
 
 The Bun entries (#5, #6, #7) were re-run on **Bun 1.4.3** on 2026-10-12, and
@@ -48,6 +48,22 @@ for 1.4.6 and is not in 1.4.5, so #6 stays open here until a release passes
 the repro. patched-bun moved to 1.4.5 (`1.4.5+absolute.2`) and now carries the
 fixes for #7, #11 and #12; #6 is not carried, because its upstream change is
 too large to backport.
+
+Re-run on **stock Bun 1.5.0** on 2026-12-24 (`oven/bun:1.5.0-slim` on
+Linux, with #8 and #10 also on macOS): #5, #6 (`“` inside `String.raw` is
+still `\u201C`), #7 and #13 still reproduce. #11 and #12 were not re-run. **#10 is fixed in 1.5.0**:
+the second `listen` raises `EADDRINUSE`. **#8 no longer reproduces at all**,
+not even on stock 1.4.4: its own probe throws `Failed to start server. Is
+port … in use?`, in one process and across two, on Linux and macOS, so it
+moved to Resolved.
+
+A workaround retires only when the `engines` floor (`bun >= 1.4.4`) reaches
+the release that fixed it, and patched Bun is built on 1.4.5. So #10's
+connect-instead-of-bind probe (`src/utils/portProbe.ts`) stays for now, and
+so does the Linux atomic-save recovery scan in `src/dev/fileWatcher.ts`:
+the bug it was written for is gone on 1.4.4
+(`docs/NODE_FS_WATCH_RENAME_BUG.md`), but it now also recovers edits #11
+drops, so it is kept on purpose.
 
 Resolved entries are kept at the end so the fix is on record.
 
@@ -338,51 +354,15 @@ console.log(out.includes('$RefreshReg$'));
 
 ---
 
-## 8. `Bun.serve` binds a port another server already holds
-
-- **Dependency:** Bun (`bun`)
-- **Status:** **reproduces on Bun 1.4.4** (macOS and Linux, checked
-  2026-11-19). Not filed upstream yet.
-
-**Symptom.** A second `Bun.serve` on a port that is already being listened on
-succeeds instead of throwing `EADDRINUSE`, in the same process or another, and
-whether or not `reusePort` is set — passing `reusePort: false` explicitly makes
-no difference. The kernel then splits incoming connections between the two
-listeners, so a dev server reports that it started while another project's
-server answers a share of the requests.
-
-**Root cause.** `Bun.serve` appears to set `SO_REUSEPORT` unconditionally. A
-bind that cannot fail is no test of port ownership, which is how most tooling
-detects a port conflict.
-
-**Probe** (prints the occupant's body, from a server that believes it owns the
-port):
-
-```ts
-const occupant = Bun.serve({ port: 0, fetch: () => new Response('occupant') });
-const second = Bun.serve({
-	port: occupant.port,
-	reusePort: false,
-	fetch: () => new Response('second')
-});
-console.log(await (await fetch(`http://localhost:${second.port}/`)).text());
-```
-
-**Workaround.** `startEarlyListener` (`src/dev/earlyListener.ts`) connects to
-the port before it listens: nothing of ours is bound yet, so an accepted
-connection means somebody else's server, and the placeholder stays unbound and
-reports `conflict`. The probe fails open, because a dev server that refuses to
-start is worse than one that shares a port.
-
-**Still open in our code:** the real server binds without this check, so a
-`bun dev` against an occupied port still starts and still shares traffic. A
-pre-flight check in the dev startup path would close that.
-
 ## 9. A Vue render that throws leaves `getCurrentInstance()` set for the rest of the process
 
 - **Dependency:** Vue (`vue`, `@vue/runtime-core` 3.5.27)
 - **Status:** **reproduces on 3.5.27** (checked 2026-11-19). Not filed
-  upstream yet.
+  upstream yet. **Worked around here since beta.388** (plan item 0.10): the
+  Vue render paths clear both leaked values when a render fails, using
+  `ssrUtils.setCurrentRenderingInstance`, which Vue exports at run time
+  though not in its types. The "cannot be worked around" paragraph below is
+  the record from before that was found.
 
 **Symptom.** After any SSR render whose render function throws,
 `getCurrentInstance()` keeps returning that component's instance forever, from
@@ -423,8 +403,9 @@ console.log(getCurrentInstance() !== null);
 ## 10. `node:net`'s `listen` does not raise `EADDRINUSE` on an occupied port
 
 - **Dependency:** Bun (`bun`)
-- **Status:** **reproduces on Bun 1.4.4** (macOS and Linux, checked
-  2026-11-20). Not filed upstream yet. Close relative of #8, which is the
+- **Status:** **fixed in Bun 1.5.0** (checked 2026-12-24); still reproduces
+  on 1.4.4. Not filed upstream. The workaround stays until the `engines`
+  floor reaches 1.5.0. Close relative of #8, which is the
   same gap in `Bun.serve`.
 
 **Symptom.** Two `node:net` servers take the same port silently. The
@@ -593,6 +574,18 @@ parallel. Fixed here in beta.382 by loading TypeBox to completion first
 `import()` of the same module can hit it anywhere.
 
 ## Resolved
+
+### `Bun.serve` bound a port another server already held (was #8)
+
+Recorded on 2026-11-19 as reproducing on Bun 1.4.4: a second `Bun.serve` on
+an occupied port succeeded, even with `reusePort: false`, and the kernel
+split connections between the two. **Does not reproduce now**, on stock
+1.4.4, 1.5.0 or `1.4.4+absolute.1` (checked 2026-12-24 with the original
+probe, in one process and across two, on Linux and macOS): the second call
+throws `Failed to start server. Is port … in use?`. What made it reproduce
+then is not known. The connect-before-listen probe in
+`src/dev/earlyListener.ts` stays, since it is shared with #10's workaround
+and fails open.
 
 ### `Bun.build` kept a file's old name after a case-only rename (Linux)
 
