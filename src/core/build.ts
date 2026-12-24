@@ -3937,7 +3937,9 @@ const buildUnlocked = async ({
 				for (const [specifier, absolute] of Object.entries(
 					angularServerVendorPaths
 				)) {
-					const rel = relative(fileDir, absolute);
+					// Import specifiers take `/`; a Windows `\v` would
+					// read as an escape in the rewritten source.
+					const rel = relative(fileDir, absolute).replace(/\\/g, '/');
 					relativePaths[specifier] = rel.startsWith('.')
 						? rel
 						: `./${rel}`;
