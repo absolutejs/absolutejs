@@ -20,7 +20,15 @@ import {
 	wrapAngularRouteLayouts
 } from './angularRouteLayouts';
 import { fileRouteFor } from './fileRoutes';
-import { join, basename, sep, dirname, resolve, relative } from 'path';
+import {
+	join,
+	basename,
+	sep,
+	dirname,
+	isAbsolute,
+	resolve,
+	relative
+} from 'path';
 import type { CompilerOptions } from '@angular/compiler-cli';
 import { Glob } from 'bun';
 import type TS from 'typescript';
@@ -380,17 +388,14 @@ const throwOnCompilationErrors = (
 	throw new Error(fullMessage);
 };
 
-const resolveRelativePath = (
-	fileName: string,
-	resolvedOutDir: string,
-	outDir: string
-) => {
-	if (fileName.startsWith(resolvedOutDir))
-		return fileName.substring(resolvedOutDir.length + 1);
-	if (fileName.startsWith(outDir))
-		return fileName.substring(outDir.length + 1);
+// TypeScript reports emitted paths with `/` even on Windows, where the out
+// directory uses backslashes, so compare through path.relative, not a prefix match.
+const resolveRelativePath = (fileName: string, resolvedOutDir: string) => {
+	const relativePath = relative(resolvedOutDir, resolve(fileName));
+	if (relativePath.startsWith('..') || isAbsolute(relativePath))
+		return fileName;
 
-	return fileName;
+	return relativePath;
 };
 
 /* Extensions that are valid module-import targets without rewriting.
@@ -994,11 +999,7 @@ export const compileAngularFiles = async (
 	const emitted: Record<string, string> = {};
 	const resolvedOutDir = resolve(outDir);
 	host.writeFile = (fileName, text) => {
-		const relativePath = resolveRelativePath(
-			fileName,
-			resolvedOutDir,
-			outDir
-		);
+		const relativePath = resolveRelativePath(fileName, resolvedOutDir);
 		emitted[relativePath] = text;
 	};
 	const originalReadFile = host.readFile;
