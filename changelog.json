@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "The dev server child now exits when the process that started it is gone, however it was started. The parent-death watchdog lived only in a preload `absolute dev` passes, so a child started any other way — the workspace runner, or a test helper spawning the dev bootstrap directly — had none; one outlived its parent by half an hour holding the build-directory lock, and every later dev server timed out waiting for it. The watchdog now runs from the bootstrap itself (installed once, so `bun --hot` reloads do not add timers). The build lock is unchanged: its holder was alive, and treating a busy holder as stale would let a second build write over a running one.",
+					"kind": "fixed",
+					"summary": "A dev server child no longer outlives a parent that was killed"
+				}
+			],
+			"date": "2026-12-24",
+			"version": "0.20.0-beta.619"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`absolute build` and `absolute prepare` failed on Windows for any app with Angular pages (ENOENT on a `.absolutejs/generated/angular` path that contained the project path twice). The TypeScript compiler reports its output paths with forward slashes on Windows, so the prefix check against the backslash out directory missed and the absolute path was joined onto the out directory again. Output paths are now mapped with `path.relative`. Once built, the server then failed to start (`Cannot find module './angularendorserverangular_core.js'`): the relative import to the Angular server vendor was written with backslashes, and `\\v` read as an escape. Those imports now use forward slashes.",
 					"kind": "fixed",
 					"summary": "Angular pages build on Windows"

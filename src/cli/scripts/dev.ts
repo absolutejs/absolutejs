@@ -243,20 +243,12 @@ export const formatServerBootDiagnostic = (
 };
 
 // Written to a temp file and passed to the dev child via `bun --preload`.
-// Two jobs:
+// SIGUSR2 (the `m` hotkey) dumps a DevTools-loadable heap snapshot. Works
+// for any dev server — no `.use(networking)` or build step required.
 //
-// 1. SIGUSR2 (the `m` hotkey) dumps a DevTools-loadable heap snapshot. Works
-//    for any dev server — no `.use(networking)` or build step required.
-//
-// 2. §1.3 — a parent-death watchdog INSIDE the child. The CLI's
-//    SIGINT/SIGTERM/exit handlers and its own ppid watcher cover every
-//    teardown path except one: the CLI process itself being SIGKILLed
-//    (kill -9 / pkill -9 / OOM-killer / a task runner hard-stopping it). No
-//    handler runs in the CLI then, the bun child is reparented to
-//    init, keeps the dev port, and serves STALE code forever — edits appear
-//    to "not take" no matter how many restarts. The child is the only
-//    process that can notice that, so it polls its own ppid (same technique
-//    the CLI uses one level up) and exits when the CLI is gone.
+// The child's parent-death watchdog used to live here too; it now runs from
+// serverBootstrap itself (src/dev/parentWatchdog.ts), so a child started
+// without this preload has it as well.
 const DEV_CHILD_PRELOAD = `process.on('SIGUSR2', () => {
 	try {
 		const file = 'heap-' + process.pid + '-' + Date.now() + '.heapsnapshot';
@@ -266,13 +258,6 @@ const DEV_CHILD_PRELOAD = `process.on('SIGUSR2', () => {
 		console.error('[absolute] heap snapshot failed:', error);
 	}
 });
-const absoluteDevInitialPpid = process.ppid;
-const absoluteDevParentWatch = setInterval(() => {
-	if (process.ppid === absoluteDevInitialPpid) return;
-	console.error('[absolute] dev CLI (pid ' + absoluteDevInitialPpid + ') is gone — shutting down so the port is not held by an orphaned server');
-	process.exit(0);
-}, 1000);
-if (typeof absoluteDevParentWatch.unref === 'function') absoluteDevParentWatch.unref();
 `;
 
 // Strip SGR/control sequences before tee'ing the dev server's output to the
