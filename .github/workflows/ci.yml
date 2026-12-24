@@ -80,3 +80,39 @@ jobs:
               run: bun run typecheck
             - name: Check the changelog against the published types
               run: bun run check:package
+
+    # Windows had never been run. This job builds the package, then builds and
+    # serves the example app through `absolute prepare` and fetches every
+    # framework's page and client bundle (tests/integration/server/
+    # platform-smoke.test.ts). The unit suite runs after it for information
+    # only: its fixtures assume POSIX paths in places, and its Windows failure
+    # list is what the next fixes start from. Drop `continue-on-error` once
+    # that list is empty.
+    windows:
+        name: Windows build and serve
+        runs-on: windows-latest
+        timeout-minutes: 45
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  bun-version: 1.4.4
+            - run: bun install --frozen-lockfile
+            # link-self.sh's job, as a junction: a Windows symlink needs
+            # developer mode or elevation, a junction needs neither.
+            - name: Link the package into its own node_modules
+              shell: pwsh
+              run: |
+                  New-Item -ItemType Directory -Force node_modules/@absolutejs | Out-Null
+                  New-Item -ItemType Junction -Path node_modules/@absolutejs/absolute -Target (Get-Location).Path | Out-Null
+                  if (-not (Test-Path node_modules/@absolutejs/absolute/package.json)) { exit 1 }
+            - run: bun run build
+            - name: Build and serve the example app
+              run: bun test tests/integration/server/platform-smoke.test.ts
+            - name: Unit tests (information only)
+              continue-on-error: true
+              run: bun run test:unit
