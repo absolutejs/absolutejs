@@ -43,7 +43,8 @@ const collectTestFiles = async () => {
 	for await (const file of glob.scan({
 		cwd: resolve(REPO_ROOT, UNIT_DIR)
 	})) {
-		files.push(`${UNIT_DIR}/${file}`);
+		// Glob yields `\` on Windows; the isolated list uses `/`.
+		files.push(`${UNIT_DIR}/${file.replaceAll('\\', '/')}`);
 	}
 
 	return files.sort();
