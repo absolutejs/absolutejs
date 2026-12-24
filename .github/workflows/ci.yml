@@ -103,13 +103,22 @@ jobs:
                   bun-version: 1.4.4
             - run: bun install --frozen-lockfile
             # link-self.sh's job, as a junction: a Windows symlink needs
-            # developer mode or elevation, a junction needs neither.
+            # developer mode or elevation, a junction needs neither. Unlike on
+            # Linux, `bun install` on Windows leaves an entry at this path, so
+            # it is replaced. A link is removed with `Delete()`, which removes
+            # the link and never follows it into the checkout.
             - name: Link the package into its own node_modules
               shell: pwsh
               run: |
+                  $link = 'node_modules/@absolutejs/absolute'
                   New-Item -ItemType Directory -Force node_modules/@absolutejs | Out-Null
-                  New-Item -ItemType Junction -Path node_modules/@absolutejs/absolute -Target (Get-Location).Path | Out-Null
-                  if (-not (Test-Path node_modules/@absolutejs/absolute/package.json)) { exit 1 }
+                  if (Test-Path $link) {
+                      $item = Get-Item $link -Force
+                      Write-Output "bun install left: $($item.LinkType) $($item.Target)"
+                      if ($item.LinkType) { $item.Delete() } else { Remove-Item -Recurse -Force $link }
+                  }
+                  New-Item -ItemType Junction -Path $link -Target (Get-Location).Path | Out-Null
+                  if (-not (Test-Path "$link/package.json")) { exit 1 }
             - run: bun run build
             - name: Build and serve the example app
               run: bun test tests/integration/server/platform-smoke.test.ts
