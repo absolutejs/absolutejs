@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "`templates/container/Dockerfile` has a `lambda` target: the compiled executable plus AWS Lambda Web Adapter, which turns Lambda events (Function URL, API Gateway, ALB) into HTTP requests and waits for `/__absolute/ready` before the first one. No Lambda handler or code change is needed. The template README covers building for the function's architecture, `/tmp`, streaming, and the absence of WebSockets. A new integration test runs the recipe under AWS's Lambda Runtime Interface Emulator with Function URL events (page, query, body, cookies both ways, 404). It was not deployed to AWS.",
+					"kind": "added",
+					"summary": "Add an AWS Lambda target to the container template"
+				}
+			],
+			"date": "2026-12-24",
+			"version": "0.20.0-beta.611"
+		},
+		{
+			"changes": [
+				{
 					"detail": "For collaboration, retire legacy writers and review visible text before opening protected editor sessions. See docs/mobile-sync-47.md.",
 					"kind": "changed",
 					"summary": "Use Sync 4.9 managed documents and Doctor 0.105 in mobile projects",
