@@ -157,7 +157,9 @@ if (command === 'dev') {
 	// BUN-REACT-REFRESH-LEGACY: manages AbsoluteJS's patched Bun (./patchedBun.ts).
 	const { bunPatch } = await import('./patchedBun');
 	bunPatch(args);
-} else if (command === 'start') {
+} else if (command === 'start' || command === 'preview') {
+	/* `preview` is `start` under the name Vite, Nuxt and SvelteKit give
+	 * it: build for production and serve that build locally. */
 	sendTelemetryEvent('cli:command', { command });
 	const outdir = parseNamedArg('--outdir');
 	const configPath = parseNamedArg('--config');
@@ -169,6 +171,10 @@ if (command === 'dev') {
 	await start(serverEntry, outdir, configPath, {
 		prebuilt: args.includes('--prebuilt')
 	});
+} else if (command === 'test') {
+	sendTelemetryEvent('cli:command', { command });
+	const { test } = await import('./scripts/test');
+	await test(args);
 } else if (command === 'prepare') {
 	sendTelemetryEvent('cli:command', { command });
 	const outdir = parseNamedArg('--outdir');
