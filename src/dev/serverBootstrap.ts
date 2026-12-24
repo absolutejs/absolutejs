@@ -10,6 +10,7 @@ import {
 } from '../utils/bootTimeline';
 import { installHotRejectionGuard } from './hotRejectionGuard';
 import { printImportCostHint } from './importCost/hint';
+import { installParentWatchdog } from './parentWatchdog';
 import { preloadTypebox } from './preloadTypebox';
 import {
 	isMissingAbsoluteServerEntryCopyError,
@@ -25,6 +26,9 @@ markBoot('bootstrap imports evaluated');
 // Before anything can reject: an unclaimed rejection under `bun --hot` stops
 // every timer in this process (see hotRejectionGuard.ts).
 installHotRejectionGuard();
+
+// Exit when whoever started this child is gone (see parentWatchdog.ts).
+installParentWatchdog();
 
 const originalEntry = process.env.ABSOLUTE_SERVER_ENTRY;
 if (!originalEntry) {

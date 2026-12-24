@@ -56,11 +56,11 @@ const findChildPid = async (parentPid: number) => {
 
 /* SIGKILL on the `absolute dev` CLI runs NO handlers — none of the CLI's
  * SIGINT/SIGTERM/exit cleanup, and not its own ppid watcher. Before the
- * dev-child preload gained a parent-death watchdog, the Bun child
+ * dev child gained a parent-death watchdog, the Bun child
  * survived as an orphan: reparented to init, still bound to the dev port,
  * serving the stale in-memory build forever (edits appear to "not take" no
- * matter how many times the CLI is "restarted"). The preload's watchdog
- * polls the child's own ppid every second and exits when the CLI is gone —
+ * matter how many times the CLI is "restarted"). The child's watchdog
+ * (src/dev/parentWatchdog.ts, installed by the bootstrap) polls the child's own ppid every second and exits when the CLI is gone —
  * this test SIGKILLs the CLI and asserts the child dies on its own. */
 describe('SIGKILLed dev CLI does not orphan the Bun child', () => {
 	test(
