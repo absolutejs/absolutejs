@@ -5,6 +5,21 @@
 		{
 			"changes": [
 				{
+					"detail": "With `inlineStylesheets: true` (or `{ maxBytes }`, 16 KB by default) in the config, a production server puts each small stylesheet the build produced into the page as a `<style>`, so a first visit paints without a second request. It works for React, Svelte, Vue, Angular, HTML and HTMX pages, streamed or not, and for pre-rendered pages. The link stays after the `<style>`, switched off with `media=\"not all\"`, so a React page still hydrates without an error. Stylesheets on another origin, links with `integrity`, `precedence` or `data-` attributes, and CSS with `@import` are left alone; relative `url()`s are rewritten; a CSP nonce is carried over. Off by default and in development. See docs/INLINE_STYLESHEETS.md.",
+					"kind": "added",
+					"summary": "Opt-in inlining of small stylesheets into the page (`inlineStylesheets`)",
+					"symbols": [
+						"BaseBuildConfig",
+						"InlineStylesheetsConfig"
+					]
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.623"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`LICENSING.md` explains the Business Source License in plain language: building and running your own applications in production, commercial ones included, is allowed; offering AbsoluteJS itself as a competing hosted service or selling it as a product is not; attribution is required; and it becomes Apache 2.0 on 29 May 2030. The README licence section says the same in two sentences. The licence itself is unchanged.",
 					"kind": "internal",
 					"summary": "Explain the licence in plain language"

@@ -164,26 +164,29 @@ const joined = (left: Uint8Array, right: Uint8Array) => {
  * of a character, and decoding the tail of a chunk to re-encode it
  * would lose the half that has not arrived. Up to `</head>` there is no
  * such half — the tag is ASCII, so whatever precedes it is whole. */
-const headRewritten = (bytes: Uint8Array, tags: readonly NotedHeadTag[]) => {
+const headRewritten = (
+	bytes: Uint8Array,
+	rewrite: (upToHead: string) => string
+) => {
 	const text = new TextDecoder().decode(bytes);
 	const close = HEAD_CLOSE_RE.exec(text);
 	if (!close) return undefined;
 	const upToHead = text.slice(0, close.index + close[0].length);
 	const encoder = new TextEncoder();
-	const { dropped, html } = rewriteHead(upToHead, tags);
-	warnReplaced(dropped);
 
 	return joined(
-		encoder.encode(html),
+		encoder.encode(rewrite(upToHead)),
 		bytes.subarray(encoder.encode(upToHead).length)
 	);
 };
 
-/* The body with the route's tags in its head: held until `</head>`
- * has arrived, rewritten once, and passed through from there. */
-const rewriteStream = (
+/** `body` with the document up to and including `</head>` passed through
+ *  `rewrite`: held until `</head>` has arrived, rewritten once, and passed
+ *  through from there. Shared by the route's tags (below) and stylesheet
+ *  inlining (inlineStylesheets.ts). */
+export const rewriteHeadOfStream = (
 	body: ReadableStream<Uint8Array>,
-	tags: readonly NotedHeadTag[]
+	rewrite: (upToHead: string) => string
 ) => {
 	const held: Held = { bytes: new Uint8Array(), done: false };
 	const release = (
@@ -208,7 +211,7 @@ const rewriteStream = (
 					return;
 				}
 				held.bytes = joined(held.bytes, chunk);
-				const rewritten = headRewritten(held.bytes, tags);
+				const rewritten = headRewritten(held.bytes, rewrite);
 				if (rewritten || held.bytes.length > MAX_HEAD_BYTES)
 					release(controller, rewritten ?? held.bytes);
 			}
@@ -228,7 +231,14 @@ export const withRouteHead = (response: Response) => {
 	// The body's length changes.
 	headers.delete('content-length');
 
-	return new Response(rewriteStream(response.body, tags), {
+	const rewrite = (upToHead: string) => {
+		const { dropped, html } = rewriteHead(upToHead, tags);
+		warnReplaced(dropped);
+
+		return html;
+	};
+
+	return new Response(rewriteHeadOfStream(response.body, rewrite), {
 		headers,
 		status: response.status,
 		statusText: response.statusText
