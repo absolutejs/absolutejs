@@ -73,12 +73,25 @@ The **connection address** (`server.requestIP`), not `x-forwarded-for`.
 
 A client that chooses its own key has no limit: with the header trusted, a
 fresh value per request is a fresh bucket per request and every limit here
-is decoration. So `trustProxy: true` opts in, and belongs only behind a
-proxy you control that sets the header.
+is decoration. So the header is only read from proxies you name, by
+network:
 
 ```ts
-rateLimit: { limit: 300, trustProxy: true }
+rateLimit: {
+	limit: 300,
+	trustedProxies: 1,
+	trustedProxyCidrs: ['192.0.2.10/32']
+}
 ```
+
+Each hop from the socket toward the client must match a configured network
+before the next address is read from the right of `x-forwarded-for`. With
+one proxy that overwrites a single address header, `clientIpHeader` names
+it instead. IPv6 clients share a /64 unless `ipv6Prefix` says otherwise.
+
+The general `trustProxy` setting does not change rate keys, and
+`rateLimit.trustProxy` stops the server at startup with a message saying
+what to set instead. See [TRUST_PROXY.md](./TRUST_PROXY.md).
 
 This is the opposite default from `isHttpsRequest`, which may read its
 header freely because spoofing it can only ever turn a cookie's `Secure`
