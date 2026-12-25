@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "The README links to the documentation at absolutejs.com/documentation, and the package homepage is now absolutejs.com, so the npm page points to the docs. The repository field still points to GitHub.",
+					"kind": "changed",
+					"summary": "The README and npm page link to the hosted documentation"
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.628"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Two safety checks did not hold on Windows. The command and lint proofs refuse a signing key kept inside the Git working tree, but compared paths in a form where Windows can spell the same folder two ways, so a key inside the tree was accepted. The doctor recovery journal validated the names it restores by splitting them on `\\` only, though Windows accepts `/` as well. Both now compare real paths and split on either separator.",
 					"kind": "security",
 					"summary": "Proof signing keys and doctor recovery paths are checked correctly on Windows"

@@ -510,7 +510,7 @@
 		"manifest.mjs",
 		"manifest.d.mts"
 	],
-	"homepage": "https://github.com/absolutejs/absolutejs",
+	"homepage": "https://absolutejs.com",
 	"license": "BUSL-1.1",
 	"main": "./dist/index.js",
 	"name": "@absolutejs/absolute",
@@ -802,7 +802,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.627",
+	"version": "0.20.0-beta.628",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"

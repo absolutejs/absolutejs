@@ -6,6 +6,8 @@ Full‑stack, **type‑safe** batteries‑included platform that lets you **serv
 [![elysia-required](https://img.shields.io/badge/server-elysia%40latest-blue?logo=elysia)](https://elysiajs.com)
 ![license](https://img.shields.io/badge/license-BSL--1.1-lightgrey)
 
+**Documentation: [absolutejs.com/documentation](https://absolutejs.com/documentation)**
+
 > **Status: beta.** AbsoluteJS has not reached 1.0, and there is no date for it yet. Every release is tagged (`v0.20.0-beta.N`) and described in [`CHANGELOG.md`](./CHANGELOG.md).
 
 ---
