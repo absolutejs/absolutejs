@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, relative, resolve } from 'node:path';
+import { isInsideDirectory } from '../../utils/isInsideDirectory';
 
 /* What every signed proof shares: Git plumbing, the Ed25519 keys, and the
  * Git tree a proof is bound to. `absolute lint-proof` (one ESLint run) and
@@ -24,11 +25,8 @@ const STAGE_BATCH_SIZE = 200;
 
 export const gitRoot = (cwd: string) =>
 	resolve(runGit(['rev-parse', '--show-toplevel'], { cwd }));
-export const isInside = (parent: string, candidate: string) => {
-	const path = relative(parent, candidate);
-
-	return path === '' || (!path.startsWith('../') && path !== '..');
-};
+export const isInside = (parent: string, candidate: string) =>
+	isInsideDirectory(parent, candidate);
 export const proofPathInTree = (
 	cwd: string,
 	proofLocation: string,

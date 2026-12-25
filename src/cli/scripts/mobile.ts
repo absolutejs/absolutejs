@@ -208,6 +208,7 @@ import {
 	rollbackAbsoluteMobileUpdate
 } from '../../mobile/updatePublisher';
 import { writeAbsoluteMobileUpdateRegistry } from '../../mobile/updateServer';
+import { isInsideDirectory } from '../../utils/isInsideDirectory';
 
 const NOT_FOUND = -1;
 const ANDROID_EMULATOR_BOOT_POLL_MS = 500;
@@ -1014,10 +1015,7 @@ const associations = async (args: string[]) => {
 
 		return;
 	}
-	if (
-		outputDirectory !== projectRoot &&
-		!outputDirectory.startsWith(`${projectRoot}/`)
-	) {
+	if (!isInsideDirectory(projectRoot, outputDirectory)) {
 		throw new TypeError(
 			'mobile associations --outdir must remain inside the project.'
 		);
@@ -3814,7 +3812,7 @@ const safeArtifactRoot = (projectRoot: string, value: string | undefined) => {
 		projectRoot,
 		value ?? '.absolutejs/mobile/test-artifacts'
 	);
-	if (root !== projectRoot && !root.startsWith(`${resolve(projectRoot)}/`)) {
+	if (!isInsideDirectory(projectRoot, root)) {
 		throw new TypeError(
 			'mobile test --artifacts must remain inside the project.'
 		);

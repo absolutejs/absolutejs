@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash, createPublicKey, X509Certificate } from 'node:crypto';
 import type { MobileConfig, MobilePlatform } from '../../types/build';
+import { isInsideDirectory } from '../utils/isInsideDirectory';
 
 export type NormalizedAbsoluteMobileConfig = {
 	appId: string;
@@ -140,7 +141,7 @@ const resolveProjectPath = (
 ) => {
 	const root = resolve(projectRoot);
 	const path = resolve(root, value);
-	if (path !== root && !path.startsWith(`${root}/`)) {
+	if (!isInsideDirectory(root, path)) {
 		throw new TypeError(`${field} must remain inside the project root.`);
 	}
 

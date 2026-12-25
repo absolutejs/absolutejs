@@ -28,6 +28,7 @@ import { staticRouteExpander } from '../../build/staticRouteExpansion';
 import { withoutRevalidateToken } from '../../core/staticRuntimeOptions';
 import { createIslandRegistryDefinitionPlugin } from '../../build/islandRegistryTransform';
 import { createRoutePagesPlugin } from '../../build/routePagesPlugin';
+import { isInsideDirectory } from '../../utils/isInsideDirectory';
 import { createBunStringRawUnicodePlugin } from '../../build/bunStringRawUnicodePlugin';
 import { finalizeAbsoluteMobileCompatibilityBuild } from '../../mobile/buildPipeline';
 import { createAbsoluteMobileRouteMetadataPlugin } from '../../mobile/routeMetadataTransform';
@@ -241,11 +242,7 @@ const copyServerRuntimeAssetReferences = (outdir: string) => {
 			normalizedOutdir,
 			relPath.replace(/^\.\//, '')
 		);
-		if (
-			assetTarget !== normalizedOutdir &&
-			!assetTarget.startsWith(`${normalizedOutdir}/`)
-		)
-			return;
+		if (!isInsideDirectory(normalizedOutdir, assetTarget)) return;
 		if (copied.has(assetTarget)) return;
 		copied.add(assetTarget);
 
@@ -854,7 +851,8 @@ const generateEntrypoint = async (
 	]);
 
 	const embeddedFiles = allFiles.filter((file) => {
-		const rel = relative(distDir, file);
+		// Compared against `/`-separated names on every platform.
+		const rel = relative(distDir, file).replaceAll('\\', '/');
 		if (embeddedSkip.has(rel)) return false;
 		if (rel.startsWith(`${COMPUTE_DIRECTORY}/`))
 			return Object.hasOwn(
