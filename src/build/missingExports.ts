@@ -1,5 +1,6 @@
 import { readFileSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { basename, dirname, relative, resolve } from 'node:path';
+import { normalizePath } from '../utils/normalizePath';
 import type { BuildConfig, BuildOutput, BunPlugin } from 'bun';
 import { logWarn } from '../utils/logger';
 
@@ -25,6 +26,8 @@ type MissingExport = {
 
 const MISSING_EXPORT = /^No matching export in "(.+)" for import "(.+)"$/;
 const NAMESPACE = 'absolute-missing-export';
+const STAND_IN_SUFFIX = '.absolute-missing-export-';
+const STAND_IN_PATTERN = /\.absolute-missing-export-\d+\.js$/;
 const IMPORT_DECLARATION =
 	/(?:import|export)\s+([^;]*?)\s+from\s*["']([^"']+)["']/g;
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
@@ -143,7 +146,7 @@ const exportsOf = (path: string) => {
 };
 
 const standInSource = ({ module, names }: Stand) => {
-	const target = JSON.stringify(module);
+	const target = JSON.stringify(`./${basename(module)}`);
 	const lines = [`export * from ${target};`];
 	if (!names.has('default') && exportsOf(module).includes('default'))
 		lines.push(`export { default } from ${target};`);
@@ -166,28 +169,30 @@ export const createMissingExportsPlugin = (
 ): BunPlugin => {
 	const byImporter = standIns(missing);
 	const stands = new Map<string, Stand>();
+	const paths = new Map<string, string>();
 
 	return {
 		name: NAMESPACE,
 		setup(build) {
-			/* A stand-in imports its module by absolute path. Bun resolves an
-			 * import from a virtual module against the current drive on
-			 * Windows (`D:\C:\…`), so the path is handed back as it is. */
-			build.onResolve({ filter: /.*/, namespace: NAMESPACE }, (args) =>
-				isAbsolute(args.path)
-					? { namespace: 'file', path: args.path }
-					: undefined
-			);
+			/* A stand-in is served as a file beside the module it stands in
+			 * for and imports it as `./name`. From a virtual namespace, Bun
+			 * on Windows resolved the module's absolute path against the
+			 * current drive (`D:\C:\…`); a sibling resolves everywhere. */
 			build.onResolve({ filter: /.*/ }, (args) => {
 				const stand = byImporter.get(args.importer)?.get(args.path);
 				if (stand === undefined) return undefined;
 				const key = `${stand.module}?${[...stand.names].sort().join(',')}`;
-				stands.set(key, stand);
+				const path =
+					paths.get(key) ??
+					`${stand.module}${STAND_IN_SUFFIX}${paths.size}.js`;
+				paths.set(key, path);
+				stands.set(normalizePath(path), stand);
 
-				return { namespace: NAMESPACE, path: key };
+				return { path };
 			});
-			build.onLoad({ filter: /.*/, namespace: NAMESPACE }, (args) => {
-				const stand = stands.get(args.path);
+			build.onLoad({ filter: STAND_IN_PATTERN }, (args) => {
+				// Bun may hand the path back with the other separator.
+				const stand = stands.get(normalizePath(args.path));
 
 				return {
 					contents: stand ? standInSource(stand) : '',
