@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BunPlugin } from 'bun';
+import { normalizePath } from '../utils/normalizePath';
 
 /* A converted Next.js app no longer depends on `next`, but the Next.js
  * libraries it keeps (`@prismicio/next`, `next-seo`, `next-intl`…) import
@@ -43,10 +44,15 @@ const dependsOnNext = (projectRoot: string) => {
 };
 
 /* A dependency, not Next itself and not the framework. */
-const isLibraryImporter = (importer: string) =>
-	importer.includes('/node_modules/') &&
-	!/\/node_modules\/next\//.test(importer) &&
-	!importer.includes(`/node_modules/${FRAMEWORK}/`);
+const isLibraryImporter = (importer: string) => {
+	const path = normalizePath(importer);
+
+	return (
+		path.includes('/node_modules/') &&
+		!/\/node_modules\/next\//.test(path) &&
+		!path.includes(`/node_modules/${FRAMEWORK}/`)
+	);
+};
 
 export const createNextPackagesPlugin = (
 	projectRoot = process.cwd()

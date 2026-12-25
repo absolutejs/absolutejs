@@ -21,6 +21,7 @@ import {
 	type SubstitutionRule
 } from './substitutions';
 import type { MigrationPlan } from './types';
+import { normalizePath } from '../utils/normalizePath';
 
 /** Directories never worth walking: none of them hold source a migration
  *  should reason about, and `node_modules` alone would dominate the scan. */
@@ -92,7 +93,8 @@ const walkOne = (root: string, directory: string) =>
 
 				return carry;
 			}
-			carry.files.push(relative(root, absolute));
+			// Forward-slashed, so `app/…` and `pages/…` match on Windows too.
+			carry.files.push(normalizePath(relative(root, absolute)));
 
 			return carry;
 		},

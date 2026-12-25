@@ -2,6 +2,7 @@ import { isProductionRuntime } from '../utils/runtimeMode';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { logWarn } from '../utils/logger';
 import { setStreamingSlotWarningController } from './streamingSlotRegistrar';
+import { normalizePath } from '../utils/normalizePath';
 
 type WarningStore = {
 	explicitlyDisabled: boolean;
@@ -46,11 +47,14 @@ const ensureWarningStorage = () => {
 	return storage;
 };
 
-const normalizeCallsitePath = (value: string) =>
-	value
-		.replace(`${process.cwd()}/`, '')
-		.replace(process.cwd(), '')
+const normalizeCallsitePath = (value: string) => {
+	const cwd = normalizePath(process.cwd());
+
+	return normalizePath(value)
+		.replace(`${cwd}/`, '')
+		.replace(cwd, '')
 		.replace(/^\.\/+/, '');
+};
 
 const formatWarningCallsite = (callsite: string) => {
 	const match = callsite.match(/^(.*?)(:\d+:\d+)$/);
@@ -61,18 +65,23 @@ const formatWarningCallsite = (callsite: string) => {
 	return `\x1b[36m${match[1]}\x1b[33m${match[2]}\x1b[0m`;
 };
 
-const shouldIgnoreWarningFrame = (frame: string) =>
-	frame.includes('/node_modules/') ||
-	frame.includes('/dist/') ||
-	frame.includes('/src/react/pageHandler.') ||
-	frame.includes('/src/vue/pageHandler.') ||
-	frame.includes('/src/svelte/pageHandler.') ||
-	frame.includes('/src/angular/pageHandler.') ||
-	frame.includes('/src/core/streamingSlotWarningScope.');
+const shouldIgnoreWarningFrame = (rawFrame: string) => {
+	const frame = normalizePath(rawFrame);
+
+	return (
+		frame.includes('/node_modules/') ||
+		frame.includes('/dist/') ||
+		frame.includes('/src/react/pageHandler.') ||
+		frame.includes('/src/vue/pageHandler.') ||
+		frame.includes('/src/svelte/pageHandler.') ||
+		frame.includes('/src/angular/pageHandler.') ||
+		frame.includes('/src/core/streamingSlotWarningScope.')
+	);
+};
 
 const getWarningLocation = (frame: string) =>
-	frame.match(/\((\/[^)]+:\d+:\d+)\)$/)?.[1] ??
-	frame.match(/at (\/[^ ]+:\d+:\d+)$/)?.[1];
+	frame.match(/\(((?:\/|[A-Za-z]:[\\/])[^)]+:\d+:\d+)\)$/)?.[1] ??
+	frame.match(/at ((?:\/|[A-Za-z]:[\\/])[^ ]+:\d+:\d+)$/)?.[1];
 
 const extractCallsiteFromStack = (stack: string) => {
 	const location = stack

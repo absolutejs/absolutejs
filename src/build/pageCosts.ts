@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { normalizePath } from '../utils/normalizePath';
 
 /* What each page costs a browser in JavaScript, measured on a production
  * build.
@@ -180,7 +181,11 @@ export const measurePageCosts = (buildDir: string) => {
 				.map((src) => join(buildDir, src.split(/[?#]/)[0] ?? src))
 				.filter((file) => existsSync(file) && statSync(file).isFile());
 
-			return costOf(key, relative(buildDir, built), scripts);
+			return costOf(
+				key,
+				normalizePath(relative(buildDir, built)),
+				scripts
+			);
 		});
 	const pages = [...frameworkPages, ...htmlPages].sort(
 		(left, right) => right.upFrontGzip - left.upFrontGzip

@@ -20,6 +20,7 @@
  * framework runtime can hold separate copies of this module. */
 import { relative } from 'node:path';
 import { isProductionRuntime } from '../utils/runtimeMode';
+import { normalizePath } from '../utils/normalizePath';
 
 export type RenderedPage = {
 	framework: string;
@@ -104,7 +105,7 @@ export const pageSourceOf = (name: string) => {
 	const source: unknown = lookup(name);
 	if (typeof source !== 'string' || source === '') return null;
 
-	return relative(process.cwd(), source);
+	return normalizePath(relative(process.cwd(), source));
 };
 
 /** Called by every page handler, through `withRenderSpan`, once it knows

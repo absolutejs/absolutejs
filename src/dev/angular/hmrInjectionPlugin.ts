@@ -246,7 +246,7 @@ export const applyAngularHmrInjection = (
 ) => {
 	const { generatedAngularRoot, userAngularRoot, projectRoot } = params;
 	const normalizedGenRoot = resolve(generatedAngularRoot).replace(/\\/g, '/');
-	const normalizedPath = componentJsAbsPath.replace(/\\/g, '/');
+	const normalizedPath = resolve(componentJsAbsPath).replace(/\\/g, '/');
 	if (!normalizedPath.startsWith(`${normalizedGenRoot}/`)) return undefined;
 
 	const seen = new Set<string>();

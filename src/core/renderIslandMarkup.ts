@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import type {
 	IslandRegistry,
 	IslandRegistryInput,
@@ -123,7 +124,7 @@ const loadServerImportComponent = async (
 	exportName?: string
 ) => {
 	const resolvedModulePath = resolvedComponent.startsWith('.')
-		? new URL(resolvedComponent, import.meta.url).pathname
+		? fileURLToPath(new URL(resolvedComponent, import.meta.url))
 		: resolvedComponent;
 	const importTarget = await resolveRuntimeImportTarget(resolvedModulePath);
 	const loadedModule = await import(importTarget);

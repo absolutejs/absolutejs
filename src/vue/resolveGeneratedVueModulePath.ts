@@ -1,5 +1,5 @@
 import { access, readdir, stat } from 'node:fs/promises';
-import { basename, dirname } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { EXCLUDE_LAST_OFFSET } from '../constants';
 
 const canAccess = async (path: string) => {
@@ -39,7 +39,7 @@ export const resolveGeneratedVueModulePath = async (pagePath: string) => {
 		);
 		const candidates = await Promise.all(
 			matchingEntries.map(async (entry) => {
-				const path = `${pageDirectory}/${entry.name}`;
+				const path = join(pageDirectory, entry.name);
 				const metadata = await stat(path);
 
 				return { modifiedAt: metadata.mtimeMs, path };

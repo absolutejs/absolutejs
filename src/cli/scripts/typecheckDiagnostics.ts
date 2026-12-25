@@ -1,5 +1,6 @@
 import { relative, resolve } from 'node:path';
 import { ANSI_ESCAPE_CODE } from '../../constants';
+import { normalizePath } from '../../utils/normalizePath';
 
 /* Reading the diagnostics a checker printed, so two checkers that read the
  * same files don't both report the same error.
@@ -39,8 +40,10 @@ const FORMATS = [PAREN_FORMAT, COLON_FORMAT, XML_FORMAT];
 
 type Position = { code: string; column: string; file: string; line: string };
 
+/* Forward-slashed on every platform, as tsc prints paths, so keys from
+ * different checkers compare equal on Windows too. */
 const keyOf = ({ code, column, file, line }: Position, cwd: string) =>
-	`${resolve(cwd, file)}:${line}:${column}:${code}`;
+	`${normalizePath(resolve(cwd, file))}:${line}:${column}:${code}`;
 
 const matchPosition = (line: string) => {
 	for (const format of FORMATS) {
@@ -366,11 +369,11 @@ const displayPath = (filename: string, cwd: string) => {
 	 * relativised against something else — `../../../../../users/you/…`
 	 * — so the comparison below has to be made against the absolute form
 	 * or it matches nothing. */
-	const absolutePath = resolve(cwd, filename);
-	const relativePath = relative(cwd, absolutePath);
+	const absolutePath = normalizePath(resolve(cwd, filename));
+	const relativePath = normalizePath(relative(cwd, absolutePath));
 	if (relativePath.length > 0 && !relativePath.startsWith('..'))
 		return relativePath;
-	const base = `${cwd.replace(/[\\/]$/u, '')}/`.toLowerCase();
+	const base = `${normalizePath(cwd).replace(/\/$/u, '')}/`.toLowerCase();
 
 	return absolutePath.toLowerCase().startsWith(base)
 		? absolutePath.slice(base.length)

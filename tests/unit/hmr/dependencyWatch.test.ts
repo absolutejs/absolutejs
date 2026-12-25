@@ -28,9 +28,11 @@ test('dependency manifests and lockfiles remain watched without recursive root w
 	const changes: string[] = [];
 	const waitFor = async (file: string) => {
 		const deadline = Date.now() + 2000;
-		while (!changes.includes(join(root, file)) && Date.now() < deadline)
+		// The watcher reports paths forward-slashed on every platform.
+		const watched = join(root, file).replaceAll('\\', '/');
+		while (!changes.includes(watched) && Date.now() < deadline)
 			await Bun.sleep(10);
-		expect(changes).toContain(join(root, file));
+		expect(changes).toContain(watched);
 		changes.length = 0;
 	};
 	try {

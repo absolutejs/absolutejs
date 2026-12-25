@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
 	dedupeAngularResult,
 	dedupeSvelteResult,
@@ -19,8 +19,10 @@ import {
 type CheckerResult = Parameters<typeof dedupeVueResult>[0][number];
 
 const CWD = '/project';
+/* Keys are absolute and forward-slashed: `D:/project/…` on Windows. */
+const at = (path: string) => resolve(path).replaceAll('\\', '/');
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
-const HOME_KEY = '/project/src/Home.tsx:2:33:TS2322';
+const HOME_KEY = `${at('/project/src/Home.tsx')}:2:33:TS2322`;
 
 describe('diagnosticKeys', () => {
 	test('reads every format a checker prints', () => {
@@ -219,9 +221,9 @@ const svelteCheckOutput = (...events: string[]) =>
 		...events,
 		`1794717769313 COMPLETED 12 FILES ${events.length} ERRORS 1 WARNINGS 2 FILES_WITH_PROBLEMS`
 	].join('\n');
-const FORMAT_KEY = '/project/src/svelte/format.ts:2:2:TS2322';
+const FORMAT_KEY = `${at('/project/src/svelte/format.ts')}:2:2:TS2322`;
 const SOURCES: Record<string, string> = {
-	'/project/src/svelte/Home.svelte':
+	[resolve('/project/src/svelte/Home.svelte')]:
 		'<script lang="ts">\n\tlet { title }: { title: string } = $props();\n\n\tconst size: number = \'large\';\n</script>\n<h1 class="a" class="b">{title}</h1>\n'
 };
 const readSource = (file: string) => SOURCES[file] ?? null;
@@ -259,7 +261,7 @@ describe('svelteDiagnosticKey', () => {
 
 		expect(format && svelteDiagnosticKey(format, CWD)).toBe(FORMAT_KEY);
 		expect(page && svelteDiagnosticKey(page, CWD)).toBe(
-			'/project/src/svelte/Home.svelte:4:8:TS2322'
+			`${at('/project/src/svelte/Home.svelte')}:4:8:TS2322`
 		);
 		expect(
 			diagnosticKeys(

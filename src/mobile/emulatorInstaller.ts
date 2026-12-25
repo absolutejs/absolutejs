@@ -5,6 +5,7 @@ import { basename, join } from 'node:path';
 import {
 	ABSOLUTE_ANDROID_AVD_NAME,
 	absoluteManagedAndroidSdkRoot,
+	absoluteMobileHostPath,
 	detectAbsoluteMobileHost,
 	inspectAbsoluteMobileToolchain,
 	type AbsoluteMobileDoctorCheck,
@@ -132,7 +133,7 @@ const commandPath = (
 	host: AbsoluteMobileHost,
 	tool: 'avdmanager' | 'sdkmanager'
 ) =>
-	join(
+	absoluteMobileHostPath(host).join(
 		root,
 		'cmdline-tools',
 		'latest',
@@ -146,7 +147,7 @@ const executablePath = (
 	directory: string,
 	tool: string
 ) =>
-	join(
+	absoluteMobileHostPath(host).join(
 		root,
 		directory,
 		host === 'windows' || host === 'wsl' ? `${tool}.exe` : tool

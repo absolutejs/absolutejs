@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import {
 	mkdir,
 	mkdtemp,
@@ -303,15 +304,16 @@ export const createAbsoluteMobileFileArtifactStore = (
 		error: unknown,
 		artifact: AbsoluteMobileCompatibilityArtifact
 	) => {
-		if (
-			!errorHasCode(error, 'EEXIST') &&
-			!errorHasCode(error, 'ENOTEMPTY')
-		) {
+		const directory = releaseDirectory(artifact.appId, artifact.releaseId);
+		// Windows refuses a rename onto an existing directory with EPERM.
+		const destinationExists =
+			errorHasCode(error, 'EEXIST') ||
+			errorHasCode(error, 'ENOTEMPTY') ||
+			(errorHasCode(error, 'EPERM') && existsSync(directory));
+		if (!destinationExists) {
 			return false;
 		}
-		const existing = await readStoredArtifact(
-			releaseDirectory(artifact.appId, artifact.releaseId)
-		);
+		const existing = await readStoredArtifact(directory);
 
 		return existing.releaseId === artifact.releaseId;
 	};

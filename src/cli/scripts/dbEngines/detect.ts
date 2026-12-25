@@ -3,7 +3,7 @@
    where the URL alone cannot say. Unsupported engines are refused here with
    a clear message instead of failing later inside a driver. */
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import type { DbFamily, DbTarget, OrmDialectHint } from '../../../../types/db';
 
 const DRIZZLE_CONFIGS = [
@@ -148,9 +148,14 @@ export const sqlitePath = (url: string, cwd: string) => {
 		throw new Error(
 			'An in-memory SQLite database (:memory:) has nothing to back up or restore; point --url at a database file.'
 		);
-	const candidates = decoded.startsWith('/')
-		? [decoded]
-		: [join(cwd, decoded), join(cwd, 'prisma', decoded)];
+	// `file:///C:/app.db` names a Windows drive path behind a leading slash.
+	const path =
+		process.platform === 'win32' && /^\/[A-Za-z]:[\\/]/.test(decoded)
+			? decoded.slice(1)
+			: decoded;
+	const candidates = isAbsolute(path)
+		? [path]
+		: [join(cwd, path), join(cwd, 'prisma', path)];
 	const found = candidates.find((candidate) => existsSync(candidate));
 	if (found === undefined)
 		throw new Error(

@@ -9,7 +9,9 @@ import type { Metadata } from '../../../types/metadata';
 import { renderToReadableStream } from '../../../src/svelte/renderToReadableStream';
 import { registerRequestLocaleGetter } from '../../../src/utils/localeRef';
 
-const I18N_MODULE = resolve(import.meta.dir, '../../../src/svelte/i18n.ts');
+const I18N_MODULE = JSON.stringify(
+	resolve(import.meta.dir, '../../../src/svelte/i18n.ts')
+);
 const HEAD_SOURCE = resolve(
 	import.meta.dir,
 	'../../../src/svelte/components/Head.svelte'
@@ -28,7 +30,7 @@ const directory = mkdtempSync(
 );
 
 const PAGE = `<script lang="ts">
-	import { setI18n } from '${I18N_MODULE}';
+	import { setI18n } from ${I18N_MODULE};
 	import Child from './Child.svelte';
 	let { i18n } = $props();
 	const { t, locale, dir } = setI18n(i18n);
@@ -36,13 +38,13 @@ const PAGE = `<script lang="ts">
 <main lang={locale} {dir}><h1>{t('home.title', { name: 'Ada' })}</h1><Child /></main>`;
 
 const CHILD = `<script lang="ts">
-	import { getI18n } from '${I18N_MODULE}';
+	import { getI18n } from ${I18N_MODULE};
 	const { t } = getI18n();
 </script>
 <p>{t('home.items', { count: 2 })}</p>`;
 
 const ORPHAN = `<script lang="ts">
-	import { getI18n } from '${I18N_MODULE}';
+	import { getI18n } from ${I18N_MODULE};
 	getI18n();
 </script>`;
 

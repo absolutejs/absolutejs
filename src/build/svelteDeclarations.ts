@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
+import { normalizePath } from '../utils/normalizePath';
 
 /* Precise types for `import type Page from './Page.svelte'` in server code.
  *
@@ -220,8 +221,10 @@ export const svelteDeclarationRootDirs = (
 	projectRoot: string,
 	fromDir: string
 ) => [
-	relative(fromDir, projectRoot) || '.',
-	relative(fromDir, join(projectRoot, SVELTE_DECLARATIONS_ROOT))
+	normalizePath(relative(fromDir, projectRoot)) || '.',
+	normalizePath(
+		relative(fromDir, join(projectRoot, SVELTE_DECLARATIONS_ROOT))
+	)
 ];
 
 /** Whether the project's own tsconfig (what editors read) lists the mirror

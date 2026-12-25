@@ -31,6 +31,11 @@ const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
 type BuildLog = BuildOutput['logs'][number];
 
+/* Bun's message spells a Windows path with a slash before the drive
+ * (`/C:/…`), which `resolve` would put under the current drive. */
+const fromMessagePath = (path: string) =>
+	/^[\\/][A-Za-z]:[\\/]/.test(path) ? path.slice(1) : path;
+
 /** The missing exports a failed build reports, or none if it failed for
  *  anything else as well. */
 export const missingExportsOf = (logs: BuildLog[]) => {
@@ -41,7 +46,13 @@ export const missingExportsOf = (logs: BuildLog[]) => {
 		if (!match || !importer) return [];
 		const [, module = '', name = ''] = match;
 
-		return [{ importer: resolve(importer), module: resolve(module), name }];
+		return [
+			{
+				importer: resolve(importer),
+				module: resolve(fromMessagePath(module)),
+				name
+			}
+		];
 	});
 
 	return missing.length === errors.length ? missing : [];

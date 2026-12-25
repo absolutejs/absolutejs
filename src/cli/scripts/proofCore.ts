@@ -1,5 +1,6 @@
 import { createHash, createPrivateKey, createPublicKey } from 'node:crypto';
 import {
+	existsSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
@@ -8,8 +9,18 @@ import {
 	rmSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, relative, resolve } from 'node:path';
-import { isInsideDirectory } from '../../utils/isInsideDirectory';
+import {
+	basename,
+	delimiter,
+	dirname,
+	join,
+	relative,
+	resolve
+} from 'node:path';
+import {
+	isInsideDirectory,
+	isStrictlyInsideDirectory
+} from '../../utils/isInsideDirectory';
 
 /* What every signed proof shares: Git plumbing, the Ed25519 keys, and the
  * Git tree a proof is bound to. `absolute lint-proof` (one ESLint run) and
@@ -27,21 +38,24 @@ export const gitRoot = (cwd: string) =>
 	resolve(runGit(['rev-parse', '--show-toplevel'], { cwd }));
 export const isInside = (parent: string, candidate: string) =>
 	isInsideDirectory(parent, candidate);
+/* The real path of a location that may not exist yet: its nearest existing
+ * ancestor resolved through links (and, on Windows, from a short 8.3 name to
+ * the long one Git reports), with the rest appended. */
+const realLocation = (path: string): string => {
+	if (existsSync(path)) return realpathSync.native(path);
+	const parent = dirname(path);
+	if (parent === path) return path;
+
+	return join(realLocation(parent), basename(path));
+};
 export const proofPathInTree = (
 	cwd: string,
 	proofLocation: string,
 	label: string
 ) => {
 	const root = gitRoot(cwd);
-	const proofRelative = relative(
-		root,
-		resolve(cwd, proofLocation)
-	).replaceAll('\\', '/');
-	if (
-		proofRelative === '..' ||
-		proofRelative.startsWith('../') ||
-		proofRelative === ''
-	) {
+	const proofRelative = treeRelativePath(root, cwd, proofLocation);
+	if (proofRelative === undefined) {
 		throw new Error(`${label} must live inside the Git working tree`);
 	}
 
@@ -94,6 +108,19 @@ export const runGit = (args: string[], options: RunGitOptions) => {
 	}
 
 	return proc.stdout.toString().trim();
+};
+/* `location` (from `cwd`) as a forward-slashed path relative to the Git
+ * tree at `root`, or undefined when it is the root or outside it. */
+export const treeRelativePath = (
+	root: string,
+	cwd: string,
+	location: string
+) => {
+	const realRoot = realLocation(root);
+	const path = realLocation(resolve(cwd, location));
+	if (!isStrictlyInsideDirectory(realRoot, path)) return undefined;
+
+	return relative(realRoot, path).replaceAll('\\', '/');
 };
 export const visibleFiles = (root: string) =>
 	runGit(['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {

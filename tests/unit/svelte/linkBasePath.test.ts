@@ -42,7 +42,8 @@ const compiledLink = async () => {
 	// The component's own imports are relative to its source directory.
 	const code = js.code.replace(
 		/from '(\.{1,2}\/[^']+)'/g,
-		(_, specifier: string) => `from '${resolve(dirname(LINK), specifier)}'`
+		(_, specifier: string) =>
+			`from ${JSON.stringify(resolve(dirname(LINK), specifier))}`
 	);
 	const file = join(directory, 'Link.js');
 	writeFileSync(file, code);

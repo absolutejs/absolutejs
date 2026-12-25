@@ -2,6 +2,7 @@ import { extname } from 'node:path';
 import type { BunPlugin } from 'bun';
 import type TS from 'typescript';
 import { ts } from '../utils/lazyTypescript';
+import { normalizePath } from '../utils/normalizePath';
 
 /* Any UTF-16 code unit above ASCII. Written as the range it matches, not
  * as "not ASCII", so the pattern holds no control characters. */
@@ -53,7 +54,8 @@ export const createBunStringRawUnicodePlugin = (): BunPlugin => ({
 	name: 'absolute-bun-string-raw-unicode',
 	setup(build) {
 		build.onLoad({ filter: /\.[cm]?[jt]sx?$/ }, async (args) => {
-			if (args.path.includes('/node_modules/')) return undefined;
+			if (normalizePath(args.path).includes('/node_modules/'))
+				return undefined;
 			const source = await Bun.file(args.path).text();
 			const contents = rewriteBunStringRawUnicode(source, args.path);
 			if (contents === source) return undefined;

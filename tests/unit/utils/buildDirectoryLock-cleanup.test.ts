@@ -27,14 +27,18 @@ afterEach(async () => {
 });
 
 describe('buildDirectoryLock — exit-handler cleanup', () => {
-	test('SIGINT to a process holding the lock removes the lock file', async () => {
-		const { buildDir, projectRoot } = await makeTempBuildDir();
-		const lockPath = lockPathForBuildDirectory(buildDir);
+	// Windows terminates the process on a signal sent from outside, so no
+	// exit handler runs; a lock left behind there is reclaimed as stale.
+	test.skipIf(process.platform === 'win32')(
+		'SIGINT to a process holding the lock removes the lock file',
+		async () => {
+			const { buildDir, projectRoot } = await makeTempBuildDir();
+			const lockPath = lockPathForBuildDirectory(buildDir);
 
-		const childScript = join(projectRoot, 'child.ts');
-		await writeFile(
-			childScript,
-			`import { acquireBuildDirectoryLock } from ${JSON.stringify(LOCK_MODULE)};
+			const childScript = join(projectRoot, 'child.ts');
+			await writeFile(
+				childScript,
+				`import { acquireBuildDirectoryLock } from ${JSON.stringify(LOCK_MODULE)};
 
 const buildDir = ${JSON.stringify(buildDir)};
 
@@ -48,67 +52,69 @@ const main = async () => {
 
 main();
 `
-		);
+			);
 
-		const proc = Bun.spawn(['bun', childScript], {
-			cwd: projectRoot,
-			stderr: 'pipe',
-			stdout: 'pipe'
-		});
+			const proc = Bun.spawn(['bun', childScript], {
+				cwd: projectRoot,
+				stderr: 'pipe',
+				stdout: 'pipe'
+			});
 
-		// Wait for "LOCK_HELD" line from stdout.
-		const reader = proc.stdout.getReader();
-		const errReader = proc.stderr.getReader();
-		const decoder = new TextDecoder();
-		const errDecoder = new TextDecoder();
-		let buffer = '';
-		let errBuffer = '';
-		const drainErr = async () => {
-			while (true) {
-				try {
-					const { value, done } = await errReader.read();
-					if (done) return;
-					errBuffer += errDecoder.decode(value, { stream: true });
-				} catch {
-					return;
+			// Wait for "LOCK_HELD" line from stdout.
+			const reader = proc.stdout.getReader();
+			const errReader = proc.stderr.getReader();
+			const decoder = new TextDecoder();
+			const errDecoder = new TextDecoder();
+			let buffer = '';
+			let errBuffer = '';
+			const drainErr = async () => {
+				while (true) {
+					try {
+						const { value, done } = await errReader.read();
+						if (done) return;
+						errBuffer += errDecoder.decode(value, { stream: true });
+					} catch {
+						return;
+					}
 				}
+			};
+			const errDrainPromise = drainErr();
+			const start = Date.now();
+			while (Date.now() - start < 10_000) {
+				const { value, done } = await reader.read();
+				if (done) break;
+				buffer += decoder.decode(value, { stream: true });
+				if (buffer.includes('LOCK_HELD')) break;
 			}
-		};
-		const errDrainPromise = drainErr();
-		const start = Date.now();
-		while (Date.now() - start < 10_000) {
-			const { value, done } = await reader.read();
-			if (done) break;
-			buffer += decoder.decode(value, { stream: true });
-			if (buffer.includes('LOCK_HELD')) break;
-		}
-		try {
-			reader.releaseLock();
-		} catch {
-			/* noop */
-		}
-		void errDrainPromise;
+			try {
+				reader.releaseLock();
+			} catch {
+				/* noop */
+			}
+			void errDrainPromise;
 
-		expect({
-			buffer,
-			errBuffer,
-			found: buffer.includes('LOCK_HELD')
-		}).toEqual({ buffer, errBuffer, found: true });
-		expect({
-			buffer,
-			errBuffer,
-			exists: existsSync(lockPath),
-			lockPath
-		}).toEqual({ buffer, errBuffer, exists: true, lockPath });
+			expect({
+				buffer,
+				errBuffer,
+				found: buffer.includes('LOCK_HELD')
+			}).toEqual({ buffer, errBuffer, found: true });
+			expect({
+				buffer,
+				errBuffer,
+				exists: existsSync(lockPath),
+				lockPath
+			}).toEqual({ buffer, errBuffer, exists: true, lockPath });
 
-		// Send SIGINT — the in-process exit handler should remove the lock
-		// before the process dies.
-		proc.kill('SIGINT');
-		await proc.exited;
+			// Send SIGINT — the in-process exit handler should remove the lock
+			// before the process dies.
+			proc.kill('SIGINT');
+			await proc.exited;
 
-		// Allow a tick for the OS to flush the unlink.
-		await Bun.sleep(50);
+			// Allow a tick for the OS to flush the unlink.
+			await Bun.sleep(50);
 
-		expect(existsSync(lockPath)).toBe(false);
-	}, 15_000);
+			expect(existsSync(lockPath)).toBe(false);
+		},
+		15_000
+	);
 });
