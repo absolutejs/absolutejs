@@ -10,6 +10,7 @@ import { createAngularJitTranspiler } from '../build/angularJitSourcemap';
 import { addAngularSignalMetadata } from '../build/angularSignalJit';
 import { downlevelAsyncForZone } from '../build/downlevelAsyncForZone';
 import { isProductionRuntime } from '../utils/runtimeMode';
+import { normalizePath } from '../utils/normalizePath';
 
 // On-the-fly server-module compiler for cross-framework Angular islands —
 // the Angular analogue of `compileSvelteServerModule`/`compileVueServerModule`.
@@ -126,7 +127,8 @@ const angularJitSourcePlugin = (): import('bun').BunPlugin => {
 		name: 'absolute-angular-island-jit',
 		setup(build) {
 			build.onLoad({ filter: /\.[cm]?tsx?$/ }, async ({ path }) => {
-				if (path.includes('/node_modules/')) return undefined;
+				if (normalizePath(path).includes('/node_modules/'))
+					return undefined;
 				const source = await Bun.file(path).text();
 
 				// Zone mode: async downleveled as a page's are, or the

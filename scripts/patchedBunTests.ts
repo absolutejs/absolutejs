@@ -40,7 +40,7 @@ export const guardedTestFiles = async () => {
 	for await (const file of glob.scan({
 		cwd: join(REPO_ROOT, SEARCH_DIR)
 	})) {
-		const path = join(SEARCH_DIR, file);
+		const path = join(SEARCH_DIR, file).replaceAll('\\', '/');
 		const source = readFileSync(join(REPO_ROOT, path), 'utf-8');
 		if (
 			source.includes(`skipIf(!${GUARD}`) ||

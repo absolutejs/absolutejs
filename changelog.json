@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "Many path checks assumed `/` as the separator, so on Windows they quietly did the wrong thing. Angular server rendering treated packages in `node_modules` as project files and rewrote their imports to paths that do not exist; HMR mapped no changed page to its manifest entries; the backend hot runtime managed files in excluded directories; a pre-rendered nested page was registered at `/docs\\guide`; dev routes had no registration source; `bun check` never reused its cache; command and lint proofs refused every proof path (also on macOS, where `/var` is a link to `/private/var`); a `file:C:\\…` SQLite URL, a Svelte component on another drive, a second write of the same mobile release, the Android MainActivity search, Expo native watch paths, the svelte-check include globs and the build-output globs were all wrong; and the doctor journal could not fsync. `validateSafePath` also accepted a path on another drive. Each is fixed, with the tests that only failed on Windows made platform-aware. Second part of making the unit suite pass on Windows (5.29).",
+					"kind": "fixed",
+					"summary": "Angular SSR, HMR, pre-rendering and proofs work on Windows"
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.626"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Checks that a path stays inside a directory compared it with `${root}/`, which never matches a Windows path, so on Windows every mobile config path was rejected as outside the project (\"mobile.bundleDirectory must remain inside the project root\"), and so were `mobile associations --outdir`, `mobile test --artifacts`, update files, bundle assets and compiled-executable assets. One helper (`src/utils/isInsideDirectory.ts`) now makes the check on either separator and across drives. The command-proof check also used it the other way round, where a Windows path outside the Git tree (`..\\x`) counted as inside; that is fixed too. First part of making the unit suite pass on Windows (5.29).",
 					"kind": "fixed",
 					"summary": "Paths inside the project are no longer rejected on Windows"

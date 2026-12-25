@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from 'bun:test';
 import { prerenderWithServer } from '../../../src/core/prerender';
 import { getAvailablePort } from '../../helpers/ports';
@@ -11,10 +12,9 @@ test('prerender overrides inherited live mode without poisoning normal runtime',
 	const dir = await mkdtemp(join(tmpdir(), 'absolute-prerender-worker-'));
 	const marker = join(dir, 'worker-started');
 	const entry = join(dir, 'server.ts');
-	const helper = new URL(
-		'../../../src/utils/isPrerendering.ts',
-		import.meta.url
-	).pathname;
+	const helper = fileURLToPath(
+		new URL('../../../src/utils/isPrerendering.ts', import.meta.url)
+	);
 	await writeFile(
 		entry,
 		`

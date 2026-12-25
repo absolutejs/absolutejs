@@ -89,6 +89,7 @@ import { productionStaticIgnorePatterns } from './serverOnlyStaticFiles';
 import { getCspNonce } from './cspNonce';
 import { servePrerenderedPage } from './prerenderNonce';
 import { activeSecurityHeadersFor } from '../plugins/secureHeaders';
+import { normalizePath } from '../utils/normalizePath';
 
 const MS_PER_SECOND = 1000;
 const DEFAULT_PORT = 3000;
@@ -344,7 +345,7 @@ const warmPrewarmDirs = async (
 ) => {
 	if (process.env.ABSOLUTE_DEV_PREWARM === '0') return 0;
 	const files = (await collectPrewarmFiles(prewarmDirs)).filter(
-		(file) => !file.includes('/node_modules/')
+		(file) => !normalizePath(file).includes('/node_modules/')
 	);
 	const ordered = dependencyOrderedSequence(
 		files,

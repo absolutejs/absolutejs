@@ -140,9 +140,9 @@ describe('chainBundleInlineSourcemaps on the build worker pool', () => {
 			const pooledMap = await readInlineMap(pooledPath);
 			// Fixture roots differ, so compare shape + the mapping string.
 			expect(pooledMap.mappings).toBe(inlineMap.mappings);
-			expect(pooledMap.sources.map((s) => s.split('/').pop())).toEqual(
-				inlineMap.sources.map((s) => s.split('/').pop())
-			);
+			expect(
+				pooledMap.sources.map((s) => s.split(/[\\/]/).pop())
+			).toEqual(inlineMap.sources.map((s) => s.split(/[\\/]/).pop()));
 			// Bun's runtime rejects a map without the key, so it stays
 			// present but carries no text.
 			expect(inlineMap.sourcesContent).toEqual(

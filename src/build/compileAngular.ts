@@ -57,6 +57,7 @@ import type {
 	AngularRouterConfig,
 	StylePreprocessorConfig
 } from '../../types/build';
+import { normalizePath } from '../utils/normalizePath';
 
 type SyncReadFile = (fileName: string) => string | undefined;
 
@@ -241,7 +242,8 @@ const createLegacyAngularAnimationUsageResolver = (rootDir: string) => {
 
 		try {
 			const resolved = Bun.resolveSync(specifier, fromDir);
-			if (resolved.includes('/node_modules/')) return undefined;
+			if (normalizePath(resolved).includes('/node_modules/'))
+				return undefined;
 			const absolute = resolve(resolved);
 			if (!absolute.startsWith(baseDir)) return undefined;
 
@@ -1973,7 +1975,8 @@ export const compileAngularFileJIT = async (
 
 		try {
 			const resolved = Bun.resolveSync(specifier, fromDir);
-			if (resolved.includes('/node_modules/')) return undefined;
+			if (normalizePath(resolved).includes('/node_modules/'))
+				return undefined;
 			const absolute = resolve(resolved);
 			if (!absolute.startsWith(baseDir)) return undefined;
 

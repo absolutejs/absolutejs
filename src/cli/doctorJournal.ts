@@ -23,7 +23,8 @@ type Swap = { live: string; fresh: string; saved: string };
 type Entry = Swap & { before: string; after: string };
 const sync = (path: string) => {
 	if (process.platform === 'win32' && lstatSync(path).isDirectory()) return;
-	const handle = openSync(path, 'r');
+	// Windows flushes only a file opened for writing (EPERM otherwise).
+	const handle = openSync(path, process.platform === 'win32' ? 'r+' : 'r');
 	try {
 		fsyncSync(handle);
 	} finally {

@@ -73,13 +73,17 @@ describe('isAssetImport', () => {
 	});
 });
 
+/* The source path, absolute (on Windows, under the current drive) and
+ * forward-slashed. */
+const forwardSlashed = (path: string) => resolve(path).replaceAll('\\', '/');
+
 describe('resolveAssetImport', () => {
 	test('the absolute source path, with its query', () => {
 		expect(
 			resolveAssetImport('../assets/logo.svg?component', '/app/vue/pages')
-		).toBe('/app/vue/assets/logo.svg?component');
+		).toBe(`${forwardSlashed('/app/vue/assets/logo.svg')}?component`);
 		expect(resolveAssetImport('./logo.png', '/app/angular')).toBe(
-			'/app/angular/logo.png'
+			forwardSlashed('/app/angular/logo.png')
 		);
 	});
 });

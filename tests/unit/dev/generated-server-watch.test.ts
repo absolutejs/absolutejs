@@ -33,6 +33,10 @@ test('nested snapshots do not trigger HMR or atomic recovery; real edits still d
 		addFileWatchers(state, [root], (path) => {
 			changes.push(path);
 		});
+		// macOS replays the setup's own writes to a watch that has just
+		// started; only what happens after it settles is under test.
+		await Bun.sleep(300);
+		changes.length = 0;
 		await writeFile(
 			join(nested, '.absolutejs-hmr-123-bootstrap-2.ts'),
 			'export const temporary = 1;'
@@ -41,9 +45,11 @@ test('nested snapshots do not trigger HMR or atomic recovery; real edits still d
 		expect(changes).toEqual([]);
 		await writeFile(source, 'export const value = 2;');
 		const deadline = Date.now() + 2000;
-		while (!changes.includes(source) && Date.now() < deadline)
+		// The watcher reports paths forward-slashed on every platform.
+		const watched = source.replaceAll('\\', '/');
+		while (!changes.includes(watched) && Date.now() < deadline)
 			await Bun.sleep(20);
-		expect(changes).toContain(source);
+		expect(changes).toContain(watched);
 	} finally {
 		for (const watcher of state.watchers) watcher.close();
 		await rm(root, { force: true, recursive: true });

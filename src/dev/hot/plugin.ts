@@ -262,6 +262,11 @@ export const installHotModulePlugin = async (options: HotPluginOptions) => {
 
 	return true;
 };
+/* A path as a pattern matching either separator. Split before escaping:
+ * escaping doubles Windows' `\`, and the split would then leave an empty
+ * segment between the two. */
+const segmentsPattern = (path: string) =>
+	path.split(/[\\/]/).map(escapeRegex).join(SEPARATOR);
 /* One root's managed files: its sources, minus generated output, tests,
  * the framework's own code, excluded directories and the config. */
 const managedPattern = (
@@ -272,7 +277,7 @@ const managedPattern = (
 		const rel = relative(root, dir);
 		if (rel === '' || rel.startsWith('..')) return undefined;
 
-		return `(?!${escapeRegex(rel).split(sep).join(SEPARATOR)}(?:${SEPARATOR}|\\?|$))`;
+		return `(?!${segmentsPattern(rel)}(?:${SEPARATOR}|\\?|$))`;
 	};
 	const excluded = [
 		...options.excludedDirs,
@@ -284,11 +289,11 @@ const managedPattern = (
 	const config = relative(root, options.configPath);
 	const configPattern =
 		config && !config.startsWith('..')
-			? `(?!${escapeRegex(config).split(sep).join(SEPARATOR)}(?:\\?|$))`
+			? `(?!${segmentsPattern(config)}(?:\\?|$))`
 			: '';
 
 	return [
-		`^${escapeRegex(root)}${SEPARATOR}`,
+		`^${segmentsPattern(root)}${SEPARATOR}`,
 		`(?!(?:[^?]*${SEPARATOR})?(?:node_modules|build|dist|generated|compiled|indexes|\\.absolutejs)${SEPARATOR})`,
 		`(?![^?]*(?:\\.(?:spec|test)\\.[cm]?[jt]sx?|${SEPARATOR}__tests__${SEPARATOR}))`,
 		...excluded,

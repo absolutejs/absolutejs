@@ -229,7 +229,9 @@ describe('remote Mac protocol', () => {
 		expect(commands[0]).toContain('StrictHostKeyChecking=accept-new');
 		const source = await readFile(profilePath, 'utf8');
 		expect(source).not.toContain('password');
-		expect((await stat(profilePath)).mode & 0o777).toBe(0o600);
+		// Windows has no POSIX permission bits to check.
+		if (process.platform !== 'win32')
+			expect((await stat(profilePath)).mode & 0o777).toBe(0o600);
 		expect(await listAbsoluteRemoteMacProfiles(profilePath)).toMatchObject({
 			defaultProfile: 'team-mac',
 			profiles: [{ name: 'team-mac' }]

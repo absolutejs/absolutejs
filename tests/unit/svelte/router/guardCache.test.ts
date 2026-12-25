@@ -9,14 +9,23 @@ import type { NavigationContext } from '../../../../types/svelteRouter';
 /* cachedGuard reuses a guard's decision in the browser and never on the
  * server, where a kept decision would be shared between visitors. */
 
-const hadWindow = 'window' in globalThis;
+/* Another file may leave `window` declared but undefined, so it is set
+ * whenever it is not usable and put back exactly as it was. */
+const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
 
 beforeAll(() => {
-	if (!hadWindow) Reflect.set(globalThis, 'window', globalThis);
+	if (typeof Reflect.get(globalThis, 'window') === 'undefined')
+		Object.defineProperty(globalThis, 'window', {
+			configurable: true,
+			value: globalThis,
+			writable: true
+		});
 });
 
 afterAll(() => {
-	if (!hadWindow) Reflect.deleteProperty(globalThis, 'window');
+	if (windowDescriptor)
+		Object.defineProperty(globalThis, 'window', windowDescriptor);
+	else Reflect.deleteProperty(globalThis, 'window');
 });
 
 const navigation = (path: string, request?: Request): NavigationContext => ({

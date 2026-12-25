@@ -7,10 +7,11 @@ import {
 	renameSync,
 	writeFileSync
 } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import {
 	createSourceTree,
 	proofPathInTree,
+	treeRelativePath,
 	publicKeyId,
 	readEd25519PrivateKey,
 	readEd25519PublicKey,
@@ -106,15 +107,8 @@ const normalizeExcluded = (root: string, cwd: string, paths: string[]) =>
 	[
 		...new Set(
 			paths.map((path) => {
-				const relativePath = relative(
-					root,
-					resolve(cwd, path)
-				).replaceAll('\\', '/');
-				if (
-					!relativePath ||
-					relativePath === '..' ||
-					relativePath.startsWith('../')
-				)
+				const relativePath = treeRelativePath(root, cwd, path);
+				if (relativePath === undefined)
 					throw new Error(
 						`--exclude ${path} is not a file inside the repository`
 					);

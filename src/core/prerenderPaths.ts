@@ -14,7 +14,10 @@
 /** The route a pre-rendered file serves, relative to the pre-render
  *  directory: the inverse of `routeToFilename`. */
 export const filenameToRoute = (relativePath: string) => {
-	const withoutExtension = relativePath.replace(/\.html$/, '');
+	// A directory scan on Windows separates with `\`; a route never does.
+	const withoutExtension = relativePath
+		.replace(/\\/g, '/')
+		.replace(/\.html$/, '');
 
 	return withoutExtension === 'index' ? '/' : `/${withoutExtension}`;
 };

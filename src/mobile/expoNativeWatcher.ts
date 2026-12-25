@@ -2,6 +2,7 @@ import { watch, type FSWatcher } from 'node:fs';
 import { access, readdir, readFile } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import { createHash } from 'node:crypto';
+import { normalizePath } from '../utils/normalizePath';
 
 const NATIVE_CHANGE_DEBOUNCE_MS = 500;
 const ROOT_NATIVE_INPUTS = new Set([
@@ -166,9 +167,11 @@ const createAbsoluteExpoNativeWatcher = async (
 			watch(directory, { recursive: true }, (_event, filename) => {
 				if (!filename) return;
 				record(
-					relative(
-						options.expoProjectDirectory,
-						join(directory, String(filename))
+					normalizePath(
+						relative(
+							options.expoProjectDirectory,
+							join(directory, String(filename))
+						)
 					),
 					false
 				);

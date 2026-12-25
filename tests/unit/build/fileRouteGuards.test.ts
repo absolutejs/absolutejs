@@ -34,8 +34,12 @@ const PAGE = 'export default function Page() {\n\treturn null;\n}\n';
 /* The generated module imports the adapters from the published package
  * name. Here they are pointed at the sources under test instead. */
 const ADAPTER_SOURCES: Record<string, string> = {
-	"'@absolutejs/absolute'": `'${resolve(REPO_ROOT, 'src/index.ts')}'`,
-	"'@absolutejs/absolute/react/server'": `'${resolve(REPO_ROOT, 'src/react/server.ts')}'`
+	"'@absolutejs/absolute'": JSON.stringify(
+		resolve(REPO_ROOT, 'src/index.ts')
+	),
+	"'@absolutejs/absolute/react/server'": JSON.stringify(
+		resolve(REPO_ROOT, 'src/react/server.ts')
+	)
 };
 
 let project = '';

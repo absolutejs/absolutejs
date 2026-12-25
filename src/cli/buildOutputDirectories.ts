@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { isRecord } from './config/guards';
 import { isWorkspaceConfig, loadRawConfig } from '../utils/loadConfig';
+import { normalizePath } from '../utils/normalizePath';
 
 const DEFAULT_BUILD_DIRECTORY = 'build';
 const DEFAULT_CONFIG_PATH = 'absolute.config.ts';
@@ -23,7 +24,8 @@ export const buildOutputGlobs = (configs: readonly WithBuildDirectory[]) => [
 					? buildDirectory
 					: DEFAULT_BUILD_DIRECTORY;
 
-			return `${relative(process.cwd(), resolve(directory))}/**/*`;
+			// Globs separate with `/` on every platform.
+			return `${normalizePath(relative(process.cwd(), resolve(directory)))}/**/*`;
 		})
 	)
 ];

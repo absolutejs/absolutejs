@@ -6,7 +6,7 @@ import {
 	rm,
 	writeFile
 } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { NormalizedAbsoluteMobileConfig } from './config';
 
 const START = '// absolutejs:mobile-updates:start';
@@ -439,10 +439,8 @@ const androidActivityInRoot = async (root: string) => {
 	}
 	const candidate = entries.find(
 		(entry) =>
-			entry.endsWith('/MainActivity.java') ||
-			entry.endsWith('/MainActivity.kt') ||
-			entry === 'MainActivity.java' ||
-			entry === 'MainActivity.kt'
+			basename(entry) === 'MainActivity.java' ||
+			basename(entry) === 'MainActivity.kt'
 	);
 
 	return candidate ? join(root, candidate) : undefined;

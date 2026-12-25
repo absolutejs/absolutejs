@@ -19,9 +19,11 @@ test('atomic-save recovery survives wall time moving behind file timestamps', as
 		// by scanning, without relying on a direct event for the destination.
 		await writeFile(join(root, 'page.tsx.tmp'), 'temporary save');
 		const deadline = performance.now() + 2000;
-		while (!changes.includes(source) && performance.now() < deadline)
+		// The watcher reports paths forward-slashed on every platform.
+		const watched = source.replaceAll('\\', '/');
+		while (!changes.includes(watched) && performance.now() < deadline)
 			await Bun.sleep(20);
-		expect(changes).toContain(source);
+		expect(changes).toContain(watched);
 	} finally {
 		clock.mockRestore();
 		for (const watcher of state.watchers) watcher.close();

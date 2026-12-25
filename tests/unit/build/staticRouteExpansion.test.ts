@@ -222,7 +222,7 @@ describe('a pattern that cannot become pages is reported, not skipped', () => {
 		const reason = await reasonFor('/users/:id');
 
 		expect(reason).toContain('has no server module');
-		expect(reason).toContain('users/[id].tsx');
+		expect(reason).toContain(join('users', '[id].tsx'));
 	});
 
 	test('the server module does not export entries()', async () => {

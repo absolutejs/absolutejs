@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
+import { normalizePath } from '../utils/normalizePath';
 
 /* Build-time includes for HTML and HTMX pages.
  *
@@ -47,7 +48,8 @@ type ExpandContext = {
 	root: string;
 };
 
-const describe = (path: string, root: string) => relative(root, path) || path;
+const describe = (path: string, root: string) =>
+	normalizePath(relative(root, path)) || path;
 
 const includeError = (context: ExpandContext, message: string) =>
 	new Error(

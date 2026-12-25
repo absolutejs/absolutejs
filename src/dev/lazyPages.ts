@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { basename, extname, isAbsolute, join, resolve } from 'node:path';
+import { basename, extname, join, resolve } from 'node:path';
 import { decodeSrcPath } from './srcPath';
 import type {
 	BuildConfig,
@@ -99,7 +99,9 @@ const resolveSourcePath = (keyOrPath: string) => {
 			)
 		: keyOrPath;
 
-	return isAbsolute(stripped) ? stripped : resolve(stripped);
+	// Resolved even when absolute: on Windows that adds the drive and the
+	// separators the registry's keys carry.
+	return resolve(stripped);
 };
 
 const firstDefined = <Value>(

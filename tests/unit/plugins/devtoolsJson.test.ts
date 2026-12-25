@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
 	devtoolsJson,
 	normalizeDevtoolsWorkspaceRoot,
@@ -73,7 +73,7 @@ describe('normalizeDevtoolsWorkspaceRoot', () => {
 describe('resolveDevtoolsUuidCachePath', () => {
 	test('uses the default cache path under the build directory', () => {
 		expect(resolveDevtoolsUuidCachePath('/tmp/build')).toBe(
-			'/tmp/build/.absolute/chrome-devtools-workspace-uuid'
+			resolve('/tmp/build/.absolute/chrome-devtools-workspace-uuid')
 		);
 	});
 
@@ -83,7 +83,7 @@ describe('resolveDevtoolsUuidCachePath', () => {
 				'/tmp/build',
 				'/tmp/custom/devtools-workspace-uuid'
 			)
-		).toBe('/tmp/custom/devtools-workspace-uuid');
+		).toBe(resolve('/tmp/custom/devtools-workspace-uuid'));
 	});
 });
 
@@ -114,6 +114,6 @@ describe('devtoolsJson', () => {
 		expect(readFileSync(uuidCachePath, 'utf-8').trim()).toBe(
 			body.workspace.uuid
 		);
-		expect(body.workspace.root).toBe('/tmp/project-root');
+		expect(body.workspace.root).toBe(resolve('/tmp/project-root'));
 	});
 });

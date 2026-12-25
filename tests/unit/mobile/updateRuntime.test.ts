@@ -1,5 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, test } from 'bun:test';
+import { resolve } from 'node:path';
 import { normalizeAbsoluteMobileConfig } from '../../../src/mobile/config';
 import type { AbsoluteDeviceCapabilityPlan } from '../../../src/mobile/deviceCapabilities';
 import {
@@ -134,7 +135,9 @@ describe('mobile update runtime fingerprint', () => {
 
 		expect(
 			configured('mobile.compatibility.ts').compatibilityStore
-		).toEqual({ modulePath: '/workspace/mobile.compatibility.ts' });
+		).toEqual({
+			modulePath: resolve('/workspace/mobile.compatibility.ts')
+		});
 		expect(fingerprintAbsoluteMobileUpdateRuntime(withStore)).toBe(
 			fingerprintAbsoluteMobileUpdateRuntime(withoutStore)
 		);

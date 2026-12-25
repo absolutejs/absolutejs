@@ -443,9 +443,15 @@ export const compileSvelte = async (
 		// When a source file lives outside svelteRoot (e.g. src/svelte/components/Head.svelte
 		// imported from example/svelte/pages/), the relative path starts with "../".
 		// Use cwd-relative path so compiled output stays inside generated/.
-		const relDir = rawRel.startsWith('..')
-			? `_ext/${relative(process.cwd(), dirname(src)).replace(/\\/g, '/')}`
-			: rawRel;
+		// On Windows a file on another drive has no relative path at all:
+		// `relative` returns it absolute (`D:/…`), and its drive becomes a
+		// plain directory name under `_ext/`.
+		const relDir =
+			rawRel.startsWith('..') || isAbsolute(rawRel)
+				? `_ext/${relative(process.cwd(), dirname(src))
+						.replace(/\\/g, '/')
+						.replace(/^([A-Za-z]):\//, '$1/')}`
+				: rawRel;
 		const baseName =
 			fileRoute?.name ??
 			basename(src).replace(/\.(?:svelte(\.(ts|js))?|mdx)$/, '');

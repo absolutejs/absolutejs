@@ -46,7 +46,7 @@ const processChangedFile = (
 		| undefined,
 	processedFiles: Set<string>
 ) => {
-	const normalizedFile = resolve(sourceFile);
+	const normalizedFile = resolve(sourceFile).replace(/\\/g, '/');
 	const normalizedPath = normalizedFile.replace(/\\/g, '/');
 
 	if (processedFiles.has(normalizedFile)) {
@@ -135,7 +135,7 @@ export const mapSourceFileToManifestKeys = (
 		angularDir?: string;
 	}
 ) => {
-	const normalizedFile = resolve(sourceFile);
+	const normalizedFile = resolve(sourceFile).replace(/\\/g, '/');
 	const fileName = basename(normalizedFile);
 
 	// Extract base name without extension

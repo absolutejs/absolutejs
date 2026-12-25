@@ -110,7 +110,7 @@ const scanSourceImports = async (directories: string[]) => {
 			);
 
 			return files.filter((file) => {
-				const [first] = file.slice(dir.length + 1).split('/');
+				const [first] = file.slice(dir.length + 1).split(/[\\/]/);
 
 				return !(first && SCAN_SKIP_DIRS.has(first));
 			});

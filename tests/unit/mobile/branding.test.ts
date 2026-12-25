@@ -65,37 +65,41 @@ const fixture = async (engine: 'capacitor' | 'expo' = 'capacitor') => {
 };
 
 describe('mobile branding', () => {
-	test('rejects an upstream zero-exit error even when template artwork exists', async () => {
-		const { config, root } = await fixture();
-		const bin = join(root, 'node_modules', '.bin');
-		const icons = join(
-			config.nativeProjectDirectory,
-			'android',
-			'app',
-			'src',
-			'main',
-			'res',
-			'mipmap-xxxhdpi'
-		);
-		await Promise.all([
-			mkdir(bin, { recursive: true }),
-			mkdir(icons, { recursive: true })
-		]);
-		await png(join(icons, 'ic_launcher.png'), 192);
-		await writeFile(
-			join(bin, 'capacitor-assets'),
-			'#!/usr/bin/env bun\nconsole.error("Unable to generate assets: fixture failure");\n',
-			{ mode: 0o755 }
-		);
-		await expect(
-			generateAbsoluteCapacitorBranding(config, root, {
-				platforms: ['android']
-			})
-		).rejects.toThrow('reported an incomplete projection');
-		expect((await inspectAbsoluteMobileBranding(config, root)).ready).toBe(
-			false
-		);
-	});
+	// The fake capacitor-assets is a shebang script, which Windows cannot run.
+	test.skipIf(process.platform === 'win32')(
+		'rejects an upstream zero-exit error even when template artwork exists',
+		async () => {
+			const { config, root } = await fixture();
+			const bin = join(root, 'node_modules', '.bin');
+			const icons = join(
+				config.nativeProjectDirectory,
+				'android',
+				'app',
+				'src',
+				'main',
+				'res',
+				'mipmap-xxxhdpi'
+			);
+			await Promise.all([
+				mkdir(bin, { recursive: true }),
+				mkdir(icons, { recursive: true })
+			]);
+			await png(join(icons, 'ic_launcher.png'), 192);
+			await writeFile(
+				join(bin, 'capacitor-assets'),
+				'#!/usr/bin/env bun\nconsole.error("Unable to generate assets: fixture failure");\n',
+				{ mode: 0o755 }
+			);
+			await expect(
+				generateAbsoluteCapacitorBranding(config, root, {
+					platforms: ['android']
+				})
+			).rejects.toThrow('reported an incomplete projection');
+			expect(
+				(await inspectAbsoluteMobileBranding(config, root)).ready
+			).toBe(false);
+		}
+	);
 
 	test('normalizes paths, colors, defaults, and rejects unsafe inputs', async () => {
 		const { config, input, root } = await fixture();

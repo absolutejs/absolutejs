@@ -280,7 +280,7 @@ describe('a browser pass carrying the boundary plugins', () => {
 		const [log] = result.logs;
 		// The importer, not the page: that is the file holding the import to
 		// cut, and the message says to follow the chain back from the page.
-		expect(log?.message).toContain('src/db.ts');
+		expect(log?.message).toContain(join('src', 'db.ts'));
 		expect(log?.message).toContain('server-only');
 	});
 
@@ -345,7 +345,7 @@ describe('a browser pass carrying the boundary plugins', () => {
 		const result = await bundle(entry, [processEnvPlugin('error')]);
 
 		expect(result.success).toBe(false);
-		expect(result.logs[0]?.message).toContain('src/leaky.ts');
+		expect(result.logs[0]?.message).toContain(join('src', 'leaky.ts'));
 		expect(result.logs[0]?.message).toContain('process.env.API_URL');
 		expect(result.logs[0]?.message).toContain(
 			'ReferenceError: process is not defined'

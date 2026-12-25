@@ -197,7 +197,7 @@ describe('scanFileRoutes', () => {
 			]);
 			const post = routes.find((route) => route.path === '/blog/:slug');
 			expect(post?.server).toEndWith(
-				'react/routes/blog/[slug].server.ts'
+				join('react', 'routes', 'blog', '[slug].server.ts')
 			);
 			expect(fileRoutesOf('svelte')).toHaveLength(1);
 			expect(fileRouteNamed(post?.name ?? '')?.path).toBe('/blog/:slug');

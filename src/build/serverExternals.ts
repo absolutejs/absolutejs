@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, type Dirent } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { dirname, extname, join } from 'node:path';
 import type { BunPlugin } from 'bun';
+import { normalizePath } from '../utils/normalizePath';
 
 /** Packages that must stay inlined even though the runtime could resolve
  *  them. Automatic detection (SFC files, unbuilt TS, Svelte conditions)
@@ -318,7 +319,8 @@ export const createDevServerExternalResolver = ({
 		);
 		if (forcedBundle) return false;
 		const fromRoot = resolveFromRoot(specifier);
-		if (!fromRoot || !fromRoot.includes('/node_modules/')) return false;
+		if (!fromRoot || !normalizePath(fromRoot).includes('/node_modules/'))
+			return false;
 		if (!RUNTIME_LOADABLE_EXTENSIONS.has(extname(fromRoot))) return false;
 		const importerDir = importer ? dirname(importer) : projectRoot;
 		if (
