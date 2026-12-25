@@ -41,3 +41,5 @@ CSS-in-JS libraries don't produce a stylesheet in the build, so this option does
 
 - Libraries that write their `<style>` tags into the rendered output as they go work with streamed React pages. Emotion's `@emotion/react` and `@emotion/styled` do this by default with React 18 and later.
 - Libraries that collect styles during the render and need them put into the `<head>` afterwards, like styled-components with its `ServerStyleSheet`, need a hook around the render. AbsoluteJS's React page handler doesn't have one yet, so their styles appear only once the page's JavaScript runs.
+
+`tests/unit/react/cssInJsSsr.test.tsx` checks both of these against the real libraries.
