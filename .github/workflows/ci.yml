@@ -84,10 +84,10 @@ jobs:
     # Windows had never been run. This job builds the package, then builds and
     # serves the example app through `absolute prepare` and fetches every
     # framework's page and client bundle (tests/integration/server/
-    # platform-smoke.test.ts). The unit suite runs after it for information
-    # only: its fixtures assume POSIX paths in places, and its Windows failure
-    # list is what the next fixes start from. Drop `continue-on-error` once
-    # that list is empty.
+    # platform-smoke.test.ts), then runs the unit suite, which must pass on
+    # Windows as it does on Linux. Tests that cannot work there (cgroups,
+    # shell-script fakes, signals sent to another process, POSIX mode bits)
+    # skip on win32 and say why.
     windows:
         name: Windows build and serve
         runs-on: windows-latest
@@ -122,6 +122,5 @@ jobs:
             - run: bun run build
             - name: Build and serve the example app
               run: bun test tests/integration/server/platform-smoke.test.ts
-            - name: Unit tests (information only)
-              continue-on-error: true
+            - name: Unit tests
               run: bun run test:unit

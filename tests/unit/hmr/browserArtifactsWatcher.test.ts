@@ -33,7 +33,7 @@ test('browser recordings and atomic trace writes never enter the rebuild queue',
 		expect(changes).toContain(watched);
 		// Include the watcher's delayed atomic-write recovery passes (25/100ms).
 		await Bun.sleep(200);
-		expect(changes.every((path) => path === source)).toBe(true);
+		expect(changes.every((path) => path === watched)).toBe(true);
 	} finally {
 		for (const watcher of state.watchers) watcher.close();
 		rmSync(root, { force: true, recursive: true });

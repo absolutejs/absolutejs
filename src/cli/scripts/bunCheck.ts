@@ -51,7 +51,7 @@ export const bunCheckSupported = (
  * so each one is part of the fingerprint. Package specifiers resolve into
  * node_modules, whose files the listing already covers. */
 const isFilePath = (specifier: string) =>
-	specifier.startsWith('.') || specifier.startsWith('/');
+	specifier.startsWith('.') || isAbsolute(specifier);
 
 const parentsOf = (config: string) => {
 	let parsed: unknown;

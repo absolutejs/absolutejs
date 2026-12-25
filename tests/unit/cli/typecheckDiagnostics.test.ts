@@ -608,7 +608,8 @@ describe('dedupeVueResult: React and Angular files', () => {
 		[join(process.cwd(), 'src/server.ts')]:
 			"import Profile from './vue/Profile.vue';\n"
 	};
-	const read = (file: string) => sources[file] ?? null;
+	// Keys name files forward-slashed; resolving gives the native spelling.
+	const read = (file: string) => sources[resolve(file)] ?? null;
 
 	test('what vue-check says about them is dropped, even when bun check passed', () => {
 		const [, vue] = dedupeVueResult(

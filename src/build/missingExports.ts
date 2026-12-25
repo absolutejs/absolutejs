@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import type { BuildConfig, BuildOutput, BunPlugin } from 'bun';
 import { logWarn } from '../utils/logger';
 
@@ -31,11 +31,6 @@ const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
 type BuildLog = BuildOutput['logs'][number];
 
-/* Bun's message spells a Windows path with a slash before the drive
- * (`/C:/…`), which `resolve` would put under the current drive. */
-const fromMessagePath = (path: string) =>
-	/^[\\/][A-Za-z]:[\\/]/.test(path) ? path.slice(1) : path;
-
 /** The missing exports a failed build reports, or none if it failed for
  *  anything else as well. */
 export const missingExportsOf = (logs: BuildLog[]) => {
@@ -49,7 +44,7 @@ export const missingExportsOf = (logs: BuildLog[]) => {
 		return [
 			{
 				importer: resolve(importer),
-				module: resolve(fromMessagePath(module)),
+				module: resolve(module),
 				name
 			}
 		];
@@ -175,6 +170,14 @@ export const createMissingExportsPlugin = (
 	return {
 		name: NAMESPACE,
 		setup(build) {
+			/* A stand-in imports its module by absolute path. Bun resolves an
+			 * import from a virtual module against the current drive on
+			 * Windows (`D:\C:\…`), so the path is handed back as it is. */
+			build.onResolve({ filter: /.*/, namespace: NAMESPACE }, (args) =>
+				isAbsolute(args.path)
+					? { namespace: 'file', path: args.path }
+					: undefined
+			);
 			build.onResolve({ filter: /.*/ }, (args) => {
 				const stand = byImporter.get(args.importer)?.get(args.path);
 				if (stand === undefined) return undefined;
