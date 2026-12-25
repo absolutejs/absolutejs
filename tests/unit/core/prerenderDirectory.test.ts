@@ -263,20 +263,25 @@ describe('whether pages can be updated', () => {
 
 	/* A read-only image or a locked-down container. Until this was
 	 * checked, every re-render there failed without a word. */
-	// Root writes through any mode, so there is nothing to observe.
-	const isRoot = process.getuid?.() === 0;
+	// Root writes through any mode, so there is nothing to observe, and
+	// Windows ignores a directory's mode bits.
+	const cannotDenyWrites =
+		process.getuid?.() === 0 || process.platform === 'win32';
 
-	test.skipIf(isRoot)('no, with the reason, in one that cannot', async () => {
-		const directory = join(root, 'read-only');
-		await mkdir(directory, { recursive: true });
-		chmodSync(directory, 0o555);
-		try {
-			const problem = prerenderDirectoryProblem(directory);
+	test.skipIf(cannotDenyWrites)(
+		'no, with the reason, in one that cannot',
+		async () => {
+			const directory = join(root, 'read-only');
+			await mkdir(directory, { recursive: true });
+			chmodSync(directory, 0o555);
+			try {
+				const problem = prerenderDirectoryProblem(directory);
 
-			expect(problem).toBeDefined();
-			expect(problem).toMatch(/EACCES|EPERM|EROFS|permission/i);
-		} finally {
-			chmodSync(directory, 0o755);
+				expect(problem).toBeDefined();
+				expect(problem).toMatch(/EACCES|EPERM|EROFS|permission/i);
+			} finally {
+				chmodSync(directory, 0o755);
+			}
 		}
-	});
+	);
 });

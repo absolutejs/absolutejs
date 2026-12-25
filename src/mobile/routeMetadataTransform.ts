@@ -9,6 +9,7 @@ import {
 	ABSOLUTE_MOBILE_ROUTE_DETAIL,
 	type AbsoluteMobileBuildPageMetadata
 } from './buildMetadata';
+import { isStrictlyInsideDirectory } from '../utils/isInsideDirectory';
 
 type MobileRouteTransformOptions = {
 	entry: string;
@@ -479,8 +480,9 @@ const isProjectSource = (
 	projectRoot: string
 ) =>
 	!sourceFile.isDeclarationFile &&
-	!resolvedFile.includes('/node_modules/') &&
-	resolvedFile.startsWith(`${projectRoot}/`);
+	// TypeScript names files with `/` on every platform.
+	!resolvedFile.replaceAll('\\', '/').includes('/node_modules/') &&
+	isStrictlyInsideDirectory(projectRoot, resolvedFile);
 
 const analyzeRouteCall = (
 	node: TS.CallExpression,

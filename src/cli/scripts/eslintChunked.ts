@@ -19,6 +19,7 @@ import {
 	loadObservations,
 	saveObservations
 } from './eslintMemoryModel';
+import { normalizePath } from '../../utils/normalizePath';
 
 /**
  * Chunked, cache-fingerprinted ESLint orchestration for projects whose
@@ -260,7 +261,12 @@ export const parseEslintJson = (out: string, cwd: string) => {
 
 		return kept.length === 0
 			? []
-			: [{ file: relative(cwd, filePath), messages: kept }];
+			: [
+					{
+						file: normalizePath(relative(cwd, filePath)),
+						messages: kept
+					}
+				];
 	});
 };
 

@@ -1,5 +1,5 @@
 import { rm, mkdtemp } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, test } from 'bun:test';
@@ -600,8 +600,8 @@ export const routes = [
 			);
 			const { vueServerPaths } = await compileVue(pagePaths, root, false);
 			const serverEntries = Object.keys(pages).map((name) => {
-				const entry = vueServerPaths.find((path) =>
-					path.endsWith(`/${name}.js`)
+				const entry = vueServerPaths.find(
+					(path) => basename(path) === `${name}.js`
 				);
 				if (!entry) throw new Error(`no server output for ${name}`);
 
@@ -620,7 +620,7 @@ export const routes = [
 				const output = bundled.outputs.find(
 					(artifact) =>
 						artifact.kind === 'entry-point' &&
-						artifact.path.endsWith(`/${name}.js`)
+						basename(artifact.path) === `${name}.js`
 				);
 				if (!output) throw new Error(`no bundle for ${name}`);
 

@@ -54,6 +54,8 @@ import type {
 	AbsoluteServiceConfig,
 	ServiceConfig
 } from '../../../types/build';
+import { normalizePath } from '../../utils/normalizePath';
+import { isInsideDirectory } from '../../utils/isInsideDirectory';
 
 type CheckerResult = {
 	name: string;
@@ -521,11 +523,7 @@ const prepareSvelteShim = async (cacheDir: string, svelteFiles: string[]) => {
 	svelteShimPath = shimPath;
 };
 
-const isWithin = (dir: string, path: string) => {
-	const rel = relative(dir, path);
-
-	return rel === '' || (!rel.startsWith('..') && !rel.startsWith('/'));
-};
+const isWithin = (dir: string, path: string) => isInsideDirectory(dir, path);
 
 /** The directories Svelte declarations are generated for (and svelte-check
  *  runs over): each configured svelteDirectory, plus the folder of every
@@ -949,11 +947,12 @@ export const svelteCheckIncludes = (
 
 	return [
 		...configured.map(
-			(dir) => `../${relative(projectRoot, dir) || '.'}/**/*`
+			(dir) =>
+				`../${normalizePath(relative(projectRoot, dir)) || '.'}/**/*`
 		),
 		...strays.flatMap((root) => [
-			`../${root}/**/*.svelte`,
-			`../${root}/**/*.d.svelte.ts`
+			`../${normalizePath(root)}/**/*.svelte`,
+			`../${normalizePath(root)}/**/*.d.svelte.ts`
 		])
 	];
 };

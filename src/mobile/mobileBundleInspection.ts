@@ -6,6 +6,7 @@ import { ABSOLUTE_MOBILE_PAGE_PROTOCOL_VERSION } from './pageProtocol';
 import type { AbsoluteMobileCompatibilityRoute } from './releaseArtifact';
 import { resolveAbsoluteMobileRoute } from './routeMatcher';
 import { ABSOLUTE_MOBILE_CLIENT_MANIFEST_FORMAT } from './transport';
+import { isStrictlyInsideDirectory } from '../utils/isInsideDirectory';
 
 type JsonObject = Record<string, unknown>;
 
@@ -92,7 +93,7 @@ const requireBundleFile = async (
 	const portable = requireString(value, field);
 	const path = resolve(root, portable);
 	const normalizedRoot = resolve(root);
-	if (path === normalizedRoot || !path.startsWith(`${normalizedRoot}/`))
+	if (!isStrictlyInsideDirectory(normalizedRoot, path))
 		throw new TypeError(`${field} must remain inside the mobile bundle.`);
 	if (!(await stat(path).catch(() => undefined))?.isFile())
 		throw new TypeError(`${field} does not exist in the mobile bundle.`);

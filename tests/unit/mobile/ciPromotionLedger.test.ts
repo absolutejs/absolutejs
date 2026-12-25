@@ -218,32 +218,35 @@ describe('mobile CI promotion ledger', () => {
 	});
 
 	// Two cold CLI processes must finish even with the release cache disabled.
-	test('resumes an ambiguous accepted dispatch without dispatching again', async () => {
-		const root = await fixture();
-		await createAbsoluteMobilePromotionOperation(root, {
-			auditOutputDirectory: null,
-			auditRequested: false,
-			certificationId: CERTIFICATION_ID,
-			certificationSha256: 'd'.repeat(64),
-			channel: 'production',
-			dispatchId: DISPATCH_ID,
-			platform: 'android',
-			playTrack: 'production',
-			ref: null,
-			releaseId: ANDROID_RELEASE_ID,
-			repository: null,
-			sourceRunId: '1001',
-			testflightGroup: null,
-			testflightSubmitReview: false,
-			watchRequested: true,
-			workflow: '.github/workflows/absolute-mobile.yml'
-		});
-		const bin = join(root, 'bin');
-		await mkdir(bin);
-		const log = join(root, 'gh.log');
-		await writeFile(
-			join(bin, 'gh'),
-			`#!/bin/sh
+	// The fake `gh` is a shell script on a `:`-separated PATH.
+	test.skipIf(process.platform === 'win32')(
+		'resumes an ambiguous accepted dispatch without dispatching again',
+		async () => {
+			const root = await fixture();
+			await createAbsoluteMobilePromotionOperation(root, {
+				auditOutputDirectory: null,
+				auditRequested: false,
+				certificationId: CERTIFICATION_ID,
+				certificationSha256: 'd'.repeat(64),
+				channel: 'production',
+				dispatchId: DISPATCH_ID,
+				platform: 'android',
+				playTrack: 'production',
+				ref: null,
+				releaseId: ANDROID_RELEASE_ID,
+				repository: null,
+				sourceRunId: '1001',
+				testflightGroup: null,
+				testflightSubmitReview: false,
+				watchRequested: true,
+				workflow: '.github/workflows/absolute-mobile.yml'
+			});
+			const bin = join(root, 'bin');
+			await mkdir(bin);
+			const log = join(root, 'gh.log');
+			await writeFile(
+				join(bin, 'gh'),
+				`#!/bin/sh
 printf '%s\\n' "$*" >> "${log}"
 if [ "$1 $2" = "run list" ]; then
   printf '%s\\n' '[{"databaseId":2002,"displayTitle":"AbsoluteJS mobile promotion [${DISPATCH_ID}]","event":"workflow_dispatch","url":"https://github.com/absolutejs/example/actions/runs/2002"}]'
@@ -256,67 +259,69 @@ else
   exit 9
 fi
 `,
-			{ mode: 0o700 }
-		);
-		const subprocess = Bun.spawn(
-			[
-				process.execPath,
-				join(ROOT, 'src/cli/index.ts'),
-				'mobile',
-				'ci',
-				'promote',
-				'--resume',
-				DISPATCH_ID,
-				'--json'
-			],
-			{
-				cwd: root,
-				env: {
-					...process.env,
-					PATH: `${bin}:${process.env.PATH ?? ''}`
-				},
-				stderr: 'pipe',
-				stdin: 'ignore',
-				stdout: 'pipe'
-			}
-		);
-		const [exitCode, stderr, stdout] = await Promise.all([
-			subprocess.exited,
-			new Response(subprocess.stderr).text(),
-			new Response(subprocess.stdout).text()
-		]);
+				{ mode: 0o700 }
+			);
+			const subprocess = Bun.spawn(
+				[
+					process.execPath,
+					join(ROOT, 'src/cli/index.ts'),
+					'mobile',
+					'ci',
+					'promote',
+					'--resume',
+					DISPATCH_ID,
+					'--json'
+				],
+				{
+					cwd: root,
+					env: {
+						...process.env,
+						PATH: `${bin}:${process.env.PATH ?? ''}`
+					},
+					stderr: 'pipe',
+					stdin: 'ignore',
+					stdout: 'pipe'
+				}
+			);
+			const [exitCode, stderr, stdout] = await Promise.all([
+				subprocess.exited,
+				new Response(subprocess.stderr).text(),
+				new Response(subprocess.stdout).text()
+			]);
 
-		expect(exitCode).toBe(0);
-		expect(stderr).toBe('');
-		expect(JSON.parse(stdout)).toMatchObject({
-			dispatchId: DISPATCH_ID,
-			runId: '2002',
-			status: 'completed'
-		});
-		expect(await readFile(log, 'utf8')).not.toContain('workflow run');
-		expect(
-			await readAbsoluteMobilePromotionOperation(root, DISPATCH_ID)
-		).toMatchObject({
-			conclusion: 'success',
-			phase: 'completed',
-			runId: '2002'
-		});
+			expect(exitCode).toBe(0);
+			expect(stderr).toBe('');
+			expect(JSON.parse(stdout)).toMatchObject({
+				dispatchId: DISPATCH_ID,
+				runId: '2002',
+				status: 'completed'
+			});
+			expect(await readFile(log, 'utf8')).not.toContain('workflow run');
+			expect(
+				await readAbsoluteMobilePromotionOperation(root, DISPATCH_ID)
+			).toMatchObject({
+				conclusion: 'success',
+				phase: 'completed',
+				runId: '2002'
+			});
 
-		const listed = Bun.spawnSync(
-			[
-				process.execPath,
-				join(ROOT, 'src/cli/index.ts'),
-				'mobile',
-				'ci',
-				'promotions',
-				'--json'
-			],
-			{ cwd: root, stderr: 'pipe', stdout: 'pipe' }
-		);
-		expect(listed.exitCode).toBe(0);
-		expect(JSON.parse(listed.stdout.toString())[0]).toMatchObject({
-			dispatchId: DISPATCH_ID,
-			phase: 'completed'
-		});
-	}, 60_000);
+			const listed = Bun.spawnSync(
+				[
+					process.execPath,
+					join(ROOT, 'src/cli/index.ts'),
+					'mobile',
+					'ci',
+					'promotions',
+					'--json'
+				],
+				{ cwd: root, stderr: 'pipe', stdout: 'pipe' }
+			);
+			expect(listed.exitCode).toBe(0);
+			expect(JSON.parse(listed.stdout.toString())[0]).toMatchObject({
+				dispatchId: DISPATCH_ID,
+				phase: 'completed'
+			});
+		},
+		60_000
+	);
 });

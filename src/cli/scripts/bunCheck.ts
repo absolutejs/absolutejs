@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, isAbsolute, resolve } from 'node:path';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { isRecord } from '../config/guards';
 
@@ -51,7 +51,7 @@ export const bunCheckSupported = (
  * so each one is part of the fingerprint. Package specifiers resolve into
  * node_modules, whose files the listing already covers. */
 const isFilePath = (specifier: string) =>
-	specifier.startsWith('.') || specifier.startsWith('/');
+	specifier.startsWith('.') || isAbsolute(specifier);
 
 const parentsOf = (config: string) => {
 	let parsed: unknown;
@@ -102,7 +102,7 @@ export const checkFingerprint = (
 	const files = listing
 		.split('\n')
 		.map((line) => line.trim())
-		.filter((line) => line.startsWith('/'))
+		.filter((line) => isAbsolute(line))
 		.sort();
 	for (const file of files) {
 		const stats = existsSync(file) ? statSync(file) : null;

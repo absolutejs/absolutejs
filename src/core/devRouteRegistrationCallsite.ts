@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { basename } from 'node:path';
 import { Elysia } from 'elysia';
 import { recordRouteSource, routeSourceOf } from './routeSources';
+import { normalizePath } from '../utils/normalizePath';
 
 type RouteCallsiteStore = { callsite?: string };
 type RouteCallsiteStorage = AsyncLocalStorage<RouteCallsiteStore>;
@@ -130,28 +131,35 @@ const entryNameForCopies = () => {
 };
 
 const normalizeCallsitePath = (value: string) => {
-	const relative = value
-		.replace(`${process.cwd()}/`, '')
-		.replace(process.cwd(), '')
+	const cwd = normalizePath(process.cwd());
+	const relative = normalizePath(value)
+		.replace(`${cwd}/`, '')
+		.replace(cwd, '')
 		.replace(/^\.\/+/, '');
 	const entryName = entryNameForCopies();
 
 	return entryName ? relative.replace(ENTRY_COPY_NAME, entryName) : relative;
 };
 
-const shouldIgnoreRouteCallsiteFrame = (frame: string) =>
-	frame.includes('/node_modules/') ||
-	frame.includes('/dist/') ||
-	frame.includes('/src/core/devRouteRegistrationCallsite.');
+const shouldIgnoreRouteCallsiteFrame = (rawFrame: string) => {
+	const frame = normalizePath(rawFrame);
+
+	return (
+		frame.includes('/node_modules/') ||
+		frame.includes('/dist/') ||
+		frame.includes('/src/core/devRouteRegistrationCallsite.')
+	);
+};
 
 /* Two frame shapes: `at name (/path:1:2)` and, for top-level module
  * code, a bare `at /path:1:2`. The bare form used to stop at the first
  * space, so a project under a directory with a space in its name
  * (`~/Local Documents/app`) had no callsite for any route registered at
  * the top level of a module — which is most of them. */
+/* A path starts with `/`, or on Windows with a drive (`D:\`). */
 const getRouteCallsiteLocation = (frame: string) =>
-	frame.match(/\((\/[^)]+:\d+:\d+)\)$/)?.[1] ??
-	frame.match(/^at (\/.+:\d+:\d+)$/)?.[1];
+	frame.match(/\(((?:\/|[A-Za-z]:[\\/])[^)]+:\d+:\d+)\)$/)?.[1] ??
+	frame.match(/^at ((?:\/|[A-Za-z]:[\\/]).+:\d+:\d+)$/)?.[1];
 
 const extractRouteRegistrationCallsite = (stack: string) => {
 	const location = stack

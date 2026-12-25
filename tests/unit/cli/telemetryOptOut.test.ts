@@ -81,6 +81,8 @@ const probe = async (env: Record<string, string | undefined>) => {
 			DO_NOT_TRACK: undefined,
 			HOME: home,
 			TELEMETRY_OFF: undefined,
+			// Windows finds the home directory here, not in HOME.
+			USERPROFILE: home,
 			...env
 		},
 		stderr: 'pipe',

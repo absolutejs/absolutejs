@@ -1,6 +1,6 @@
 import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { isWSLEnvironment } from '../cli/utils';
 
 export type AbsoluteMobileHost = 'macos' | 'windows' | 'linux' | 'wsl';
@@ -103,7 +103,7 @@ export const absoluteManagedAndroidSdkRoot = (
 		}
 	}
 
-	return join(homedir(), '.absolutejs', 'android-sdk');
+	return posix.join(homedir(), '.absolutejs', 'android-sdk');
 };
 
 const pathExists = async (path: string) => {
@@ -115,6 +115,11 @@ const pathExists = async (path: string) => {
 		return false;
 	}
 };
+
+/** Path rules for a host's own paths: Windows' for Windows, POSIX for the
+ *  rest, WSL included, whichever system is running this. */
+export const absoluteMobileHostPath = (host: AbsoluteMobileHost) =>
+	host === 'windows' ? win32 : posix;
 
 export const detectAbsoluteMobileHost = (
 	platform = process.platform,
@@ -197,7 +202,9 @@ export const inspectAbsoluteMobileToolchain = async (
 				absoluteManagedAndroidSdkRoot(host, env));
 	const windowsAndroidTools = host === 'windows' || host === 'wsl';
 	const android = (segments: string[]) =>
-		androidRoot ? join(androidRoot, ...segments) : undefined;
+		androidRoot
+			? absoluteMobileHostPath(host).join(androidRoot, ...segments)
+			: undefined;
 	const paths = (values: Array<string | undefined>) =>
 		values.filter((value): value is string => Boolean(value));
 	const adb = await findExecutable(

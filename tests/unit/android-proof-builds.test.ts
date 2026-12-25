@@ -98,7 +98,7 @@ test('prepares both validated artifacts without invoking emulator or ADB command
 		createHash('sha256').update('synthetic-certificate').digest('hex')
 	);
 	expect(commands).toHaveLength(6);
-	expect(commands[0]?.[0]).toBe('/synthetic/bin/keytool');
+	expect(commands[0]?.[0]).toBe(join('/synthetic', 'bin', 'keytool'));
 	expect(commands[1]).toContain('-exportcert');
 	for (const index of [2, 4]) {
 		expect(commands[index]?.slice(2, 4)).toEqual(['mobile', 'init']);

@@ -15,6 +15,7 @@ import {
 } from './releaseArtifact';
 import type { AbsoluteMobileStoredCompatibilityRelease } from './artifactStore';
 import { toPascal } from '../utils/stringModifiers';
+import { isStrictlyInsideDirectory } from '../utils/isInsideDirectory';
 
 export type AbsoluteMobileBuildReleaseOptions = {
 	app: Pick<Elysia, 'compile' | 'modules' | 'routes'>;
@@ -59,7 +60,7 @@ const readPageMetadata = (route: {
 const resolveAssetPath = (buildDirectory: string, assetPath: string) => {
 	const resolvedBuildDirectory = resolve(buildDirectory);
 	const resolvedAsset = resolve(assetPath);
-	if (resolvedAsset.startsWith(`${resolvedBuildDirectory}/`)) {
+	if (isStrictlyInsideDirectory(resolvedBuildDirectory, resolvedAsset)) {
 		return resolvedAsset;
 	}
 

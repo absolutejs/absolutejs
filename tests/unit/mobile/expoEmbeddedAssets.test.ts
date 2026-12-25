@@ -4,7 +4,9 @@ import { absoluteExpoEmbeddedAssetsFiles } from '../../../src/mobile/expoEmbedde
 
 const files = absoluteExpoEmbeddedAssetsFiles('/project');
 const source = (suffix: string) => {
-	const entry = [...files].find(([path]) => path.endsWith(suffix));
+	const entry = [...files].find(([path]) =>
+		path.replaceAll('\\', '/').endsWith(suffix)
+	);
 	if (!entry) throw new Error(`Missing generated file: ${suffix}`);
 
 	return entry[1];

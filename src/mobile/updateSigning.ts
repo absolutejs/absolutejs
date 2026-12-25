@@ -21,6 +21,10 @@ import {
 	type AbsoluteMobileUnsignedUpdateManifest,
 	unsignedAbsoluteMobileUpdate
 } from './updateProtocol';
+import {
+	isInsideDirectory,
+	isStrictlyInsideDirectory
+} from '../utils/isInsideDirectory';
 
 export type BuildAbsoluteMobileUpdateOptions = {
 	appId: string;
@@ -80,10 +84,7 @@ export const buildAbsoluteMobileUpdate = async (
 ) => {
 	const bundleDirectory = resolve(options.bundleDirectory);
 	const outputRoot = resolve(options.outputDirectory);
-	if (
-		outputRoot === bundleDirectory ||
-		outputRoot.startsWith(`${bundleDirectory}/`)
-	)
+	if (isInsideDirectory(bundleDirectory, outputRoot))
 		throw new TypeError(
 			'Mobile update output must be outside the embedded bundle.'
 		);
@@ -156,7 +157,7 @@ export const copyAbsoluteMobileUpdateFile = async (
 ) => {
 	const source = resolve(updateDirectory, UPDATE_FILES_DIRECTORY, path);
 	const root = resolve(updateDirectory, UPDATE_FILES_DIRECTORY);
-	if (!source.startsWith(`${root}/`))
+	if (!isStrictlyInsideDirectory(root, source))
 		throw new TypeError('Update file escaped its release.');
 	await mkdir(dirname(destination), { recursive: true });
 	await cp(source, destination, { force: true });

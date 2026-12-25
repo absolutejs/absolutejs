@@ -5,9 +5,78 @@
 		{
 			"changes": [
 				{
-					"detail": "`GOVERNANCE.md` says who runs the project (its two maintainers), that decisions about it are made by both together, how a release reaches npm and gets tagged without depending on either person, and why the project would survive one of them stepping away: both administer the GitHub organization, publishing is tied to the repository rather than a personal token, and the licence converts to Apache 2.0 in 2030.",
+					"detail": "The README links to the documentation at absolutejs.com/documentation, and the package homepage is now absolutejs.com, so the npm page points to the docs. The repository field still points to GitHub.",
+					"kind": "changed",
+					"summary": "The README and npm page link to the hosted documentation"
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.628"
+		},
+		{
+			"changes": [
+				{
+					"detail": "Two safety checks did not hold on Windows. The command and lint proofs refuse a signing key kept inside the Git working tree, but compared paths in a form where Windows can spell the same folder two ways, so a key inside the tree was accepted. The doctor recovery journal validated the names it restores by splitting them on `\\` only, though Windows accepts `/` as well. Both now compare real paths and split on either separator.",
+					"kind": "security",
+					"summary": "Proof signing keys and doctor recovery paths are checked correctly on Windows"
+				},
+				{
+					"detail": "The last Windows-only failures are fixed: `bun check` now notices a change to a tsconfig that another one extends by absolute Windows path, and code built with missing-export forgiveness resolves its stand-in modules on Windows. CI's Windows job now requires the whole unit suite to pass, as the Linux job does, instead of running it for information. Last part of 5.29.",
+					"kind": "fixed",
+					"summary": "The unit suite passes on Windows, and CI requires it"
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.627"
+		},
+		{
+			"changes": [
+				{
+					"detail": "Many path checks assumed `/` as the separator, so on Windows they quietly did the wrong thing. Angular server rendering treated packages in `node_modules` as project files and rewrote their imports to paths that do not exist; HMR mapped no changed page to its manifest entries; the backend hot runtime managed files in excluded directories; a pre-rendered nested page was registered at `/docs\\guide`; dev routes had no registration source; `bun check` never reused its cache; command and lint proofs refused every proof path (also on macOS, where `/var` is a link to `/private/var`); a `file:C:\\…` SQLite URL, a Svelte component on another drive, a second write of the same mobile release, the Android MainActivity search, Expo native watch paths, the svelte-check include globs and the build-output globs were all wrong; and the doctor journal could not fsync. `validateSafePath` also accepted a path on another drive. Each is fixed, with the tests that only failed on Windows made platform-aware. Second part of making the unit suite pass on Windows (5.29).",
+					"kind": "fixed",
+					"summary": "Angular SSR, HMR, pre-rendering and proofs work on Windows"
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.626"
+		},
+		{
+			"changes": [
+				{
+					"detail": "Checks that a path stays inside a directory compared it with `${root}/`, which never matches a Windows path, so on Windows every mobile config path was rejected as outside the project (\"mobile.bundleDirectory must remain inside the project root\"), and so were `mobile associations --outdir`, `mobile test --artifacts`, update files, bundle assets and compiled-executable assets. One helper (`src/utils/isInsideDirectory.ts`) now makes the check on either separator and across drives. The command-proof check also used it the other way round, where a Windows path outside the Git tree (`..\\x`) counted as inside; that is fixed too. First part of making the unit suite pass on Windows (5.29).",
+					"kind": "fixed",
+					"summary": "Paths inside the project are no longer rejected on Windows"
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.625"
+		},
+		{
+			"changes": [
+				{
+					"detail": "A unit test renders an Emotion component and a styled-components component through a streamed React page. Emotion writes its rules into the page before the element; styled-components sends the class name without its rules, since nothing collects them with ServerStyleSheet. `@emotion/react` and `styled-components` are dev dependencies for this test only.",
 					"kind": "internal",
-					"summary": "Write down how the project is governed"
+					"summary": "Test what Emotion and styled-components render on a streamed React page"
+				},
+				{
+					"detail": "With `inlineStylesheets: true` (or `{ maxBytes }`, 16 KB by default) in the config, a production server puts each small stylesheet the build produced into the page as a `<style>`, so a first visit paints without a second request. It works for React, Svelte, Vue, Angular, HTML and HTMX pages, streamed or not, and for pre-rendered pages. The link stays after the `<style>`, switched off with `media=\"not all\"`, so a React page still hydrates without an error. Stylesheets on another origin, links with `integrity`, `precedence` or `data-` attributes, and CSS with `@import` are left alone; relative `url()`s are rewritten; a CSP nonce is carried over. Off by default and in development. See docs/INLINE_STYLESHEETS.md.",
+					"kind": "added",
+					"summary": "Opt-in inlining of small stylesheets into the page (`inlineStylesheets`)",
+					"symbols": [
+						"BaseBuildConfig",
+						"InlineStylesheetsConfig"
+					]
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.624"
+		},
+		{
+			"changes": [
+				{
+					"detail": "`docs/WHERE_IT_RUNS.md` lists where AbsoluteJS runs (any server with Bun, containers including scale-to-zero platforms and AWS Lambda, a single executable for another platform, static hosts) and records the decision not to support Node.js, edge runtimes or a deployment-adapter API, with the reasons. The README links it from Requirements.",
+					"kind": "internal",
+					"summary": "Say where AbsoluteJS runs, and that it is Bun only"
 				}
 			],
 			"date": "2026-12-25",

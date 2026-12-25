@@ -2,8 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const cli = new URL('../../../src/cli/index.ts', import.meta.url).pathname;
+const cli = fileURLToPath(
+	new URL('../../../src/cli/index.ts', import.meta.url)
+);
 
 describe('absolute scan', () => {
 	test('reads an exported project without loading its configuration', async () => {

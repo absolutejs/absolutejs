@@ -339,9 +339,24 @@ test('compiled URL rewrites preserve private source locations after imports and 
 	);
 	const built = await Bun.build({
 		entrypoints: [input],
-		external: ['/vue/vendor/example.js'],
 		minify: true,
 		outdir: join(directory, 'vue/indexes'),
+		// A plugin, not `external`: on Windows Bun reads `/vue/…` as a
+		// path on the current drive and fails to resolve it first.
+		plugins: [
+			{
+				name: 'vendor-external',
+				setup(pluginBuild) {
+					pluginBuild.onResolve(
+						{ filter: /^\/vue\/vendor\// },
+						(args) => ({
+							external: true,
+							path: args.path
+						})
+					);
+				}
+			}
+		],
 		sourcemap: 'external',
 		target: 'browser'
 	});

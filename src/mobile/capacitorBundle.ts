@@ -23,6 +23,7 @@ import {
 import type { AbsoluteMobileAuthManifest } from './nativeAuth';
 import type { SyncLocalStoreSchemaBundle } from '@absolutejs/sync/client';
 import type { AbsoluteDeviceCapabilityPlan } from './deviceCapabilities';
+import { isStrictlyInsideDirectory } from '../utils/isInsideDirectory';
 
 export type AbsoluteCapacitorBundleOptions = {
 	artifact: AbsoluteMobileCompatibilityArtifact;
@@ -180,7 +181,7 @@ const indexHtml = (
 const sourceAssetPath = (buildDirectory: string, bundlePath: string) => {
 	const root = resolve(buildDirectory);
 	const asset = resolve(root, bundlePath.replace(/^\/+/, ''));
-	if (!asset.startsWith(`${root}/`)) {
+	if (!isStrictlyInsideDirectory(root, asset)) {
 		throw new TypeError('Mobile page bundle escaped the build directory.');
 	}
 
@@ -221,7 +222,7 @@ const resolveProjectImport = async (projectRoot: string, specifier: string) => {
 	if (typeof target !== 'string' || !target.startsWith('./'))
 		throw new TypeError(`${specifier} does not publish an import entry.`);
 	const resolved = resolve(packageDirectory, target);
-	if (!resolved.startsWith(`${resolve(packageDirectory)}/`))
+	if (!isStrictlyInsideDirectory(packageDirectory, resolved))
 		throw new TypeError(`${specifier} has an unsafe import entry.`);
 
 	return resolved;

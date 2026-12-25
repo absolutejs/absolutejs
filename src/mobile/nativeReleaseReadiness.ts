@@ -1,5 +1,5 @@
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { NormalizedAbsoluteMobileConfig } from './config';
 
 const START = '// absolutejs:release-readiness:start';
@@ -53,10 +53,8 @@ const activityInRoot = async (root: string) => {
 	}
 	const candidate = entries.find(
 		(entry) =>
-			entry.endsWith('/MainActivity.java') ||
-			entry.endsWith('/MainActivity.kt') ||
-			entry === 'MainActivity.java' ||
-			entry === 'MainActivity.kt'
+			basename(entry) === 'MainActivity.java' ||
+			basename(entry) === 'MainActivity.kt'
 	);
 
 	return candidate ? join(root, candidate) : undefined;

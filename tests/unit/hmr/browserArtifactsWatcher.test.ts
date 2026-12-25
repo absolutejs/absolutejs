@@ -26,12 +26,14 @@ test('browser recordings and atomic trace writes never enter the rebuild queue',
 		const source = join(root, 'app.ts');
 		writeFileSync(source, 'export const value = 1;');
 		const deadline = Date.now() + 3000;
-		while (!changes.includes(source) && Date.now() < deadline)
+		// The watcher reports paths forward-slashed on every platform.
+		const watched = source.replaceAll('\\', '/');
+		while (!changes.includes(watched) && Date.now() < deadline)
 			await Bun.sleep(20);
-		expect(changes).toContain(source);
+		expect(changes).toContain(watched);
 		// Include the watcher's delayed atomic-write recovery passes (25/100ms).
 		await Bun.sleep(200);
-		expect(changes.every((path) => path === source)).toBe(true);
+		expect(changes.every((path) => path === watched)).toBe(true);
 	} finally {
 		for (const watcher of state.watchers) watcher.close();
 		rmSync(root, { force: true, recursive: true });

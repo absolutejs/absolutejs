@@ -239,23 +239,30 @@ test('memory allowance includes reclaimable cache but respects a finite cgroup',
 	).toBe(0);
 });
 
-test('nested cgroup and ancestor headroom both constrain scheduling', async () => {
-	const { availableBuildMemory } =
-		await import('../../../src/build/buildPerformance');
-	const files: Record<string, string> = {
-		'/proc/meminfo': 'MemAvailable: 8192 kB\n',
-		'/proc/self/cgroup': '0::/parent/child\n',
-		'/sys/fs/cgroup/memory.current': '0',
-		'/sys/fs/cgroup/memory.max': 'max',
-		'/sys/fs/cgroup/parent/child/memory.current': '1048576',
-		'/sys/fs/cgroup/parent/child/memory.max': '4194304',
-		'/sys/fs/cgroup/parent/memory.current': '3145728',
-		'/sys/fs/cgroup/parent/memory.max': '5242880'
-	};
-	expect(availableBuildMemory((path) => files[path] ?? 'max', 1024)).toBe(
-		2097152
-	);
-});
+/* cgroups exist only on Linux, and the reader joins their paths with the
+ * running system's separator. */
+const linuxOnlyPaths = process.platform === 'win32';
+
+test.skipIf(linuxOnlyPaths)(
+	'nested cgroup and ancestor headroom both constrain scheduling',
+	async () => {
+		const { availableBuildMemory } =
+			await import('../../../src/build/buildPerformance');
+		const files: Record<string, string> = {
+			'/proc/meminfo': 'MemAvailable: 8192 kB\n',
+			'/proc/self/cgroup': '0::/parent/child\n',
+			'/sys/fs/cgroup/memory.current': '0',
+			'/sys/fs/cgroup/memory.max': 'max',
+			'/sys/fs/cgroup/parent/child/memory.current': '1048576',
+			'/sys/fs/cgroup/parent/child/memory.max': '4194304',
+			'/sys/fs/cgroup/parent/memory.current': '3145728',
+			'/sys/fs/cgroup/parent/memory.max': '5242880'
+		};
+		expect(availableBuildMemory((path) => files[path] ?? 'max', 1024)).toBe(
+			2097152
+		);
+	}
+);
 
 test('compression settings reject invalid limits and respect the environment override', async () => {
 	const { resolveCompressionConcurrency } =
@@ -274,27 +281,31 @@ test('compression settings reject invalid limits and respect the environment ove
 		).toThrow();
 });
 
-test('a container namespace (`0::/`) reads the cgroup root once and finishes', async () => {
-	const { availableBuildMemory } =
-		await import('../../../src/build/buildPerformance');
-	const read: string[] = [];
-	const files: Record<string, string> = {
-		'/proc/meminfo': 'MemAvailable: 8192 kB\n',
-		'/proc/self/cgroup': '0::/\n',
-		'/sys/fs/cgroup/memory.current': '1048576',
-		'/sys/fs/cgroup/memory.max': '4194304'
-	};
-	const readText = (path: string) => {
-		read.push(path);
-		if (read.length > 100) throw new Error('the cgroup walk did not stop');
+test.skipIf(linuxOnlyPaths)(
+	'a container namespace (`0::/`) reads the cgroup root once and finishes',
+	async () => {
+		const { availableBuildMemory } =
+			await import('../../../src/build/buildPerformance');
+		const read: string[] = [];
+		const files: Record<string, string> = {
+			'/proc/meminfo': 'MemAvailable: 8192 kB\n',
+			'/proc/self/cgroup': '0::/\n',
+			'/sys/fs/cgroup/memory.current': '1048576',
+			'/sys/fs/cgroup/memory.max': '4194304'
+		};
+		const readText = (path: string) => {
+			read.push(path);
+			if (read.length > 100)
+				throw new Error('the cgroup walk did not stop');
 
-		return files[path] ?? 'max';
-	};
-	expect(availableBuildMemory(readText, 1024)).toBe(3145728);
-	expect(read.filter((path) => path.endsWith('memory.max'))).toEqual([
-		'/sys/fs/cgroup/memory.max'
-	]);
-});
+			return files[path] ?? 'max';
+		};
+		expect(availableBuildMemory(readText, 1024)).toBe(3145728);
+		expect(read.filter((path) => path.endsWith('memory.max'))).toEqual([
+			'/sys/fs/cgroup/memory.max'
+		]);
+	}
+);
 
 test('a membership with a trailing slash still stops at the root', async () => {
 	const { availableBuildMemory } =

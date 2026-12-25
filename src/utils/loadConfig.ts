@@ -31,6 +31,7 @@ const RESERVED_TOP_LEVEL_KEYS = new Set([
 	'i18n',
 	'images',
 	'incrementalFiles',
+	'inlineStylesheets',
 	'islands',
 	'kind',
 	'llms',

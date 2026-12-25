@@ -65,6 +65,14 @@ const shouldSkipFilename = (filename: string, isStylesDir: boolean) =>
 	isEditorTempFile(filename) ||
 	isAbsoluteServerEntryCopyPath(filename);
 
+const isDirectoryPath = (path: string) => {
+	try {
+		return statSync(path).isDirectory();
+	} catch {
+		return false;
+	}
+};
+
 const setupWatcher = (
 	absolutePath: string,
 	isStylesDir: boolean,
@@ -158,6 +166,10 @@ const setupWatcher = (
 
 				return;
 			}
+
+			// Windows also reports a directory as changed when an entry in
+			// it is added or removed; the entry has its own event.
+			if (event === 'change' && isDirectoryPath(fullPath)) return;
 
 			if (existsSync(fullPath)) {
 				onFileChange(fullPath);

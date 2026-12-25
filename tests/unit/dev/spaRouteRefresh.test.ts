@@ -119,7 +119,7 @@ describe('refreshSpaRoutesForFiles', () => {
 		expect(changes).toEqual([
 			{
 				added: ['/app/three'],
-				file,
+				file: file.replaceAll('\\', '/'),
 				framework: 'vue',
 				removed: ['/app/two']
 			}

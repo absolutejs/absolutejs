@@ -1,4 +1,5 @@
 import { withRouteHead } from './routeHead';
+import { withInlinedStylesheets } from './inlineStylesheets';
 import { withLiveTopics } from './livePages';
 import {
 	getAbsoluteRequestStore,
@@ -101,7 +102,7 @@ export const withPageCacheHeaders = async (
 	if (alternate) response.headers.append('link', alternate);
 	// A file route's metadata, into the head (routeHead.ts). Here, ahead
 	// of the hash and the compression, so both are of the page as sent.
-	const routed = withRouteHead(response);
+	const routed = withInlinedStylesheets(withRouteHead(response));
 	/* The page's live topics (livePages.ts), here too: ahead of the hash
 	 * and the compression, which the response hooks run after. */
 	const store = request

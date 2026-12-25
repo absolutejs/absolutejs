@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { generateKeyPairSync } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { normalizeAbsoluteMobileConfig } from '../../../src/mobile/config';
 import type { MobileConfig } from '../../../types/build';
 import { createExpoTestCertificate } from '../../helpers/expoCodeSigning';
@@ -371,12 +371,12 @@ describe('mobile config normalization', () => {
 			appId: 'com.example.product',
 			appleAppIdPrefix: 'ABCDE12345',
 			appName: 'Product',
-			bundleDirectory: '/workspace/.absolutejs/mobile/web',
+			bundleDirectory: resolve('/workspace/.absolutejs/mobile/web'),
 			deepLinkHosts: ['api.example.com', 'app.example.com'],
 			deepLinkScheme: 'product',
 			entry: '/',
 			iosVersion: '1.4.0',
-			nativeProjectDirectory: '/workspace/mobile',
+			nativeProjectDirectory: resolve('/workspace/mobile'),
 			platforms: ['ios', 'android'],
 			productionOrigin: 'https://api.example.com'
 		});
@@ -505,10 +505,12 @@ describe('mobile config normalization', () => {
 		expect(config).toMatchObject({
 			engine: 'expo',
 			expoNativeRoutes: {
-				'/scanner': '/workspace/mobile/native/scanner.tsx'
+				'/scanner': resolve('/workspace/mobile/native/scanner.tsx')
 			},
 			expoSdkVersion: 57,
-			nativeProjectDirectory: '/workspace/.absolutejs/mobile/expo'
+			nativeProjectDirectory: resolve(
+				'/workspace/.absolutejs/mobile/expo'
+			)
 		});
 	});
 
@@ -530,8 +532,10 @@ describe('mobile config normalization', () => {
 		);
 
 		expect(config.expoNativeRoutes).toEqual({
-			'/files/*': '/workspace/mobile/native/files.tsx',
-			'/products/:productId': '/workspace/mobile/native/product.tsx'
+			'/files/*': resolve('/workspace/mobile/native/files.tsx'),
+			'/products/:productId': resolve(
+				'/workspace/mobile/native/product.tsx'
+			)
 		});
 	});
 

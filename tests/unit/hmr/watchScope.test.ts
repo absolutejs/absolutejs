@@ -19,6 +19,8 @@ test('opt out of automatic root directories while retaining explicit and source 
 		root = realpathSync(
 			mkdtempSync(join(tmpdir(), 'absolute-watch-scope-'))
 		);
+	// Watch paths are forward-slashed on every platform.
+	const at = (path: string) => join(root, path).replaceAll('\\', '/');
 	const config: BuildConfig = {
 		assetsDirectory: 'media',
 		dev: { autoWatchDirectories: false, watchDirs: ['tools/shared'] },
@@ -40,11 +42,11 @@ test('opt out of automatic root directories while retaining explicit and source 
 			mkdirSync(join(root, dir), { recursive: true });
 		process.chdir(root);
 		const defaults = getWatchPaths({});
-		expect(defaults).toContain(join(root, 'docs'));
-		expect(defaults).toContain(join(root, 'artifacts'));
+		expect(defaults).toContain(at('docs'));
+		expect(defaults).toContain(at('artifacts'));
 		expect(
 			getWatchPaths({ dev: { autoWatchDirectories: true } })
-		).toContain(join(root, 'docs'));
+		).toContain(at('docs'));
 		const paths = getWatchPaths(config);
 		for (const dir of [
 			'src',
@@ -55,15 +57,15 @@ test('opt out of automatic root directories while retaining explicit and source 
 			'media',
 			'tools/shared'
 		])
-			expect(paths).toContain(join(root, dir));
-		expect(paths).not.toContain(join(root, 'docs'));
-		expect(paths).not.toContain(join(root, 'artifacts'));
+			expect(paths).toContain(at(dir));
+		expect(paths).not.toContain(at('docs'));
+		expect(paths).not.toContain(at('artifacts'));
 		// Opting a non-source directory back in remains explicit and deterministic.
 		expect(
 			getWatchPaths({
 				dev: { autoWatchDirectories: false, watchDirs: ['docs'] }
 			})
-		).toContain(join(root, 'docs'));
+		).toContain(at('docs'));
 		state = createHMRState(config);
 		const changes: string[] = [];
 		addFileWatchers(state, paths, (file) => changes.push(file));
@@ -75,7 +77,7 @@ test('opt out of automatic root directories while retaining explicit and source 
 			'src/update.ts',
 			'app/react/component.tsx',
 			'tools/shared/helper.ts'
-		].map((file) => join(root, file));
+		].map((file) => at(file));
 		for (const file of expected)
 			writeFileSync(file, 'export const updated = true;');
 		const deadline = Date.now() + 3000;

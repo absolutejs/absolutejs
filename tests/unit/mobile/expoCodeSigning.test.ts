@@ -71,7 +71,9 @@ describe('Expo code-signing provisioning', () => {
 		expect(
 			certificate.publicKey.export({ format: 'der', type: 'spki' })
 		).toEqual(privatePublicKey);
-		expect(privateMetadata.mode & 0o777).toBe(0o600);
+		// Windows has no POSIX permission bits to check.
+		if (process.platform !== 'win32')
+			expect(privateMetadata.mode & 0o777).toBe(0o600);
 		expect(result.validityNotAfter).toMatch(/^20\d\d-/u);
 		await expect(access(result.publicKeyPath)).resolves.toBeNull();
 		await expect(

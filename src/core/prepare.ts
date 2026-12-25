@@ -2,6 +2,7 @@ import { installAssetUrlRuntimePlugin } from '../build/assetUrlPlugin';
 import { CLIENT_MODULE_PREFIX } from '../dev/clientModuleHmr';
 import { withPathnameRules } from '../utils/i18nPathnameRules';
 import { setCompression } from '../utils/compressionRef';
+import { setInlineStylesheets } from './inlineStylesheets';
 import { setI18nRouting } from '../utils/i18nRoutingRef';
 import { llmsFull } from './llmsFull';
 import { pageMarkdown } from './pageMarkdown';
@@ -88,6 +89,7 @@ import { productionStaticIgnorePatterns } from './serverOnlyStaticFiles';
 import { getCspNonce } from './cspNonce';
 import { servePrerenderedPage } from './prerenderNonce';
 import { activeSecurityHeadersFor } from '../plugins/secureHeaders';
+import { normalizePath } from '../utils/normalizePath';
 
 const MS_PER_SECOND = 1000;
 const DEFAULT_PORT = 3000;
@@ -343,7 +345,7 @@ const warmPrewarmDirs = async (
 ) => {
 	if (process.env.ABSOLUTE_DEV_PREWARM === '0') return 0;
 	const files = (await collectPrewarmFiles(prewarmDirs)).filter(
-		(file) => !file.includes('/node_modules/')
+		(file) => !normalizePath(file).includes('/node_modules/')
 	);
 	const ordered = dependencyOrderedSequence(
 		files,
@@ -977,6 +979,11 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		process.env.ABSOLUTE_BUILD_DIR ?? config.buildDirectory ?? 'build'
 	);
 	registerIconVersioning(buildDir);
+	// Small stylesheets into the page, in production (inlineStylesheets.ts).
+	setInlineStylesheets(
+		isDev ? undefined : config.inlineStylesheets,
+		buildDir
+	);
 	// Island sources load at runtime, outside every bundle: an image one
 	// imports is its URL there too (build/assetUrlPlugin.ts).
 	installAssetUrlRuntimePlugin(buildDir);

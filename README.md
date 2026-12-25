@@ -6,6 +6,8 @@ Full‑stack, **type‑safe** batteries‑included platform that lets you **serv
 [![elysia-required](https://img.shields.io/badge/server-elysia%40latest-blue?logo=elysia)](https://elysiajs.com)
 ![license](https://img.shields.io/badge/license-BSL--1.1-lightgrey)
 
+**Documentation: [absolutejs.com/documentation](https://absolutejs.com/documentation)**
+
 > **Status: beta.** AbsoluteJS has not reached 1.0, and there is no date for it yet. Every release is tagged (`v0.20.0-beta.N`) and described in [`CHANGELOG.md`](./CHANGELOG.md).
 
 ---
@@ -26,6 +28,8 @@ Full‑stack, **type‑safe** batteries‑included platform that lets you **serv
 | ---------- | ------- | ------------------------------------------- |
 | **Bun**    | ≥ 1.4.4 | Runtime, bundler, and TypeScript transpiler |
 | **Elysia** | latest  | Web server & middleware platform            |
+
+AbsoluteJS runs on Bun only: not on Node.js and not on edge runtimes. It deploys to any server with Bun, to containers (including AWS Lambda), as a single executable, or as static files; see [docs/WHERE_IT_RUNS.md](docs/WHERE_IT_RUNS.md).
 
 ---
 

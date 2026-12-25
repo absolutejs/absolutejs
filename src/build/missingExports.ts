@@ -1,5 +1,6 @@
 import { readFileSync, realpathSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { basename, dirname, relative, resolve } from 'node:path';
+import { normalizePath } from '../utils/normalizePath';
 import type { BuildConfig, BuildOutput, BunPlugin } from 'bun';
 import { logWarn } from '../utils/logger';
 
@@ -25,11 +26,25 @@ type MissingExport = {
 
 const MISSING_EXPORT = /^No matching export in "(.+)" for import "(.+)"$/;
 const NAMESPACE = 'absolute-missing-export';
+const STAND_IN_SUFFIX = '.absolute-missing-export-';
+const STAND_IN_PATTERN = /\.absolute-missing-export-\d+\.js$/;
 const IMPORT_DECLARATION =
 	/(?:import|export)\s+([^;]*?)\s+from\s*["']([^"']+)["']/g;
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
 type BuildLog = BuildOutput['logs'][number];
+
+/* The module a message names, as a path. On Windows the message's path
+ * resolves under the current drive as well as its own (`D:\C:\…`), so
+ * the path is taken from its last drive. */
+const fromMessagePath = (path: string) => {
+	const resolved = resolve(path);
+	if (process.platform !== 'win32') return resolved;
+	const drives = [...resolved.matchAll(/[A-Za-z]:[\\/]/g)];
+	const last = drives.at(-1);
+
+	return last?.index ? resolved.slice(last.index) : resolved;
+};
 
 /** The missing exports a failed build reports, or none if it failed for
  *  anything else as well. */
@@ -41,7 +56,13 @@ export const missingExportsOf = (logs: BuildLog[]) => {
 		if (!match || !importer) return [];
 		const [, module = '', name = ''] = match;
 
-		return [{ importer: resolve(importer), module: resolve(module), name }];
+		return [
+			{
+				importer: resolve(importer),
+				module: fromMessagePath(module),
+				name
+			}
+		];
 	});
 
 	return missing.length === errors.length ? missing : [];
@@ -137,7 +158,7 @@ const exportsOf = (path: string) => {
 };
 
 const standInSource = ({ module, names }: Stand) => {
-	const target = JSON.stringify(module);
+	const target = JSON.stringify(`./${basename(module)}`);
 	const lines = [`export * from ${target};`];
 	if (!names.has('default') && exportsOf(module).includes('default'))
 		lines.push(`export { default } from ${target};`);
@@ -160,20 +181,36 @@ export const createMissingExportsPlugin = (
 ): BunPlugin => {
 	const byImporter = standIns(missing);
 	const stands = new Map<string, Stand>();
+	const paths = new Map<string, string>();
 
 	return {
 		name: NAMESPACE,
 		setup(build) {
+			/* A stand-in is served as a file beside the module it stands in
+			 * for and imports it as `./name`, which this plugin resolves to
+			 * the module's path itself. Left to Bun, Windows resolved the
+			 * absolute path against the current drive (`D:\C:\…`) and the
+			 * relative one not at all. */
 			build.onResolve({ filter: /.*/ }, (args) => {
+				// A stand-in's own import of its module is answered here:
+				// Bun on Windows resolves no import from a plugin-served file.
+				const from = stands.get(normalizePath(args.importer));
+				if (from && args.path === `./${basename(from.module)}`)
+					return { path: from.module };
 				const stand = byImporter.get(args.importer)?.get(args.path);
 				if (stand === undefined) return undefined;
 				const key = `${stand.module}?${[...stand.names].sort().join(',')}`;
-				stands.set(key, stand);
+				const path =
+					paths.get(key) ??
+					`${stand.module}${STAND_IN_SUFFIX}${paths.size}.js`;
+				paths.set(key, path);
+				stands.set(normalizePath(path), stand);
 
-				return { namespace: NAMESPACE, path: key };
+				return { path };
 			});
-			build.onLoad({ filter: /.*/, namespace: NAMESPACE }, (args) => {
-				const stand = stands.get(args.path);
+			build.onLoad({ filter: STAND_IN_PATTERN }, (args) => {
+				// Bun may hand the path back with the other separator.
+				const stand = stands.get(normalizePath(args.path));
 
 				return {
 					contents: stand ? standInSource(stand) : '',

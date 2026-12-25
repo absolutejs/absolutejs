@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { resolve } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess, spawn } from 'node:child_process';
@@ -126,7 +127,9 @@ describe('Expo development controller', () => {
 			platforms: ['android', 'ios']
 		});
 
-		expect(plan.project).toBe('/workspace/.absolutejs/mobile/expo');
+		expect(plan.project).toBe(
+			resolve('/workspace/.absolutejs/mobile/expo')
+		);
 		expect(plan.commands).toHaveLength(4);
 		expect(plan.commands[0]).toMatchObject({
 			args: ['prebuild', '--clean', '--no-install', '--platform', 'all'],
