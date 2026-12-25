@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "`GOVERNANCE.md` says who runs the project (its two maintainers), that decisions about it are made by both together, and how a release reaches npm and gets tagged without depending on either person's machine or credentials: both maintainers can merge and release, publishing is tied to the repository rather than a personal token, and the licence converts to Apache 2.0 in 2030.",
+					"kind": "internal",
+					"summary": "Write down how the project is governed"
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.629"
+		},
+		{
+			"changes": [
+				{
 					"detail": "The README links to the documentation at absolutejs.com/documentation, and the package homepage is now absolutejs.com, so the npm page points to the docs. The repository field still points to GitHub.",
 					"kind": "changed",
 					"summary": "The README and npm page link to the hosted documentation"

@@ -11,8 +11,6 @@ AbsoluteJS has two maintainers:
   [`LICENSE`](./LICENSE);
 - [eugenegraves](https://github.com/eugenegraves).
 
-There is no company or foundation behind the project; it is the two of them.
-
 ## How decisions are made
 
 Decisions about the project are made by both maintainers together: its
@@ -33,11 +31,11 @@ neither needs the other's machine or credentials to do it.
 
 ## Continuity
 
-The project does not depend on one person:
+Releases do not depend on one person's machine or credentials:
 
-- **Both maintainers are administrators** of the
-  [absolutejs](https://github.com/absolutejs) GitHub organization, so either
-  can manage the repositories, settings and members alone.
+- **Both maintainers can merge and release.** The repositories live under the
+  [absolutejs](https://github.com/absolutejs) GitHub account, which Alex Kahn
+  administers. Account and repository settings are managed there.
 - **Publishing is tied to the repository, not a person.** npm trusts this
   repository's publish workflow directly, so whoever can merge to `main` can
   release.
@@ -46,8 +44,7 @@ The project does not depend on one person:
   own applications on it is allowed in production today
   ([`LICENSING.md`](./LICENSING.md)).
 
-If a maintainer steps away, the other continues with full access, and the
-project says so here.
+If a maintainer steps away, the project says so here.
 
 ## Contact
 
