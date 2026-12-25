@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "`LICENSING.md` explains the Business Source License in plain language: building and running your own applications in production, commercial ones included, is allowed; offering AbsoluteJS itself as a competing hosted service or selling it as a product is not; attribution is required; and it becomes Apache 2.0 on 29 May 2030. The README licence section says the same in two sentences. The licence itself is unchanged.",
+					"kind": "internal",
+					"summary": "Explain the licence in plain language"
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.622"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Every release is now tagged `v<version>` on the commit that set it, by a new workflow (`.github/workflows/tag-release.yml`) that runs when a version bump reaches main; tags had been made by hand and stopped at beta.108. The README states the project is in beta with no date for 1.0 yet.",
 					"kind": "internal",
 					"summary": "Tag every release, and state the beta status in the README"
