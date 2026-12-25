@@ -7,8 +7,8 @@ away.
 
 AbsoluteJS has two maintainers:
 
-- Alex Kahn ([alexkahn2019](https://github.com/alexkahn2019)), who started
-  the project and is the licensor named in [`LICENSE`](./LICENSE);
+- Alex Kahn, who started the project and is the licensor named in
+  [`LICENSE`](./LICENSE);
 - [eugenegraves](https://github.com/eugenegraves).
 
 There is no company or foundation behind the project; it is the two of them.
