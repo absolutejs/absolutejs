@@ -968,7 +968,8 @@ export const svelteCheckIncludes = (
  * folder. Both have to be there: an older svelte-check doesn't know the flag,
  * and without TypeScript 7 it stops with an error.
  *
- * `absolute add svelte` and the hint below install `@typescript/native-preview`,
+ * It is opt-in, because the package is a dated nightly: `absolute add svelte`
+ * leaves it out and the hint below says how to add `@typescript/native-preview`,
  * whose only command is `tsgo`. typescript@7 under the alias brings a `tsc`
  * that replaces the project's own in node_modules/.bin.
  */
