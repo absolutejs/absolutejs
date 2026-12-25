@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "`docs/WHERE_IT_RUNS.md` lists where AbsoluteJS runs (any server with Bun, containers including scale-to-zero platforms and AWS Lambda, a single executable for another platform, static hosts) and records the decision not to support Node.js, edge runtimes or a deployment-adapter API, with the reasons. The README links it from Requirements.",
+					"kind": "internal",
+					"summary": "Say where AbsoluteJS runs, and that it is Bun only"
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.623"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`LICENSING.md` explains the Business Source License in plain language: building and running your own applications in production, commercial ones included, is allowed; offering AbsoluteJS itself as a competing hosted service or selling it as a product is not; attribution is required; and it becomes Apache 2.0 on 29 May 2030. The README licence section says the same in two sentences. The licence itself is unchanged.",
 					"kind": "internal",
 					"summary": "Explain the licence in plain language"

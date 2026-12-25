@@ -27,6 +27,8 @@ Full‑stack, **type‑safe** batteries‑included platform that lets you **serv
 | **Bun**    | ≥ 1.4.4 | Runtime, bundler, and TypeScript transpiler |
 | **Elysia** | latest  | Web server & middleware platform            |
 
+AbsoluteJS runs on Bun only: not on Node.js and not on edge runtimes. It deploys to any server with Bun, to containers (including AWS Lambda), as a single executable, or as static files; see [docs/WHERE_IT_RUNS.md](docs/WHERE_IT_RUNS.md).
+
 ---
 
 ## Installation
