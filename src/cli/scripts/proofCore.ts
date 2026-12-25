@@ -71,7 +71,8 @@ export const readEd25519PrivateKey = (
 	label: string
 ) => {
 	const path = resolve(cwd, location);
-	if (isInside(realpathSync(gitRoot(cwd)), realpathSync(path))) {
+	// Native real paths: Windows' plain one keeps a short 8.3 name.
+	if (isInside(realLocation(gitRoot(cwd)), realLocation(path))) {
 		throw new Error(
 			`${label} signing key must live outside the Git working tree`
 		);

@@ -223,16 +223,14 @@ const loadEntries = (root: string, dir: string) => {
 			!/^([a-f0-9]{64})?$/u.test(after)
 		)
 			throw invalid;
-		const parts = name.split(sep);
+		// Split on both separators: Windows accepts `/` too, so a name split
+		// on `\` alone let `../node_modules` through as one segment.
+		const parts = name.split(/[\\/]/u);
 		if (
 			seen.has(name) ||
+			(name.includes('\\') && sep !== '\\') ||
 			parts.some(
-				(p) =>
-					!p ||
-					p === '.' ||
-					p === '..' ||
-					p.includes(':') ||
-					(p.includes('\\') && sep !== '\\')
+				(p) => !p || p === '.' || p === '..' || p.includes(':')
 			) ||
 			parts.slice(0, parts.length - 1).includes('node_modules') ||
 			!(
