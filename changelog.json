@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "Checks that a path stays inside a directory compared it with `${root}/`, which never matches a Windows path, so on Windows every mobile config path was rejected as outside the project (\"mobile.bundleDirectory must remain inside the project root\"), and so were `mobile associations --outdir`, `mobile test --artifacts`, update files, bundle assets and compiled-executable assets. One helper (`src/utils/isInsideDirectory.ts`) now makes the check on either separator and across drives. The command-proof check also used it the other way round, where a Windows path outside the Git tree (`..\\x`) counted as inside; that is fixed too. First part of making the unit suite pass on Windows (5.29).",
+					"kind": "fixed",
+					"summary": "Paths inside the project are no longer rejected on Windows"
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.625"
+		},
+		{
+			"changes": [
+				{
 					"detail": "A unit test renders an Emotion component and a styled-components component through a streamed React page. Emotion writes its rules into the page before the element; styled-components sends the class name without its rules, since nothing collects them with ServerStyleSheet. `@emotion/react` and `styled-components` are dev dependencies for this test only.",
 					"kind": "internal",
 					"summary": "Test what Emotion and styled-components render on a streamed React page"

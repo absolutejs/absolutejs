@@ -802,7 +802,7 @@
 			]
 		}
 	},
-	"version": "0.20.0-beta.624",
+	"version": "0.20.0-beta.625",
 	"workspaces": [
 		"tests/fixtures/*",
 		"tests/fixtures/_packages/*"
