@@ -1,0 +1,48 @@
+# Tags each released version as v<version> on the commit that set it.
+#
+# A release is a version bump in package.json merged to main (publish.yml
+# then puts it on npm). Tags were made by hand and stopped at beta.108; this
+# makes one for every version, so a release can be checked out, diffed and
+# linked by name. A version that already has a tag is left alone, so a
+# re-run, or a merge that does not change the version, does nothing.
+#
+# Kept separate from publish.yml, which is managed from absolutejs/scripts.
+name: Tag release
+
+on:
+    push:
+        branches: [main]
+        paths:
+            - package.json
+    workflow_dispatch:
+
+concurrency:
+    group: tag-release
+    cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+    tag:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+                  fetch-tags: true
+            - name: Tag the version in package.json
+              run: |
+                  version=$(jq -r .version package.json)
+                  tag="v$version"
+                  if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+                    echo "$tag already exists"
+                    exit 0
+                  fi
+                  # The newest commit on main that set this version.
+                  commit=$(git log -1 --format=%H -S"\"version\": \"$version\"" -- package.json)
+                  commit=${commit:-$GITHUB_SHA}
+                  git tag "$tag" "$commit"
+                  git push origin "refs/tags/$tag"
+                  echo "tagged $tag at $commit"
