@@ -25,7 +25,6 @@ export const SCAFFOLD_VERSIONS = {
 	'@angular/router': '21.2.24',
 	'@angular/ssr': '21.2.24',
 	'@types/react': '19.3.0',
-	'@typescript/native-preview': '7.0.0-dev.20260707.2',
 	react: '19.3.0',
 	'react-dom': '19.3.0',
 	'react-refresh': '0.19.0',
@@ -74,16 +73,11 @@ export const FRAMEWORK_PACKAGES: Record<FrameworkKey, FrameworkPackages> = {
 	svelte: {
 		dependencies: ['svelte'],
 		/* `absolute typecheck` generates component declarations with
-		   svelte2tsx and checks .svelte files with svelte-check, which
-		   type-checks with TypeScript 7's native checker when this package
-		   is installed. Only a Svelte project gets it. It is this package
-		   and not typescript@7 under an alias: that one brings its own
-		   `tsc`, which would replace the project's. */
-		devDependencies: [
-			'@typescript/native-preview',
-			'svelte2tsx',
-			'svelte-check'
-		]
+		   svelte2tsx and checks .svelte files with svelte-check. svelte-check
+		   hands the checking to TypeScript 7's native checker when
+		   `@typescript/native-preview` is installed, but that is a dated
+		   nightly, so it is opt-in: typecheck prints how to add it. */
+		devDependencies: ['svelte2tsx', 'svelte-check']
 	},
 	vue: {
 		/* The auto router (a page that exports `routes`) needs vue-router. */
