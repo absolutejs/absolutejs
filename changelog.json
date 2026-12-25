@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "Every release is now tagged `v<version>` on the commit that set it, by a new workflow (`.github/workflows/tag-release.yml`) that runs when a version bump reaches main; tags had been made by hand and stopped at beta.108. The README states the project is in beta with no date for 1.0 yet.",
+					"kind": "internal",
+					"summary": "Tag every release, and state the beta status in the README"
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.621"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`absolute add svelte` no longer installs `@typescript/native-preview`, a dated nightly of TypeScript 7, so a project is no longer put on a TypeScript nightly without asking. `absolute typecheck` still hands Svelte checking to the native checker when the package is installed (several times faster for svelte-check) and prints how to add it when it is not: `bun add -d @typescript/native-preview`. A project that already has it keeps it until it removes it. `absolute remove svelte --prune` no longer removes it. create-absolutejs makes the same change.",
 					"kind": "changed",
 					"summary": "The TypeScript 7 native checker for Svelte is opt-in"
