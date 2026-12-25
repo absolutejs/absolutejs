@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "`docs/WHERE_IT_RUNS.md` lists where AbsoluteJS runs (any server with Bun, containers including scale-to-zero platforms and AWS Lambda, a single executable for another platform, static hosts) and records the decision not to support Node.js, edge runtimes or a deployment-adapter API, with the reasons. The README links it from Requirements.",
+					"kind": "internal",
+					"summary": "Say where AbsoluteJS runs, and that it is Bun only"
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.624"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`GOVERNANCE.md` says who runs the project (its two maintainers), that decisions about it are made by both together, how a release reaches npm and gets tagged without depending on either person, and why the project would survive one of them stepping away: both administer the GitHub organization, publishing is tied to the repository rather than a personal token, and the licence converts to Apache 2.0 in 2030.",
 					"kind": "internal",
 					"summary": "Write down how the project is governed"
