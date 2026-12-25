@@ -1671,7 +1671,7 @@ Pull requests and issues are welcome! Whether it’s a new plugin, framework han
 
 ## License
 
-**Business Source License 1.1 (BSL-1.1)** – see [`LICENSE`](./LICENSE) for details.
+**Business Source License 1.1 (BSL-1.1)**, becoming Apache 2.0 on 29 May 2030. You can build and run your own applications on AbsoluteJS in production, commercial ones included; what it does not allow is offering AbsoluteJS itself as a competing hosted service or selling it as a product. [`LICENSING.md`](./LICENSING.md) explains it in plain language with examples; [`LICENSE`](./LICENSE) is the licence itself.
 
 ## Background work during prerendering
 
