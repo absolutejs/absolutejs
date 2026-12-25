@@ -175,10 +175,16 @@ export const createMissingExportsPlugin = (
 		name: NAMESPACE,
 		setup(build) {
 			/* A stand-in is served as a file beside the module it stands in
-			 * for and imports it as `./name`. From a virtual namespace, Bun
-			 * on Windows resolved the module's absolute path against the
-			 * current drive (`D:\C:\…`); a sibling resolves everywhere. */
+			 * for and imports it as `./name`, which this plugin resolves to
+			 * the module's path itself. Left to Bun, Windows resolved the
+			 * absolute path against the current drive (`D:\C:\…`) and the
+			 * relative one not at all. */
 			build.onResolve({ filter: /.*/ }, (args) => {
+				// A stand-in's own import of its module is answered here:
+				// Bun on Windows resolves no import from a plugin-served file.
+				const from = stands.get(normalizePath(args.importer));
+				if (from && args.path === `./${basename(from.module)}`)
+					return { path: from.module };
 				const stand = byImporter.get(args.importer)?.get(args.path);
 				if (stand === undefined) return undefined;
 				const key = `${stand.module}?${[...stand.names].sort().join(',')}`;
