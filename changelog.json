@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "`GOVERNANCE.md` says who runs the project (its two maintainers), that decisions about it are made by both together, how a release reaches npm and gets tagged without depending on either person, and why the project would survive one of them stepping away: both administer the GitHub organization, publishing is tied to the repository rather than a personal token, and the licence converts to Apache 2.0 in 2030.",
+					"kind": "internal",
+					"summary": "Write down how the project is governed"
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.20.0-beta.623"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`LICENSING.md` explains the Business Source License in plain language: building and running your own applications in production, commercial ones included, is allowed; offering AbsoluteJS itself as a competing hosted service or selling it as a product is not; attribution is required; and it becomes Apache 2.0 on 29 May 2030. The README licence section says the same in two sentences. The licence itself is unchanged.",
 					"kind": "internal",
 					"summary": "Explain the licence in plain language"
