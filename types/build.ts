@@ -1089,6 +1089,16 @@ export type BaseBuildConfig = {
 	/** What the running server compresses. Pages are compressed by
 	 *  default; `{ pages: false }` turns that off. */
 	compression?: CompressionConfig;
+	/** Inline a page's small stylesheets as `<style>` instead of linking
+	 *  them, so a first visit can paint without waiting for them.
+	 *
+	 *      inlineStylesheets: true                  // up to 16 KB each
+	 *      inlineStylesheets: { maxBytes: 8_192 }
+	 *
+	 *  Off by default: an inlined stylesheet is sent with every page
+	 *  instead of being cached once. Production only; dev keeps the links
+	 *  for HMR. See docs/INLINE_STYLESHEETS.md. */
+	inlineStylesheets?: boolean | InlineStylesheetsConfig;
 	/** The app's locale routing: which locales there are and how a
 	 *  request's is chosen. Declared here, the build and the CLI know
 	 *  it too — the sitemap lists every page once per locale without
@@ -1269,3 +1279,9 @@ export type ReactCompilerConfig =
 			target?: '17' | '18' | '19';
 			[option: string]: unknown;
 	  };
+
+/** `inlineStylesheets` as an object. */
+export type InlineStylesheetsConfig = {
+	/** The largest stylesheet, in bytes, that is inlined. Default 16384. */
+	maxBytes?: number;
+};

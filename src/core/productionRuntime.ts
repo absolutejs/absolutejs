@@ -46,6 +46,8 @@ const RUNTIME_KEYS = [
 	'cluster',
 	/* Read by the running server (compressionRef.ts). */
 	'compression',
+	/* Read by the running server (inlineStylesheets.ts). */
+	'inlineStylesheets',
 	'emberDirectory',
 	/* Redirects, rewrites and headers are applied by the running server,
 	 * so this list is where they have to be: left out, they would work

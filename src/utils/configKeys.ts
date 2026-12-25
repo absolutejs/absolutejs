@@ -50,6 +50,7 @@ export const CONFIG_KEYS = [
 	'i18n',
 	'images',
 	'incrementalFiles',
+	'inlineStylesheets',
 	'islands',
 	'kind',
 	'links',
