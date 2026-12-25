@@ -34,6 +34,18 @@ const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
 type BuildLog = BuildOutput['logs'][number];
 
+/* The module a message names, as a path. On Windows the message's path
+ * resolves under the current drive as well as its own (`D:\C:\…`), so
+ * the path is taken from its last drive. */
+const fromMessagePath = (path: string) => {
+	const resolved = resolve(path);
+	if (process.platform !== 'win32') return resolved;
+	const drives = [...resolved.matchAll(/[A-Za-z]:[\\/]/g)];
+	const last = drives.at(-1);
+
+	return last?.index ? resolved.slice(last.index) : resolved;
+};
+
 /** The missing exports a failed build reports, or none if it failed for
  *  anything else as well. */
 export const missingExportsOf = (logs: BuildLog[]) => {
@@ -47,7 +59,7 @@ export const missingExportsOf = (logs: BuildLog[]) => {
 		return [
 			{
 				importer: resolve(importer),
-				module: resolve(module),
+				module: fromMessagePath(module),
 				name
 			}
 		];
