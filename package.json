@@ -499,6 +499,7 @@
 	"files": [
 		"CHANGELOG.md",
 		"LICENSE",
+		"LICENSING.md",
 		"README.md",
 		"THIRD_PARTY_NOTICES.md",
 		"changelog.json",
