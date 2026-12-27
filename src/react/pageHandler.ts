@@ -83,8 +83,7 @@ type ReactPageRenderOptions = StreamingSlotEnhancerOptions &
  *    (docs/ISLAND_SLOTS_PLAN.md). In dev the page gets the small HMR
  *    client HTML pages get, and an edit to it reloads it. */
 type ReactPageClientMode =
-	| { client: 'none'; index?: string }
-	| { client?: 'auto'; index: string };
+	{ client: 'none'; index?: string } | { client?: 'auto'; index: string };
 export type ReactPageRequestInput<
 	Props extends Record<string, unknown> = Record<never, never>
 > = ReactPageRenderOptions &
