@@ -5,9 +5,8 @@ import {
 	type FileRouteAdapterInput
 } from '../core/fileRouteAdapter';
 import { assetUnchecked } from '../core/lookup';
-import { withBasePath } from '../utils/basePath';
-import { appendCurrentRouteHead } from '../utils/fileRouteRef';
 import { handleReactPageRequest } from './pageHandler';
+import { linkPageStylesheet } from './pageStylesheet';
 
 type PagePropsOf<PageModule> = PageModule extends {
 	default: ComponentType<infer Props>;
@@ -84,19 +83,6 @@ const unrenderedPage = (name: string) => {
 	return Unrendered;
 };
 
-/* The stylesheet the build made from the CSS this page imports (its
- * own, its layouts', a converted Next app's `_app`), linked from the
- * head. A React page writes its own `<head>`, and nothing put this one
- * there: in production the CSS was built and never loaded. (In dev the
- * on-demand page build links it.) */
-const linkPageStylesheet = (manifest: Record<string, string>, name: string) => {
-	const href = manifest[`${name}BundledCSS`];
-	if (href)
-		appendCurrentRouteHead([
-			{ html: `<link rel="stylesheet" href="${withBasePath(href)}">` }
-		]);
-};
-
 /** One React file route, as written by the generated route module. The
  *  type arguments check the route at compile time: `ServerModule`'s `load`
  *  must accept this path's params and return the page component's props
@@ -112,7 +98,7 @@ export const reactFileRoute = <
 		'react',
 		route,
 		async ({ client, manifest, props, request, ssr }) => {
-			linkPageStylesheet(manifest, route.name);
+			linkPageStylesheet(manifest[`${route.name}BundledCSS`]);
 			if (ssr === false)
 				return handleReactPageRequest<Record<string, unknown>>({
 					index: assetUnchecked(manifest, `${route.name}Index`),

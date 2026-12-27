@@ -55,6 +55,7 @@ import { reportServerError } from '../core/errorReporter';
 import { ABS_RENDER_ATTRS, withRenderSpan } from '../core/renderTracing';
 import type { RenderSpan } from '../../types/tracing';
 import { extractRegionHtml } from '../core/hydrateRegion';
+import { builtPageStylesheet, linkPageStylesheet } from './pageStylesheet';
 
 // nginx's status for a request whose client went away before the answer.
 const CLIENT_CLOSED_REQUEST = 499;
@@ -82,7 +83,8 @@ type ReactPageRenderOptions = StreamingSlotEnhancerOptions &
  *    (docs/ISLAND_SLOTS_PLAN.md). In dev the page gets the small HMR
  *    client HTML pages get, and an edit to it reloads it. */
 type ReactPageClientMode =
-	{ client: 'none'; index?: string } | { client?: 'auto'; index: string };
+	| { client: 'none'; index?: string }
+	| { client?: 'auto'; index: string };
 export type ReactPageRequestInput<
 	Props extends Record<string, unknown> = Record<never, never>
 > = ReactPageRenderOptions &
@@ -190,6 +192,7 @@ const renderReactPageRequest = async <
 			? deferredAssets.lookup(`${deferredAssets.name}Index`)
 			: (input.index ?? '');
 	const resolvedIndex = clientNone ? '' : deferredIndex;
+	const pageStylesheet = builtPageStylesheet(resolvedIndex);
 	const options = input;
 	const userProps = input.props;
 	const request = input.request ?? getCurrentAbsoluteRequest();
@@ -247,14 +250,16 @@ const renderReactPageRequest = async <
 		// an on-demand dev build just resolved).
 		route: () => ({
 			assets: {
-				css: (deferredAssets?.cssHrefs() ?? []).map((href) =>
-					withBasePath(href)
-				),
+				css: [
+					...(deferredAssets?.cssHrefs() ?? []),
+					...(pageStylesheet ? [pageStylesheet] : [])
+				].map((href) => withBasePath(href)),
 				...(clientNone ? {} : { index: withBasePath(resolvedIndex) })
 			}
 		})
 	});
 	if (mobileResponse) return mobileResponse;
+	linkPageStylesheet(pageStylesheet);
 
 	try {
 		const spaNotFound = await renderSpaNotFound('react', pageName, request);

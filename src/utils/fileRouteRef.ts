@@ -19,8 +19,13 @@ const HEADS_KEY = Symbol.for('absolutejs.routeHeadOfRequest');
 type Marks = WeakMap<object, string>;
 
 /** A tag the route's metadata puts in the document's head, and what it
- *  is the only one of (utils/routeMetadata.ts). */
-export type NotedHeadTag = { html: string; identity?: string };
+ *  is the only one of (utils/routeMetadata.ts). One with `unlessPresent`
+ *  is left out of a head that already has that attribute value. */
+export type NotedHeadTag = {
+	html: string;
+	identity?: string;
+	unlessPresent?: string;
+};
 
 type Heads = WeakMap<object, readonly NotedHeadTag[]>;
 

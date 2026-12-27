@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "A React page that imports its own CSS (`import \"./Shop.css\"`) has it built to `<Page>BundledCSS`. Only file routes linked that file, so a page served with `handleReactPageRequest` was styled in dev, where the page entry applies the styles, and plain in production. The handler now finds the stylesheet of the page entry it was given and links it at the end of the head, unless the page already links it.",
+					"kind": "fixed",
+					"summary": "Pages served with `handleReactPageRequest` link the CSS they import in production"
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.20.0-beta.630"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`GOVERNANCE.md` says who runs the project (its two maintainers), that decisions about it are made by both together, and how a release reaches npm and gets tagged without depending on either person's machine or credentials: both maintainers can merge and release, publishing is tied to the repository rather than a personal token, and the licence converts to Apache 2.0 in 2030.",
 					"kind": "internal",
 					"summary": "Write down how the project is governed"
