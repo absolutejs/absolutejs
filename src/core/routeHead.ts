@@ -122,9 +122,14 @@ export const rewriteHead = (html: string, tags: readonly NotedHeadTag[]) => {
 		head: before
 	});
 
+	const added = tags.filter(
+		({ unlessPresent }) =>
+			unlessPresent === undefined || !head.includes(`"${unlessPresent}"`)
+	);
+
 	return {
 		dropped,
-		html: `${head}${tags.map((tag) => tag.html).join('')}${html.slice(close.index)}`
+		html: `${head}${added.map((tag) => tag.html).join('')}${html.slice(close.index)}`
 	};
 };
 
