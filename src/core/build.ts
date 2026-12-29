@@ -213,6 +213,7 @@ import { cleanStaleOutputs } from '../utils/cleanStaleOutputs';
 import { cleanup } from '../utils/cleanup';
 import { devProfileEnabled } from '../utils/startupTimings';
 import {
+	resolveBrowserBuildMode,
 	resolveBuildDevelopmentMode,
 	resolveClientDefine,
 	resolvePublicEnvDefine,
@@ -3290,6 +3291,7 @@ const buildUnlocked = async ({
 					{
 						banner: clientBanner,
 						define: clientDefine,
+						...resolveBrowserBuildMode(isDev, hmr),
 						entrypoints: reactClientEntryPoints,
 						external: [
 							...new Set([
@@ -3303,12 +3305,7 @@ const buildUnlocked = async ({
 						minify: !isDev,
 						naming: `[dir]/[name].[hash].[ext]`,
 						outdir: buildPath,
-						...(hmr
-							? {
-									jsx: { development: true },
-									reactFastRefresh: true
-								}
-							: {}),
+						...(hmr ? { jsx: { development: true } } : {}),
 						plugins: [
 							...clientBoundaryPlugins(clientDefine),
 							...missingReactRouterPlugins,
@@ -3432,6 +3429,7 @@ const buildUnlocked = async ({
 								banner: clientBanner,
 								conditions: svelteResolveConditions,
 								define: clientDefineWithVue,
+								...resolveBrowserBuildMode(isDev),
 								entrypoints: nonReactClientEntryPoints,
 								external: Object.keys(nonReactExternalPaths),
 								format: 'esm',
@@ -3501,6 +3499,7 @@ const buildUnlocked = async ({
 							{
 								conditions: svelteResolveConditions,
 								define: clientDefine,
+								...resolveBrowserBuildMode(isDev),
 								entrypoints: urlReferencedFiles,
 								external: Object.keys(nonReactExternalPaths),
 								format: 'esm',
@@ -3538,17 +3537,14 @@ const buildUnlocked = async ({
 								banner: clientBanner,
 								conditions: svelteResolveConditions,
 								define: clientDefineWithVue,
+								// Preserve hook state when refreshing React islands.
+								...resolveBrowserBuildMode(isDev, hmr),
 								entrypoints: islandClientEntryPoints,
 								external: Object.keys(nonReactExternalPaths),
 								format: 'esm',
 								minify: !isDev,
 								naming: `[dir]/[name].[hash].[ext]`,
 								outdir: buildPath,
-								// React islands register with Fast Refresh in
-								// dev, so an edit refreshes the island in
-								// place and keeps its hook state
-								// (client/hydrators/react.ts).
-								...(hmr ? { reactFastRefresh: true } : {}),
 								plugins: [
 									...clientBoundaryPlugins(
 										clientDefineWithVue

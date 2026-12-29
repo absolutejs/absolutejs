@@ -5,6 +5,16 @@ export const resolveBuildDevelopmentMode = (
 	nodeEnv: string | undefined
 ) =>
 	mode === 'development' || (mode === undefined && nodeEnv === 'development');
+// Bun 1.5 defaults browser bundles to production even under NODE_ENV=development.
+// Fast Refresh requires the top-level flag in addition to JSX development mode.
+export const resolveBrowserBuildMode = (
+	development: boolean,
+	refresh = false
+) => ({
+	development: development || refresh,
+	...(refresh ? { reactFastRefresh: true } : {})
+});
+
 export const resolveClientDefine = (
 	development: boolean,
 	define: Record<string, string> = {}

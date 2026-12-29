@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+	resolveBrowserBuildMode,
 	resolveBuildDevelopmentMode,
 	resolveClientDefine,
 	resolveVueFeatureFlags
@@ -54,6 +55,20 @@ describe('resolveClientDefine', () => {
 		});
 		expect(resolveClientDefine(true, { __FLAG__: 'true' })).toEqual({
 			__FLAG__: 'true'
+		});
+	});
+});
+
+describe('resolveBrowserBuildMode', () => {
+	test('production and ordinary development builds leave refresh off', () => {
+		expect(resolveBrowserBuildMode(false)).toEqual({ development: false });
+		expect(resolveBrowserBuildMode(true)).toEqual({ development: true });
+	});
+
+	test('React and island refresh always select development builds', () => {
+		expect(resolveBrowserBuildMode(false, true)).toEqual({
+			development: true,
+			reactFastRefresh: true
 		});
 	});
 });
