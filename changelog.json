@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Ship offline absolute diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.20.0-beta.631"
+		},
+		{
+			"changes": [
+				{
 					"detail": "A React page that imports its own CSS (`import \"./Shop.css\"`) has it built to `<Page>BundledCSS`. Only file routes linked that file, so a page served with `handleReactPageRequest` was styled in dev, where the page entry applies the styles, and plain in production. The handler now finds the stylesheet of the page entry it was given and links it at the end of the head, unless the page already links it.",
 					"kind": "fixed",
 					"summary": "Pages served with `handleReactPageRequest` link the CSS they import in production"
