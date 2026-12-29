@@ -1,10 +1,5 @@
 import type { BuildConfig } from '../../types/build';
 
-export const resolveBuildDevelopmentMode = (
-	mode: BuildConfig['mode'],
-	nodeEnv: string | undefined
-) =>
-	mode === 'development' || (mode === undefined && nodeEnv === 'development');
 // Bun 1.5 defaults browser bundles to production even under NODE_ENV=development.
 // Fast Refresh requires the top-level flag in addition to JSX development mode.
 export const resolveBrowserBuildMode = (
@@ -14,6 +9,12 @@ export const resolveBrowserBuildMode = (
 	development: development || refresh,
 	...(refresh ? { reactFastRefresh: true } : {})
 });
+
+export const resolveBuildDevelopmentMode = (
+	mode: BuildConfig['mode'],
+	nodeEnv: string | undefined
+) =>
+	mode === 'development' || (mode === undefined && nodeEnv === 'development');
 
 export const resolveClientDefine = (
 	development: boolean,

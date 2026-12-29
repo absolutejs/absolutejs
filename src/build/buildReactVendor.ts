@@ -1,3 +1,4 @@
+import { resolveBrowserBuildMode } from './resolveBuildMode';
 import { existsSync, mkdirSync } from 'node:fs';
 import { importFromProject } from './importFromProject';
 import { join, resolve } from 'node:path';
@@ -169,6 +170,7 @@ export const buildReactVendor = async (
 		naming: '[name].[ext]',
 		outdir: vendorDir,
 		splitting: true,
+		...resolveBrowserBuildMode(!production),
 		target: 'browser',
 		throw: false
 	});

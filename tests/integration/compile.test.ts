@@ -423,7 +423,9 @@ const assertCompileStressServer = async (baseUrl: string) => {
 		ok: true,
 		size: 10,
 		text: 'BLOB_READY',
-		type: 'text/plain;charset=utf-8'
+		// Match the host runtime. Bun 1.4 adds a charset to this MIME type
+		// while 1.5 preserves the supplied text/plain.
+		type: new Blob(['BLOB_', 'READY'], { type: 'text/plain' }).type
 	});
 
 	const arrayBufferResponse = await fetch(`${baseUrl}/api/array-buffer`, {

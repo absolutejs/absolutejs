@@ -2,7 +2,10 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { computeDepVendorPaths } from '../../../src/build/buildDepVendor';
+import {
+	buildDepVendor,
+	computeDepVendorPaths
+} from '../../../src/build/buildDepVendor';
 
 const tempDirs: string[] = [];
 
@@ -193,4 +196,16 @@ describe('computeDepVendorPaths', () => {
 
 		expect(paths['@elysia/static']).toBe('/vendor/_elysia_static.js');
 	});
+});
+
+test('the dev dependency bundle loads the React Refresh runtime', async () => {
+	const dir = mkdtempSync(join(import.meta.dir, 'refresh-vendor-'));
+	tempDirs.push(dir);
+	const entry = join(dir, 'entry.ts');
+	writeFileSync(entry, "import 'react-refresh/runtime';");
+	const paths = await buildDepVendor(dir, [], [entry]);
+	const path = paths['react-refresh/runtime'];
+	if (!path) throw new Error('Missing refresh vendor');
+	const runtime = await import(join(dir, path));
+	expect(typeof runtime.performReactRefresh).toBe('function');
 });

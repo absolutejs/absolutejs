@@ -123,7 +123,7 @@ describe('stylePreprocessor', () => {
 			);
 			await writeFile(
 				entry,
-				'import styles from "./theme.module.scss"; console.log(styles.title, styles.brand);'
+				'import styles from "./theme.module.scss"; export default styles;'
 			);
 
 			const result = await build({
@@ -135,15 +135,17 @@ describe('stylePreprocessor', () => {
 			});
 
 			expect(result.success).toBe(true);
-			const js = await result.outputs
-				.find((output) => output.path.endsWith('.js'))
-				?.text();
+			const js = result.outputs.find((output) =>
+				output.path.endsWith('.js')
+			);
+			if (!js) throw new Error('Missing CSS module entry');
+			const { default: styles } = await import(js.path);
 			const css = await result.outputs
 				.find((output) => output.path.endsWith('.css'))
 				?.text();
 
-			expect(js).toMatch(/title: "title_[A-Za-z0-9_-]+"/);
-			expect(js).toMatch(/brand: "red"/);
+			expect(styles.title).toMatch(/^title_[A-Za-z0-9_-]+$/);
+			expect(styles.brand).toBe('red');
 			expect(css).toContain('color: red');
 			expect(css).toMatch(/\.title_[A-Za-z0-9_-]+/);
 		} finally {

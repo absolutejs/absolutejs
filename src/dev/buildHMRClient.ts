@@ -1,3 +1,4 @@
+import { resolveBrowserBuildMode } from '../build/resolveBuildMode';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { build as bunBuild } from 'bun';
@@ -28,6 +29,7 @@ export const buildHMRClient = async () => {
 		entrypoints: [entryPoint],
 		format: 'iife',
 		minify: false,
+		...resolveBrowserBuildMode(true),
 		target: 'browser'
 	});
 	if (!result.success) {
