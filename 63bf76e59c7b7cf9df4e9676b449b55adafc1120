@@ -1,0 +1,12 @@
+Linux x64, patched Bun 1.5.0+absolute.1, two logical CPUs and 4 GiB cap.
+AbsoluteJS 63bf76e59c7b7cf9df4e9676b449b55adafc1120
+Package SHA-256 5e91455ddf446c0ba6ec3e29bdfe9f3ef6140bb25938ff60183a95edf2820ab7
+The signed npm package receipt covers its own checks and package. These supplemental observations are unsigned.
+16 focused tests, 123 assertions passed. Changed-file lint had six warnings and no errors.
+Client bundle verification and typecheck passed with Bun 1.4.4.
+Installed the signed package into the CRM example be13ab9574ec20b685b433862b3e23967d026728.
+Cold build 69.83 s. Three verified hits 9.53, 9.65, 9.59 s with identical SHA-256 for standalone, shared program, manifest and detached signature.
+Editing the tagline caused a full rebuild in 79.40 s. Both modes rendered updated content.
+Standalone and direct shared passed six Chromium workflows each on the last hit and edited build (24 total).
+Runtime-rendered CRM with 201 embedded assets and zero prerendered pages.
+Benchmark details https://github.com/absolutejs/benchmarks/blob/d4157e8/compiled-startup/RESULTS.md
