@@ -1,0 +1,18 @@
+Linux x64 WSL2 review evidence for 5725b6f8571eedd91f4adad4bbd65be7d1ad2a65
+The npm-package note authenticates the framework archive. This smoke note is supplemental and unsigned.
+Local build, changelog, typecheck, client bundle and changed-file formatting passed. ESLint reported 15 warnings and no errors, including one magic-number warning on the added HTTP 404 assertion.
+35 focused tests (126 assertions) passed on Bun 1.4.4 and Bun 1.5.0+absolute.1.
+Two independent Bun 1.4.2 archives matched. The first packed fixture install hit an npm 404 for @absolutejs/auth 0.124.1. Repeated the full gate with minimumReleaseAge = 1200 in a disposable XDG_CONFIG_HOME. A dependency probe selected 0.124.0. No project dependency or lockfile change. Both packed fixture templates passed.
+Verified archive SHA-256 bf7306be544844dcb1c39bc20162a5bbc549ecb709064d45754855cf24ebb55f.
+Local candidate on CPUs 0 and 2, 4 GiB scope. The uninstrumented verified archive was used for scripts/testMixedAot.sh with fresh 1 GiB Docker containers. Checks include four frameworks, mixed hydration, native addon, WASM, streaming, WebSockets, raw HTML/JSON and HTTP 404 for the Vue and Svelte dependency manifests.
+jit mixed checks passed
+aot mixed checks passed
+aot.aot mixed checks passed
+profiles mixed node_modules/vue/package.json 200
+profiles mixed node_modules/svelte/package.json 200
+optimized mixed node_modules/vue/package.json 404
+optimized mixed node_modules/svelte/package.json 404
+profiles crm node_modules/vue/package.json 200
+profiles crm node_modules/svelte/package.json 200
+optimized crm node_modules/vue/package.json 404
+optimized crm node_modules/svelte/package.json 404
