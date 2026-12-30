@@ -2210,9 +2210,8 @@ export default server;
 				: `./${relPath}`;
 		}
 		if (Object.keys(angularServerVendorPaths).length > 0) {
-			const { rewriteImports } = await import(
-				'../../build/rewriteImports'
-			);
+			const { rewriteImports } =
+				await import('../../build/rewriteImports');
 			await rewriteImports([outputPath], angularServerVendorPaths);
 		}
 	}
@@ -2352,8 +2351,7 @@ export default server;
 			journal({ event: 'compile-stage', name: 'standalone-binary' });
 
 			let receipt:
-				| Awaited<ReturnType<NonNullable<typeof reuse>>>
-				| undefined;
+				Awaited<ReturnType<NonNullable<typeof reuse>>> | undefined;
 			const diskOptions = aotAllowCodeFromDisk
 				? { aotAllowCodeFromDisk }
 				: {};

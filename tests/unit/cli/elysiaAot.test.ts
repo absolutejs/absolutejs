@@ -91,7 +91,7 @@ export default new Elysia().use(absolutejs)
 	.get('/private', { beforeHandle: () => new Response('denied', { status: 403 }) }, () => 'secret');
 `
 		);
-		const env = { ABSOLUTE_BUILD_DIR: root };
+		const env: Record<string, string> = { ABSOLUTE_BUILD_DIR: root };
 		await captureElysiaRoutes({ entry, env });
 		const manifest = await readFile(
 			join(root, '_elysia/_route_manifest.mjs'),
