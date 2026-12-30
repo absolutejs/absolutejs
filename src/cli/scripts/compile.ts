@@ -1401,6 +1401,9 @@ const resolveRuntimeFetch = async () => {
 	// at the live Bun server below so WebSocket upgrades resolve instead of 404ing.
 	if (runtimeServer && typeof runtimeServer === "object") {
 		runtimeServer.server = server;
+		// Compiled listeners skip app.listen() and its onStart hooks. Give the
+		// error fallback the same live app so it defers to application handlers.
+		globalThis.__absoluteLiveApp = runtimeServer;
 		if (typeof runtimeServer.stop === "function")
 			stopRuntime = async () => {await runtimeServer.stop(false);};
 	}
