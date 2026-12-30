@@ -1,0 +1,16 @@
+Linux x64 WSL2, f8206aee450ea104b01c6e218eb2146c59b2f00c.
+The npm-package note authenticates the npm artifact. These runtime checks are supplementary and unsigned.
+Bun 1.4.2 produced two byte-identical archives, SHA-256 6fed04c73ddbfd64a85ba8d577e182b9dfe58d88872b5c1f6f0a9e6fd077b3bb.
+Typecheck, published client bundle verification and changed-file lint passed.
+Bun 1.4.4 and local 1.5.0+absolute.1 each passed 10 graph tests with 82 assertions.
+Local 1.5.0+absolute.1 passed 113 integration tests across 19 suites including retained Vue chunks and workers over four compiled releases.
+The packaged CLI passed the four offline frameworks in standalone and direct shared AOT modes.
+react site passed
+react site.aot passed
+vue site passed
+vue site.aot passed
+svelte site passed
+svelte site.aot passed
+angular site passed
+angular site.aot passed
+CRM example be13ab9574ec20b685b433862b3e23967d026728 with Elysia 2.0.0-rc.1 passed all six workflows under start, JIT, standalone AOT and shared AOT. No browser interception. Svelte server props verified separately with svelte2tsx 0.7.52.
