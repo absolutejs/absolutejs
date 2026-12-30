@@ -7,7 +7,7 @@ import {
 	stat,
 	writeFile
 } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 const PREFIX = '/_absolute/assets/';
@@ -103,6 +103,26 @@ const sourceFile = (source: string | Blob) =>
 	typeof source === 'string' ? Bun.file(source) : source;
 const graphBytes = (entries: AssetEntry[]) =>
 	entries.reduce((bytes, [, source]) => bytes + sourceFile(source).size, 0);
+const WRITE_BATCH_SIZE = 4;
+const stageFiles = async (temporary: string, entries: AssetEntry[]) => {
+	for (let start = 0; start < entries.length; start += WRITE_BATCH_SIZE) {
+		const batch = entries.slice(start, start + WRITE_BATCH_SIZE);
+		// Drain every sibling before the caller removes a failed staging directory.
+		// eslint-disable-next-line no-await-in-loop -- cap concurrent writes across batches
+		const results = await Promise.allSettled(
+			batch.map(async ([path, source]) => {
+				await Bun.write(
+					join(temporary, 'files', path),
+					sourceFile(source),
+					{ createPath: true }
+				);
+			})
+		);
+		const failure = results.find((result) => result.status === 'rejected');
+		if (failure) throw failure.reason;
+	}
+};
+
 const publishGraph = async (
 	directory: string,
 	id: string,
@@ -122,11 +142,7 @@ const publishGraph = async (
 		paths: entries.map(([path]) => path)
 	};
 	try {
-		await sequentially(entries, async ([path, source]) => {
-			const target = join(temporary, 'files', path);
-			await mkdir(dirname(target), { recursive: true });
-			await Bun.write(target, sourceFile(source));
-		});
+		await stageFiles(temporary, entries);
 		await writeFile(
 			join(temporary, 'graph.json'),
 			JSON.stringify(manifest)
@@ -269,8 +285,8 @@ const findRetainedAsset = async (
 };
 
 /** Persist only explicitly namespaced browser assets in a directory shared by
- * releases. Atomic publication preserves previous graphs on failure; sequential
- * writes bound memory. Current assets are always served from the executable.
+ * releases. Atomic publication preserves previous graphs on failure; bounded
+ * write batches limit memory. Current assets are always served from the executable.
  */
 export const createClientAssetArchive = async (
 	assets: Record<string, string | Blob>,

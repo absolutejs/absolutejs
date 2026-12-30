@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtemp, mkdir, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { prepareCompiledClientGraph } from '../../src/build/compiledClientGraph';
@@ -465,4 +465,40 @@ test('generated browser indexes share the versioned runtime with page chunks', a
 		expect(await Bun.file(join(directory, prefix, file)).exists()).toBe(
 			false
 		);
+});
+
+test('nested asset batches publish complete files and drain failed writes before cleanup', async () => {
+	const root = await temporary();
+	const base = `/_absolute/assets/${'a'.repeat(64)}`;
+	const file = join(root, 'input');
+	await Bun.write(file, 'from disk');
+	const peers = Object.fromEntries(
+		Array.from({ length: 11 }, (_, i) => [
+			`${base}/chunks/${i}.js`,
+			new Blob([String(i)])
+		])
+	);
+	const lookup = await createClientAssetArchive(
+		{ ...peers, [`${base}/nested/path/index.js`]: file },
+		root
+	);
+	for (const [url, blob] of Object.entries(peers))
+		expect(await (await lookup(url))?.text()).toBe(await blob.text());
+	expect(await (await lookup(`${base}/nested/path/index.js`))?.text()).toBe(
+		'from disk'
+	);
+	const before = (await readdir(root)).sort();
+	const next = `/_absolute/assets/${'b'.repeat(64)}`;
+	await expect(
+		createClientAssetArchive(
+			{
+				[`${next}/file`]: new Blob(['conflict']),
+				[`${next}/file/child`]: new Blob(['child']),
+				[`${next}/other/deep/sibling`]: new Blob(['sibling'])
+			},
+			root
+		)
+	).rejects.toThrow();
+	expect((await readdir(root)).sort()).toEqual(before);
+	expect(await (await lookup(`${base}/chunks/10.js`))?.text()).toBe('10');
 });
