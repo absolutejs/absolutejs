@@ -1,4 +1,4 @@
-import { orderAotManifest, startAotReuse } from '../aotReuse';
+import { orderAotManifest, prepareAotPages, startAotReuse } from '../aotReuse';
 import { registerDebugStub } from '../debugStub';
 import { compileIslands } from '../compileIslands';
 import { serverAotPlugin } from '../serverAot';
@@ -2188,6 +2188,12 @@ export default server;
 	);
 
 	const prerenderMap = prerenderResult.routes;
+	if (reuse)
+		prepareAotPages(
+			resolvedOutdir,
+			prerenderMap.values(),
+			buildConfig.static?.revalidate
+		);
 
 	console.log(
 		` \x1b[2m(${prerenderMap.size} pages, ${getDurationString(performance.now() - prerenderStart)})\x1b[0m`

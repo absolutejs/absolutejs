@@ -16,6 +16,8 @@ absolute compile server.ts --aot --outfile ./site --aot-reuse-key "$key"
 
 The previous executable, shared program, manifest and detached signature (`site.aot.receipt.sig`) must remain together. A hit prints `Reusing verified AOT pair`. Omit the key to force compilation. A missing key, unusable signature, changed file or unsupported project layout falls back to building the pair.
 
+Static pages with stable HTML can reuse the pair. The opt-in compiler omits generated render timestamps when timed revalidation is disabled. With `static.revalidate` enabled, fresh timestamps are packaged and normally force a rebuild. Page content, native libraries and private maps are still verified.
+
 This option skips only the two final Bun compilations. Assets, server bundles, private maps and prerendered content are prepared again. The signature binds the local paths, source and dependency bytes, build environment, Bun executable and revision, host target, generated entry, payloads and the exact bytes of all three outputs. The generated extraction ID and temporary payload directory name may vary. Build locks and compiler caches are transient. Changes to the ambient environment can cause a miss even when the source is identical.
 
 Use a stable working directory with no concurrent writers. Keep inputs self-contained and local. Workspace links or imports outside the project can prevent reuse. Treat application code and build plugins as trusted with access to the key. Use a separate immutable deployment directory and keep the existing checks for release provenance, diagnostics, trusted manifest digest and health. The local signature is only for rebuilding in this workspace.

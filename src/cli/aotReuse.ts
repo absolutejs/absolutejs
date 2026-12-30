@@ -126,6 +126,21 @@ export const orderAotManifest = (dist: string) => {
 	writeFileSync(file, JSON.stringify(ordered, null, '\t'));
 };
 
+// Only timed revalidation reads these timestamps. Remove them before payload
+// generation so the signed bytes are exactly the bytes the compiler embeds.
+export const prepareAotPages = (
+	dist: string,
+	pages: Iterable<string>,
+	revalidate?: number
+) => {
+	if (revalidate) return;
+	const root = resolve(dist, '_prerendered');
+	for (const page of pages) {
+		if (page.endsWith('.html') && isInsideDirectory(root, resolve(page)))
+			rmSync(page.replace(/\.html$/, '.meta'), { force: true });
+	}
+};
+
 export const startAotReuse = (options: Options) => {
 	const root = process.cwd();
 	const { outfile, dist, compiler } = options;

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { generateKeyPairSync } from 'node:crypto';
 import {
 	chmodSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -11,7 +12,11 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { orderAotManifest, startAotReuse } from '../../../src/cli/aotReuse';
+import {
+	orderAotManifest,
+	prepareAotPages,
+	startAotReuse
+} from '../../../src/cli/aotReuse';
 import { buildAotPair } from '../../../src/cli/compileAot';
 import { validateCommandFlags } from '../../../src/cli/usage';
 
@@ -153,5 +158,34 @@ test('manifest order does not depend on which page compiler finished first', () 
 		expect(JSON.parse(first)).toEqual({ HTML: 'html', Vue: 'vue' });
 	} finally {
 		rmSync(directory, { force: true, recursive: true });
+	}
+});
+
+test('static AOT reuse drops only the generated clock for pages without timed revalidation', () => {
+	const root = mkdtempSync(join(tmpdir(), 'aot-pages-'));
+	try {
+		const dir = join(root, '_prerendered');
+		mkdirSync(dir);
+		const page = join(dir, 'index.html');
+		const meta = join(dir, 'index.meta');
+		const keep = [
+			page,
+			join(dir, 'index.tags'),
+			join(dir, 'other.meta'),
+			join(root, 'other.meta')
+		];
+		for (const path of [...keep, meta]) writeFileSync(path, 'fixture');
+		prepareAotPages(root, [page], 30);
+		expect(existsSync(meta)).toBe(true);
+		prepareAotPages(root, [
+			page,
+			join(root, 'other.html'),
+			join(dir, 'index.tags')
+		]);
+		expect(existsSync(meta)).toBe(false);
+		for (const path of keep)
+			expect(readFileSync(path, 'utf8')).toBe('fixture');
+	} finally {
+		rmSync(root, { force: true, recursive: true });
 	}
 });
