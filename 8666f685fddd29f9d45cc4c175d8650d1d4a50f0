@@ -1,0 +1,8 @@
+Supplemental unsigned Linux x64 runtime observations for 8666f685fddd29f9d45cc4c175d8650d1d4a50f0.
+The separate signed package receipt covers the npm archive. These observations and CRM binaries are outside that signature.
+Bun 1.5.0+absolute.1, SHA-256 0a879d426a206a753394fb6fc922511a1f19b932bba880a3f9c8762112909e12.
+29 cookie, form and protocol unit tests passed. 10 CSRF integration tests passed with the packaged dist.
+Typecheck and published client bundle verification passed. One pre-existing lint warning in formActionFlash.ts.
+18 browser workflows passed across standalone JIT, standalone AOT and shared AOT.
+CRM be13ab9574ec20b685b433862b3e23967d026728 with Elysia 2.0.0-rc.1. WSL2 is a shared test environment.
+https://github.com/absolutejs/benchmarks/blob/2e092dadc0c0945b9f0527dabcc9a1fcdb866eea/compiled-startup/RESULTS.md#linux-csrf-protocol-lookup-and-crm-dispatch
