@@ -1,0 +1,11 @@
+Linux x64 WSL2, 21ad466c30d82790c6130ab4a4f833ecd35d3d31.
+The npm-package note authenticates the archive. Supplementary runtime and measurement checks are unsigned.
+Local build, typecheck, check:package and verify:client-bundle passed. Edited file ESLint reported 16 warnings and zero errors.
+Bun 1.4.4 and local 1.5.0+absolute.1 each passed 58 tests with 218 assertions. Includes Angular JIT/AOT parity, raw page streaming, compiled assets, production runtime, target and server bundler tests.
+Two independent packages matched. Signed SHA-256 0ee0b43c310fd3151dc15e40194f9abc013d7ceb5305adf0c70dd754a4e918de.
+The mixed server retained JIT page support and contained zero aot/perform-compilation labels versus two before. The executable changed from 208501104 to 206342512 bytes. 24 successful launches. Both dependency trees matched all 9715 files.
+The packaged Angular handler rendered a raw TypeScript component with dynamic interpolation under both Bun versions. Both logged a missing optional Domino adapter patch.
+jit mixed checks passed
+aot mixed checks passed
+aot.aot mixed checks passed
+Mixed absolute start passed
