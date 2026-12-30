@@ -1,0 +1,6 @@
+Supplemental unsigned observations for c71b1f74abce88a3d38254a6535370bd3c9ca2da. The signed receipt authenticates the package archive only.
+Linux x64 WSL2, Bun 1.5.0+absolute.1, Elysia 2.0.0-rc.13, memoirist 1.2.5.
+187 focused checks passed, including 10 form CSRF integration tests. Typecheck and client bundle verification passed.
+React, Vue, Svelte, Angular, HTML and HTMX passed in standalone JIT, standalone AOT and shared AOT on CRM be13ab9574ec20b685b433862b3e23967d026728.
+Matched diagnostic results, no production handler substitution:
+https://github.com/absolutejs/benchmarks/blob/1d77b03ea1cd12e472d0b93afb3da3dcae5f78ae/compiled-startup/RESULTS.md#elysia-rc13-matched-dispatch
