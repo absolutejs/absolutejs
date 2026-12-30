@@ -100,6 +100,7 @@ const tree = (root: string, skip: Set<string>) => {
 };
 
 type Options = {
+	aotAllowCodeFromDisk?: boolean;
 	key: string;
 	outfile: string;
 	dist: string;

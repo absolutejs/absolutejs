@@ -64,10 +64,13 @@ test('signed hits avoid both builds and reject stale or tampered pairs', async (
 		'sourcemaps/private.map',
 		'native.node'
 	];
-	const prepare = async () =>
-		startAotReuse(options)(entrypoint, payload, {}, [
-			join(root, 'native.node')
-		]);
+	const prepare = async (aotAllowCodeFromDisk = false) =>
+		startAotReuse({ ...options, aotAllowCodeFromDisk })(
+			entrypoint,
+			payload,
+			{},
+			[join(root, 'native.node')]
+		);
 	let calls = 0;
 	const build = async ({ outfile: path }: { outfile: string }) => {
 		calls++;
@@ -88,6 +91,7 @@ test('signed hits avoid both builds and reject stale or tampered pairs', async (
 		writeFileSync(entrypoint, 'const RUNTIME_BUILD_ID = "2";');
 		await buildAotPair(outfile, build, await prepare());
 		expect(calls).toBe(2);
+		expect(await (await prepare(true)).hit()).toBe(false);
 		const prior = process.env.ABSOLUTE_REUSE_TEST_VALUE;
 		try {
 			process.env.ABSOLUTE_REUSE_TEST_VALUE = 'new';

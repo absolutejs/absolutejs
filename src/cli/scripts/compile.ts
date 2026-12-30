@@ -1222,6 +1222,7 @@ const isFingerprintedAsset = (p: string) => {
 };
 
 // ── Server ──────────────────────────────────────────────────────
+const launchDirectory = process.cwd();
 const port = Number(process.env.PORT) || ${DEFAULT_PORT};
 
 // HTTP idleTimeout (seconds). Bun's 10s default reaps long-lived/streaming
@@ -1385,6 +1386,7 @@ const resolveRuntimeFetch = async () => {
 	process.env.ABSOLUTE_COMPILED_RUNTIME = "1";
 	process.env.ABSOLUTE_VERSION = process.env.ABSOLUTE_VERSION || "${version}";
 	process.env.NODE_ENV = "production";
+	process.env.ABSOLUTE_LAUNCH_DIR = launchDirectory;
 	process.chdir(runtimeDir);
 
 	${pageRegistry}
@@ -1410,7 +1412,12 @@ const getRuntimeFetch = () => {
 	runtimeFetchPromise ??= resolveRuntimeFetch().catch((error) => {
 		console.error("[compile] Failed to load embedded runtime:", error);
 
-		return null;
+		// Module evaluation failures can be cached by the loader. Keep the app
+		// unready until restart and never cache a failure as a missing route.
+		return () => new Response("Service unavailable", {
+			status: 503,
+			headers: { "cache-control": "no-store" }
+		});
 	});
 
 	return runtimeFetchPromise;
@@ -1954,10 +1961,17 @@ const compileUnlocked = async (
 			'AOT uses the host runtime. Remove the compile target or pass --jit to cross-compile.'
 		);
 	const resolvedOutfile = compileOutfileFor(requestedOutfile, target);
+	const aotAllowCodeFromDisk =
+		aot && buildConfig.compile?.aotAllowCodeFromDisk === true;
+	if (aotAllowCodeFromDisk)
+		console.warn(
+			'AOT disk code enabled for both outputs. Deploy only trusted, separately verified plugins.'
+		);
 	let reuse: ReturnType<typeof startAotReuse> | undefined;
 	if (aot && reuseKey)
 		try {
 			reuse = startAotReuse({
+				aotAllowCodeFromDisk,
 				compiler: import.meta.path,
 				dist: resolvedOutdir,
 				entry: serverEntry,
@@ -2336,13 +2350,16 @@ export default server;
 			let receipt:
 				| Awaited<ReturnType<NonNullable<typeof reuse>>>
 				| undefined;
+			const diskOptions = aotAllowCodeFromDisk
+				? { aotAllowCodeFromDisk }
+				: {};
 			const buildBinary = (options: {
 				runtime?: boolean;
 				outfile: string;
 				target?: Bun.Build.CompileTarget;
 			}) =>
 				Bun.build({
-					compile: options,
+					compile: { ...options, ...diskOptions },
 					define: resolveProductionServerDefine(buildConfig),
 					entrypoints: [
 						workerEntry && options.runtime

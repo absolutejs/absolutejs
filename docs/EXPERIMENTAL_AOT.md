@@ -108,3 +108,33 @@ a different function in the same slot may escape drift detection.
 Capture failures stop compilation. Elysia retains its runtime compiler for
 route changes it detects and may log a fallback warning. This extra build
 step can increase artifact size and runs even before checking pair reuse.
+
+## Relocated applications
+
+Prefer literal imports such as `await import('./adapter')` for modules that
+ship with the app. Both AOT outputs bundle these modules. For operator
+settings, pass an absolute path or resolve a relative path against the
+directory where the process started. The compiled server changes its
+working directory to its extracted files before it imports the app.
+
+```ts
+import { resolve } from 'node:path';
+
+const base = process.env.ABSOLUTE_LAUNCH_DIR ?? process.cwd();
+const settings = process.env.APP_SETTINGS;
+const config = settings ? await Bun.file(resolve(base, settings)).json() : {};
+```
+
+If a trusted plugin must be installed after compilation, set
+`compile.aotAllowCodeFromDisk` to `true` at build time. This enables Bun's
+disk loader for the entire standalone and shared programs, including
+dynamic imports, require and workers. It can increase size and startup
+cost. Leave it off for self-contained builds. JIT keeps its existing disk
+loader. Use operator-controlled paths and verify all external modules and
+their dependencies separately. The AOT manifest covers the compiled
+outputs, not later additions to the filesystem.
+
+The server loads lazily. Probe `/__absolute/ready` before routing traffic.
+If server initialization throws, runtime requests return an uncached 503
+and the server logs the failure once. Correct the settings and restart.
+Embedded assets can still respond while the server is unavailable.
