@@ -1,0 +1,50 @@
+AbsoluteJS experimental AOT on Linux x64, 2026-12-29
+Source 56d8e202de614e00c47977f2108b5fca852be83b
+Bun 1.5.0+absolute.1.9749a871a
+Runtime SHA-256 0a879d426a206a753394fb6fc922511a1f19b932bba880a3f9c8762112909e12
+Local tarball SHA-256 8a9aae11ca3fb64bff12f86a616368777decbd27f06ee07ca55f39fe9e8ca957
+
+The source build passed typecheck, package and published client bundle checks.
+Formatting passed. Focused ESLint reported 16 warnings and no errors.
+37 focused tests passed on each of Bun 1.4.4 and 1.5.0+absolute.1.
+Coverage included compile, compileAot, compileTarget, serverBundleExternals,
+embeddedFilePlan, computeTasks and compiledClientGraph.
+
+bash scripts/testMixedAot.sh
+The temporary site had dynamic routes only, so no pages were prerendered.
+Each format used a fresh Linux container and no app checkout.
+react SSR and hydration passed
+svelte SSR and hydration passed
+vue SSR and hydration passed
+angular SSR and hydration passed
+addon 200 b6af799203c1934ae1a32ae7c7600607
+wasm 200 42
+progressive SSR passed
+websocket passed
+jit mixed checks passed
+react SSR and hydration passed
+svelte SSR and hydration passed
+vue SSR and hydration passed
+angular SSR and hydration passed
+addon 200 b6af799203c1934ae1a32ae7c7600607
+wasm 200 42
+progressive SSR passed
+websocket passed
+aot mixed checks passed
+react SSR and hydration passed
+svelte SSR and hydration passed
+vue SSR and hydration passed
+angular SSR and hydration passed
+addon 200 b6af799203c1934ae1a32ae7c7600607
+wasm 200 42
+progressive SSR passed
+websocket passed
+aot.aot mixed checks passed
+
+tests/integration/compile-published.test.ts with ABSOLUTE_TEST_PUBLISHED_BETA=1
+and ABSOLUTE_TEST_PACKAGE_SPEC set to the verified local package.
+JIT passed 42 assertions. ABSOLUTE_TEST_AOT=1 passed 63 assertions across
+standalone and shared programs. The fixture removed the app before startup.
+Checks included runtime files, worker recovery, native tasks and tamper rejection.
+Browser checks ran in the mixed suite. No deployment or performance claim.
+This note records test observations separately from the signed package receipt.
