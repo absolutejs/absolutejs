@@ -2,6 +2,24 @@
 
 On a Bun 1.5 host, run `absolute compile server.ts --aot --outfile ./site`. The CLI builds the client assets and prerenders routes once. Then it compiles the same generated entry twice, first as a standalone executable and then as a shared program. Run the standalone with `./site`. The existing JIT path remains the default and accepts `--jit`. Remove cross-compilation targets for AOT.
 
+## Reusing an unchanged local pair
+
+For a trusted project with its CLI and dependencies installed inside the project directory, use a dedicated external Ed25519 key. Keep it private and separate from deployment and release signing keys. For example, create a fresh key once, then repeat the compile command with the same environment and paths.
+
+```sh
+umask 077
+mkdir -p "$HOME/.config/absolutejs"
+key="$HOME/.config/absolutejs/local-aot.pem"
+test -e "$key" || openssl genpkey -algorithm ED25519 -out "$key"
+absolute compile server.ts --aot --outfile ./site --aot-reuse-key "$key"
+```
+
+The previous executable, shared program, manifest and detached signature (`site.aot.receipt.sig`) must remain together. A hit prints `Reusing verified AOT pair`. Omit the key to force compilation. A missing key, unusable signature, changed file or unsupported project layout falls back to building the pair.
+
+This option skips only the two final Bun compilations. Assets, server bundles, private maps and prerendered content are prepared again. The signature binds the local paths, source and dependency bytes, build environment, Bun executable and revision, host target, generated entry, payloads and the exact bytes of all three outputs. The generated extraction ID and temporary payload directory name may vary. Build locks and compiler caches are transient. Changes to the ambient environment can cause a miss even when the source is identical.
+
+Use a stable working directory with no concurrent writers. Keep inputs self-contained and local. Workspace links or imports outside the project can prevent reuse. Treat application code and build plugins as trusted with access to the key. Use a separate immutable deployment directory and keep the existing checks for release provenance, diagnostics, trusted manifest digest and health. The local signature is only for rebuilding in this workspace.
+
 ## Verified shared launch on Linux
 
 Build into a new, versioned directory. Record the SHA-256 of `site.aot.json` at build time in an authenticated release record alongside the source, configuration and target. The manifest itself is unsigned. Provision the expected digest from that trusted record independently of the deployment files. Computing it from the downloaded manifest at launch would let a replacement manifest authorize a different executable.

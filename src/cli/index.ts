@@ -332,6 +332,7 @@ if (command === 'dev') {
 		'--outdir',
 		'--outfile',
 		'--config',
+		'--aot-reuse-key',
 		'--target'
 	).filter((arg) => arg !== '--aot' && arg !== '--jit');
 	const serverEntry = positionalArgs[0] ?? DEFAULT_SERVER_ENTRY;
@@ -342,7 +343,8 @@ if (command === 'dev') {
 		outfile,
 		configPath,
 		target,
-		args.includes('--aot')
+		args.includes('--aot'),
+		parseNamedArg('--aot-reuse-key')
 	);
 } else if (command === 'mobile') {
 	sendTelemetryEvent('cli:command', {
@@ -359,8 +361,9 @@ if (command === 'dev') {
 	sendTelemetryEvent('cli:command', { command });
 	const [subcommand, ...rest] = args;
 	if (subcommand === 'extract' && rest.includes('--angular')) {
-		const { i18nExtractAngular } =
-			await import('./scripts/i18nExtractAngular');
+		const { i18nExtractAngular } = await import(
+			'./scripts/i18nExtractAngular'
+		);
 		await i18nExtractAngular(rest);
 	} else if (subcommand === 'extract') {
 		const { i18nExtract } = await import('./scripts/i18nExtract');

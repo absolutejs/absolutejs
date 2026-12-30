@@ -1,3 +1,4 @@
+import { orderAotManifest, startAotReuse } from '../aotReuse';
 import { registerDebugStub } from '../debugStub';
 import { compileIslands } from '../compileIslands';
 import { serverAotPlugin } from '../serverAot';
@@ -1756,7 +1757,8 @@ export const compile = async (
 	outfile?: string,
 	configPath?: string,
 	target?: string,
-	aot = false
+	aot = false,
+	reuseKey?: string
 ) => {
 	if (aot && !/^1\.5\./.test(Bun.version))
 		throw new Error(
@@ -1775,7 +1777,8 @@ export const compile = async (
 					outfile,
 					configPath,
 					target,
-					aot
+					aot,
+					reuseKey
 				)
 		)
 	);
@@ -1844,7 +1847,8 @@ const compileUnlocked = async (
 	outfile?: string,
 	configPath?: string,
 	givenTarget?: string,
-	aot = false
+	aot = false,
+	reuseKey?: string
 ) => {
 	// Runtime packages copied for a previous standalone build are not regular
 	// build outputs, so core build cleanup does not remove them. Leaving them in
@@ -1913,6 +1917,20 @@ const compileUnlocked = async (
 			'AOT uses the host runtime. Remove the compile target or pass --jit to cross-compile.'
 		);
 	const resolvedOutfile = compileOutfileFor(requestedOutfile, target);
+	let reuse: ReturnType<typeof startAotReuse> | undefined;
+	if (aot && reuseKey)
+		try {
+			reuse = startAotReuse({
+				compiler: import.meta.path,
+				dist: resolvedOutdir,
+				entry: serverEntry,
+				key: reuseKey,
+				outfile: resolvedOutfile,
+				...(configPath ? { config: configPath } : {})
+			});
+		} catch (error) {
+			console.warn('AOT reuse unavailable', error);
+		}
 	const buildStart = performance.now();
 	process.stdout.write(cliTag('\x1b[36m', 'Building assets'));
 
@@ -1948,6 +1966,7 @@ const compileUnlocked = async (
 		resolve(process.cwd(), 'sourcemaps')
 	);
 
+	if (reuse) orderAotManifest(resolvedOutdir);
 	releaseCompileMemory(journal, 'after-assets');
 
 	// ── Step 2: Bundle production server ────────────────────────
@@ -2246,6 +2265,9 @@ export default server;
 			releaseCompileMemory(journal, 'before-binary');
 			journal({ event: 'compile-stage', name: 'standalone-binary' });
 
+			let receipt:
+				| Awaited<ReturnType<NonNullable<typeof reuse>>>
+				| undefined;
 			const buildBinary = (options: {
 				outfile: string;
 				target?: Bun.Build.CompileTarget;
@@ -2255,6 +2277,7 @@ export default server;
 					define: resolveProductionServerDefine(buildConfig),
 					entrypoints: [entrypointPath],
 					plugins: [
+						...(receipt ? [receipt.observer] : []),
 						...(aot
 							? [
 									serverAotPlugin(
@@ -2286,7 +2309,23 @@ export default server;
 					// is printed below, rather than a bare `AggregateError: Bundle failed`.
 					throw: false
 				});
-			if (aot) return buildAotPair(resolvedOutfile, buildBinary);
+			if (aot) {
+				if (reuse)
+					try {
+						receipt = await reuse(
+							entrypointPath,
+							payloadDirectory,
+							resolveProductionServerDefine(buildConfig),
+							Object.values(
+								resolveCompileNativeAssetEnv(buildConfig)
+							)
+						);
+					} catch (error) {
+						console.warn('AOT reuse unavailable', error);
+					}
+
+				return buildAotPair(resolvedOutfile, buildBinary, receipt);
+			}
 
 			return buildBinary(
 				target

@@ -58,6 +58,7 @@ const COMMAND_FLAGS: Readonly<
 	build: { '--outdir': 'value', '--profile': 'boolean' },
 	compile: {
 		'--aot': 'boolean',
+		'--aot-reuse-key': 'value',
 		'--config': 'value',
 		'--jit': 'boolean',
 		'--outdir': 'value',
@@ -118,7 +119,7 @@ export const COMMAND_USAGE: readonly string[] = [
 	'preview [entry] [--outdir dir] [--prebuilt] Build for production and serve it locally (the same as start)',
 	'test [--dom] [bun test arguments] Run bun test with Svelte, Vue and stylesheet imports handled (--dom compiles for a browser DOM)',
 	'run-aot --manifest <file> --sha256 <trusted digest> --runtime <bun path> Verify and start a shared AOT program on Linux',
-	'compile [entry] [--outdir dir] [--outfile path] [--config file] [--target platform] [--jit | --aot] Compile standalone (JIT default). Experimental --aot also writes a shared program on Bun 1.5',
+	'compile [entry] [--outdir dir] [--outfile path] [--config file] [--target platform] [--jit | --aot [--aot-reuse-key file]] Compile standalone (JIT default). Experimental --aot also writes a shared program on Bun 1.5',
 	'export [entry] [--to dir] [--outdir dir] [--flat] [--precompressed] [--json] Build, pre-render and assemble a directory for a static host',
 	'mobile <init|sync|assets|inspect|ci|pair|remotes|doctor|test> Manage Capacitor apps and the experimental Expo hybrid shell',
 	'config [--port n] Open the unified config UI (ESLint, tsconfig, Prettier)',
@@ -243,6 +244,12 @@ export const validateCommandFlags = (
 		args.includes('--jit')
 	)
 		return { message: 'Choose either --aot or --jit.' };
+	if (
+		command === 'compile' &&
+		args.includes('--aot-reuse-key') &&
+		!args.includes('--aot')
+	)
+		return { message: '--aot-reuse-key requires --aot.' };
 	const own = COMMAND_FLAGS[command];
 	if (!own) return null;
 	const known: Readonly<Record<string, 'boolean' | 'value'>> = {
