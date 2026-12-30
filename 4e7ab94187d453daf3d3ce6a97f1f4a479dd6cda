@@ -1,0 +1,6 @@
+Supplemental unsigned Linux x64 observations for 4e7ab94187d453daf3d3ce6a97f1f4a479dd6cda
+Signed framework archive SHA256 49c993a87b5ef2d7029cec2b1f44d8316d06d4f8042eeab736aa59bac0767091
+Local patched Bun SHA256 3e2f17786366c9f8e5a77288d5d269693b71be5fec49e7da24d3e4deccc65436
+15 focused unit tests and 40 relocated launches passed using Elysia 2.0.0-rc.13.
+Verified shared launch, disk code policy, external settings, cold shutdown and startup failures.
+Evidence https://github.com/absolutejs/benchmarks/tree/e06242fb7c7142b1ffba3133d22c841d6f18e54c/compiled-startup
