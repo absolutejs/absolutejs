@@ -3122,6 +3122,10 @@ const buildUnlocked = async ({
 		setAngularVendorPaths(angularVendorPaths);
 		setAngularServerVendorPaths(angularServerVendorPaths);
 
+		// Release the Angular compiler's temporary graphs before the browser
+		// and server linkers allocate their bundles in parallel.
+		if (!isDev) Bun.gc(true);
+
 		await Promise.all([
 			tracePhase('vendor/angular-client', () =>
 				buildAngularVendor(
