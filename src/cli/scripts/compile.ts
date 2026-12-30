@@ -1384,6 +1384,7 @@ const resolveRuntimeFetch = async () => {
 		process.env.ABSOLUTE_AUTH_NATIVE_CLIENTS = EMBEDDED_NATIVE_AUTH_CLIENTS;
 	process.env.ABSOLUTE_CONFIG = configPath;
 	process.env.ABSOLUTE_COMPILED_RUNTIME = "1";
+	process.env.ABSOLUTE_ELYSIA_AOT = "${aot && buildConfig.compile?.elysiaAot === true ? '1' : '0'}";
 	process.env.ABSOLUTE_VERSION = process.env.ABSOLUTE_VERSION || "${version}";
 	process.env.NODE_ENV = "production";
 	process.env.ABSOLUTE_LAUNCH_DIR = launchDirectory;

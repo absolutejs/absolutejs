@@ -65,3 +65,82 @@ console.log(JSON.stringify([found,response.status,await response.text()]));
 		await rm(root, { force: true, recursive: true });
 	}
 });
+
+test('implicit prerendering keeps captured handlers with zero or more pages', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'absolute-implicit-'));
+	try {
+		await symlink(
+			resolve(import.meta.dir, '../../../node_modules'),
+			join(root, 'node_modules'),
+			'junction'
+		);
+		const entry = join(root, 'server.ts');
+		const config = join(root, 'absolute.config.ts');
+		await writeFile(config, 'export default {};');
+		await writeFile(join(root, 'manifest.json'), '{}');
+		await writeFile(
+			entry,
+			`
+import { Elysia } from 'elysia';
+import { prepare } from ${JSON.stringify(resolve(import.meta.dir, '../../../src/core/prepare.ts'))};
+const { absolutejs } = await prepare(${JSON.stringify(config)});
+export default new Elysia().use(absolutejs)
+	.get('/page', () => 'live')
+	.post('/page', () => 'posted')
+	.get('/dynamic/:id', ({ params }) => params.id)
+	.get('/private', { beforeHandle: () => new Response('denied', { status: 403 }) }, () => 'secret');
+`
+		);
+		const env = { ABSOLUTE_BUILD_DIR: root };
+		await captureElysiaRoutes({ entry, env });
+		const manifest = await readFile(
+			join(root, '_elysia/_route_manifest.mjs'),
+			'utf8'
+		);
+		expect(manifest).toContain('/dynamic/:id');
+		expect(manifest).toContain('/private');
+		const probe = join(root, 'probe.ts');
+		await writeFile(
+			probe,
+			`
+import './_elysia/_route_manifest.mjs';
+import app from './server';
+const replies = [];
+for (const [method, path] of [['GET','/page'], ['POST','/page'], ['GET','/dynamic/42'], ['GET','/private']]) {
+	const res = await app.handle(new Request('http://localhost' + path, { method }));
+	replies.push([res.status, await res.text()]);
+}
+console.log(JSON.stringify(replies));
+process.exit(0);
+`
+		);
+		for (const page of ['live', 'cached']) {
+			if (page === 'cached')
+				await Bun.write(join(root, '_prerendered/page.html'), page);
+			const result = Bun.spawnSync([process.execPath, probe], {
+				cwd: root,
+				env: {
+					...process.env,
+					...env,
+					ABSOLUTE_COMPILED_RUNTIME: '1',
+					ABSOLUTE_ELYSIA_AOT: '1',
+					NODE_ENV: 'production'
+				}
+			});
+			expect(result.exitCode).toBe(0);
+			expect(result.stdout.toString()).toContain(
+				JSON.stringify([
+					[200, page],
+					[200, 'posted'],
+					[200, '42'],
+					[403, 'denied']
+				])
+			);
+			expect(result.stderr.toString()).not.toContain(
+				'compiled at runtime'
+			);
+		}
+	} finally {
+		await rm(root, { force: true, recursive: true });
+	}
+}, 30000);

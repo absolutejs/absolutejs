@@ -1632,7 +1632,15 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		.use(mobileCompatibilityPlugin)
 		.use(mobileUpdatePlugin)
 		.use(assetCachePlugin)
-		.use(imageOptimizer(config.images, buildDir))
+		.use(imageOptimizer(config.images, buildDir));
+	// Elysia captures request hooks before compile generates pages. Reserve
+	// the lookup's position even when no pages exist yet. An empty output
+	// still skips disk lookups and does not install revalidation services.
+	if (compiled && process.env.ABSOLUTE_ELYSIA_AOT === '1')
+		absolutejs.use(
+			new Elysia({ name: 'prerendered-pages' }).onRequest(() => undefined)
+		);
+	absolutejs
 		.use(precompressedFiles)
 		.use(staticFiles)
 		.use(generatedAssetsPlugin)
