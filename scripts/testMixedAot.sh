@@ -3,6 +3,12 @@
 # Playwright Chromium and the Bun 1.5 runtime under test on PATH.
 set -euo pipefail
 root=$PWD
+# Optional fresh directory for the local Linux measurement script.
+save=${AOT_TEST_OUTPUT:-}
+if [[ -n $save ]]; then
+    mkdir -- "$save"
+    save=$(realpath "$save")
+fi
 runtime=$(bun -e 'console.log(process.execPath)')
 work=$(mktemp -d)
 cid=
@@ -20,6 +26,63 @@ ln -s "$root/node_modules" node_modules
 cp "$fixtures/compile-angular/package.json" .
 bun -e 'const config=await Bun.file(process.argv[1]).json();config.extends=process.argv[2];await Bun.write("tsconfig.json",JSON.stringify(config))' "$fixtures/compile-angular/tsconfig.json" "$root/tsconfig.json"
 cp "$fixtures/compile-stress/public/stress.css" public/
+mkdir islands
+cat >islands/NgCounter.ts <<'NG'
+import { Component, input, signal } from '@angular/core';
+@Component({
+    selector: 'ng-counter',
+    standalone: true,
+    template: '<button id="ng-count" (click)="count.set(count()+1)">angular-{{label()}}:{{count()}}</button>'
+})
+export class NgCounter {
+    label = input.required<string>();
+    count = signal(0);
+}
+NG
+cat >islands/VueCounter.vue <<'VUE'
+<script setup>
+import { ref } from 'vue';
+defineProps({ label: String });
+const count = ref(0);
+</script>
+<template><button id="vue-count" @click="count++">vue-{{label}}:{{count}}</button></template>
+VUE
+cat >islands/SvelteCounter.svelte <<'SVELTE'
+<script>
+    export let label;
+    let count = 0;
+</script>
+<button id="svelte-count" onclick={() => count++}>svelte-{label}:{count}</button>
+SVELTE
+cat >islands/registry.ts <<'REGISTRY'
+import { defineIslandRegistry } from '@absolutejs/absolute/islands';
+import { NgCounter } from './NgCounter';
+import VueCounter from './VueCounter.vue';
+import SvelteCounter from './SvelteCounter.svelte';
+
+export const islandRegistry = defineIslandRegistry({
+    angular: { NgCounter },
+    svelte: { SvelteCounter },
+    vue: { VueCounter }
+});
+REGISTRY
+cat >react/pages/Host.tsx <<'HOST'
+import { Island } from '@absolutejs/absolute/react';
+import { useState } from 'react';
+
+export const Host = ({ label }: { label: string }) => {
+    const [count, setCount] = useState(0);
+    return <html lang="en">
+        <head><title>Mixed islands</title></head>
+        <body>
+            <button id="react-count" onClick={() => setCount(count+1)}>{'react-'+label+':'+count}</button>
+            <Island component="NgCounter" framework="angular" props={{ label }} />
+            <Island component="SvelteCounter" framework="svelte" props={{ label }} />
+            <Island component="VueCounter" framework="vue" props={{ label }} />
+        </body>
+    </html>;
+};
+HOST
 sed 's@href="/linked"@href="/vue/42"@' "$fixtures/compile-stress/react/pages/good.tsx" >react/pages/good.tsx
 cp "$fixtures/compile-vue/vue/pages/Home.vue" vue/pages/VueDemo.vue
 cp "$fixtures/compile-svelte/svelte/pages/Home.svelte" svelte/pages/SvelteDemo.svelte
@@ -31,6 +94,7 @@ cat >absolute.config.ts <<'CONFIG'
 import { defineConfig } from '@absolutejs/absolute';
 export default defineConfig({
 	reactDirectory: './react',
+    islands: { registry: './islands/registry.ts' },
 	vueDirectory: './vue',
 	angularDirectory: './angular',
 	svelteDirectory: './svelte',
@@ -56,6 +120,7 @@ import { handleSveltePageRequest } from '@absolutejs/absolute/svelte/server';
 import { handleAngularPageRequest } from '@absolutejs/absolute/angular/server';
 import { handleVuePageRequest } from '@absolutejs/absolute/vue/server';
 import { GoodPage } from './react/pages/good';
+import { Host } from './react/pages/Host';
 const { absolutejs, manifest } = await prepare();
 const paths = (k: string) => ({
 	indexPath: asset(manifest, k + 'Index'),
@@ -64,6 +129,9 @@ const paths = (k: string) => ({
 export const server = new Elysia()
 	.use(websocket())
 	.use(absolutejs)
+    .get('/islands/:label', ({ params, request }) => handleReactPageRequest({
+        index: asset(manifest, 'HostIndex'), Page: Host, props: { label: params.label }, request
+    }))
 	.get('/react/:id', () =>
 		handleReactPageRequest({
 			index: asset(manifest, 'GoodIndex'),
@@ -132,7 +200,7 @@ export const server = new Elysia()
 	.use(networking);
 SERVER
 for mode in jit aot; do
-    bun "$root/src/cli/index.ts" compile server.ts --outdir build --outfile ../site-bin --"$mode"
+    bun "${AOT_TEST_CLI:-$root/src/cli/index.ts}" compile server.ts --outdir build --outfile "../$mode" --"$mode"
     suffixes=('')
     if [[ $mode == aot ]]; then suffixes+=(.aot); fi
     for suffix in "${suffixes[@]}"; do
@@ -143,7 +211,7 @@ for mode in jit aot; do
             cmd=(/bun --aot-program-file /site)
         fi
         cid=$(docker run -d --rm --memory 1g --user "$(id -u):$(id -g)" \
-            -e HOME=/tmp -e PORT=3199 -e TELEMETRY_OFF=1 -v "$work/site-bin$suffix:/site:ro" \
+            -e HOME=/tmp -e PORT=3199 -e TELEMETRY_OFF=1 -v "$work/$mode$suffix:/site:ro" \
             "${mounts[@]}" -w /tmp -p 127.0.0.1::3199 "${AOT_TEST_IMAGE:-node:22-bookworm}" "${cmd[@]}")
         port=$(docker port "$cid" 3199/tcp | cut -d: -f2)
         if ! curl -fsS --max-time 5 --retry 5 --retry-all-errors --retry-delay 1 "http://127.0.0.1:$port/api/env" >/dev/null ||
@@ -154,5 +222,7 @@ for mode in jit aot; do
         docker stop -t 1 "$cid" >/dev/null
         cid=
         echo "$mode$suffix mixed checks passed"
+        if [[ -n $save ]]; then cp "$work/$mode$suffix" "$save/"; fi
     done
 done
+if [[ -n $save ]]; then cp "$work/aot.aot.json" "$save/"; fi

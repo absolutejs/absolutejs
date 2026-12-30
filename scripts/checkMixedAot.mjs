@@ -5,6 +5,75 @@ import { Buffer } from 'node:buffer';
 import { chromium } from 'playwright';
 const base = `http://127.0.0.1:${process.argv[2]}`;
 import assert from 'node:assert/strict';
+const checkIslands = async (page, response, errors) => {
+	await page.waitForFunction(
+		() =>
+			document.querySelectorAll(
+				'[data-island="true"][data-hydrated="true"]'
+			).length === 3,
+		undefined,
+		{ timeout: 9000 }
+	);
+
+	const html = await response.text();
+	const counters = ['angular', 'svelte', 'vue', 'react'];
+	for (const framework of counters) {
+		const label = `${framework}-42:`;
+		assert(html.includes(`${label}0`), `Missing ${label} in SSR`);
+		const button = page.getByRole('button', {
+			exact: true,
+			name: `${label}0`
+		});
+		await button.click({ timeout: 4500 });
+		await page
+			.getByRole('button', { exact: true, name: `${label}1` })
+			.waitFor({ timeout: 3500 });
+	}
+	// React's state change must preserve all three hydrated islands.
+	for (const framework of counters) {
+		const label = `${framework}-42:`;
+		await page
+			.getByRole('button', { exact: true, name: `${label}1` })
+			.click({ timeout: 3500 });
+		await page
+			.getByRole('button', { exact: true, name: `${label}2` })
+			.waitFor({ timeout: 3500 });
+	}
+	assert.deepEqual(errors, []);
+	console.log('islands SSR and interaction passed');
+};
+const checkFramework = async (page, resp, framework, errors) => {
+	assert(
+		(await resp.text()).includes(
+			framework === 'react'
+				? 'GOOD_PAGE'
+				: `${framework.toUpperCase()}_COMPILE_HOME`
+		)
+	);
+	const sel = {
+		angular: '#counter',
+		react: '#increment',
+		svelte: '#svelte-increment',
+		vue: '#vue-increment'
+	}[framework];
+	if (framework !== 'angular')
+		await page
+			.getByText(
+				`${
+					framework === 'react' ? '' : `${framework.toUpperCase()}_`
+				}CLIENT_READY`,
+				{ exact: true }
+			)
+			.waitFor({ timeout: 4500 });
+	await page.locator(sel).click({ timeout: 3500 });
+	await page.waitForFunction(
+		(s) => document.querySelector(s)?.textContent.includes('1'),
+		sel,
+		{ timeout: 3000 }
+	);
+	assert.deepEqual(errors, []);
+	console.log(framework, 'SSR and hydration passed');
+};
 const checkPage = async (browser, framework) => {
 	const page = await browser.newPage();
 	const errors = [];
@@ -29,38 +98,8 @@ const checkPage = async (browser, framework) => {
 			timeout: 9000
 		});
 		assert.equal(resp.status(), 200);
-		assert(
-			(await resp.text()).includes(
-				framework === 'react'
-					? 'GOOD_PAGE'
-					: `${framework.toUpperCase()}_COMPILE_HOME`
-			)
-		);
-		const sel = {
-			angular: '#counter',
-			react: '#increment',
-			svelte: '#svelte-increment',
-			vue: '#vue-increment'
-		}[framework];
-		if (framework !== 'angular')
-			await page
-				.getByText(
-					`${
-						framework === 'react'
-							? ''
-							: `${framework.toUpperCase()}_`
-					}CLIENT_READY`,
-					{ exact: true }
-				)
-				.waitFor({ timeout: 4500 });
-		await page.locator(sel).click({ timeout: 3500 });
-		await page.waitForFunction(
-			(s) => document.querySelector(s)?.textContent.includes('1'),
-			sel,
-			{ timeout: 3000 }
-		);
-		assert.deepEqual(errors, []);
-		console.log(framework, 'SSR and hydration passed');
+		if (framework === 'islands') await checkIslands(page, resp, errors);
+		else await checkFramework(page, resp, framework, errors);
 	} finally {
 		await page.close();
 	}
@@ -68,7 +107,13 @@ const checkPage = async (browser, framework) => {
 const checks = async () => {
 	const browser = await chromium.launch();
 	try {
-		for (const framework of ['react', 'svelte', 'vue', 'angular'])
+		for (const framework of [
+			'islands',
+			'react',
+			'svelte',
+			'vue',
+			'angular'
+		])
 			await checkPage(browser, framework);
 	} finally {
 		await browser.close();

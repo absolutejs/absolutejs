@@ -48,6 +48,22 @@ The mixed fixture serves four framework routes from one site. Each of JIT, stand
 
 The package fixture removes the source before startup. It checks relative runtime files, C libraries with a sibling dependency, Rust tasks, worker recovery and rejection of a modified extracted library. AOT maps server module URLs back to the extracted runtime directory. Compute process workers still run the verified extracted JavaScript with Bun. Thread workers use a compiled entry and a fixed list of task imports. The compiler recognizes specific generated Compute worker expressions. Use `--jit` if an updated Compute bundle fails this check.
 
+## Same-page islands and Linux measurements
+
+The mixed site also includes a React host with Angular, Svelte and Vue counters. The test checks all four server-rendered values and clicks each button twice. The second pass checks that the host update left the islands interactive. Standalone compilation resolves server components while the project is available. Use direct imports in the island registry. An entry without a build reference fails compilation. Server components are imported eagerly, so keep module initialization free of request-specific side effects. Partial Angular island output is linked before it reaches the browser.
+
+On Linux x64 use the patched Bun candidate on PATH and a built checkout. The optional output directory must be new. Keep these local binaries out of Git.
+
+```sh
+work=$(mktemp -d)
+AOT_TEST_OUTPUT="$work/sites" bash scripts/testMixedAot.sh
+python3 scripts/measureMixedAot.py "$work/sites" >"$work/samples.json"
+```
+
+The Python 3.11+ probe rotates through eight starts per format with fresh extraction directories and normal OS caches. It measures process launch through TCP readiness and through the first complete mixed page. It checks the addon, warms five requests, times 30 sequential requests, then samples process RSS and the high-water mark after one second idle. Direct shared launch isolates runtime behavior. The verified path includes CLI startup and hash checks. The local build supplies the test pin. The numbers do not measure production concurrency, cold disk, browser hydration time or whole-container memory.
+
+The x64 glibc fixture runs without a project checkout or installed Bun for both standalone formats. It still needs host libraries. Check `readelf -d` and `readelf --version-info` on each executable, runtime and native dependency. The standalone and runtime here need the glibc loader, libc, libpthread, libdl and libm. The Rollup addon also needs libgcc_s and librt. A compatible module ABI alone cannot guarantee those dependencies are present.
+
 ## Open gates
 
-The compiler still consumes prebundled JavaScript. Validate source-level types, mixed-framework islands on the same page, user plugins, localized pages, stack traces and other worker and native dependency layouts before promoting AOT. Browser code still executes in the browser. PAAS still needs authenticated release records, integration with the verified launcher and rollback tests on the deployment hosts. Windows and repeated performance measurements remain outstanding. Keep the runtime release independent of this preview.
+The compiler still consumes prebundled JavaScript. Validate source-level types, additional island hosts and navigation, user plugins, localized pages, stack traces and other worker and native dependency layouts before promoting AOT. Browser code still executes in the browser. PAAS still needs authenticated release records, integration with the verified launcher and rollback tests on the deployment hosts. Windows and repeated performance measurements remain outstanding. Keep the runtime release independent of this preview.

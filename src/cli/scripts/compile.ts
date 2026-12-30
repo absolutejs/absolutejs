@@ -1,3 +1,4 @@
+import { compileIslands } from '../compileIslands';
 import { serverAotPlugin } from '../serverAot';
 import { buildAotPair } from '../compileAot';
 import { COMPUTE_DIRECTORY, verifyComputeFiles } from '../../core/computeFiles';
@@ -1916,10 +1917,11 @@ const compileUnlocked = async (
 	// Rewrite the island registry's eager cross-framework component imports to
 	// lazy `{ source, export }` definitions (see start.ts / islandRegistryTransform.ts).
 	const islandRegistrySpec = buildConfig.islands?.registry;
-	const islandRegistryPlugin = islandRegistrySpec
-		? createIslandRegistryDefinitionPlugin(
-				await loadIslandRegistryBuildInfo(resolve(islandRegistrySpec))
-			)
+	const islandInfo = islandRegistrySpec
+		? await loadIslandRegistryBuildInfo(resolve(islandRegistrySpec))
+		: undefined;
+	const islandRegistryPlugin = islandInfo
+		? createIslandRegistryDefinitionPlugin(islandInfo)
 		: undefined;
 	const serverBundleEntryDirectory = join(
 		resolvedOutdir,
@@ -1946,9 +1948,15 @@ import * as value from 'typebox/value';
 setupTypebox({ typebox: { compile, schema, system, type, value } });
 `
 	);
+	if (islandInfo)
+		writeFileSync(
+			join(serverBundleEntryDirectory, '_islands.ts'),
+			await compileIslands(islandInfo)
+		);
 	writeFileSync(
 		serverBundleEntry,
 		`import './_typebox_setup';
+${islandInfo ? "import './_islands';" : ''}
 import * as serverModule from ${JSON.stringify(resolve(serverEntry))};
 
 export const server = serverModule.server ?? serverModule.app ?? serverModule.default;

@@ -16,12 +16,16 @@ const CACHE_ROOT = resolve('.absolutejs', 'cache', 'angular-linker');
  * "'unsafe-eval' is not an allowed source of script" and the page never
  * hydrates.
  *
+ * The generated island modules also need linking when an app inherits
+ * compilationMode "partial". They execute before the island mount code
+ * could load a JIT compiler.
+ *
  * Widening this costs one file read per candidate: the handler below asks
  * Angular's own `needsLinking` before transforming anything. A symlinked
  * THIRD-PARTY Angular library is still missed, since nothing in its path
  * says Angular. */
 export const ANGULAR_LINKER_CANDIDATE_RE =
-	/(?:[\\/]node_modules[\\/]|[\\/]dist[\\/]angular[\\/]).*\.m?js$/;
+	/(?:[\\/]node_modules[\\/]|[\\/]\.absolutejs[\\/]generated[\\/]angular-islands[\\/]|[\\/]dist[\\/]angular[\\/]).*\.m?js$/;
 
 type LinkerState = {
 	babelTransform?: (
