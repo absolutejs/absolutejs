@@ -142,6 +142,9 @@ const selfRegisterInstance = (protocol: string) => {
 	});
 };
 
+// Defined only while packaging the production entry.
+declare const __ABSOLUTE_PRODUCTION_ENTRY__: true;
+
 // `AnyElysia` (not the base `Elysia`) as the bound: this wrapper accepts ANY
 // app shape and returns it unchanged (`A`), so a large app's accumulated
 // context (e.g. auth's `protectRoute` derive) does not have to satisfy the
@@ -353,7 +356,10 @@ export const networking = <A extends AnyElysia>(app: A) => {
 		// on entry edits, which hit the reload-aware branch instead of
 		// re-binding. Only runs in dev mode (compiled runtime returned
 		// early at the top).
-		if (process.env.NODE_ENV === 'development') {
+		if (
+			typeof __ABSOLUTE_PRODUCTION_ENTRY__ === 'undefined' &&
+			env.NODE_ENV === 'development'
+		) {
 			void runUntracked(() => import('../dev/serverEntryWatcher'))
 				.then(({ startServerEntryWatcher }) =>
 					runUntracked(() => startServerEntryWatcher())

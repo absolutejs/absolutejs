@@ -325,7 +325,10 @@ const buildConfig = async () => {
 
 	console.log('Building Absolute Config (client)...');
 	const configClientBuild = await Bun.build({
-		define: { 'process.env.NODE_ENV': '"production"' },
+		define: {
+			...RUNTIME_NODE_ENV_DEFINE,
+			__ABSOLUTE_PRODUCTION_ENTRY__: 'true'
+		},
 		entrypoints: ['src/cli/config/client.tsx'],
 		jsx: { development: false },
 		minify: true,
@@ -374,7 +377,10 @@ const build = async () => {
 	// imports still read NODE_ENV at runtime.
 	const production = await Bun.build({
 		...serverOptions,
-		define: { 'process.env.NODE_ENV': '"production"' },
+		define: {
+			...RUNTIME_NODE_ENV_DEFINE,
+			__ABSOLUTE_PRODUCTION_ENTRY__: 'true'
+		},
 		entrypoints: ['src/index.ts'],
 		naming: 'production.[ext]'
 	});

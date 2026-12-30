@@ -243,8 +243,9 @@ const loadMobileAssociationPlugin = async (
 	if (!mobile) {
 		return new Elysia({ name: 'absolutejs-mobile-associations-disabled' });
 	}
-	const { createAbsoluteMobileAssociationPlugin } =
-		await import('../mobile/associationFiles');
+	const { createAbsoluteMobileAssociationPlugin } = await import(
+		'../mobile/associationFiles'
+	);
 
 	return createAbsoluteMobileAssociationPlugin(mobile, process.cwd(), {
 		requireAll: true
@@ -423,6 +424,9 @@ const registerIconVersioning = (buildDir: string) => {
 	});
 };
 
+// Defined only while packaging the production entry.
+declare const __ABSOLUTE_PRODUCTION_ENTRY__: true;
+
 const prepareDev = async (
 	config: Awaited<ReturnType<typeof loadConfig>>,
 	buildDir: string
@@ -439,8 +443,9 @@ const prepareDev = async (
 
 	let stepStartedAt = performance.now();
 	setBootPhase('patch route registration');
-	const { patchElysiaRouteRegistrationCallsites } =
-		await import('./devRouteRegistrationCallsite');
+	const { patchElysiaRouteRegistrationCallsites } = await import(
+		'./devRouteRegistrationCallsite'
+	);
 	patchElysiaRouteRegistrationCallsites();
 	recordStep('patch route registration', stepStartedAt);
 
@@ -476,12 +481,14 @@ const prepareDev = async (
 	};
 
 	const { setGlobalModuleServer } = await import('../dev/moduleServer');
-	const { createStyleTransformConfig } =
-		await import('../build/stylePreprocessor');
+	const { createStyleTransformConfig } = await import(
+		'../build/stylePreprocessor'
+	);
 	const { configureReactCompiler } = await import('../build/reactCompiler');
 	configureReactCompiler(config.react?.compiler, process.cwd());
-	const { configureSvelteCompile } =
-		await import('../build/svelteCompileSettings');
+	const { configureSvelteCompile } = await import(
+		'../build/svelteCompileSettings'
+	);
 	configureSvelteCompile(config.svelte);
 	const moduleHandler = createModuleServer({
 		frameworkDirs: {
@@ -743,8 +750,9 @@ const healthPaths = (config: BuildConfig) => {
  * enablement test: off, disabled for this mode, or posting to another
  * origin all mean there is nothing here to limit. */
 const resolveVitalsPath = async (config: BuildConfig, isDev: boolean) => {
-	const { isVitalsEnabled, resolveVitalsConfig } =
-		await import('../build/vitals');
+	const { isVitalsEnabled, resolveVitalsConfig } = await import(
+		'../build/vitals'
+	);
 	if (!config.vitals || !isVitalsEnabled(config.vitals, isDev))
 		return undefined;
 	const { endpoint } = resolveVitalsConfig(config.vitals);
@@ -929,7 +937,10 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 	};
 
 	let stepStartedAt = performance.now();
-	const isDev = process.env.NODE_ENV === 'development';
+	const nodeEnv = process.env['NODE_ENV'];
+	const isDev =
+		typeof __ABSOLUTE_PRODUCTION_ENTRY__ === 'undefined' &&
+		nodeEnv === 'development';
 	// A production build carries the config it was built with
 	// (productionRuntime.ts), so the server never imports absolute.config.ts
 	// and everything it pulls in a second time beside its own bundle.
@@ -989,7 +1000,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 
 	// Keep this guard inline. The production package build drops the
 	// dynamic imports inside prepareDev before bundling the package.
-	if (process.env.NODE_ENV === 'development') {
+	if (typeof __ABSOLUTE_PRODUCTION_ENTRY__ === 'undefined' && isDev) {
 		stepStartedAt = performance.now();
 		const result = await prepareDev(config, buildDir);
 		recordStep('prepare dev runtime', stepStartedAt);
@@ -1256,18 +1267,22 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		});
 		// Partial prerendering renders a shell's dynamic holes through the
 		// app itself (partialPrerenderServe.ts), captured once it starts.
-		const { readPartialHoleIslands, readPartialHoles } =
-			await import('./partialPrerender');
-		const { servePartialPrerender } =
-			await import('./partialPrerenderServe');
+		const { readPartialHoleIslands, readPartialHoles } = await import(
+			'./partialPrerender'
+		);
+		const { servePartialPrerender } = await import(
+			'./partialPrerenderServe'
+		);
 		const { edgeResponseFor } = await import('./partialPrerenderEdge');
 		const edgeSetting = config.static?.partial?.edge;
 		const { asksForSharedCaching, serveValidated, warnCacheUnderNonces } =
 			await import('./prerenderValidators');
-		const { isGuardedPrerender, probeGuards } =
-			await import('./guardProbe');
-		const { compressedPrerendered, compressedShell } =
-			await import('./prerenderCompression');
+		const { isGuardedPrerender, probeGuards } = await import(
+			'./guardProbe'
+		);
+		const { compressedPrerendered, compressedShell } = await import(
+			'./prerenderCompression'
+		);
 		const cachePolicy = config.static?.cache;
 		/* One stored copy per locale (prerenderLocaleCopies.ts): under
 		 * `negotiate` or `domain` with `static.locales` on. */
