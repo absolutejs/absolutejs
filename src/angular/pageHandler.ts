@@ -361,7 +361,7 @@ const resolveRuntimeAngularModulePath = async (pagePath: string) => {
 
 	const outDir = resolveAngularSsrOutDir();
 	await ensureAngularSsrNodeModules(outDir);
-	const { compileAngularFileJIT } = await import('../build/compileAngular');
+	const { compileAngularFileJIT } = await import('../build/angularPageCompiler');
 	const cacheBuster = createAngularRuntimeCacheBuster();
 	const outputs = await compileAngularFileJIT(
 		pagePath,

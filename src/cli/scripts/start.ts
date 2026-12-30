@@ -763,6 +763,7 @@ export const start = async (
 	];
 	const compute = computeTasks(resolvedOutdir);
 	const serverBundle = await buildForgivingMissingExports({
+		conditions: ['absolute-production'],
 		define: resolveProductionServerDefine(buildConfig),
 		entrypoints: [resolve(serverEntry)],
 		external: [

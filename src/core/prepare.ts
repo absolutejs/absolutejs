@@ -929,8 +929,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 	};
 
 	let stepStartedAt = performance.now();
-	const nodeEnv = process.env['NODE_ENV'];
-	const isDev = nodeEnv === 'development';
+	const isDev = process.env.NODE_ENV === 'development';
 	// A production build carries the config it was built with
 	// (productionRuntime.ts), so the server never imports absolute.config.ts
 	// and everything it pulls in a second time beside its own bundle.
@@ -988,7 +987,9 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 	// imports is its URL there too (build/assetUrlPlugin.ts).
 	installAssetUrlRuntimePlugin(buildDir);
 
-	if (isDev) {
+	// Keep this guard inline. The production package build drops the
+	// dynamic imports inside prepareDev before bundling the package.
+	if (process.env.NODE_ENV === 'development') {
 		stepStartedAt = performance.now();
 		const result = await prepareDev(config, buildDir);
 		recordStep('prepare dev runtime', stepStartedAt);

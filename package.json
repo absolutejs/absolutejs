@@ -144,6 +144,7 @@
 	"exports": {
 		".": {
 			"types": "./dist/src/index.d.ts",
+			"absolute-production": "./dist/production.js",
 			"import": "./dist/index.js"
 		},
 		"./angular": {

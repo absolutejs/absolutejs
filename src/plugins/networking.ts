@@ -353,7 +353,7 @@ export const networking = <A extends AnyElysia>(app: A) => {
 		// on entry edits, which hit the reload-aware branch instead of
 		// re-binding. Only runs in dev mode (compiled runtime returned
 		// early at the top).
-		if (env.NODE_ENV === 'development') {
+		if (process.env.NODE_ENV === 'development') {
 			void runUntracked(() => import('../dev/serverEntryWatcher'))
 				.then(({ startServerEntryWatcher }) =>
 					runUntracked(() => startServerEntryWatcher())

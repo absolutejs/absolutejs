@@ -2016,6 +2016,7 @@ export default server;
 
 	const compute = computeTasks(resolvedOutdir);
 	const serverBundle = await buildForgivingMissingExports({
+		conditions: ['absolute-production'],
 		define: resolveProductionServerDefine(buildConfig),
 		entrypoints: [serverBundleEntry],
 		external: resolveServerBundleExternals(buildConfig),
