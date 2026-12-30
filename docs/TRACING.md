@@ -87,3 +87,10 @@ The static HTML and HTMX handlers are the exception, and deliberately: they
 catch their own failure and serve the error convention, so their span
 completes successfully. The visitor got a page; the failure is carried by
 the error reporter, which is the thing that has somewhere to send it.
+
+A page handler can catch a render exception and return an error page.
+A 5xx response marks the page span as failed even when the handler
+resolves. The React handler records a caught shell exception on that
+span. A recoverable Suspense error can arrive after the shell has
+succeeded. Use `onServerError` to observe those stream reports, since
+the page span may already have ended.

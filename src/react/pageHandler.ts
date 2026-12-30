@@ -323,6 +323,19 @@ const renderReactPageRequest = async <
 			const formStateScript = formState
 				? reactFormStateScript(formState)
 				: '';
+			// React also calls onError for a failed shell, then rejects the
+			// render promise. Let the page catch report that rejection once.
+			// Recoverable boundary errors can arrive before the shell resolves.
+			let shellReady = false;
+			let pending: unknown[] | undefined;
+			const reportStream = (error: unknown) => {
+				console.error('[SSR] React streaming error:', error);
+				reportServerError({
+					error,
+					framework: 'react',
+					kind: 'stream'
+				});
+			};
 			const stream = await renderToReadableStream(element, {
 				...(formState ? { formState } : {}),
 				// Under a base path the browser reaches the entry through it.
@@ -346,22 +359,14 @@ const renderReactPageRequest = async <
 				nonce: readCspNonce(),
 				...(abort === undefined ? {} : { signal: abort.signal }),
 				onError(error: unknown) {
-					// A 404 or redirect: answered by the catch below when it
-					// came before the first byte (core/pageSignal.ts).
-					if (pageSignalOf(error)) return;
-					// The visitor left: nobody reads the page or its error.
-					if (request?.signal.aborted) return;
-					console.error('[SSR] React streaming error:', error);
-					/* `stream`, not `page`: the first byte is already sent,
-					 * so the visitor has a partial page and the status code
-					 * cannot say so. */
-					reportServerError({
-						error,
-						framework: 'react',
-						kind: 'stream'
-					});
+					if (pageSignalOf(error) || request?.signal.aborted) return;
+					if (shellReady) reportStream(error);
+					else (pending ??= []).push(error);
 				}
 			});
+			shellReady = true;
+			pending?.forEach(reportStream);
+			pending = undefined;
 			/* The budget covers the render, not the transfer: once the
 			 * stream has finished the timer has nothing left to cut off,
 			 * and leaving it armed would abort a controller nobody reads
@@ -428,6 +433,7 @@ const renderReactPageRequest = async <
 		 * answer, and it is not a server error. */
 		if (request?.signal.aborted)
 			return new Response(null, { status: CLIENT_CLOSED_REQUEST });
+		span.recordException(error);
 		console.error('[SSR] React render error:', error);
 		reportServerError({ error, framework: 'react', kind: 'page' });
 

@@ -43,6 +43,15 @@ const pathOf = (url: string) => {
 	return start === -1 ? '/' : url.slice(start);
 };
 
+// Elysia keeps an explicit Response status. A default 200 can be
+// overridden by set.status, including in a custom error handler.
+const responseStatus = (value: unknown, status: unknown) => {
+	if (value instanceof Response && value.status !== DEFAULT_STATUS)
+		return value.status;
+
+	return typeof status === 'number' ? status : DEFAULT_STATUS;
+};
+
 const byteSize = (header: unknown) => {
 	if (typeof header !== 'string') return null;
 	const size = Number(header);
@@ -81,7 +90,7 @@ export const requestLog = (logging: LoggingConfig | undefined) => {
 				set.headers[REQUEST_ID_RESPONSE_HEADER] =
 					getCurrentRequestId() ?? '';
 		})
-		.onAfterResponse(({ request, set }) => {
+		.onAfterResponse(({ request, set, responseValue }) => {
 			const begin = started.get(request);
 			started.delete(request);
 			const path = pathOf(request.url);
@@ -98,8 +107,7 @@ export const requestLog = (logging: LoggingConfig | undefined) => {
 				path,
 				requestId: getCurrentRequestId() ?? '',
 				size: byteSize(set.headers['content-length']),
-				status:
-					typeof set.status === 'number' ? set.status : DEFAULT_STATUS
+				status: responseStatus(responseValue, set.status)
 			};
 			sink.emit(accessLogLine(record, format));
 		})

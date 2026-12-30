@@ -55,6 +55,7 @@ export type RenderPhase = 'page' | 'response' | 'island' | 'hole';
  * of the structural tracer type is not importing the package that declares
  * it. */
 const SPAN_STATUS_ERROR = 2;
+const SERVER_ERROR_STATUS = 500;
 
 const TRACER_KEY = Symbol.for('absolutejs.renderTracer');
 
@@ -200,6 +201,13 @@ export const withRenderSpan = async <Result>(
 		async (span) => {
 			try {
 				const result = await run(pageSpan(span));
+				// Page handlers can catch a render failure and return an error page.
+				if (
+					input.phase === 'page' &&
+					result instanceof Response &&
+					result.status >= SERVER_ERROR_STATUS
+				)
+					span.setStatus({ code: SPAN_STATUS_ERROR });
 				finish(span, undefined);
 
 				return result;
