@@ -1,0 +1,11 @@
+Local Linux x64 WSL2 review evidence for 7ec75915c5a45b06cc54c9522f590040e4bd5ca6.
+The npm-package note authenticates the framework archive. These additional runtime checks are unsigned.
+Bun 1.4.2 package reproducibility checks passed. SHA-256 26f01cf91c439f45de764921aee1dbc25aa06bf1f9fa0fa55c7cdbe0af1bf0c3.
+Local build, package, typecheck, client bundle and edited file formatting passed. ESLint had nine warnings and no errors.
+22 focused tests passed on each of Bun 1.4.4 and Bun 1.5.0+absolute.1, including a 1 MiB boundary, binary files, aliases and empty files.
+The verified package was extracted into the self-linked checkout for the paired JIT test and mixed Docker checks with two CPUs and a 4 GiB scope.
+jit mixed checks passed
+aot mixed checks passed
+aot.aot mixed checks passed
+Mixed JIT 259205488 -> 208456048 bytes. All 9715 packed dependency paths and hashes matched the source tree. The baseline replaced seven debug files with a JS stub. Unpacked paths still need review.
+Peak compiler RSS ranged from 793140 to 833592 KiB before and 826780 to 970440 KiB after in two fresh builds each.
