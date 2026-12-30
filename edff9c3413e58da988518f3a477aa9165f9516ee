@@ -1,0 +1,25 @@
+AbsoluteJS experimental AOT, Linux x64, 2026-12-29
+Source edff9c3413e58da988518f3a477aa9165f9516ee
+Runtime 1.5.0+absolute.1.9749a871a, Linux x64
+Runtime SHA-256 0a879d426a206a753394fb6fc922511a1f19b932bba880a3f9c8762112909e12
+
+bash scripts/testAotFrameworks.sh
+Network-disabled containers with one executable or one shared program plus Bun.
+Dynamic SSR, API and referenced browser script fetches passed for all eight.
+react site passed
+react site.aot passed
+vue site passed
+vue site.aot passed
+svelte site passed
+svelte site.aot passed
+angular site passed
+angular site.aot passed
+
+Additional interactive Angular probe on the same source, both output formats.
+The temporary compile-angular fixture used a component count initialized to 0
+and a button incrementing count on click. A dynamic route forced SSR.
+Chromium withheld the external script and clicked the server-rendered button.
+Count stayed at 0. Releasing the script advanced it to 1. A second click
+advanced it to 2 in each format. No browser errors or failed responses.
+This completes the focused replay check pending in EXPERIMENTAL_AOT.md.
+No cross-platform, deployment or comparative performance claim.
