@@ -601,9 +601,18 @@ allowed a trusted module. Ordinary AOT rejects such disk imports.
 
 Keep disk loading and explicit trimming off by default. For this fixture,
 retaining `node-vm`, `http2`, `intl` and `intl-segmenter` restored the
-five calls. See [the measured cases](https://github.com/absolutejs/benchmarks/blob/60ca2283bf2a5ba6bdab438167bb99a3231f3775/compiled-startup/RESULTS.md#native-workers-and-plugin-compatibility). Track the ICU exit
-separately from ordinary removed-feature exceptions. No upstream issue
-was filed in this run.
+five calls. See [the measured cases](https://github.com/absolutejs/benchmarks/blob/60ca2283bf2a5ba6bdab438167bb99a3231f3775/compiled-startup/RESULTS.md#native-workers-and-plugin-compatibility).
+
+[Bun #51921](https://github.com/oven-sh/bun/issues/51921) tracks the
+process exit. The [standalone regression test](https://github.com/absolutejs/benchmarks/blob/a14d914d4536562ab1c574cef70f4f7445e50138/compiled-startup/trim-icu.sh)
+reproduced it on 2026-12-30 without AbsoluteJS on stock and patched
+Linux x64 Bun 1.5.0. The host calls `Intl.PluralRules`, which the trim
+report credits with keeping number formatting while dropping unit data.
+The late module's `Intl.NumberFormat` call exits the process before
+`catch` runs. Removing just the host call yields a catchable
+`ERR_FEATURE_REMOVED`. Retaining `intl` alone restores unit formatting
+in this reduced example. Recheck all four cases before retiring this
+entry.
 
 ## By design, not filed
 
