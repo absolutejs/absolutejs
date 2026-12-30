@@ -9,6 +9,10 @@ import {
 } from '../serverAot';
 import { buildAotPair } from '../compileAot';
 import { COMPUTE_DIRECTORY, verifyComputeFiles } from '../../core/computeFiles';
+import {
+	isServerOnlyBuildFile,
+	productionStaticIgnorePatterns
+} from '../../core/serverOnlyStaticFiles';
 import { computeTasks } from '../../build/computeTasks';
 import {
 	planEmbeddedFiles,
@@ -886,9 +890,16 @@ const generateEntrypoint = async (
 		return true;
 	});
 
-	const clientFiles = embeddedFiles.filter((file) =>
-		shouldEmbedCompiledAsset(relative(distDir, file), assetSkip)
+	const serverOnly = isServerOnlyBuildFile(
+		productionStaticIgnorePatterns(distDir, join(distDir, serverBundleName))
 	);
+	const clientFiles = embeddedFiles.filter((file) => {
+		const path = relative(distDir, file).replaceAll('\\', '/');
+
+		return (
+			shouldEmbedCompiledAsset(path, assetSkip) && !serverOnly(`/${path}`)
+		);
+	});
 
 	const imports: string[] = [];
 	const nativeImports: string[] = [];
@@ -1133,6 +1144,7 @@ import { gunzipSync } from "node:zlib";
 import { buildGlobalWSHandler } from "elysia/ws";
 import { createClientAssetArchive } from ${JSON.stringify([resolve(import.meta.dir, '../../runtime/clientAssetArchive.ts'), resolve(import.meta.dir, '../runtime/clientAssetArchive.js')].find((path) => existsSync(path)))};
 
+import { installGracefulShutdown } from ${JSON.stringify([resolve(import.meta.dir, '../../core/gracefulShutdown.ts'), resolve(import.meta.dir, '../core/gracefulShutdown.js')].find((path) => existsSync(path)))};
 import { loadProductionTls } from ${JSON.stringify([resolve(import.meta.dir, '../../runtime/productionTls.ts'), resolve(import.meta.dir, '../runtime/productionTls.js')].find((path) => existsSync(path)))};
 
 const SERVER_MODULE = (runtimeDir: string) => ${serverLoader};
@@ -1245,6 +1257,7 @@ const servePage = (path: string) =>
 
 const resolvePage = (url: URL) => PAGES[url.pathname + url.search] ?? PAGES[url.pathname];
 
+let stopRuntime: (() => Promise<void>) | undefined;
 let runtimeFetchPromise: Promise<((request: Request) => Response | Promise<Response>) | null> | undefined;
 
 const getRuntimeDir = () => {
@@ -1386,6 +1399,8 @@ const resolveRuntimeFetch = async () => {
 	// at the live Bun server below so WebSocket upgrades resolve instead of 404ing.
 	if (runtimeServer && typeof runtimeServer === "object") {
 		runtimeServer.server = server;
+		if (typeof runtimeServer.stop === "function")
+			stopRuntime = async () => {await runtimeServer.stop(false);};
 	}
 
 	return fetchHandler.bind(runtimeServer);
@@ -1493,6 +1508,23 @@ const server = Bun.serve({
 
 		return new Response("Not found", { status: 404 });
 	},
+});
+
+// The compiled listener bypasses app.listen(), so onStart never installs
+// the normal drain. Keep the listener handle even after app.stop clears it.
+const shutdown = JSON.parse(RUNTIME_CONFIG_SOURCE).shutdown;
+if (shutdown !== false) installGracefulShutdown({
+	readinessGraceMs: shutdown?.readinessGraceMs,
+	drainTimeoutMs: shutdown?.drainTimeoutMs,
+	cleanupTimeoutMs: shutdown?.cleanupTimeoutMs,
+	app: () => ({
+		async stop(force?: boolean) {
+			if (force) return server.stop(true);
+			const drained = server.stop(false);
+			await drained;
+			if (stopRuntime) await stopRuntime();
+		}
+	})
 });
 
 // Register in the global instance registry so 'absolute ps' can see this

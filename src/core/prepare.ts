@@ -1,3 +1,4 @@
+import { projectFrame } from './aotLocations';
 import { installAssetUrlRuntimePlugin } from '../build/assetUrlPlugin';
 import { CLIENT_MODULE_PREFIX } from '../dev/clientModuleHmr';
 import { withPathnameRules } from '../utils/i18nPathnameRules';
@@ -872,8 +873,9 @@ const createStaticErrorPlugin = (owner: () => unknown) => {
 			 * response, so those never reach here and aren't logged twice. */
 			if (!loggedErrors.has(error)) {
 				loggedErrors.add(error);
+				const frame = projectFrame(error);
 				console.error(
-					`[SSR] ${request.method} ${new URL(request.url).pathname} threw:`,
+					`[SSR] ${request.method} ${new URL(request.url).pathname} threw${frame ? ` at ${frame}` : ''}:`,
 					error
 				);
 			}
@@ -1044,18 +1046,19 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 
 	stepStartedAt = performance.now();
 	const { staticPlugin } = await import('@elysia/static');
-	const ignorePatterns = productionStaticIgnorePatterns(buildDir, Bun.main);
-	// Standalone JIT extracts dependencies beside the assets for module
-	// resolution. Never register a static route for each package file.
+	// The compiled listener already serves the public asset table. The
+	// extracted directory is a private runtime, not another document root.
 	const compiled = process.env.ABSOLUTE_COMPILED_RUNTIME === '1';
-	if (compiled) ignorePatterns.unshift(/^[\\/]node_modules[\\/]/);
-	const staticFiles = await mountStaticPlugin(staticPlugin, {
-		alwaysStatic: true,
-		assets: buildDir,
-		ignorePatterns,
-		prefix: '',
-		staticLimit: MAX_STATIC_ROUTE_COUNT
-	});
+	const ignorePatterns = productionStaticIgnorePatterns(buildDir, Bun.main);
+	const staticFiles = compiled
+		? new Elysia({ name: 'absolutejs-embedded-assets' })
+		: await mountStaticPlugin(staticPlugin, {
+				alwaysStatic: true,
+				assets: buildDir,
+				ignorePatterns,
+				prefix: '',
+				staticLimit: MAX_STATIC_ROUTE_COUNT
+			});
 
 	// `@elysia/static` skips dot-directories when walking `assets`, so the
 	// content-hashed client hydration bundles emitted to
@@ -1064,30 +1067,37 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 	// one directory explicitly, with a path-traversal guard. The files are
 	// hash-named, so they are safe to cache immutably.
 	const generatedAssetsRoot = join(buildDir, '.absolutejs');
-	const generatedAssetsPlugin = new Elysia({
-		name: 'absolutejs-generated-assets'
-	}).get('/.absolutejs/*', async ({ request, set }) => {
-		const requestedPath = resolvePath(
-			generatedAssetsRoot,
-			generatedAssetRelativePath(new URL(request.url).pathname)
-		);
-		if (relative(generatedAssetsRoot, requestedPath).startsWith('..')) {
-			set.status = 404;
+	const generatedAssetsPlugin = compiled
+		? new Elysia({ name: 'absolutejs-embedded-generated' })
+		: new Elysia({
+				name: 'absolutejs-generated-assets'
+			}).get('/.absolutejs/*', async ({ request, set }) => {
+				const requestedPath = resolvePath(
+					generatedAssetsRoot,
+					generatedAssetRelativePath(new URL(request.url).pathname)
+				);
+				if (
+					relative(generatedAssetsRoot, requestedPath).startsWith(
+						'..'
+					)
+				) {
+					set.status = 404;
 
-			return 'Not Found';
-		}
+					return 'Not Found';
+				}
 
-		const file = Bun.file(requestedPath);
-		if (!(await file.exists())) {
-			set.status = 404;
+				const file = Bun.file(requestedPath);
+				if (!(await file.exists())) {
+					set.status = 404;
 
-			return 'Not Found';
-		}
+					return 'Not Found';
+				}
 
-		set.headers['cache-control'] = 'public, max-age=31536000, immutable';
+				set.headers['cache-control'] =
+					'public, max-age=31536000, immutable';
 
-		return file;
-	});
+				return file;
+			});
 	// Cache policy for static assets. A path the build hashed — every value
 	// in `manifest.json`, plus the `/.absolutejs/*` hydration bundles and the
 	// bundler's own `chunk-<hash>.js` — is safe to cache forever, because its
@@ -1099,12 +1109,14 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 	);
 	// Both static paths get the same set, or the policy depends on whether
 	// the client accepted an encoding.
-	const precompressedFiles = await createPrecompressedPlugin(
-		buildDir,
-		ignorePatterns,
-		hashedAssetPaths,
-		compiled
-	);
+	const precompressedFiles = compiled
+		? new Elysia({ name: 'absolutejs-embedded-compressed' })
+		: await createPrecompressedPlugin(
+				buildDir,
+				ignorePatterns,
+				hashedAssetPaths,
+				compiled
+			);
 	recordStep('create static plugin', stepStartedAt);
 
 	const assetCachePlugin = createAssetCachePlugin(hashedAssetPaths);
