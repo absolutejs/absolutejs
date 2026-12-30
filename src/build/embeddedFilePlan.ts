@@ -7,7 +7,7 @@ import {
 	statSync,
 	createReadStream,
 	createWriteStream,
-	readFileSync,
+	fstatSync,
 	writeFileSync
 } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -118,18 +118,38 @@ const packDependencies = (
 		savedBytes += used - compressed.length;
 		for (const entry of pending) packed.add(entry.index);
 	};
+	const fillBlock = (descriptor: number, entry: PlannedFile) => {
+		let offset = 0;
+		while (offset < entry.size) {
+			const count = readSync(
+				descriptor,
+				buffer,
+				used + offset,
+				entry.size - offset,
+				null
+			);
+			if (!count) break;
+			offset += count;
+		}
+		if (offset !== entry.size || fstatSync(descriptor).size !== entry.size)
+			throw new Error(
+				`Dependency changed during compilation: ${entry.relativePath}`
+			);
+	};
 	const append = (entry: PlannedFile) => {
 		if (used + entry.size > BLOCK_BYTES) {
 			flush();
 			pending = [];
 			used = 0;
 		}
-		const bytes = readFileSync(entry.path);
-		if (bytes.length !== entry.size)
-			throw new Error(
-				`Dependency changed during compilation: ${entry.relativePath}`
-			);
-		buffer.set(bytes, used);
+		// Fill the reusable block directly instead of allocating a Buffer
+		// per dependency. A short read must never expose unused bytes.
+		const descriptor = openSync(entry.path, 'r');
+		try {
+			fillBlock(descriptor, entry);
+		} finally {
+			closeSync(descriptor);
+		}
 		used += entry.size;
 		pending.push(entry);
 	};

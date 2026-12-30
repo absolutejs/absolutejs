@@ -157,3 +157,22 @@ test('JIT batches small dependencies within 1 MiB, keeping aliases and empty fil
 		await rm(root, { force: true, recursive: true });
 	}
 });
+
+test('packing rejects both shorter and longer dependencies after planning', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'changed-package-'));
+	try {
+		const dir = join(root, 'node_modules');
+		await mkdir(dir);
+		const file = join(dir, 'asset');
+		await writeFile(file, 'abc');
+		const plan = planEmbeddedFiles(root, [file]);
+		for (const data of ['ab', 'abcd']) {
+			await writeFile(file, data);
+			await expect(
+				prepareEmbeddedPayloads(plan, [], root, true)
+			).rejects.toThrow('Dependency changed');
+		}
+	} finally {
+		await rm(root, { force: true, recursive: true });
+	}
+});

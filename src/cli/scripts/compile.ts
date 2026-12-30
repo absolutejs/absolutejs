@@ -1,3 +1,4 @@
+import { registerDebugStub } from '../debugStub';
 import { compileIslands } from '../compileIslands';
 import { serverAotPlugin } from '../serverAot';
 import { buildAotPair } from '../compileAot';
@@ -1113,7 +1114,7 @@ ${nativeImports.join('\n')}
 ${imports.join('\n')}
 
 import { existsSync, mkdirSync, unlinkSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { createHash } from "node:crypto";
@@ -1252,17 +1253,36 @@ const getRuntimeDir = () => {
 
 const COMPUTE_FILES: Record<string,string> = ${JSON.stringify(computeFiles)};
 import { verifyComputeFiles } from ${JSON.stringify([resolve(import.meta.dir, '../../core/computeFiles.ts'), resolve(import.meta.dir, '../core/computeFiles.js')].find((path) => existsSync(path)))};
+// Never expose a partially written tree to another process. Each cold
+// launch prepares a private sibling, then atomically publishes one winner.
 const materializeRuntimeFiles = async () => {
 	const runtimeDir = getRuntimeDir();
-	const marker = join(runtimeDir, ".ready");
-	const configPath = join(runtimeDir, "absolute.config.${aot ? 'json' : 'mjs'}");
+	const configName = "absolute.config.${aot ? 'json' : 'mjs'}";
+	const configPath = join(runtimeDir, configName);
+	const ready = () => existsSync(join(runtimeDir, ".ready")) && existsSync(configPath);
 
-	if (existsSync(marker) && existsSync(configPath)) {
-		verifyComputeFiles(runtimeDir, COMPUTE_FILES);
-		return { configPath, runtimeDir };
+	if (!ready()) {
+		const staging = await mkdtemp(runtimeDir + ".tmp-");
+		let published = false;
+		try {
+			await extractRuntime(staging, runtimeDir, configName);
+			try {
+				await rename(staging, runtimeDir);
+				published = true;
+			} catch (error) {
+				// Windows and POSIX report different errors for an existing directory.
+				if (!ready()) throw error;
+			}
+		} finally {
+			if (!published) await rm(staging, { recursive: true, force: true });
+		}
+		if (published) return { configPath, runtimeDir };
 	}
+	verifyComputeFiles(runtimeDir, COMPUTE_FILES);
+	return { configPath, runtimeDir };
+};
 
-	await mkdir(runtimeDir, { recursive: true });
+const extractRuntime = async (runtimeDir: string, destination: string, configName: string) => {
 	let nextFile = 0;
 	const directories = new Map<string, Promise<string | undefined>>();
 	const extractFiles = async () => {
@@ -1288,18 +1308,18 @@ const materializeRuntimeFiles = async () => {
 			await Bun.write(target, decoded);
 		}
 	};
-	await Promise.all(Array.from({ length: 4 }, extractFiles));
+	// Finish every writer before failure cleanup removes the staging tree.
+	const results = await Promise.allSettled(Array.from({ length: 4 }, extractFiles));
+	for (const result of results) if (result.status === "rejected") throw result.reason;
 
 	writeFileSync(
-		configPath,
+		join(runtimeDir, configName),
 		${aot ? 'RUNTIME_CONFIG_SOURCE' : '"export default " + RUNTIME_CONFIG_SOURCE + ";\\n"'}
 	);
-	rewriteRuntimeJsonPaths(runtimeDir, "manifest.json");
-	rewriteRuntimeJsonPaths(runtimeDir, "conventions.json");
+	rewriteRuntimeJsonPaths(runtimeDir, destination, "manifest.json");
+	rewriteRuntimeJsonPaths(runtimeDir, destination, "conventions.json");
 	verifyComputeFiles(runtimeDir, COMPUTE_FILES);
-	writeFileSync(marker, String(Date.now()));
-
-	return { configPath, runtimeDir };
+	writeFileSync(join(runtimeDir, ".ready"), String(Date.now()));
 };
 
 const rewriteRuntimePath = (value: string, runtimeDir: string) => {
@@ -1325,12 +1345,12 @@ const rewriteRuntimeJsonValue = (value: unknown, runtimeDir: string): unknown =>
 	return next;
 };
 
-const rewriteRuntimeJsonPaths = (runtimeDir: string, fileName: string) => {
+const rewriteRuntimeJsonPaths = (runtimeDir: string, destination: string, fileName: string) => {
 	const filePath = join(runtimeDir, fileName);
 	if (!existsSync(filePath)) return;
 
 	const original = JSON.parse(readFileSync(filePath, "utf-8"));
-	const rewritten = rewriteRuntimeJsonValue(original, runtimeDir);
+	const rewritten = rewriteRuntimeJsonValue(original, destination);
 	writeFileSync(filePath, JSON.stringify(rewritten, null, "\\t"));
 };
 
@@ -1628,6 +1648,7 @@ const createStubPlugin = (
 				);
 			}
 		}
+		registerDebugStub(bld);
 		const runtimeStubFilter = new RegExp(
 			`^(${Array.from(runtimeStubs.keys()).map(escapeRegex).join('|')})$`
 		);
@@ -1705,18 +1726,6 @@ const createStubPlugin = (
 		);
 		bld.onResolve({ filter: /^react\/jsx-dev-runtime$/ }, () => ({
 			path: jsxDevRuntimeCompatPath
-		}));
-		// Stub debug — it's pulled in transitively (e.g. via @node-saml) and is
-		// a no-op in production anyway. Stubbing it also drops ms, has-flag,
-		// and supports-color from the bundle. `module.exports.default` must point
-		// back at the factory: CJS consumers compiled with TS's `__importDefault`
-		// (e.g. @node-saml/node-saml's `(0, debug_1.default)("node-saml")`) read
-		// `.default` directly, and without it the bundled binary crashes with
-		// "(0, debug_1.default) is not a function".
-		bld.onLoad({ filter: /node_modules\/debug/ }, () => ({
-			contents:
-				'module.exports = () => { const noop = () => {}; noop.enabled = false; return noop; }; module.exports.enable = () => {}; module.exports.disable = () => {}; module.exports.enabled = () => false; module.exports.default = module.exports;',
-			loader: 'js'
 		}));
 		bld.onLoad({ filter: /\.ts$/ }, async (args) => {
 			if (args.path.includes('node_modules')) return undefined;
@@ -2110,8 +2119,9 @@ export default server;
 				: `./${relPath}`;
 		}
 		if (Object.keys(angularServerVendorPaths).length > 0) {
-			const { rewriteImports } =
-				await import('../../build/rewriteImports');
+			const { rewriteImports } = await import(
+				'../../build/rewriteImports'
+			);
 			await rewriteImports([outputPath], angularServerVendorPaths);
 		}
 	}
