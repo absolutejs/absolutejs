@@ -1,0 +1,10 @@
+Linux x64, Bun 1.5.0+absolute.1, two logical CPUs and 4 GiB cap for builds and benchmarks.
+AbsoluteJS b291a57f3661cf9ebda860c18c9c455c9f1e37ad
+Signed npm SHA-256 d6ab84f37aaed0d5d99ca4d23520bd04524c11e2893a0b9aaf4363bb5458196f
+The signed receipt binds its own checks and package. These supplemental observations are unsigned.
+18 focused tests passed with 144 assertions. Nested files and write failure cleanup passed 50 consecutive trials. Bun 1.4.2 passed the 11 archive and graph tests.
+Verified client bundle and typecheck with Bun 1.4.4.
+Two prerendered pages and a C Compute worker with a sibling library. Initial 22.67 s, verified reuse 2.27 s. Changes to only the sibling library and only the prerender input forced new builds. Both standalone and direct shared served updated results from empty directories with the project relocated.
+Two timed revalidation builds kept fresh page metadata. All twelve standalone and shared checks passed.
+CRM fresh archive median launch to listen 34.19 → 25.12 ms. All 53 files verified over 160 launches. Paired median peak RSS increased by 1782 KiB fresh and 1888 KiB retained.
+Evidence https://github.com/absolutejs/benchmarks/blob/0b4d2cf99c2807ac8886ed4c7f4d37fa36240f89/compiled-startup/RESULTS.md#batched-archive-writes-2026-12-30
