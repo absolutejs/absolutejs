@@ -1,0 +1,6 @@
+Supplemental unsigned Linux x64 runtime observations for c91096a8e5c5076974b3251e3cb76b598b8454f8
+Signed framework package SHA256 7a4af891cf3715dd8c5cffc6afd5f8f1158c237aaa8fe99391c3242739df21a0
+Local patched Bun SHA256 3e2f17786366c9f8e5a77288d5d269693b71be5fec49e7da24d3e4deccc65436
+12 signal cases passed. Native fixtures passed (68 AOT and 44 JIT assertions).
+18 CRM browser workflows passed on Elysia 2.0.0-rc.13.
+Evidence https://github.com/absolutejs/benchmarks/tree/dd82211c2bb6acb27b540961f94d17bc35800864/compiled-startup
