@@ -119,6 +119,8 @@ const checks = async () => {
 		await browser.close();
 	}
 	for (const [path, expected] of [
+		['opaque.json', '{"opaque":true}\n'],
+		['opaque.html', '<p>opaque</p>\n'],
 		['addon', 'b6af799203c1934ae1a32ae7c7600607'],
 		['wasm', '42']
 	]) {

@@ -1,14 +1,41 @@
+import { createHash } from 'node:crypto';
+import { closeSync, openSync, readSync } from 'node:fs';
 import { realpath, readFile, lstat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { digest, type AotManifest } from './compileAot';
+import type { AotManifest } from './compileAot';
 
 const hashPattern = /^[a-f0-9]{64}$/;
+
+// The launcher verifies both files before starting the server. Avoid stream
+// scheduling on this startup path only. Build-time hashing stays asynchronous.
+const HASH_BLOCK_BYTES = 1_048_576;
+const hashDescriptor = (descriptor: number) => {
+	const hash = createHash('sha256');
+	const buffer = Buffer.allocUnsafe(HASH_BLOCK_BYTES);
+
+	for (;;) {
+		const count = readSync(descriptor, buffer, 0, buffer.length, null);
+		if (!count) break;
+		hash.update(buffer.subarray(0, count));
+	}
+
+	return hash.digest('hex');
+};
+
+const startupDigest = (path: string) => {
+	const descriptor = openSync(path, 'r');
+	try {
+		return hashDescriptor(descriptor);
+	} finally {
+		closeSync(descriptor);
+	}
+};
 
 const checkFile = async (path: string, expected: string, label: string) => {
 	if (
 		!hashPattern.test(expected) ||
 		!(await lstat(path)).isFile() ||
-		(await digest(path)) !== expected
+		startupDigest(path) !== expected
 	)
 		throw new Error(`AOT ${label} SHA-256 mismatch or invalid file`);
 };

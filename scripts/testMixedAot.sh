@@ -26,6 +26,8 @@ ln -s "$root/node_modules" node_modules
 cp "$fixtures/compile-angular/package.json" .
 bun -e 'const config=await Bun.file(process.argv[1]).json();config.extends=process.argv[2];await Bun.write("tsconfig.json",JSON.stringify(config))' "$fixtures/compile-angular/tsconfig.json" "$root/tsconfig.json"
 cp "$fixtures/compile-stress/public/stress.css" public/
+echo '{"opaque":true}' >public/opaque.json
+echo '<p>opaque</p>' >public/opaque.html
 mkdir islands
 cat >islands/NgCounter.ts <<'NG'
 import { Component, input, signal } from '@angular/core';

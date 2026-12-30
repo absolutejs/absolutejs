@@ -19,7 +19,8 @@ test.if(process.platform === 'linux')(
 		try {
 			const program = join(root, 'site.aot');
 			const manifest = `${program}.json`;
-			await writeFile(program, 'sample');
+			const bytes = Buffer.alloc(1024 * 1024 + 17, 42);
+			await writeFile(program, bytes);
 			const metadata: Omit<AotManifest, 'standalone'> = {
 				arch: process.arch,
 				mode: 'aot',
@@ -65,6 +66,9 @@ test.if(process.platform === 'linux')(
 					})
 				).rejects.toThrow('ABI mismatch');
 			}
+			bytes[bytes.length - 1] = 0;
+			await writeFile(program, bytes);
+			await expect(check()).rejects.toThrow('program SHA-256 mismatch');
 			await unlink(program);
 			await expect(check()).rejects.toThrow('ENOENT');
 			await symlink(manifest, program);

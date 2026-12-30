@@ -461,6 +461,11 @@ const tryReadNodePackageJson = (packageDir: string) => {
 const resolveProjectPackageDir = (specifier: string) =>
 	resolve(process.cwd(), 'node_modules', ...specifier.split('/'));
 
+// Skip type-checker output only in copied dependencies. Keep runtime
+// TypeScript sources, source maps, native files and dynamically loaded assets.
+export const isRuntimeDependencyFile = (path: string) =>
+	!/(?:\.d\.[cm]?ts(?:\.map)?|\.tsbuildinfo)$/.test(path);
+
 const copyPackageToBuild = (
 	specifier: string,
 	outdir: string,
@@ -482,7 +487,11 @@ const copyPackageToBuild = (
 			const rel = relative(srcDir, source);
 			const [firstSegment] = rel.split(/[\\/]/);
 
-			return firstSegment !== 'node_modules' && firstSegment !== '.git';
+			return (
+				firstSegment !== 'node_modules' &&
+				firstSegment !== '.git' &&
+				(isRuntimeDependencyFile(rel) || !isFile(source))
+			);
 		}
 	});
 
@@ -994,17 +1003,14 @@ const generateEntrypoint = async (
 		const varName = `__a${entry.index}`;
 		embeddedVarMap.set(rel, varName);
 		if (!importedPayloads.has(entry.index)) {
-			// AOT loads each path once, including imports marked as files.
-			// Keep verified extraction bytes separate from transformed worker code.
+			// Bun AOT loads a path once. Give opaque payloads their own names
+			// so SSR/worker modules keep their code loader and HTML/JSON files
+			// cannot be inferred as typed modules in the generated asset table.
 			let embeddedPath = payload.path;
-			if (
-				aot &&
-				rel.startsWith(`${COMPUTE_DIRECTORY}/`) &&
-				/\.m?js$/.test(payload.path)
-			) {
+			if (aot) {
 				embeddedPath = join(
 					payloadDirectory,
-					`compute-${entry.index}.bin`
+					`asset-${entry.index}.bin`
 				);
 				copyFileSync(payload.path, embeddedPath);
 			}
@@ -1230,13 +1236,20 @@ const materializeRuntimeFiles = async () => {
 
 	await mkdir(runtimeDir, { recursive: true });
 	let nextFile = 0;
+	const directories = new Map<string, Promise<string | undefined>>();
 	const extractFiles = async () => {
 		while (nextFile < EMBEDDED_FILES.length) {
 			const entry = EMBEDDED_FILES[nextFile++];
 			if (!entry) continue;
 			const [rel, source, originalBytes] = entry;
 			const target = join(runtimeDir, rel);
-			await mkdir(dirname(target), { recursive: true });
+			const folder = dirname(target);
+			let pending = directories.get(folder);
+			if (!pending) {
+				pending = mkdir(folder, { recursive: true });
+				directories.set(folder, pending);
+			}
+			await pending;
 			const input = typeof source === "string" ? Bun.file(source) : source;
 			if (!originalBytes) {
 				await Bun.write(target, input);

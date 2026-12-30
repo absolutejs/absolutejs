@@ -9,9 +9,29 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+	isRuntimeDependencyFile,
 	rewriteRuntimeModuleSpecifiers,
 	shouldEmbedCompiledAsset
 } from '../../../src/cli/scripts/compile';
+
+test('copied dependencies exclude declarations and retain runtime files', () => {
+	for (const file of [
+		'index.d.ts',
+		'lib/index.d.cts.map',
+		'index.d.mts',
+		'tsconfig.tsbuildinfo'
+	])
+		expect(isRuntimeDependencyFile(file)).toBe(false);
+	for (const file of [
+		'index.ts',
+		'lib/index.mjs.map',
+		'native.node',
+		'data.wasm',
+		'package.json',
+		'loader.cjs'
+	])
+		expect(isRuntimeDependencyFile(file)).toBe(true);
+});
 
 describe('compile asset embedding', () => {
 	test('embeds public generated CSS assets', () => {
