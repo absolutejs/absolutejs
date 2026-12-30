@@ -1030,6 +1030,10 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 	stepStartedAt = performance.now();
 	const { staticPlugin } = await import('@elysia/static');
 	const ignorePatterns = productionStaticIgnorePatterns(buildDir, Bun.main);
+	// Standalone JIT extracts dependencies beside the assets for module
+	// resolution. Never register a static route for each package file.
+	const compiled = process.env.ABSOLUTE_COMPILED_RUNTIME === '1';
+	if (compiled) ignorePatterns.unshift(/^[\\/]node_modules[\\/]/);
 	const staticFiles = await mountStaticPlugin(staticPlugin, {
 		alwaysStatic: true,
 		assets: buildDir,
@@ -1083,7 +1087,8 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 	const precompressedFiles = await createPrecompressedPlugin(
 		buildDir,
 		ignorePatterns,
-		hashedAssetPaths
+		hashedAssetPaths,
+		compiled
 	);
 	recordStep('create static plugin', stepStartedAt);
 

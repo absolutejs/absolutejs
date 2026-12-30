@@ -130,6 +130,14 @@ const checks = async () => {
 		assert.equal(response.status, 200);
 		assert.equal(body, expected);
 	}
+	// JIT needs these files on disk for SSR, never as HTTP routes.
+	for (const path of [
+		'node_modules/vue/package.json',
+		'node_modules/svelte/package.json'
+	]) {
+		const response = await fetch(`${base}/${path}`);
+		assert.equal(response.status, 404, path);
+	}
 	const stream = (await fetch(`${base}/stream`)).body.getReader();
 	const chunks = [];
 	while (true) {
