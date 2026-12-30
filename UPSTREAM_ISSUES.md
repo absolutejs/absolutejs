@@ -560,6 +560,45 @@ so selecting Bun 1.4.5 does not silently run a 1.4.4 dev-server child.
 - **Remove when:** a Bun release we run swaps the certificate on `reload()`;
   then the docs can offer a reload instead of a restart.
 
+## AOT compatibility under investigation
+
+### Linux AOT standalones can lose the embedded Bun command line
+
+On 2026-12-30 we reproduced this with trimmable Linux x64
+`1.5.0+absolute.1` at Bun revision `9749a871a`. Ordinary AOT can drop
+tools even without explicit `--trim`. Bun's
+[trim planner](https://github.com/oven-sh/bun/blob/9749a871ac9f4fec0bc51eea60116890314e5e37/src/cli/compile_command/trimming.rs#L57-L84)
+falls back to copying the runtime when it has no trim table. That is why
+the earlier candidate masked the problem.
+
+The compute process worker launches `process.execPath` with
+`BUN_BE_BUN=1` to run its extracted worker. The default standalone
+reported that the Bun command line was missing and returned HTTP 500
+on the native sum route. Explicit trimming failed there too. The
+matching shared program and JIT standalone passed. Use one of those
+until the standalone has a tested worker strategy.
+
+The [compatibility fixture](https://github.com/absolutejs/benchmarks/blob/60ca2283bf2a5ba6bdab438167bb99a3231f3775/compiled-startup/RESULTS.md#native-workers-and-plugin-compatibility) restored the packed acceptance
+suite with `compile.trim.allow` set to `["run", "interpreter"]`.
+Passing a trim object also enables removal of unused features, so this
+experiment alone cannot justify a production default. A child can use
+APIs the parent compiler never sees. No upstream report was filed.
+
+### Trimmed late plugins can terminate the process on ICU unit formatting
+
+The same fixture on stock and patched Bun 1.5.0 Linux x64 reproduced
+exit 70 when a plugin loaded after compilation formatted 42 meters. Bun
+reported missing `icudt79l/units.res` and diagnostic 12. The plugin also
+lost VM, HTTP/2, segmentation and display names. The bundled adapter and
+the untrimmed disk-enabled control passed. The disk test explicitly
+allowed a trusted module. Ordinary AOT rejects such disk imports.
+
+Keep disk loading and explicit trimming off by default. For this fixture,
+retaining `node-vm`, `http2`, `intl` and `intl-segmenter` restored the
+five calls. See [the measured cases](https://github.com/absolutejs/benchmarks/blob/60ca2283bf2a5ba6bdab438167bb99a3231f3775/compiled-startup/RESULTS.md#native-workers-and-plugin-compatibility). Track the ICU exit
+separately from ordinary removed-feature exceptions. No upstream issue
+was filed in this run.
+
 ## By design, not filed
 
 ### `require()` of a module an `import` is still loading throws
