@@ -6,13 +6,15 @@ import {
 	readSync,
 	statSync,
 	createReadStream,
-	createWriteStream
+	createWriteStream,
+	readFileSync,
+	writeFileSync
 } from 'node:fs';
 import { join, relative } from 'node:path';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { pipeline } from 'node:stream/promises';
-import { createGzip } from 'node:zlib';
+import { createGzip, gzipSync } from 'node:zlib';
 
 /** Stream hashes with bounded memory; preserve every runtime path while sharing
  * identical embedded payloads. No extension-based removal of runtime files. */
@@ -77,26 +79,104 @@ export const planEmbeddedFiles = (root: string, files: string[]) => {
 
 type EmbeddedPayload = { originalBytes: number; path: string };
 
-/** Compress only private, large payloads. A group with any public alias stays
- * raw, since public assets are served directly from the embedded file. */
+const BLOCK_BYTES = 1_048_576;
+type PlannedFile = ReturnType<typeof planEmbeddedFiles>['entries'][number];
+type DependencyBlock = EmbeddedPayload & {
+	members: [string, number][];
+};
+
+// One import per block instead of one per small dependency. The byte ranges
+// come from the build, never from filenames or metadata in compressed data.
+// Keep aliases on the existing deduplicated path, including public aliases.
+const packDependencies = (
+	entries: PlannedFile[],
+	publicPaths: Set<string>,
+	directory: string
+) => {
+	const shared = new Set(
+		entries
+			.filter((entry, index) => entry.index !== index)
+			.map((entry) => entry.index)
+	);
+	const blocks: DependencyBlock[] = [];
+	const packed = new Set<number>();
+	const buffer = Buffer.allocUnsafe(BLOCK_BYTES);
+	let used = 0;
+	let pending: PlannedFile[] = [];
+	let savedBytes = 0;
+	const flush = () => {
+		if (pending.length < 2) return;
+		const compressed = gzipSync(buffer.subarray(0, used), { level: 1 });
+		if (compressed.length >= used) return;
+		const path = join(directory, `dependencies-${blocks.length}.gz`);
+		writeFileSync(path, compressed);
+		const members = pending.map<[string, number]>((entry) => [
+			entry.relativePath,
+			entry.size
+		]);
+		blocks.push({ members, originalBytes: used, path });
+		savedBytes += used - compressed.length;
+		for (const entry of pending) packed.add(entry.index);
+	};
+	const append = (entry: PlannedFile) => {
+		if (used + entry.size > BLOCK_BYTES) {
+			flush();
+			pending = [];
+			used = 0;
+		}
+		const bytes = readFileSync(entry.path);
+		if (bytes.length !== entry.size)
+			throw new Error(
+				`Dependency changed during compilation: ${entry.relativePath}`
+			);
+		buffer.set(bytes, used);
+		used += entry.size;
+		pending.push(entry);
+	};
+	for (const entry of entries) {
+		if (
+			!entry.relativePath.startsWith('node_modules/') ||
+			entry.size >= BLOCK_BYTES ||
+			entry.size === 0 ||
+			shared.has(entry.index) ||
+			publicPaths.has(entry.path)
+		)
+			continue;
+		append(entry);
+	}
+	flush();
+
+	return { blocks, packed, savedBytes };
+};
+
+/** Compress large private files and optionally group small JIT dependencies.
+ * A group with any public alias stays raw because the server answers from
+ * the embedded file directly. */
 export const prepareEmbeddedPayloads = async (
 	plan: ReturnType<typeof planEmbeddedFiles>,
 	publicFiles: readonly string[],
-	directory: string
+	directory: string,
+	groupDependencies = false
 ) => {
 	const publicPaths = new Set(publicFiles);
+	const groups = groupDependencies
+		? packDependencies(plan.entries, publicPaths, directory)
+		: { blocks: [], packed: new Set<number>(), savedBytes: 0 };
 	const rawGroups = new Set(
 		plan.entries
 			.filter((entry) => publicPaths.has(entry.path))
 			.map((entry) => entry.index)
 	);
 	const payloads = new Map<number, EmbeddedPayload>();
-	let savedBytes = 0;
-	let compressedFiles = 0;
+	let { savedBytes } = groups;
+	let compressedFiles = groups.packed.size;
 	const limit = createBuildLimiter(1);
 	await settleBuildPasses(
 		plan.entries
-			.filter((entry, index) => entry.index === index)
+			.filter(
+				(entry, index) =>
+					entry.index === index && !groups.packed.has(index)
+			)
 			.map((entry) =>
 				limit(async () => {
 					const payload = await prepareEmbeddedPayload(
@@ -112,7 +192,12 @@ export const prepareEmbeddedPayloads = async (
 			)
 	);
 
-	return { payloads, summary: { compressedFiles, savedBytes } };
+	return {
+		blocks: groups.blocks,
+		packed: groups.packed,
+		payloads,
+		summary: { compressedFiles, savedBytes }
+	};
 };
 
 const prepareEmbeddedPayload = async (
@@ -121,7 +206,7 @@ const prepareEmbeddedPayload = async (
 	directory: string
 ) => {
 	const original: EmbeddedPayload = { originalBytes: 0, path: entry.path };
-	if (publicAsset || entry.size < 1024 * 1024) return original;
+	if (publicAsset || entry.size < BLOCK_BYTES) return original;
 	const compressedPath = join(directory, `${entry.index}.gz`);
 	await pipeline(
 		createReadStream(entry.path),

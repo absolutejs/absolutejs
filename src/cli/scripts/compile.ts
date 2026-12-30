@@ -985,7 +985,8 @@ const generateEntrypoint = async (
 	const prepared = await prepareEmbeddedPayloads(
 		embeddedPlan,
 		[...clientFiles, ...prerenderMap.values()],
-		payloadDirectory
+		payloadDirectory,
+		!aot
 	);
 	createBuildJournal(
 		process.cwd(),
@@ -995,8 +996,18 @@ const generateEntrypoint = async (
 		...prepared.summary,
 		...embeddedPlan.summary
 	});
+	prepared.blocks.forEach((block, index) => {
+		const name = `__dependencies${index}`;
+		imports.push(
+			`import ${name} from ${JSON.stringify(block.path)} with { type: "file" };`
+		);
+		embeddedMappings.push(
+			`\t[${JSON.stringify(block.members)}, ${name}, ${block.originalBytes}],`
+		);
+	});
 	const importedPayloads = new Set<number>();
 	for (const entry of embeddedPlan.entries) {
+		if (prepared.packed.has(entry.index)) continue;
 		const rel = entry.relativePath;
 		const payload = prepared.payloads.get(entry.index);
 		if (!payload) throw new Error('Missing embedded payload');
@@ -1077,6 +1088,23 @@ const generateEntrypoint = async (
 		? `import(${JSON.stringify(`./${serverBundleName}`)})`
 		: `import(pathToFileURL(join(runtimeDir, ${JSON.stringify(serverBundleName)})).href)`;
 
+	// Keep the AOT entrypoint unchanged. Only JIT extracts package blocks.
+	const unpackDependencies = prepared.blocks.length
+		? `if (Array.isArray(rel)) {
+				const file = typeof source === "string" ? Bun.file(source) : source;
+				const bytes = gunzipSync(await file.arrayBuffer(), { maxOutputLength: originalBytes });
+				if (bytes.length !== originalBytes) throw new Error("Dependency block size mismatch");
+				let start = 0;
+				for (const [name, size] of rel) {
+					const end = start + size;
+					await Bun.write(join(runtimeDir, name), bytes.subarray(start, end), { createPath: true });
+					start = end;
+				}
+				continue;
+			}
+			`
+		: '';
+
 	return `// Auto-generated compile entrypoint
 // ── Native asset imports ────────────────────────────────────────
 ${nativeImports.join('\n')}
@@ -1125,7 +1153,7 @@ ${mappings.join('\n')}
 };
 
 // ── Embedded build files → source paths ─────────────────────────
-const EMBEDDED_FILES: Array<[string, string | Blob, number]> = [
+const EMBEDDED_FILES: Array<[string${prepared.blocks.length ? ' | Array<[string, number]>' : ''}, string | Blob, number]> = [
 ${embeddedMappings.join('\n')}
 ];
 
@@ -1242,7 +1270,7 @@ const materializeRuntimeFiles = async () => {
 			const entry = EMBEDDED_FILES[nextFile++];
 			if (!entry) continue;
 			const [rel, source, originalBytes] = entry;
-			const target = join(runtimeDir, rel);
+			${unpackDependencies}const target = join(runtimeDir, rel);
 			const folder = dirname(target);
 			let pending = directories.get(folder);
 			if (!pending) {

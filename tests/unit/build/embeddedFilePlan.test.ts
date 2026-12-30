@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from 'bun:test';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -93,6 +93,66 @@ test('private payloads round-trip exactly; public aliases remain raw; staging is
 			})
 		).rejects.toThrow('compile failure');
 		expect(existsSync(staging)).toBe(false);
+	} finally {
+		await rm(root, { force: true, recursive: true });
+	}
+});
+
+test('JIT batches small dependencies within 1 MiB, keeping aliases and empty files separate', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'dependency-blocks-'));
+	try {
+		const modules = join(root, 'node_modules');
+		await mkdir(modules);
+		const paths = [
+			'a.js',
+			'b.map',
+			'c.node',
+			'd.wasm',
+			'empty',
+			'alias',
+			'public'
+		].map((name) => join(modules, name));
+		const publicPath = join(root, 'same.js');
+		const parts = [1, 2, 3, 4].map((value) =>
+			Buffer.alloc(512 * 1024, value)
+		);
+		const inputs = [
+			...parts,
+			Buffer.alloc(0),
+			Buffer.from('alias'),
+			Buffer.from('public')
+		];
+		await Promise.all(
+			paths.map((path, index) => writeFile(path, inputs[index] ?? ''))
+		);
+		await writeFile(publicPath, 'alias');
+		const plan = planEmbeddedFiles(root, [...paths, publicPath]);
+		await withEmbeddedPayloadDirectory(async (directory) => {
+			const raw = [publicPath, join(modules, 'public')];
+			const normal = await prepareEmbeddedPayloads(plan, raw, directory);
+			expect(normal.blocks).toHaveLength(0);
+			const grouped = await prepareEmbeddedPayloads(
+				plan,
+				raw,
+				directory,
+				true
+			);
+			expect(grouped.blocks).toHaveLength(2);
+			expect([...grouped.packed]).toEqual([0, 1, 2, 3]);
+			expect([...grouped.payloads.keys()].sort()).toEqual([4, 5, 6]);
+			expect(grouped.summary.savedBytes).toBeGreaterThan(0);
+			const content = await Promise.all(
+				grouped.blocks.map(async (block) =>
+					gunzipSync(await readFile(block.path))
+				)
+			);
+			expect(Buffer.concat(content)).toEqual(Buffer.concat(parts));
+			expect(grouped.blocks.flatMap((block) => block.members)).toEqual(
+				plan.entries
+					.slice(0, 4)
+					.map((entry) => [entry.relativePath, entry.size])
+			);
+		});
 	} finally {
 		await rm(root, { force: true, recursive: true });
 	}
