@@ -616,6 +616,19 @@ entry.
 
 ## By design, not filed
 
+### Elysia keeps encoded separators in named path parameters
+
+On Linux x64 with Bun 1.5.0+absolute.1, a bare Elysia route
+`.get('/todos/:id', ({ params }) => params.id)` returned `a/b`
+for `/todos/a%2Fb` on 2.0.0-rc.1. It returned `a%2Fb` on rc.3–6
+and rc.13. Both `app.handle` and loopback HTTP agreed. In
+[rc.13's decodeParams](https://unpkg.com/elysia@2.0.0-rc.13/src/handler/fetch.ts),
+Elysia explicitly preserves `%2F` and `%5C` during decoding.
+The [client tests](tests/unit/client/apiClient.test.ts) check the URL
+and handler separately. Avoid an extra decode in shared code because
+literal percent sequences can be meaningful. See the
+[API client guide](docs/API_CLIENT.md#calls) for alternatives.
+
 ### `require()` of a module an `import` is still loading throws
 
 Bun refuses to `require()` an ES module whose evaluation an `import` has

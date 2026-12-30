@@ -116,15 +116,36 @@ describe('a call', () => {
 		expect(data).toBe('home');
 	});
 
-	test('fills a path param, encoded', async () => {
-		todos.set('a/b', { done: true, id: 'a/b', title: 'slashed' });
+	test.each([
+		['a/b', 'a%2Fb', 'a%2Fb'],
+		['a\\b', 'a%5Cb', 'a%5Cb'],
+		['a%2Fb', 'a%252Fb', 'a%2Fb'],
+		['café ?', 'caf%C3%A9%20%3F', 'café ?']
+	])(
+		'encodes %s once in a single path segment',
+		async (id, encoded, received) => {
+			// Elysia preserves escaped separators. Check the URL independently
+			// because a literal "%2F" and a slash reach the handler alike.
+			let url = '';
+			const client = createApiClient<typeof server>({
+				baseUrl: 'http://localhost',
+				fetch: (input, init) => {
+					url = input;
 
-		const { data } = await api.get('/todos/:id', {
-			params: { id: 'a/b' }
-		});
+					return server.handle(new Request(input, init));
+				}
+			});
+			todos.set(received, { done: true, id: received, title: 'matched' });
 
-		expect(data?.title).toBe('slashed');
-	});
+			const { data, status } = await client.get('/todos/:id', {
+				params: { id }
+			});
+
+			expect(url).toBe(`http://localhost/todos/${encoded}`);
+			expect(status).toBe(200);
+			expect(data?.id).toBe(received);
+		}
+	);
 
 	test('hands a wildcard the rest of the path, slashes intact', async () => {
 		const { data } = await api.get('/files/*', {
