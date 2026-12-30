@@ -1,0 +1,51 @@
+Linux x64 mixed island validation, 2026-12-29
+Source 393efd1d1d281cab775a6faa883d5027cba0b884
+Runtime 1.5.0+absolute.1.9749a871a
+Local package SHA-256 04d5be8989a5d270447d4e6ba220ec350a8dca4241e8ff7a970795ee7c98ff41
+
+The two independent package builds matched. With both the CLI and framework
+from the signed package and dependencies from the frozen checkout, ran
+scripts/testMixedAot.sh. The React host and three islands rendered dynamic
+props and retained interactivity across a host rerender. Standalone servers
+had no source tree or Bun installation. Shared launch used the matching Bun.
+islands SSR and interaction passed
+react SSR and hydration passed
+svelte SSR and hydration passed
+vue SSR and hydration passed
+angular SSR and hydration passed
+addon 200 b6af799203c1934ae1a32ae7c7600607
+wasm 200 42
+progressive SSR passed
+websocket passed
+jit mixed checks passed
+islands SSR and interaction passed
+react SSR and hydration passed
+svelte SSR and hydration passed
+vue SSR and hydration passed
+angular SSR and hydration passed
+addon 200 b6af799203c1934ae1a32ae7c7600607
+wasm 200 42
+progressive SSR passed
+websocket passed
+aot mixed checks passed
+islands SSR and interaction passed
+react SSR and hydration passed
+svelte SSR and hydration passed
+vue SSR and hydration passed
+angular SSR and hydration passed
+addon 200 b6af799203c1934ae1a32ae7c7600607
+wasm 200 42
+progressive SSR passed
+websocket passed
+aot.aot mixed checks passed
+Signed package fixture outputs (local only, SHA-256)
+c8b3cadad03234d815cca4b3ec13b03e4e0d252a44f969663860bc8356b6d80f  jit
+19c31c106d208f8895f0ae30a36f8a2d2342a020b8bad7dffc8b13f119c608f1  aot
+393c2db0103437e3ccfcb25853ee07ff3ea9b53540c4bad0763dd21e1541bfb5  aot.aot
+09ad919103ef00e47562491595c0205d43a3e0776559a47e7c685f16aa22e049  aot.aot.json
+
+89 focused tests on each Bun (1.4.4 and patched 1.5). Package, typecheck,
+client verification, build and format passed. Focused lint returned 16
+warnings and no errors. Benchmarks in benchmarks/mixed-islands used earlier
+local builds from this implementation. This note is separate from the
+signed package receipt and does not sign the fixture binaries.
