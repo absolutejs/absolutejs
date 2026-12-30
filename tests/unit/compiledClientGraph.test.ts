@@ -323,8 +323,9 @@ test('invalid archive budgets and an oversized current graph preserve the previo
 });
 
 test('compiled URL rewrites preserve private source locations after imports and URL constructors', async () => {
-	const { TraceMap, originalPositionFor } =
-		await import('@jridgewell/trace-mapping');
+	const { TraceMap, originalPositionFor } = await import(
+		'@jridgewell/trace-mapping'
+	);
 	const { rename } = await import('node:fs/promises');
 	const root = await temporary();
 	const directory = join(root, 'dist');
@@ -425,4 +426,43 @@ test('compiled URL rewrites preserve private source locations after imports and 
 			join(directory, '_absolute/assets', id, 'vue/indexes/entry.js.map')
 		).exists()
 	).toBe(false);
+});
+
+test('generated browser indexes share the versioned runtime with page chunks', async () => {
+	const directory = await temporary();
+	const root = '.absolutejs/generated';
+	const vendor = '/vue/vendor/vue.js';
+	const entry = `${root}/vue/indexes/pages/Home.js`;
+	const excluded = [
+		`${root}/vue/indexes/Other.js`,
+		`${root}/vue/indexes/server/private.js`,
+		`${root}/vue/indexes/.private.js`,
+		`${root}/vue/server/private.js`,
+		`${root}/vue/indexes/Home.js.map`,
+		'.absolutejs/metadata.js'
+	];
+	const manifest: Record<string, string> = { HomeIndex: `/${entry}` };
+	for (const file of excluded) {
+		await Bun.write(join(directory, file), 'private');
+		if (!file.endsWith('Other.js')) manifest[file] = `/${file}`;
+	}
+	await Bun.write(join(directory, 'manifest.json'), JSON.stringify(manifest));
+	await Bun.write(join(directory, vendor), 'export const runtime = {};');
+	const source = 'import { runtime } from "/vue/vendor/vue.js";';
+	await Bun.write(join(directory, entry), source);
+	await Bun.write(join(directory, 'chunk-page.js'), source);
+	const id = prepareCompiledClientGraph(directory, 'server.js');
+	const prefix = `/_absolute/assets/${id}`;
+	const updated = await Bun.file(join(directory, 'manifest.json')).json();
+	expect(updated.HomeIndex).toBe(`${prefix}/${entry}`);
+	for (const file of [entry, 'chunk-page.js']) {
+		for (const base of ['', prefix])
+			expect(
+				await Bun.file(join(directory, base, file)).text()
+			).toContain(prefix + vendor);
+	}
+	for (const file of excluded)
+		expect(await Bun.file(join(directory, prefix, file)).exists()).toBe(
+			false
+		);
 });
