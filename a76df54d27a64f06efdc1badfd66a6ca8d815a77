@@ -1,0 +1,12 @@
+Local Linux x64 review evidence for a76df54d27a64f06efdc1badfd66a6ca8d815a77
+Package SHA-256 d2ff59fd55bddf0e410b9bee450d690c8dc2af3c55d12d0d5ef26a3fc71d0d80
+Independent Bun 1.4.2 packages matched. The npm-package note binds the signed archive. This smoke note is supplementary and unsigned.
+Build, check:package, typecheck and verify:client-bundle passed under Bun 1.4.4. Changed files passed formatting. Repository-wide formatting flags the two pre-existing mixed-islands benchmark files (README.md and linux-x64.json). Focused source lint had five existing warnings and no errors.
+21 focused tests passed under both Bun 1.4.4 and local Bun 1.5.0+absolute.1, including a tampered final partial SHA-256 block.
+Linux WSL2 candidate, CPUs 0 and 2, 4 GiB build scope. Mixed Docker containers limited to 1 GiB. Ran scripts/testMixedAot.sh with the verified package CLI and package self-link. Each mode checked four framework pages and mixed island interaction, exact HTML/JSON bytes, native addon, WASM, streaming, progressive SSR and WebSockets.
+jit mixed checks passed
+aot mixed checks passed
+aot.aot mixed checks passed
+Failed candidates rejected while release one continued serving
+Verified release two
+Verified release one
