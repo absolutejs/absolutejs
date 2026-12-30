@@ -56,7 +56,14 @@ const COMMAND_FLAGS: Readonly<
 		'--save': 'boolean'
 	},
 	build: { '--outdir': 'value', '--profile': 'boolean' },
-	compile: { '--outdir': 'value', '--outfile': 'value', '--target': 'value' },
+	compile: {
+		'--aot': 'boolean',
+		'--config': 'value',
+		'--jit': 'boolean',
+		'--outdir': 'value',
+		'--outfile': 'value',
+		'--target': 'value'
+	},
 	dev: {
 		'--android-device': 'value',
 		'--eager': 'boolean',
@@ -105,7 +112,7 @@ export const COMMAND_USAGE: readonly string[] = [
 	'start [entry] [--outdir dir] [--prebuilt] Start production server',
 	'preview [entry] [--outdir dir] [--prebuilt] Build for production and serve it locally (the same as start)',
 	'test [--dom] [bun test arguments] Run bun test with Svelte, Vue and stylesheet imports handled (--dom compiles for a browser DOM)',
-	'compile [entry] [--outdir dir] [--outfile path] [--target platform] Compile standalone executable',
+	'compile [entry] [--outdir dir] [--outfile path] [--config file] [--target platform] [--jit | --aot] Compile standalone (JIT default). Experimental --aot also writes a shared program on Bun 1.5',
 	'export [entry] [--to dir] [--outdir dir] [--flat] [--precompressed] [--json] Build, pre-render and assemble a directory for a static host',
 	'mobile <init|sync|assets|inspect|ci|pair|remotes|doctor|test> Manage Capacitor apps and the experimental Expo hybrid shell',
 	'config [--port n] Open the unified config UI (ESLint, tsconfig, Prettier)',
@@ -224,6 +231,12 @@ export const validateCommandFlags = (
 	command: string,
 	args: readonly string[]
 ) => {
+	if (
+		command === 'compile' &&
+		args.includes('--aot') &&
+		args.includes('--jit')
+	)
+		return { message: 'Choose either --aot or --jit.' };
 	const own = COMMAND_FLAGS[command];
 	if (!own) return null;
 	const known: Readonly<Record<string, 'boolean' | 'value'>> = {

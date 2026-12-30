@@ -325,10 +325,17 @@ if (command === 'dev') {
 		'--outfile',
 		'--config',
 		'--target'
-	);
+	).filter((arg) => arg !== '--aot' && arg !== '--jit');
 	const serverEntry = positionalArgs[0] ?? DEFAULT_SERVER_ENTRY;
 	const { compile } = await import('./scripts/compile');
-	await compile(serverEntry, outdir, outfile, configPath, target);
+	await compile(
+		serverEntry,
+		outdir,
+		outfile,
+		configPath,
+		target,
+		args.includes('--aot')
+	);
 } else if (command === 'mobile') {
 	sendTelemetryEvent('cli:command', {
 		command: `mobile:${workspaceCommand ?? 'unknown'}`

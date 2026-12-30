@@ -56,6 +56,7 @@ export const server = new Elysia()
 	.use(networking);
 `;
 
+const aot = process.env.ABSOLUTE_TEST_AOT === '1';
 let root = '';
 let compileOutput = '';
 let compileExit = -1;
@@ -109,7 +110,8 @@ beforeAll(async () => {
 			'--outdir',
 			'out',
 			'--outfile',
-			'out/app'
+			'out/app',
+			...(aot ? ['--aot'] : [])
 		],
 		{
 			cwd: root,
@@ -148,6 +150,56 @@ afterAll(async () => {
 	await app?.exited;
 	if (root) await rm(root, { force: true, recursive: true });
 });
+
+test.if(aot)(
+	'the paired program runs with the compiling runtime',
+	async () => {
+		const sharedPort = await getAvailablePort();
+		const file = join(root, 'out', 'app.aot');
+		const metadata = await Bun.file(`${file}.json`).json();
+		expect(metadata.runtime.revision).toBe(Bun.revision);
+		expect(metadata.shared.sha256).toBe(
+			Bun.SHA256.hash(await Bun.file(file).arrayBuffer(), 'hex')
+		);
+		const shared = Bun.spawn(
+			[process.execPath, '--aot-program-file', file],
+			{
+				cwd: root,
+				env: {
+					...process.env,
+					NODE_ENV: 'production',
+					PORT: String(sharedPort),
+					TELEMETRY_OFF: '1'
+				},
+				stderr: 'inherit',
+				stdout: 'inherit'
+			}
+		);
+		try {
+			const base = `http://localhost:${sharedPort}`;
+			for (let i = 0; i < 200; i++) {
+				const response = await fetch(`${base}/api/ping`).catch(
+					() => undefined
+				);
+				if (response) {
+					expect(await response.json()).toEqual({ pong: true });
+					expect(await (await fetch(`${base}/`)).text()).toContain(
+						'PAGELESS_OK'
+					);
+
+					return;
+				}
+				if (shared.exitCode !== null) break;
+				await Bun.sleep(100);
+			}
+			throw new Error('Shared AOT server failed to start');
+		} finally {
+			shared.kill();
+			await shared.exited;
+		}
+	},
+	30000
+);
 
 describe('absolute compile on an app with no pages', () => {
 	test('succeeds, and writes an empty manifest beside the executable', async () => {

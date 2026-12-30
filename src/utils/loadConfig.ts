@@ -166,7 +166,14 @@ export const loadRawConfig = async (configPath?: string) => {
 	const resolved = resolve(
 		configPath ?? process.env.ABSOLUTE_CONFIG ?? 'absolute.config.ts'
 	);
-	const mod = await import(resolved);
+	// The AOT launcher writes the serialized config as data. Importing a
+	// generated .mjs here would require enabling arbitrary disk code.
+	const mod =
+		process.env.ABSOLUTE_COMPILED_RUNTIME === '1' &&
+		resolved === process.env.ABSOLUTE_CONFIG &&
+		resolved.endsWith('.json')
+			? { default: await Bun.file(resolved).json() }
+			: await import(resolved);
 	const config = mod.default ?? mod.config;
 
 	if (!config) {

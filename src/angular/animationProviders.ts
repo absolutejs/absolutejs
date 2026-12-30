@@ -1,3 +1,4 @@
+import { importServerPage } from '../core/importServerPage';
 import type { EnvironmentProviders, Provider } from '@angular/core';
 import { resolveAngularRuntimePath } from './resolveAngularPackage';
 import { isProductionRuntime } from '../utils/runtimeMode';
@@ -12,7 +13,7 @@ const loadNoopAnimationProviders = async () => {
 	const spec = isProductionRuntime()
 		? resolveAngularRuntimePath('@angular/platform-browser/animations')
 		: '@angular/platform-browser/animations';
-	const animations = await import(spec);
+	const animations = await importServerPage(spec);
 
 	return animations.provideNoopAnimations();
 };

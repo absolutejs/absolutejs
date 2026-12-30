@@ -49,7 +49,7 @@ describe('loadConfig edge cases', () => {
 	test('throws for non-existent config file', async () => {
 		const bogusPath = resolve(PROJECT_ROOT, 'does-not-exist.config.ts');
 
-		expect(loadConfig(bogusPath)).rejects.toThrow();
+		await expect(loadConfig(bogusPath)).rejects.toThrow();
 	});
 
 	test('throws for config file that exports nothing', async () => {
@@ -57,7 +57,7 @@ describe('loadConfig edge cases', () => {
 		await Bun.write(tempPath, 'export default undefined;\n');
 		tempFiles.push(tempPath);
 
-		expect(loadConfig(tempPath)).rejects.toThrow(
+		await expect(loadConfig(tempPath)).rejects.toThrow(
 			'does not export a valid configuration'
 		);
 	});

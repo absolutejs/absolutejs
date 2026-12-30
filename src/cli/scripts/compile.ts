@@ -1,3 +1,4 @@
+import { buildAotPair } from '../compileAot';
 import { COMPUTE_DIRECTORY, verifyComputeFiles } from '../../core/computeFiles';
 import { computeTasks } from '../../build/computeTasks';
 import {
@@ -838,12 +839,15 @@ const generateEntrypoint = async (
 	version: string,
 	buildConfig: BuildConfig,
 	computeFiles: Record<string, string>,
-	payloadDirectory: string
+	payloadDirectory: string,
+	aot: boolean,
+	serverChunks: string[]
 ) => {
 	verifyComputeFiles(distDir, computeFiles);
 	const allFiles = collectFiles(distDir);
 	const serverBundleName = `${basename(serverEntry).replace(/\.[^.]+$/, '')}.js`;
-	const embeddedSkip = new Set(['_compile_entrypoint.ts']);
+	const embeddedSkip = new Set(['_compile_entrypoint.ts', ...serverChunks]);
+	if (aot) embeddedSkip.add(serverBundleName);
 	const assetSkip = new Set([
 		serverBundleName,
 		'manifest.json',
@@ -890,6 +894,65 @@ const generateEntrypoint = async (
 		);
 	};
 	const hashedAssetPaths = readHashedAssetPaths();
+	// The manifest records absolute paths for SSR modules and web paths
+	// for client assets. Only immutable, emitted server JS inside this build
+	// can enter the AOT registry. Keep module evaluation lazy.
+	const emitted = aot ? new Set(allFiles) : undefined;
+	const pages = aot
+		? [
+				...new Set(
+					[
+						...hashedAssetPaths,
+						...allFiles.filter((file) => {
+							const rel = relative(distDir, file).replaceAll(
+								'\\',
+								'/'
+							);
+
+							return (
+								rel.startsWith('conventions/') ||
+								/^angular\/vendor\/server\/angular_[^/]+\.js$/.test(
+									rel
+								)
+							);
+						})
+					]
+						.filter(
+							(file) =>
+								isAbsolute(file) &&
+								file.endsWith('.js') &&
+								isInsideDirectory(distDir, file) &&
+								emitted?.has(file)
+						)
+						.map((file) =>
+							relative(distDir, file).replaceAll('\\', '/')
+						)
+				)
+			].sort()
+		: [];
+	// Angular normally resolves its event replay helper from node_modules.
+	// Preserve it in standalone builds without shipping the compiler package.
+	const angularReplay = () => {
+		if (!buildConfig.angularDirectory) return '';
+		try {
+			const path = Bun.resolveSync(
+				'@angular/core/event-dispatch-contract.min.js',
+				process.cwd()
+			);
+
+			return `Reflect.set(globalThis, Symbol.for("absolutejs.aot.angularEventReplay"), ${JSON.stringify(readFileSync(path, 'utf8'))});`;
+		} catch {
+			// Older Angular installs may omit the contract. The runtime warns once.
+			return '';
+		}
+	};
+	const pageRegistry = aot
+		? `const pageModules = new Map<string,()=>Promise<unknown>>([
+ ${pages.map((file) => `[join(runtimeDir,${JSON.stringify(file)}),()=>import(${JSON.stringify(`./${file}`)})]`).join(',\n')}
+ ]);
+ Reflect.set(globalThis, Symbol.for("absolutejs.aot.pages"), pageModules);
+ ${angularReplay()}`
+		: '';
 	const embeddedVarMap = new Map<string, string>();
 	const nativeAssets = resolveCompileNativeAssets(buildConfig);
 
@@ -985,6 +1048,12 @@ const generateEntrypoint = async (
 		2
 	);
 
+	// The literal import lets Bun discover the server at build time, while
+	// keeping evaluation after the runtime environment and assets are ready.
+	const serverLoader = aot
+		? `import(${JSON.stringify(`./${serverBundleName}`)})`
+		: `import(pathToFileURL(join(runtimeDir, ${JSON.stringify(serverBundleName)})).href)`;
+
 	return `// Auto-generated compile entrypoint
 // ── Native asset imports ────────────────────────────────────────
 ${nativeImports.join('\n')}
@@ -1008,7 +1077,7 @@ import { createClientAssetArchive } from ${JSON.stringify([resolve(import.meta.d
 
 import { loadProductionTls } from ${JSON.stringify([resolve(import.meta.dir, '../../runtime/productionTls.ts'), resolve(import.meta.dir, '../runtime/productionTls.js')].find((path) => existsSync(path)))};
 
-const SERVER_MODULE = (runtimeDir: string) => import(pathToFileURL(join(runtimeDir, ${JSON.stringify(serverBundleName)})).href);
+const SERVER_MODULE = (runtimeDir: string) => ${serverLoader};
 const RUNTIME_BUILD_ID = ${JSON.stringify(runtimeBuildId)};
 const RUNTIME_CONFIG_SOURCE = ${JSON.stringify(runtimeConfigSource)};
 const ORIGINAL_BUILD_DIR = ${JSON.stringify(resolve(distDir))};
@@ -1135,7 +1204,7 @@ import { verifyComputeFiles } from ${JSON.stringify([resolve(import.meta.dir, '.
 const materializeRuntimeFiles = async () => {
 	const runtimeDir = getRuntimeDir();
 	const marker = join(runtimeDir, ".ready");
-	const configPath = join(runtimeDir, "absolute.config.mjs");
+	const configPath = join(runtimeDir, "absolute.config.${aot ? 'json' : 'mjs'}");
 
 	if (existsSync(marker) && existsSync(configPath)) {
 		verifyComputeFiles(runtimeDir, COMPUTE_FILES);
@@ -1165,7 +1234,7 @@ const materializeRuntimeFiles = async () => {
 
 	writeFileSync(
 		configPath,
-		"export default " + RUNTIME_CONFIG_SOURCE + ";\\n"
+		${aot ? 'RUNTIME_CONFIG_SOURCE' : '"export default " + RUNTIME_CONFIG_SOURCE + ";\\n"'}
 	);
 	rewriteRuntimeJsonPaths(runtimeDir, "manifest.json");
 	rewriteRuntimeJsonPaths(runtimeDir, "conventions.json");
@@ -1221,8 +1290,9 @@ const resolveRuntimeFetch = async () => {
 	process.env.NODE_ENV = "production";
 	process.chdir(runtimeDir);
 
-	const mod = await SERVER_MODULE(runtimeDir);
-	const runtimeServer = mod.server ?? mod.default ?? mod.app;
+	${pageRegistry}
+ const mod = await SERVER_MODULE(runtimeDir);
+	const runtimeServer = mod.server ?? mod.default${aot ? '' : ' ?? mod.app'};
 	const fetchHandler = runtimeServer?.fetch;
 	if (typeof fetchHandler !== "function") return null;
 
@@ -1300,7 +1370,7 @@ const server = Bun.serve({
 	websocket: {
 		idleTimeout: ${DEFAULT_WEBSOCKET_IDLE_TIMEOUT_SECONDS},
 		sendPings: true,
-		...buildGlobalWSHandler()
+		...buildGlobalWSHandler()${aot ? ' as Bun.WebSocketHandler<import("elysia/ws").WSConnectionData>' : ''}
 	},
 	async fetch(request) {
 		const url = new URL(request.url);
@@ -1397,6 +1467,7 @@ console.log(\`
 };
 
 type StubPluginOptions = {
+	aot?: boolean;
 	stubAngular?: boolean;
 	stubReact?: boolean;
 	stubSvelte?: boolean;
@@ -1485,6 +1556,20 @@ const createStubPlugin = (
 			'const unavailable = () => { throw new Error("TypeScript compiler APIs are unavailable in compiled production runtime. Use built manifest page paths."); }; export const transpileModule = unavailable; export const createProgram = unavailable; export default {};'
 		);
 
+		// The second AOT pass follows the lazy linker imports left in the
+		// production bundle. Source compilation already ran during the build.
+		if (options.aot) {
+			for (const name of [
+				'@angular/compiler-cli',
+				'@angular/compiler-cli/linker',
+				'@angular/compiler-cli/linker/babel'
+			]) {
+				runtimeStubs.set(
+					name,
+					'throw new Error("Angular source compilation is unavailable in the AOT runtime."); export default {};'
+				);
+			}
+		}
 		const runtimeStubFilter = new RegExp(
 			`^(${Array.from(runtimeStubs.keys()).map(escapeRegex).join('|')})$`
 		);
@@ -1603,8 +1688,13 @@ export const compile = async (
 	outdir?: string,
 	outfile?: string,
 	configPath?: string,
-	target?: string
+	target?: string,
+	aot = false
 ) => {
+	if (aot && !/^1\.5\./.test(Bun.version))
+		throw new Error(
+			'Experimental --aot requires Bun 1.5. Use --jit with older runtimes.'
+		);
 	const resolvedOutdir = resolve(outdir ?? 'dist');
 
 	await withBuildDirectoryLock(resolvedOutdir, () =>
@@ -1617,7 +1707,8 @@ export const compile = async (
 					resolvedOutdir,
 					outfile,
 					configPath,
-					target
+					target,
+					aot
 				)
 		)
 	);
@@ -1685,7 +1776,8 @@ const compileUnlocked = async (
 	resolvedOutdir: string,
 	outfile?: string,
 	configPath?: string,
-	givenTarget?: string
+	givenTarget?: string,
+	aot = false
 ) => {
 	// Runtime packages copied for a previous standalone build are not regular
 	// build outputs, so core build cleanup does not remove them. Leaving them in
@@ -1749,6 +1841,10 @@ const compileUnlocked = async (
 		givenTarget,
 		buildConfig.compile?.target
 	);
+	if (aot && target)
+		throw new Error(
+			'AOT uses the host runtime. Remove the compile target or pass --jit to cross-compile.'
+		);
 	const resolvedOutfile = compileOutfileFor(requestedOutfile, target);
 	const buildStart = performance.now();
 	process.stdout.write(cliTag('\x1b[36m', 'Building assets'));
@@ -1889,6 +1985,12 @@ export default server;
 		// Keep its map inline so Bun can report original application source frames
 		// without a second extracted artifact or a deployment-side map lookup.
 		sourcemap: 'inline',
+		// Avoid feeding one large module to Bun's native compiler. Angular's
+		// linked vendor imports must stay in the entry for the rewrite below.
+		splitting:
+			aot &&
+			!buildConfig.angularDirectory &&
+			Boolean(buildConfig.vueDirectory || buildConfig.svelteDirectory),
 		target: 'bun',
 		// Mirror start.ts: surface bundle errors as data so the
 		// `if (!serverBundle.success)` branch below can print them.
@@ -2002,8 +2104,13 @@ export default server;
 		console.warn(cliTag('\x1b[33m', formatPrerenderWarning(warning)));
 	}
 
-	copyFrameworkRuntimePackages(buildConfig, resolvedOutdir);
-	rewriteRuntimeModuleSpecifiers(resolvedOutdir);
+	// JIT resolves imports from the extracted tree. AOT follows the literal
+	// page and server imports at build time, so let Bun resolve their
+	// original packages. Copying them also embeds a second dependency tree.
+	if (!aot) {
+		copyFrameworkRuntimePackages(buildConfig, resolvedOutdir);
+		rewriteRuntimeModuleSpecifiers(resolvedOutdir);
+	}
 	// The standalone executable relocates this bundle into a generated /tmp
 	// directory. Make map sources absolute before embedding so runtime stacks
 	// keep their original project paths instead of resolving as /tmp/server.ts.
@@ -2025,7 +2132,14 @@ export default server;
 	// ── Step 4: Generate compile entrypoint ─────────────────────
 	journal({ event: 'compile-stage', name: 'entrypoint' });
 	const compileStart = performance.now();
-	process.stdout.write(cliTag('\x1b[36m', 'Compiling standalone executable'));
+	process.stdout.write(
+		cliTag(
+			'\x1b[36m',
+			aot
+				? 'Compiling experimental AOT standalone and shared program'
+				: 'Compiling standalone executable (JIT)'
+		)
+	);
 
 	const entrypointPath = join(resolvedOutdir, '_compile_entrypoint.ts');
 	const result = await withEmbeddedPayloadDirectory(
@@ -2037,7 +2151,16 @@ export default server;
 				absoluteVersion,
 				buildConfig,
 				computeFiles,
-				payloadDirectory
+				payloadDirectory,
+				aot,
+				serverBundle.outputs
+					.filter((output) => aot && output.kind === 'chunk')
+					.map((output) =>
+						relative(resolvedOutdir, output.path).replaceAll(
+							'\\',
+							'/'
+						)
+					)
 			);
 
 			await Bun.write(entrypointPath, entrypointCode);
@@ -2047,26 +2170,36 @@ export default server;
 			releaseCompileMemory(journal, 'before-binary');
 			journal({ event: 'compile-stage', name: 'standalone-binary' });
 
-			return Bun.build({
-				compile: target
+			const buildBinary = (options: {
+				outfile: string;
+				target?: Bun.Build.CompileTarget;
+			}) =>
+				Bun.build({
+					compile: options,
+					define: resolveProductionServerDefine(buildConfig),
+					entrypoints: [entrypointPath],
+					plugins: [
+						createStubPlugin({
+							aot,
+							stubAngular: !buildConfig.angularDirectory,
+							stubReact: !buildConfig.reactDirectory,
+							stubSvelte: !buildConfig.svelteDirectory,
+							stubVue: !buildConfig.vueDirectory
+						}),
+						createBunStringRawUnicodePlugin()
+					],
+					target: 'bun',
+					// Like the server bundle above: report failures as data so each log
+					// is printed below, rather than a bare `AggregateError: Bundle failed`.
+					throw: false
+				});
+			if (aot) return buildAotPair(resolvedOutfile, buildBinary);
+
+			return buildBinary(
+				target
 					? { outfile: resolvedOutfile, target: target.bun }
-					: { outfile: resolvedOutfile },
-				define: resolveProductionServerDefine(buildConfig),
-				entrypoints: [entrypointPath],
-				plugins: [
-					createStubPlugin({
-						stubAngular: !buildConfig.angularDirectory,
-						stubReact: !buildConfig.reactDirectory,
-						stubSvelte: !buildConfig.svelteDirectory,
-						stubVue: !buildConfig.vueDirectory
-					}),
-					createBunStringRawUnicodePlugin()
-				],
-				target: 'bun',
-				// Like the server bundle above: report failures as data so each log
-				// is printed below, rather than a bare `AggregateError: Bundle failed`.
-				throw: false
-			});
+					: { outfile: resolvedOutfile }
+			);
 		}
 	);
 
@@ -2108,6 +2241,13 @@ export default server;
 		)
 	);
 
+	if (aot)
+		console.log(
+			cliTag(
+				'\x1b[2m',
+				`Shared AOT program: bun --aot-program-file ${JSON.stringify(`${resolvedOutfile}.aot`)} (requires this exact Bun runtime)`
+			)
+		);
 	sendTelemetryEvent('compile:complete', {
 		durationMs: Math.round(performance.now() - totalStart),
 		entry: serverEntry,

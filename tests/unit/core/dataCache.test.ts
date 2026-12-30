@@ -137,7 +137,7 @@ describe('cached()', () => {
 			},
 			{ key: 'throws' }
 		);
-		expect(read()).rejects.toThrow('first fails');
+		await expect(read()).rejects.toThrow('first fails');
 		await Bun.sleep(0);
 		expect(await read()).toBe(2);
 	});
@@ -160,11 +160,13 @@ describe('cached()', () => {
 		]);
 	});
 
-	test('arguments that are not values are refused', () => {
+	test('arguments that are not values are refused', async () => {
 		const read = cached(async (_callback: () => void) => 1, {
 			key: 'refuse'
 		});
-		expect(read(() => undefined)).rejects.toThrow(/keyed on its arguments/);
+		await expect(read(() => undefined)).rejects.toThrow(
+			/keyed on its arguments/
+		);
 	});
 
 	test('a blob store shares values between instances, dates intact', async () => {

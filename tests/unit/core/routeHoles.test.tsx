@@ -290,7 +290,9 @@ describe('a hole that resolves to a component', () => {
 			'broken'
 		]);
 
-		expect(resolved(slots, 'broken')).rejects.toThrow('Hole "broken"');
+		await expect(resolved(slots, 'broken')).rejects.toThrow(
+			'Hole "broken"'
+		);
 	});
 });
 

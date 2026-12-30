@@ -40,7 +40,10 @@ const loadAngularDeps = async () => {
 	// also have bare `@angular/*` imports in dev. Production keeps the
 	// resolved-path import because the vendor bundle is what every
 	// server-side import points at, and the resolved path is stable.
-	const useBareSpecifiers = !isProductionRuntime();
+	// The compile step rewrites literal imports to the linked vendor.
+	const useBareSpecifiers =
+		!isProductionRuntime() ||
+		Reflect.has(globalThis, Symbol.for('absolutejs.aot.pages'));
 	const [platformBrowser, platformServer, common, core] = await Promise.all([
 		import(
 			useBareSpecifiers

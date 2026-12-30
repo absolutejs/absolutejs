@@ -1,3 +1,4 @@
+import { importServerPage } from '../core/importServerPage';
 import { markPageHydrates } from '../utils/scriptHydrationRef';
 import { guardProbeAnswer } from '../core/guardProbe';
 import { documentRequestFor, regionsOfDocument } from '../core/hydrateRegion';
@@ -631,7 +632,7 @@ const renderAngularPageRequest = async <Page = unknown>(
 			const runtimePagePath = await resolveRuntimeAngularModulePath(
 				localizedPage.modulePath
 			);
-			const importedPageModule: unknown = await import(
+			const importedPageModule: unknown = await importServerPage(
 				buildRuntimeModuleSpecifier(
 					runtimePagePath.path,
 					runtimePagePath.cacheBuster
