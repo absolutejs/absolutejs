@@ -1,0 +1,11 @@
+Linux x64 WSL2 checks for 26dc1059362dd4fa580209221547593a10c9a659
+The npm-package note authenticates the exact framework archive. Supplemental runtime observations in this note are unsigned.
+Two independent Bun 1.4.2 builds matched. The package verifier authenticated archive e87e2211f1130d50f96148815aea6c359669be790039366c68ce68b91190dd21.
+Local build, typecheck, check:package, verify:client-bundle and formatting passed. ESLint on the edited files reported nine warnings, zero errors.
+Bun 1.4.4 and local Bun 1.5.0+absolute.1 each passed 22 focused tests (82 assertions) including opaque debug assets, CommonJS default, aliases and changed dependency sizes.
+Mixed Docker checks use the verified package in a self-linked checkout. No candidate runner or executable uploaded.
+jit mixed checks passed
+aot mixed checks passed
+aot.aot mixed checks passed
+Three simultaneous cold and two simultaneous warm launches per mode returned the four expected SSR counters. All modes showed three private extractions and one stable published cache, no staging on restart. JIT dependency inventory matched 9715/9715 files by path and bytes.
+Isolated dependency packing reduced median peak RSS from 99.5 to 92.5 MiB over four runs each. Peaks for full untraced builds still approached 1.17 GiB in both revisions.
