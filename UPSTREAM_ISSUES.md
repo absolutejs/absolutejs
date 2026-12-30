@@ -29,6 +29,7 @@ repro retires an entry**.
 | 12  | `Bun.Transpiler` cannot return a source map             | bun#30538 (ours) closed as not planned                                            | No (1.4.5)         |
 | 13  | `Bun.gunzipSync` ignores `maxOutputLength`              | [bun#49960](https://github.com/oven-sh/bun/issues/49960) open; fix PR #49966 open | No (1.5.0)         |
 | 14  | `server.reload()` does not swap a TLS certificate       | [bun#43815](https://github.com/oven-sh/bun/issues/43815) open                     | No (1.5.0)         |
+| 15  | AOT panics reporting a possible worker outside the root | [bun#51889](https://github.com/oven-sh/bun/issues/51889) (ours) open              | Worked around here |
 
 The Bun entries (#5, #6, #7) were re-run on **Bun 1.4.3** on 2026-10-12, and
 all three still reproduce. 1.4.3's React Fast Refresh fixes are in the dev
@@ -559,6 +560,35 @@ so selecting Bun 1.4.5 does not silently run a 1.4.4 dev-server child.
   which `absolute start`'s connection draining makes safe.
 - **Remove when:** a Bun release we run swaps the certificate on `reload()`;
   then the docs can offer a reload instead of a restart.
+
+## 15. Bun AOT panics when reporting a possible worker outside the build root
+
+[**bun#51889**](https://github.com/oven-sh/bun/issues/51889) (ours).
+Reproduced on Linux x64 with stock Bun 1.5.0 (9749a871a) and our
+1.5.0+absolute.1 candidate.
+
+**Symptom.** A compiled app can use the same JavaScript file as an executable
+module and as raw bytes for extraction. When Bun also discovers a possible
+worker outside the build root, `bun build --compile --aot` can panic during
+Load. The [three-file reproduction](https://github.com/absolutejs/benchmarks/tree/fb32d6ba2ec4f574cfbc602cdcbe3e353c49b336/compiled-startup/bun-repro)
+reports `index 3 in a list of 2`. The CRM example reported index 66263.
+
+**Suspected cause.** While formatting a diagnostic, Bun may look up a
+JavaScript expression in the file-loader representation of the same path.
+Giving the raw import its own path lets stock 1.5.0 finish and emit TS100082.
+The warning still applies. A real worker outside the root may need its own
+entry point.
+
+**Workaround.** [AbsoluteJS a76df54d](https://github.com/absolutejs/absolutejs/commit/a76df54d27a64f06efdc1badfd66a6ca8d815a77)
+stages each opaque AOT payload at a separate `.bin` path in
+`src/cli/scripts/compile.ts`. This also avoids HTML and JSON type errors in
+the generated asset table. No additional Bun patch is required.
+
+**Retirement check.** Run the original reproduction with the outside-root
+worker present and the same path for both imports. Require a successful build
+without a panic. Before removing staging, also test CRM standalone and shared
+AOT, worker extraction and the exact HTML and JSON responses in
+`scripts/testMixedAot.sh` without the workaround.
 
 ## By design, not filed
 
