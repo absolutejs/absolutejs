@@ -1,0 +1,5 @@
+Supplemental unsigned Linux x64 observations for a7ebe6d8db4d77898900827e2602c343a752d202
+Signed framework archive SHA256 344f2dd4e7c039eb0e99a92e7442dff4fe1bdb4710c64930933e7a76b1f33e53
+Local patched Bun SHA256 3e2f17786366c9f8e5a77288d5d269693b71be5fec49e7da24d3e4deccc65436
+Elysia 2.0.0-rc.13. 39 matching app logs, 36 ended spans and 12 correlated reports in JIT, standalone AOT and verified shared AOT. Default error and shutdown fixture passed 12/12.
+Evidence https://github.com/absolutejs/benchmarks/tree/ab677a43e3cb6137a72c0fafbeb758354472b159/compiled-startup
