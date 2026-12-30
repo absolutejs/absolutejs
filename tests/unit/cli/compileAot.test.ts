@@ -41,8 +41,9 @@ test('a failed shared compilation preserves both old artifacts and their manifes
 });
 
 test('AOT page imports resolve only the compiled path and allow a cache buster', async () => {
-	const { importServerPage } =
-		await import('../../../src/core/importServerPage');
+	const { importServerPage } = await import(
+		'../../../src/core/importServerPage'
+	);
 	const key = Symbol.for('absolutejs.aot.pages');
 	const previous: unknown = Reflect.get(globalThis, key);
 	const page: { default: string } = { default: 'page' };
@@ -60,4 +61,24 @@ test('AOT page imports resolve only the compiled path and allow a cache buster',
 		if (previous === undefined) Reflect.deleteProperty(globalThis, key);
 		else Reflect.set(globalThis, key, previous);
 	}
+});
+
+test('only Compute pools add an AOT process entry with static worker imports', async () => {
+	const { computeWorkerEntry } = await import('../../../src/cli/serverAot');
+	const id = 'a'.repeat(24);
+	const server = '/dist/server.ts';
+	const task: Record<string, string> = { [`${id}.mjs`]: 'task' };
+	expect(computeWorkerEntry('/dist', {}, server)).toBeUndefined();
+	expect(computeWorkerEntry('/dist', task, server)).toBeUndefined();
+	const name = `${id}/thread.js`;
+	const entry = computeWorkerEntry(
+		'/dist',
+		{ ...task, [name]: 'worker' },
+		server
+	);
+	expect(entry).toContain(`case ${JSON.stringify(name)}`);
+	expect(entry).toContain(
+		JSON.stringify(join('/dist', '.absolute-compute/server', name))
+	);
+	expect(entry).not.toContain('import(worker)');
 });

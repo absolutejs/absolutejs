@@ -1,5 +1,5 @@
 import type { BunPlugin } from 'bun';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { COMPUTE_DIRECTORY } from '../core/computeFiles';
 
@@ -17,13 +17,73 @@ const replaceOne = (
 	return parts.join(replacement);
 };
 
-// Bun gives AOT modules virtual paths. Process workers still use the
-// verified extracted tree, and native libraries must remain beside their
-// dependents. Thread workers need statically discoverable module imports.
+export const computeVerifierPath = () => {
+	const verifier = [
+		resolve(import.meta.dir, '../core/computeFiles.ts'),
+		resolve(import.meta.dir, '../core/computeFiles.js')
+	].find((path) => existsSync(path));
+	if (!verifier) throw new Error('Missing Compute file verifier');
+
+	return verifier;
+};
+
+// AOT can discard the Bun CLI even without --trim. A standalone process
+// worker re-enters the same executable and loads only a bundled worker.
+// Its parent supplies the verified extraction root for native libraries.
+export const computeWorkerEntry = (
+	dist: string,
+	files: Record<string, string>,
+	server: string
+) => {
+	const workers = Object.keys(files)
+		.filter((name) => name.endsWith('/thread.js'))
+		.sort();
+	if (!workers.length) return undefined;
+	const cases = workers.map((name) => {
+		const path = join(dist, COMPUTE_DIRECTORY, name);
+
+		return `case ${JSON.stringify(name)}: await import(${JSON.stringify(path)}); break;`;
+	});
+
+	return `import {verifyComputeFiles} from ${JSON.stringify(computeVerifierPath())};
+const worker = process.env.ABSOLUTE_COMPUTE_AOT_WORKER;
+if (worker === undefined) {
+	await import(${JSON.stringify(server)});
+} else {
+	delete process.env.ABSOLUTE_COMPUTE_AOT_WORKER;
+	const root = process.env.ABSOLUTE_BUILD_DIR;
+	if (!process.send || !root) throw Error("Missing Compute IPC channel or build directory");
+	verifyComputeFiles(root, ${JSON.stringify(files)});
+	switch (worker) {
+		${cases.join('\n')}
+		default: throw Error("Unknown compiled Compute worker");
+	}
+}`;
+};
+
+const bindProcessWorker = (
+	contents: string,
+	name: string,
+	files: Record<string, string>
+) => {
+	const worker = name.replace(/index\.mjs$/, 'thread.js');
+	if (!Object.hasOwn(files, worker))
+		throw new Error('Missing compiled Compute worker');
+
+	return replaceOne(
+		contents,
+		'BUN_BE_BUN: "1"',
+		`ABSOLUTE_COMPUTE_AOT_WORKER: ${JSON.stringify(worker)}`
+	);
+};
+
+// Bun gives AOT modules virtual paths. Resolve native libraries beside the
+// verified extracted tasks and use static imports for the compiled code.
 export const serverAotPlugin = (
 	dist: string,
 	files: Record<string, string>,
-	serverFiles: string[]
+	serverFiles: string[],
+	standaloneWorker = false
 ) => {
 	const root = resolve(dist, COMPUTE_DIRECTORY);
 	const tasks = Object.keys(files)
@@ -60,6 +120,8 @@ const __runtimeUrl=__fileUrl(__runtimePath).href;`;
 						'new Worker(options.entry)',
 						'new Worker(new URL("./thread.js",import.meta.url))'
 					);
+					if (standaloneWorker)
+						contents = bindProcessWorker(contents, name, files);
 				} else if (compute && name.endsWith('/thread.js')) {
 					const cases = tasks.map((task) => {
 						const local = relative(

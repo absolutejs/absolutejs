@@ -2,7 +2,11 @@ import { captureElysiaRoutes } from '../elysiaAot';
 import { orderAotManifest, prepareAotPages, startAotReuse } from '../aotReuse';
 import { registerDebugStub } from '../debugStub';
 import { compileIslands } from '../compileIslands';
-import { serverAotPlugin } from '../serverAot';
+import {
+	computeVerifierPath,
+	computeWorkerEntry,
+	serverAotPlugin
+} from '../serverAot';
 import { buildAotPair } from '../compileAot';
 import { COMPUTE_DIRECTORY, verifyComputeFiles } from '../../core/computeFiles';
 import { computeTasks } from '../../build/computeTasks';
@@ -1254,7 +1258,7 @@ const getRuntimeDir = () => {
 };
 
 const COMPUTE_FILES: Record<string,string> = ${JSON.stringify(computeFiles)};
-import { verifyComputeFiles } from ${JSON.stringify([resolve(import.meta.dir, '../../core/computeFiles.ts'), resolve(import.meta.dir, '../core/computeFiles.js')].find((path) => existsSync(path)))};
+import { verifyComputeFiles } from ${JSON.stringify(computeVerifierPath())};
 // Never expose a partially written tree to another process. Each cold
 // launch prepares a private sibling, then atomically publishes one winner.
 const materializeRuntimeFiles = async () => {
@@ -2282,6 +2286,15 @@ export default server;
 			);
 
 			await Bun.write(entrypointPath, entrypointCode);
+			const workerEntry =
+				aot &&
+				computeWorkerEntry(
+					resolvedOutdir,
+					computeFiles,
+					entrypointPath
+				);
+			const workerPath = join(payloadDirectory, 'worker-entry.ts');
+			if (workerEntry) await Bun.write(workerPath, workerEntry);
 			mkdirSync(dirname(resolvedOutfile), { recursive: true });
 
 			// ── Step 5: Compile binary ──────────────────────────────────
@@ -2292,13 +2305,18 @@ export default server;
 				| Awaited<ReturnType<NonNullable<typeof reuse>>>
 				| undefined;
 			const buildBinary = (options: {
+				runtime?: boolean;
 				outfile: string;
 				target?: Bun.Build.CompileTarget;
 			}) =>
 				Bun.build({
 					compile: options,
 					define: resolveProductionServerDefine(buildConfig),
-					entrypoints: [entrypointPath],
+					entrypoints: [
+						workerEntry && options.runtime
+							? workerPath
+							: entrypointPath
+					],
 					plugins: [
 						...(receipt ? [receipt.observer] : []),
 						...(aot
@@ -2314,7 +2332,8 @@ export default server;
 														output.kind === 'chunk'
 												)
 												.map((output) => output.path)
-										]
+										],
+										Boolean(workerEntry && options.runtime)
 									)
 								]
 							: []),

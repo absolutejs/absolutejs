@@ -575,8 +575,14 @@ The compute process worker launches `process.execPath` with
 `BUN_BE_BUN=1` to run its extracted worker. The default standalone
 reported that the Bun command line was missing and returned HTTP 500
 on the native sum route. Explicit trimming failed there too. The
-matching shared program and JIT standalone passed. Use one of those
-until the standalone has a tested worker strategy.
+matching shared program and JIT standalone passed.
+
+AbsoluteJS now starts a bundled worker inside the standalone executable
+when the Compute pool is present. The child requires IPC, verifies the
+extracted Compute files and selects from compiled worker entries. This
+keeps the task imports visible to Bun and leaves disk loading disabled.
+Shared programs still launch the worker with the matching external Bun.
+The underlying limitation remains for code that calls the embedded CLI.
 
 The [compatibility fixture](https://github.com/absolutejs/benchmarks/blob/60ca2283bf2a5ba6bdab438167bb99a3231f3775/compiled-startup/RESULTS.md#native-workers-and-plugin-compatibility) restored the packed acceptance
 suite with `compile.trim.allow` set to `["run", "interpreter"]`.
