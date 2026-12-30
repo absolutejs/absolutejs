@@ -1,7 +1,7 @@
 # AbsoluteJS ecosystem migration to Elysia 2
 
-Status (24 December 2026): done for this package. AbsoluteJS runs on Elysia 2
-and depends on `elysia` `2.0.0-rc.1`, with `@elysia/static` and
+Status (30 December 2026): done for this package. AbsoluteJS runs on Elysia 2
+and depends on `elysia` `2.0.0-rc.13`, with `@elysia/static` and
 `@elysia/openapi` at `^2.0.0-rc.0` and `typebox` 1.4.8. There is no Elysia 1
 code path. What remains is the move from the release candidate to Elysia 2.0
 itself, tracked as plan row 1.3 (prerelease foundations). The rest of this

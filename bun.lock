@@ -99,7 +99,7 @@
         "autoprefixer": "10.4.21",
         "babel-plugin-react-compiler": "1.0.0",
         "bun-types": "1.4.2",
-        "elysia": "2.0.0-rc.1",
+        "elysia": "2.0.0-rc.13",
         "ember-source": "^6.12.0",
         "eslint": "10.0.3",
         "eslint-plugin-absolute": "0.17.1",
@@ -410,7 +410,7 @@
   "overrides": {
     "@sinclair/typebox": "0.34.52",
     "@typescript-eslint/utils": "8.56.1",
-    "elysia": "2.0.0-rc.1",
+    "elysia": "2.0.0-rc.13",
   },
   "packages": {
     "@absolutejs-test/angular-lazy-package": ["@absolutejs-test/angular-lazy-package@workspace:tests/fixtures/_packages/angular-lazy-package"],
@@ -1819,7 +1819,7 @@
 
     "elementtree": ["elementtree@0.1.7", "", { "dependencies": { "sax": "1.1.4" } }, "sha512-wkgGT6kugeQk/P6VZ/f4T+4HB41BVgNBq5CDIZVbQ02nvTVqAiVTbskxxu3eA/X96lMlfYOwnLQpN2v5E1zDEg=="],
 
-    "elysia": ["elysia@2.0.0-rc.1", "", { "dependencies": { "deuri": "^3.0.0", "memoirist": "1.2.3" }, "peerDependencies": { "@types/bun": ">= 1.3.0", "exact-mirror": ">= 1.2.6", "openapi-types": ">= 12.0.0", "typebox": ">= 1.3.0", "typescript": ">= 5.7.0" }, "optionalPeers": ["@types/bun", "typescript"] }, "sha512-DBfUtnQvCuR+kUNGZZV/qsCUKaTcpVa25rhVcpWhpqr7lsmpnoAEQqHf9HjCUYzpclejETpwQTgy7eabgtryvg=="],
+    "elysia": ["elysia@2.0.0-rc.13", "", { "dependencies": { "deuri": "^3.0.0", "memoirist": "1.2.5" }, "peerDependencies": { "@types/bun": ">= 1.4.0", "exact-mirror": ">= 1.2.8", "openapi-types": ">= 12.0.0", "typebox": ">= 1.3.35", "typescript": ">= 5.7.0" }, "optionalPeers": ["@types/bun", "typescript"] }, "sha512-0MbKv2LP5bFIX7mET9DsJTzzpf+/7G2HuNnxx1eRA15A03ADF7h5+kS6S0Qk1lpy+2Ur8gYNi+HuSAS8w3e/yg=="],
 
     "ember-cli-babel": ["ember-cli-babel@8.3.1", "", { "dependencies": { "@babel/helper-compilation-targets": "^7.20.7", "@babel/plugin-proposal-decorators": "^7.20.13", "@babel/plugin-transform-class-properties": "^7.16.5", "@babel/plugin-transform-class-static-block": "^7.22.11", "@babel/plugin-transform-modules-amd": "^7.20.11", "@babel/plugin-transform-private-methods": "^7.16.5", "@babel/plugin-transform-private-property-in-object": "^7.20.5", "@babel/plugin-transform-runtime": "^7.13.9", "@babel/plugin-transform-typescript": "^7.20.13", "@babel/preset-env": "^7.20.2", "@babel/runtime": "7.12.18", "amd-name-resolver": "^1.3.1", "babel-plugin-debug-macros": "^0.3.4", "babel-plugin-ember-data-packages-polyfill": "^0.1.2", "babel-plugin-ember-modules-api-polyfill": "^3.5.0", "babel-plugin-module-resolver": "^5.0.0", "broccoli-babel-transpiler": "^8.0.0", "broccoli-debug": "^0.6.4", "broccoli-funnel": "^3.0.8", "broccoli-source": "^3.0.1", "calculate-cache-key-for-tree": "^2.0.0", "clone": "^2.1.2", "ember-cli-babel-plugin-helpers": "^1.1.1", "ember-cli-version-checker": "^5.1.2", "ensure-posix-path": "^1.0.2", "resolve-package-path": "^4.0.3", "semver": "^7.3.8" }, "peerDependencies": { "@babel/core": "^7.12.0" } }, "sha512-Pxm5JP0jQ6fCBlXuh1BFmhrg2/5YXjhf16JI/n8ReOR6Nl+fEbudMpdO69LlqZRsMmTgdjCRmfSxMh26Wsw/rw=="],
 
@@ -2371,7 +2371,7 @@
 
     "mdast-util-to-string": ["mdast-util-to-string@4.0.0", "", { "dependencies": { "@types/mdast": "^4.0.0" } }, "sha512-0H44vDimn51F0YwvxSJSm0eCDOJTRlmN0R1yBh4HLj9wiV1Dn0QoXGbvFAWj2hSItVTlCmBF1hqKlIyUBVFLPg=="],
 
-    "memoirist": ["memoirist@1.2.3", "", {}, "sha512-6wkntadi3vDUBX6y5UDuLsLr+hsojMkaapsZyGGzP6rZoYD6K/pAbrp1cZki24jMewoca3KofRYO0T6EEeHNVg=="],
+    "memoirist": ["memoirist@1.2.5", "", {}, "sha512-dF6ZZAB+rws85drdKkfkZedPIJolhvD1d04kOaBy9txjyKi8NvDB39rJ//EDOBH5H6RnO/W824Nbds7woADS+g=="],
 
     "memoize-one": ["memoize-one@5.2.1", "", {}, "sha512-zYiwtZUcYyXKo/np96AGZAckk+FWWsUdJ3cHGGmld7+AhvcWmQyGCYUh1hc4Q/pkOhb65dQR/pqCyK0cOaHz4Q=="],
 

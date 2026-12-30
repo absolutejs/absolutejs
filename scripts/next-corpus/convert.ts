@@ -14,7 +14,7 @@ export const convertExample = (exampleDir: string, outputDir: string) => {
 		readFileSync(join(import.meta.dir, '../../package.json'), 'utf8')
 	).version;
 	const plan = planNextConversion({
-		elysiaVersion: '2.0.0-rc.1',
+		elysiaVersion: '2.0.0-rc.13',
 		files: readNextProject(exampleDir),
 		frameworkVersion
 	});
