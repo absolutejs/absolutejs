@@ -1,0 +1,7 @@
+Supplemental unsigned Linux x64 runtime observations for e85f4c56c5a5c50267b9cbc67cd27364aaa57350.
+The separate signed package receipt covers the tarball. It does not authenticate these observations or CRM binaries.
+Bun 1.5.0+absolute.1, SHA-256 0a879d426a206a753394fb6fc922511a1f19b932bba880a3f9c8762112909e12.
+34 focused page convention and error-hook tests passed. Client bundle verification and typecheck passed.
+CRM be13ab9574ec20b685b433862b3e23967d026728 and Elysia 2.0.0-rc.1.
+18 Chromium workflows passed across JIT, standalone AOT and shared AOT. 12 compiled missing-route comparisons matched.
+https://github.com/absolutejs/benchmarks/blob/6cd4086884f93a79403eb14d6d8d28ce5ab78da3/compiled-startup/RESULTS.md#linux-404-hook-and-api-dispatch
