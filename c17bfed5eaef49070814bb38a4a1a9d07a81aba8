@@ -1,0 +1,9 @@
+Linux x64 compatibility observations on 2026-12-30. Unsigned, local tests only.
+Recipe c17bfed5eaef49070814bb38a4a1a9d07a81aba8
+Signed archive SHA-256 70e1fa409baa420fa640aed5122ce730d08458cd4c7beae26c8a6cebd2286847
+Trimmable Bun 1.5.0+absolute.1 SHA-256 3e2f17786366c9f8e5a77288d5d269693b71be5fec49e7da24d3e4deccc65436
+AOT and reuse tests 8 passed. Client bundle and type checks passed.
+Packed native test with Elysia 2.0.0-rc.13 passed 68 default AOT and 44 JIT assertions.
+CRM passed 18 Chromium workflows. Standalone AOT 226716856 bytes, shared 86363748.
+The package signature covers the archive. No release authorization.
+Explicit trim diagnostic with no worker allow list passed 69 assertions.
