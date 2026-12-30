@@ -1,0 +1,7 @@
+Supplemental unsigned Linux x64 runtime observations for 0372f51fc5e7341842529b0e368dbf5d47989072.
+The signed receipt covers the package tarball. It does not authenticate the runtime checks or CRM binaries.
+Bun 1.5.0+absolute.1, Elysia 2.0.0-rc.13, CRM be13ab9574ec20b685b433862b3e23967d026728.
+10 targeted CLI tests passed including a changed hook list, live fallback warning, and stale manifest rejection.
+Client bundle verification and typecheck passed. All 18 Chromium workflows passed (JIT, standalone AOT and shared AOT).
+All five measured handlers reached Elysia reconstruction on a diagnostic copy. Timed servers used untouched standalone builds.
+https://github.com/absolutejs/benchmarks/blob/674afbad33270415649085086561191c6645d303/compiled-startup/RESULTS.md#elysia-route-capture-on-linux-crm
