@@ -1,3 +1,4 @@
+import { serverAotPlugin } from '../serverAot';
 import { buildAotPair } from '../compileAot';
 import { COMPUTE_DIRECTORY, verifyComputeFiles } from '../../core/computeFiles';
 import { computeTasks } from '../../build/computeTasks';
@@ -45,6 +46,7 @@ import {
 	openSync,
 	closeSync,
 	existsSync,
+	copyFileSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -991,8 +993,22 @@ const generateEntrypoint = async (
 		const varName = `__a${entry.index}`;
 		embeddedVarMap.set(rel, varName);
 		if (!importedPayloads.has(entry.index)) {
+			// AOT loads each path once, including imports marked as files.
+			// Keep verified extraction bytes separate from transformed worker code.
+			let embeddedPath = payload.path;
+			if (
+				aot &&
+				rel.startsWith(`${COMPUTE_DIRECTORY}/`) &&
+				/\.m?js$/.test(payload.path)
+			) {
+				embeddedPath = join(
+					payloadDirectory,
+					`compute-${entry.index}.bin`
+				);
+				copyFileSync(payload.path, embeddedPath);
+			}
 			imports.push(
-				`import ${varName} from ${JSON.stringify(payload.path)} with { type: "file" };`
+				`import ${varName} from ${JSON.stringify(embeddedPath)} with { type: "file" };`
 			);
 			importedPayloads.add(entry.index);
 		}
@@ -2179,6 +2195,23 @@ export default server;
 					define: resolveProductionServerDefine(buildConfig),
 					entrypoints: [entrypointPath],
 					plugins: [
+						...(aot
+							? [
+									serverAotPlugin(
+										resolvedOutdir,
+										computeFiles,
+										[
+											outputPath,
+											...serverBundle.outputs
+												.filter(
+													(output) =>
+														output.kind === 'chunk'
+												)
+												.map((output) => output.path)
+										]
+									)
+								]
+							: []),
 						createStubPlugin({
 							aot,
 							stubAngular: !buildConfig.angularDirectory,

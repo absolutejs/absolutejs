@@ -18,6 +18,7 @@ import { waitForServer } from '../helpers/http';
 const shouldRunPublishedBeta = process.env.ABSOLUTE_TEST_PUBLISHED_BETA === '1';
 const shouldRunPublishedBrowser =
 	process.env.ABSOLUTE_TEST_PUBLISHED_BROWSER === '1';
+const aot = process.env.ABSOLUTE_TEST_AOT === '1';
 const publishedPackageSpec = process.env.ABSOLUTE_TEST_PACKAGE_SPEC ?? 'beta';
 const publishedBetaTest = shouldRunPublishedBeta ? test : test.skip;
 
@@ -86,11 +87,11 @@ const stopProcess = async (proc: ReturnType<typeof Bun.spawn>) => {
 
 const startCompiledServer = async (
 	cwd: string,
+	command: string[],
 	port: number,
 	env?: Record<string, string>
 ) => {
-	const executable = join(cwd, 'compiled-server');
-	const proc = Bun.spawn([executable], {
+	const proc = Bun.spawn(command, {
 		cwd,
 		env: {
 			...process.env,
@@ -738,55 +739,80 @@ pub fn summarize(values: &[i32]) -> Result<Summary, Issue> {
 				);
 			}
 			const compilePort = await getAvailablePort();
-			await runProcess(['bun', 'run', 'compile'], {
-				cwd: appRoot,
-				env: { PORT: String(compilePort) },
-				timeoutMs: 180_000
-			});
-
-			const runRoot = await makeTempDir('absolute-compile-published-run');
-			await copyFile(
-				join(appRoot, 'compiled-server'),
-				join(runRoot, 'compiled-server')
+			await runProcess(
+				['bun', 'run', 'compile', ...(aot ? ['--aot'] : [])],
+				{
+					cwd: appRoot,
+					env: { PORT: String(compilePort) },
+					timeoutMs: aot ? 420_000 : 180_000
+				}
 			);
-			await chmod(join(runRoot, 'compiled-server'), 0o755);
+
+			const outputs = await Promise.all(
+				(aot
+					? ['compiled-server', 'compiled-server.aot']
+					: ['compiled-server']
+				).map(async (file) => {
+					const runRoot = await makeTempDir(
+						'absolute-compile-published-run'
+					);
+					const output = join(runRoot, file);
+					await copyFile(join(appRoot, file), output);
+					if (file === 'compiled-server') await chmod(output, 0o755);
+
+					return {
+						command:
+							file === 'compiled-server'
+								? [output]
+								: [
+										process.execPath,
+										'--aot-program-file',
+										output
+									],
+						runRoot
+					};
+				})
+			);
 			await rm(appRoot, { force: true, recursive: true });
+			for (const { command, runRoot } of outputs) {
+				const port = await getAvailablePort();
+				const proc = await startCompiledServer(runRoot, command, port, {
+					COMPILE_ACCEPTANCE_SECRET: 'beta-secret',
+					TMPDIR: runRoot
+				});
+				const baseUrl = `http://localhost:${port}`;
 
-			const port = await getAvailablePort();
-			const proc = await startCompiledServer(runRoot, port, {
-				COMPILE_ACCEPTANCE_SECRET: 'beta-secret',
-				TMPDIR: runRoot
-			});
-			const baseUrl = `http://localhost:${port}`;
-
-			await assertHttpAcceptance(baseUrl);
-			await assertBrowserAcceptance(baseUrl);
-
-			await stopProcess(proc);
-			if (nativeFixture) {
-				const files = new Bun.Glob(
-					'absolutejs-compiled-runtime-*/.absolute-compute/server/*/square.native/square.so'
-				);
-				const extracted = [
-					...files.scanSync({
-						absolute: true,
-						cwd: runRoot,
-						dot: true
-					})
-				];
-				expect(extracted).toHaveLength(1);
-				const [library] = extracted;
-				if (!library) throw new Error('Missing native library');
-				await writeFile(library, 'tampered');
-				await expect(
-					runProcess([join(runRoot, 'compiled-server')], {
-						cwd: runRoot,
-						env: { PORT: String(port), TMPDIR: runRoot },
-						timeoutMs: 10000
-					})
-				).rejects.toThrow('Compute artifact mismatch');
+				try {
+					await assertHttpAcceptance(baseUrl);
+					await assertBrowserAcceptance(baseUrl);
+				} finally {
+					await stopProcess(proc);
+				}
+				if (nativeFixture) {
+					const files = new Bun.Glob(
+						'absolutejs-compiled-runtime-*/.absolute-compute/server/*/square.native/square.so'
+					);
+					const extracted = [
+						...files.scanSync({
+							absolute: true,
+							cwd: runRoot,
+							dot: true
+						})
+					];
+					expect(extracted).toHaveLength(1);
+					const [library] = extracted;
+					if (!library) throw new Error('Missing native library');
+					await writeFile(library, 'tampered');
+					await expect(
+						runProcess(command, {
+							cwd: runRoot,
+							env: { PORT: String(port), TMPDIR: runRoot },
+							timeoutMs: 10000
+						})
+					).rejects.toThrow('Compute artifact mismatch');
+				}
 			}
 		},
-		240_000
+		aot ? 600_000 : 240_000
 	);
 });
