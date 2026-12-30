@@ -795,11 +795,14 @@ const loadVitalsPlugin = async (config: BuildConfig, isDev: boolean) => {
 	});
 };
 
+/* Elysia wraps class-specific hooks with a full-context callback, forcing
+ * even successful routes to parse unused headers, cookies and queries.
+ * Keep the same class guard inside a destructured handler for inference. */
 const createNotFoundPlugin = () =>
 	new Elysia({ name: 'absolutejs-not-found' }).onError(
 		'global',
-		NotFound,
-		async ({ request }) => {
+		async ({ error, request }) => {
+			if (!(error instanceof NotFound)) return undefined;
 			/* The conventions are HTML pages: only navigations and HTMX
 			 * requests get them, as with error.html. A client asking for
 			 * JSON (or anything else) keeps Elysia's JSON 404. */
