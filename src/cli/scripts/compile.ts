@@ -1,3 +1,4 @@
+import { captureElysiaRoutes } from '../elysiaAot';
 import { orderAotManifest, prepareAotPages, startAotReuse } from '../aotReuse';
 import { registerDebugStub } from '../debugStub';
 import { compileIslands } from '../compileIslands';
@@ -2032,6 +2033,22 @@ export const server = serverModule.server ?? serverModule.app ?? serverModule.de
 export default server;
 `
 	);
+
+	if (aot && buildConfig.compile?.elysiaAot === true) {
+		await captureElysiaRoutes({
+			entry: serverBundleEntry,
+			env: {
+				ABSOLUTE_BUILD_DIR: resolvedOutdir,
+				ABSOLUTE_VERSION: absoluteVersion,
+				...resolveCompileNativeAssetEnv(buildConfig),
+				...(configPath ? { ABSOLUTE_CONFIG: resolve(configPath) } : {})
+			}
+		});
+		writeFileSync(
+			serverBundleEntry,
+			`import './_elysia/_route_manifest.mjs';\n${readFileSync(serverBundleEntry, 'utf8')}`
+		);
+	}
 
 	const compute = computeTasks(resolvedOutdir);
 	const serverBundle = await buildForgivingMissingExports({

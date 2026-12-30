@@ -87,3 +87,24 @@ The x64 glibc fixture runs without a project checkout or installed Bun for both 
 ## Open gates
 
 The compiler still consumes prebundled JavaScript. Validate source-level types, additional island hosts and navigation, user plugins, localized pages, stack traces and other worker and native dependency layouts before promoting AOT. Browser code still executes in the browser. PAAS still needs authenticated release records, integration with the verified launcher and rollback tests on the deployment hosts. Windows and repeated performance measurements remain outstanding. Keep the runtime release independent of this preview.
+
+## Precompiling Elysia routes
+
+With Elysia 2.0.0-rc.13 and Bun 1.5, set `compile: { elysiaAot: true }` in
+`absolute.config.ts` and run `absolute compile server.ts --aot`. This
+experimental option uses `elysia/plugin/aot/bun` to include route handlers
+in both outputs. JIT ignores it. Leave the option unset to keep standard
+AOT behavior.
+
+Capture imports your server entry once more in a child process with
+production settings. Export the Elysia app as `server`, `app` or default.
+Top-level code runs with build credentials and can perform real writes.
+Keep migrations, timers and external startup jobs out of route registration.
+Use `process.env.ABSOLUTE_CAPTURE_ROUTES === '1'` to skip those jobs only.
+Keep routes, schemas and hooks consistent between capture and runtime.
+Register a different hook list when behavior changes, since substituting
+a different function in the same slot may escape drift detection.
+
+Capture failures stop compilation. Elysia retains its runtime compiler for
+route changes it detects and may log a fallback warning. This extra build
+step can increase artifact size and runs even before checking pair reuse.
