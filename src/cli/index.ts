@@ -314,6 +314,14 @@ if (command === 'dev') {
 	sendTelemetryEvent('cli:command', { command });
 	const { telemetry } = await import('./scripts/telemetry');
 	telemetry(args);
+} else if (command === 'run-aot') {
+	try {
+		const { runAot } = await import('./runAot');
+		await runAot(args);
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : String(error));
+		process.exit(1);
+	}
 } else if (command === 'compile') {
 	sendTelemetryEvent('cli:command', { command });
 	const outdir = parseNamedArg('--outdir');

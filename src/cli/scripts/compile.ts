@@ -2278,7 +2278,7 @@ export default server;
 		console.log(
 			cliTag(
 				'\x1b[2m',
-				`Shared AOT program: bun --aot-program-file ${JSON.stringify(`${resolvedOutfile}.aot`)} (requires this exact Bun runtime)`
+				`Shared AOT on Linux: absolute run-aot --manifest ${JSON.stringify(`${resolvedOutfile}.aot.json`)} --sha256 <trusted-digest> --runtime ${JSON.stringify(process.execPath)}`
 			)
 		);
 	sendTelemetryEvent('compile:complete', {

@@ -1,8 +1,23 @@
 # Experimental paired AOT builds
 
-On a Bun 1.5 host, run `absolute compile server.ts --aot --outfile ./site`. The CLI builds the client assets and prerenders routes once. Then it compiles the same generated entry twice, first as a standalone executable and then as a shared program. Run `./site` or `bun --aot-program-file ./site.aot`. The existing JIT path remains the default and accepts `--jit`. Remove cross-compilation targets for AOT.
+On a Bun 1.5 host, run `absolute compile server.ts --aot --outfile ./site`. The CLI builds the client assets and prerenders routes once. Then it compiles the same generated entry twice, first as a standalone executable and then as a shared program. Run the standalone with `./site`. The existing JIT path remains the default and accepts `--jit`. Remove cross-compilation targets for AOT.
 
-Keep `site.aot.json` with both files. Compare the runtime revision, platform, architecture and all three SHA-256 digests against trusted build records. The JSON file is unsigned. This preview does not enforce runtime compatibility on launch. Build in a new directory and switch releases only after verification. Compilation failures leave the old pair in place, but a filesystem error during the final renames can interrupt replacement. Keep the previous matched set for rollback.
+## Verified shared launch on Linux
+
+Build into a new, versioned directory. Record the SHA-256 of `site.aot.json` at build time in an authenticated release record alongside the source, configuration and target. The manifest itself is unsigned. Provision the expected digest from that trusted record independently of the deployment files. Computing it from the downloaded manifest at launch would let a replacement manifest authorize a different executable.
+
+```sh
+absolute run-aot --manifest /srv/releases/42/site.aot.json \
+  --sha256 "$TRUSTED_MANIFEST_SHA256" --runtime /opt/bun/1.5.0/bun
+```
+
+Use a trusted CLI installation, working directory and environment. Keep the deployment directory and runtime immutable and inaccessible to writers throughout verification and launch. The command resolves the release directory once, checks the pinned manifest, Linux platform and architecture, hashes the runtime and sibling program, then checks the selected Bun version, revision and native module ABI. It replaces the launcher process with Bun so the service manager retains the PID. This checks runtime compatibility only. Native dependencies still need compatible host libraries. Recompile older preview pairs for schema 2.
+
+Only the shared program and manifest need to travel with a shared release. The standalone file is independent. A missing runtime or failed check stops launch without falling back to another runtime or JIT. Invoking Bun directly with `--aot-program-file` bypasses these checks.
+
+Keep the previous immutable release, trusted pin and exact runtime. Start a candidate on a separate port, health-check it, then switch traffic. On failure keep serving the previous version or restore its complete tuple and restart. Avoid overwriting a live pair. Final output renames are separate filesystem operations.
+
+Run `bash scripts/testAotRollback.sh` from a built, self-linked Linux checkout with Bun 1.5, Bash, GNU coreutils and curl. It builds two different servers, removes their app source and standalone files, checks rejected candidates while the first server stays live, then restarts through a release pointer from one to two and back. The test exercises local restart and rollback. PAAS traffic switching and release authentication remain separate deployment work.
 
 ## Linux checks on 2026-12-29
 
@@ -35,4 +50,4 @@ The package fixture removes the source before startup. It checks relative runtim
 
 ## Open gates
 
-The compiler still consumes prebundled JavaScript. Validate source-level types, mixed-framework islands on the same page, user plugins, localized pages, stack traces and other worker and native dependency layouts before promoting AOT. Browser code still executes in the browser. Shared-runtime deployment needs authenticated artifacts, enforced runtime matching and rollback tests. Windows and repeated performance measurements remain outstanding. Keep the runtime release independent of this preview.
+The compiler still consumes prebundled JavaScript. Validate source-level types, mixed-framework islands on the same page, user plugins, localized pages, stack traces and other worker and native dependency layouts before promoting AOT. Browser code still executes in the browser. PAAS still needs authenticated release records, integration with the verified launcher and rollback tests on the deployment hosts. Windows and repeated performance measurements remain outstanding. Keep the runtime release independent of this preview.

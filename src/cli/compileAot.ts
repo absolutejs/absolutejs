@@ -4,21 +4,19 @@ import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
 type AotArtifact = { file: string; sha256: string };
-type AotManifest = {
+export type AotManifest = {
 	arch: string;
 	mode: 'aot';
 	platform: string;
-	runtime: { revision: string; sha256: string; version: string };
-	schemaVersion: 1;
+	runtime: {
+		modules: string;
+		revision: string;
+		sha256: string;
+		version: string;
+	};
+	schemaVersion: 2;
 	shared: AotArtifact;
 	standalone: AotArtifact;
-};
-
-const digest = async (path: string) => {
-	const hash = createHash('sha256');
-	for await (const block of createReadStream(path)) hash.update(block);
-
-	return hash.digest('hex');
 };
 
 /** One generated entry and one payload directory stay alive across both
@@ -55,11 +53,12 @@ export const buildAotPair = async (
 			mode: 'aot',
 			platform: process.platform,
 			runtime: {
+				modules: process.versions.modules,
 				revision: Bun.revision,
 				sha256: await digest(process.execPath),
 				version: Bun.version
 			},
-			schemaVersion: 1,
+			schemaVersion: 2,
 			shared: { file: basename(shared), sha256: await digest(shared) },
 			standalone: {
 				file: basename(standalone),
@@ -75,4 +74,10 @@ export const buildAotPair = async (
 	} finally {
 		await rm(stage, { force: true, recursive: true });
 	}
+};
+export const digest = async (path: string) => {
+	const hash = createHash('sha256');
+	for await (const block of createReadStream(path)) hash.update(block);
+
+	return hash.digest('hex');
 };
