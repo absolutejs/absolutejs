@@ -1,0 +1,10 @@
+Linux x64 WSL2, 452ed0e6dced2c23134f3ed115f133b1c843d6c3.
+The npm-package note authenticates the archive. These supplementary measurements and checks are unsigned.
+Two independent Bun 1.4.2 packages were byte-identical. Verified SHA-256 55ef5fa91178272df90f87554eef6a9579095ee3bb682c1aee248a0276bd85ee.
+Local build, check:package, typecheck and verify:client-bundle passed. Edited-file ESLint had zero errors and 23 warnings.
+Focused Angular, build performance and build mode tests passed on local Bun 1.5.0+absolute.1 (103 tests) and Bun 1.4.4 (101 tests and 2 conditional Angular JIT source map skips).
+The signed archive was unpacked in a self-linked checkout for direct comparison with 26dc1059 and for the mixed-site Docker checks. Two CPUs, 4 GiB scope.
+Six mixed JIT builds, three per unmodified package. Median peak RSS 916.1 -> 700.7 MiB. Median CLI time 12.22 -> 12.31 seconds. Same Angular vendor contents in all six builds and eight exploratory variants. The signature does not cover the instrumented diagnostic variants.
+jit mixed checks passed
+aot mixed checks passed
+aot.aot mixed checks passed
