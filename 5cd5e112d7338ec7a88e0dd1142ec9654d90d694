@@ -1,0 +1,20 @@
+AbsoluteJS verified shared launch on Linux x64, 2026-12-29
+Commit 5cd5e112d7338ec7a88e0dd1142ec9654d90d694
+Runtime 1.5.0+absolute.1.9749a871a
+Runtime SHA-256 0a879d426a206a753394fb6fc922511a1f19b932bba880a3f9c8762112909e12
+Package SHA-256 953db49b31fc4d9e396f6bb1afece4a72d09048a42b23f8aae1955636cc61d6f
+
+20 focused tests passed on each of Bun 1.4.4 and 1.5.0+absolute.1.
+Tests included usage, compileAot and runAot. Local build, typecheck,
+package checks, client checks and formatting passed. Focused lint
+reported five warnings and no errors.
+
+bash scripts/testAotRollback.sh passed with the local build and again
+with AOT_TEST_CLI pointing to the verified package CLI using checkout
+dependencies. Each run built two different applications and removed
+the standalone files and application source before serving dynamic HTTP.
+Missing and wrong runtimes, a stale manifest digest and modified program
+were rejected while the first server stayed live. The second release
+started and the first was restored. This exercise covers local restarts
+on an immutable release layout. No PAAS deployment or Windows test.
+This smoke note is separate from the signed package receipt.
