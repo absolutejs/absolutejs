@@ -1,4 +1,4 @@
-import type { FileRouteGraph } from '../build/fileRouteGraph';
+import { actionKey, type FileRouteGraph } from '../build/fileRouteGraph';
 import type { ElysiaGraph } from './elysiaGraph';
 
 type Captured = Extract<ElysiaGraph, { kind: 'captured' }>;
@@ -84,6 +84,9 @@ export const compilerRouteRegistry = (
 	const byPage = new Map<string, number[]>();
 	const destinations = new Map<string, number[]>();
 	const posts = new Map<string, number[]>();
+	const postDestinations = new Map<string, number[]>();
+	const byAction = new Map<string, number[]>();
+	const keys = new Set(actions.map(actionKey));
 	const declarations = new Set(
 		pages.map((page) => pageKey(page.page, page.path))
 	);
@@ -95,7 +98,12 @@ export const compilerRouteRegistry = (
 	capture.registrations.forEach((row, id) => {
 		if (row.kind !== 'route') return;
 		if (opaque(row)) opaqueMiddleware.push(id);
-		if (row.method === 'POST' && actionPaths.size) {
+		if (row.method === 'POST' || row.method === 'ALL')
+			add(postDestinations, row.path, id);
+		if (row.actionKey && row.method === 'POST') {
+			if (!keys.has(row.actionKey)) unmatched.push(id);
+			else add(byAction, row.actionKey, id);
+		} else if (row.method === 'POST' && actionPaths.size) {
 			for (const path of postPaths(row.path))
 				if (actionPaths.has(path)) add(posts, path, id);
 		}
@@ -120,6 +128,21 @@ export const compilerRouteRegistry = (
 		return link(ids, 'matched');
 	});
 	const actionLinks = actions.map((action) => {
+		const verified = byAction.get(actionKey(action));
+		if (verified) {
+			const [first] = verified;
+			const row =
+				first === undefined ? undefined : capture.registrations[first];
+			if (row?.kind !== 'route' || incomplete)
+				return link(verified, 'opaque');
+			if (
+				verified.length !== 1 ||
+				postDestinations.get(row.path)?.length !== 1
+			)
+				return link(verified, 'ambiguous');
+
+			return link(verified, 'matched');
+		}
 		const ids = posts.get(action.path) ?? [];
 		if (!ids.length) return link(ids, missing);
 		if (ids.length > 1) return link(ids, 'ambiguous');

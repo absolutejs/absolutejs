@@ -33,7 +33,7 @@ import { readProductionRuntime } from './productionRuntime';
 import { installAngularZoneRuntime } from '../angular/zoneRuntime';
 import { setIconVersionResolver } from '../utils/iconVersion';
 import { setCurrentIslandManifest } from './islandPageContext';
-import { absoluteRequestContext } from './requestContext';
+import { absoluteRequestContext, recordRequestRoute } from './requestContext';
 import { cacheTagEmitter, routesTagged } from './cacheTags';
 import { livePages } from './livePages';
 import { revalidateEndpoint } from './revalidateEndpoint';
@@ -1285,7 +1285,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		const edgeSetting = config.static?.partial?.edge;
 		const { asksForSharedCaching, serveValidated, warnCacheUnderNonces } =
 			await import('./prerenderValidators');
-		const { isGuardedPrerender, probeGuards } =
+		const { isGuardedPrerender, probeGuards, publicPagePolicy } =
 			await import('./guardProbe');
 		const { compressedPrerendered, compressedShell } =
 			await import('./prerenderCompression');
@@ -1300,6 +1300,15 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		const localeCopies =
 			typeof localeRouting === 'object' &&
 			(localeRouting.strategy ?? 'prefix') !== 'prefix';
+		let publicPage: ReturnType<typeof publicPagePolicy> | undefined;
+		const mayServePublic = (method: string, pathname: string) => {
+			if (!compiled) return true;
+			const app = globalThis.__absoluteLiveApp;
+			if (!(app instanceof Elysia)) return false;
+			publicPage ??= publicPagePolicy(app, recordRequestRoute);
+
+			return publicPage(method, pathname);
+		};
 		let startedHandle:
 			((request: Request) => Promise<Response>) | undefined;
 		const pageHandler = () => {
@@ -1419,10 +1428,16 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			request: Request,
 			set: { headers: Record<string, unknown> },
 			filePath: string,
+			pathname: string,
 			shareable: boolean
 		) => {
-			if (!isGuardedPrerender(filePath))
-				return serveStored(request, set, filePath, !shareable);
+			if (!isGuardedPrerender(filePath)) {
+				// Public at build time does not imply public at launch. Let
+				// Elysia run the actual request if the live route has guards.
+				return mayServePublic(request.method, pathname)
+					? serveStored(request, set, filePath, !shareable)
+					: undefined;
+			}
 			const appHandle = pageHandler();
 			if (!appHandle) return undefined;
 
@@ -1521,7 +1536,13 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 					? readTimestamp(filePath)
 					: 0;
 			const age = Date.now() - renderedAt;
-			const served = serveGuarded(request, set, filePath, !locale);
+			const served = serveGuarded(
+				request,
+				set,
+				filePath,
+				url.pathname,
+				!locale
+			);
 			// Let the cached response reach the server before the loopback
 			// refresh can start synchronous framework initialization.
 			if (revalidateMs > 0 && renderedAt > 0 && age > revalidateMs) {

@@ -66,6 +66,7 @@ export const captureElysiaRoutes = async ({ entry, env }: CaptureOptions) => {
 				env: {
 					...process.env,
 					...env,
+					ABSOLUTE_CAPTURE_ACTIONS: '1',
 					ABSOLUTE_CAPTURE_ROUTES: '1',
 					ABSOLUTE_COMPILED_RUNTIME: '1',
 					ABSOLUTE_ELYSIA_AOT: '1',

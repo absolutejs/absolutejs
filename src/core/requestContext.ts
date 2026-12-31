@@ -134,6 +134,16 @@ const setRenderedPageHeaders = (
 	}
 };
 
+type RequestRoute = { request: Request; route?: unknown };
+// The only beforeHandle the stored-page path may skip. Compare by
+// function identity, never by hook count or the function name.
+export const recordRequestRoute = ({ request, route }: RequestRoute) => {
+	const store = getRequestStorage()?.getStore();
+	if (store && store.request === request && typeof route === 'string') {
+		store.route = route;
+	}
+};
+
 export const absoluteRequestContext = new Elysia({
 	name: 'absolutejs-request-context'
 })
@@ -142,12 +152,7 @@ export const absoluteRequestContext = new Elysia({
 		ensureRequestStorage().enterWith(store);
 		storesByRequest().set(request, store);
 	})
-	.onBeforeHandle(({ request, route }) => {
-		const store = getRequestStorage()?.getStore();
-		if (store && store.request === request && typeof route === 'string') {
-			store.route = route;
-		}
-	})
+	.onBeforeHandle(recordRequestRoute)
 	/* Cookies queued by `cookies().set()` leave here. `mapResponse` is
 	 * the hook that sees every way a response is produced — a returned
 	 * value, a `Response`, a redirect, another plugin answering early —

@@ -84,8 +84,10 @@ test('implicit prerendering keeps captured handlers with zero or more pages', as
 import { Elysia } from 'elysia';
 import { prepare } from ${JSON.stringify(resolve(import.meta.dir, '../../../src/core/prepare.ts'))};
 const { absolutejs } = await prepare(${JSON.stringify(config)});
-export default new Elysia().use(absolutejs)
-	.get('/page', () => 'live')
+const live = new Elysia().use(absolutejs);
+if(process.env.LIVE_GUARD==='yes') live.onBeforeHandle(()=> new Response('late',{status:403}));
+export default live
+    .get('/page', () => 'live')
 	.post('/page', () => 'posted')
 	.get('/dynamic/:id', ({ params }) => params.id)
 	.get('/private', { beforeHandle: () => new Response('denied', { status: 403 }) }, () => 'secret');
@@ -105,6 +107,7 @@ export default new Elysia().use(absolutejs)
 			`
 import './_elysia/_route_manifest.mjs';
 import app from './server';
+globalThis.__absoluteLiveApp=app;
 const replies = [];
 for (const [method, path] of [['GET','/page'], ['POST','/page'], ['GET','/dynamic/42'], ['GET','/private']]) {
 	const res = await app.handle(new Request('http://localhost' + path, { method }));
@@ -114,9 +117,10 @@ console.log(JSON.stringify(replies));
 process.exit(0);
 `
 		);
-		for (const page of ['live', 'cached']) {
+		for (const page of ['live', 'cached', 'guarded']) {
 			if (page === 'cached')
 				await Bun.write(join(root, '_prerendered/page.html'), page);
+			const guarded = page === 'guarded';
 			const result = Bun.spawnSync([process.execPath, probe], {
 				cwd: root,
 				env: {
@@ -124,21 +128,26 @@ process.exit(0);
 					...env,
 					ABSOLUTE_COMPILED_RUNTIME: '1',
 					ABSOLUTE_ELYSIA_AOT: '1',
+					LIVE_GUARD: guarded ? 'yes' : 'no',
 					NODE_ENV: 'production'
 				}
 			});
 			expect(result.exitCode).toBe(0);
 			expect(result.stdout.toString()).toContain(
-				JSON.stringify([
-					[200, page],
-					[200, 'posted'],
-					[200, '42'],
-					[403, 'denied']
-				])
+				JSON.stringify(
+					guarded
+						? Array.from({ length: 4 }, () => [403, 'late'])
+						: [
+								[200, page],
+								[200, 'posted'],
+								[200, '42'],
+								[403, 'denied']
+							]
+				)
 			);
-			expect(result.stderr.toString()).not.toContain(
-				'compiled at runtime'
-			);
+			expect(
+				result.stderr.toString().includes('compiled at runtime')
+			).toBe(guarded);
 		}
 	} finally {
 		await rm(root, { force: true, recursive: true });

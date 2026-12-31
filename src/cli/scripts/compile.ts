@@ -2095,7 +2095,10 @@ export default server;
 	const compute = computeTasks(resolvedOutdir);
 	const serverBundle = await buildForgivingMissingExports({
 		conditions: ['absolute-production'],
-		define: resolveProductionServerDefine(buildConfig),
+		define: {
+			...resolveProductionServerDefine(buildConfig),
+			'process.env.ABSOLUTE_CAPTURE_ACTIONS': 'undefined'
+		},
 		entrypoints: [serverBundleEntry],
 		external: resolveServerBundleExternals(buildConfig),
 		outdir: resolvedOutdir,

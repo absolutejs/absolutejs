@@ -175,38 +175,49 @@ contains counts and capture status. The registry stays in memory.
 
 | Field | Meaning |
 | --- | --- |
-| matched | One GET registration links to the file source and declared path with no duplicate destination. |
+| matched | One registration links to the file page or generated POST action with no duplicate destination. |
 | missing | No corresponding registration was observed. An explicit GET can intentionally shadow a file page. |
 | ambiguous | Multiple candidates or conflicting destinations prevent a unique match. |
 | opaque | Capture lacks enough information to classify a declaration. |
 | unverified | A POST URL is a candidate for a generated action. The URL cannot prove handler identity. |
-| unmatched | A captured file handler has no corresponding page declaration. |
+| unmatched | A captured file handler has no corresponding page or action declaration. |
 | opaqueMiddleware | Number of captured registrations with unresolved middleware, including explicit routes. This count can overlap matched pages. |
 
-A match identifies a page. It grants no permission to serve it from cache.
-The registry does not alter registration order, dispatch or Elysia replay.
+A match identifies a registration. It grants no permission to serve it from
+cache. The registry does not alter registration order, dispatch or Elysia replay.
 
-**Guarded pages must be identified during prerendering.** A guard added
-only when the executable starts cannot retroactively mark a page captured
-as public. In a Linux x64 test of both AOT formats, the cached GET returned
-200 while a dynamic GET and a POST returned 403 with that added guard.
-Register the guard consistently, use `isPrerendering()` to let the build
-through, and verify the guarded marker and denied response before deployment.
-Keep any page whose access policy cannot be established out of prerendering.
+During capture the generated action plugin records the handler reference,
+file page ID, server module, export binding and declared POST path. The
+observer checks the plugin instance and handler identity, then disambiguates
+shared handlers by path. A prefix can change the mounted URL. An unrelated
+POST at the same address cannot prove a match. Conflicting registrations
+remain ambiguous. The compiled server excludes the capture metadata.
 
-The guarded control on Linux x64 with Bun 1.5.0+absolute.1 used a React
-`shop/[[item]].tsx` page and an HTML page shadowed by an explicit GET.
-The journal counted two matched declarations and one missing declaration.
-Ten registrations had opaque middleware. With the same guard registered
-during prerendering and at launch, the build wrote `shop.guarded`. Both
-AOT formats passed the following checks in fresh working directories.
+### Guards on compiled pages
 
-| Request | Allowed | Denied |
-| --- | --- | --- |
-| GET /shop (stored) | 200 | 403 |
-| GET /shop/42 (dynamic) | 200 | 403 |
-| POST /shop | 200 | 403 |
-| GET /override (registered before the guard) | 200 | 200 |
+Keep guards registered during prerendering and at launch. Use
+`isPrerendering()` in the guard to let the build through. Verify the
+`.guarded` marker and the denied response before deployment. Marked pages
+continue to use the guard probe before serving stored content.
+
+For an unmarked capture, compiled JIT and AOT inspect the live Elysia
+routes once on the first stored request. A route with a live
+`beforeHandle` other than AbsoluteJS request bookkeeping goes through
+the application, even if it was public during the build. An explicit HEAD
+route handles its own request. Ambiguous routes and an unavailable route
+table also fall through to the application. An unrelated guard can reduce
+cache hits on parameterized routes when a safe match cannot be established.
+Install all guards before the application starts serving requests. This
+check does not track later mutation of the route table or invalidate
+responses already stored in an external cache.
+
+Linux x64 checks with Bun 1.5.0+absolute.1 exercised compiled JIT and both
+AOT outputs in fresh directories. Each format served a previously public
+React page with GET and HEAD until a launch-only guard was enabled. With
+that guard, both methods returned 403. The dynamic variant and generated
+default and named POST actions also returned 403. An unrelated public
+route retained its stored HTML. The AOT journal matched four file page
+registrations and four generated actions, including optional paths.
 
 ## Relocated applications
 

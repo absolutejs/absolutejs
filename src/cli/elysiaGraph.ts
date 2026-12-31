@@ -36,6 +36,7 @@ type Registration =
 	| { readonly kind: 'opaque' }
 	| {
 			readonly kind: 'route';
+			readonly actionKey?: string;
 			readonly method: string;
 			readonly path: string;
 			readonly owner: number;
@@ -146,8 +147,49 @@ const chains = () => {
 	return { blocks, local, visit };
 };
 
+// Only the generated plugin owns these records. A reused handler may
+// back several optional or named actions, including under a mount prefix.
+type Origin = { key: string; path: string };
+const originsOf = (owner: object) => {
+	const index = new Map<unknown, Origin[]>();
+	const entries: unknown = Object.getOwnPropertyDescriptor(
+		owner,
+		Symbol.for('absolutejs.actionSources')
+	)?.value;
+	if (!Array.isArray(entries)) return index;
+	for (const entry of entries) {
+		if (
+			!record(entry) ||
+			typeof entry.handler !== 'function' ||
+			typeof entry.path !== 'string' ||
+			typeof entry.key !== 'string'
+		)
+			continue;
+		const list = index.get(entry.handler) ?? [];
+		list.push({ key: entry.key, path: entry.path });
+		index.set(entry.handler, list);
+	}
+
+	return index;
+};
+
+const actionLookup = () => {
+	const owners = new WeakMap<object, ReturnType<typeof originsOf>>();
+
+	return (owner: object, handler: unknown, path: string) => {
+		const index = owners.get(owner) ?? originsOf(owner);
+		owners.set(owner, index);
+		const matches = index
+			.get(handler)
+			?.filter((entry) => path.endsWith(entry.path));
+
+		return matches?.length === 1 ? matches[0]?.key : undefined;
+	};
+};
+
 const snapshot = (app: object, rows: unknown[]) => {
 	const owners = new Map<unknown, number>([[app, 0]]);
+	const action = actionLookup();
 	const { blocks, local, visit } = chains();
 	const registrations = rows.map((row: unknown): Registration => {
 		if (
@@ -174,9 +216,12 @@ const snapshot = (app: object, rows: unknown[]) => {
 		)
 			return opaque;
 		const source = routeSourceOf(handler, true);
+		const actionKey =
+			method === 'POST' ? action(owner, handler, path) : undefined;
 		const parent = visit(inherited);
 
 		return {
+			...(actionKey ? { actionKey } : {}),
 			application: visit(chain),
 			...(source?.kind === 'file'
 				? {

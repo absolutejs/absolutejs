@@ -50,6 +50,9 @@ type Action = {
 	readonly binding: 'action' | `actions.${string}`;
 };
 
+export const actionKey = ({ page, server, path, binding }: Action) =>
+	JSON.stringify([page, server, path, binding]);
+
 /** Compile-time snapshot. Pages and actions follow their respective plugins'
  * registration orders. Neither implies eligibility for direct dispatch. */
 export type FileRouteGraph = {
