@@ -1,4 +1,9 @@
 import {
+	dependencyMaps,
+	type MapCollector,
+	type MapOptions
+} from '../dependencyMaps';
+import {
 	compilerRouteRegistry,
 	registrySummary
 } from '../compilerRouteRegistry';
@@ -871,7 +876,8 @@ const generateEntrypoint = async (
 	computeFiles: Record<string, string>,
 	payloadDirectory: string,
 	aot: boolean,
-	serverChunks: string[]
+	serverChunks: string[],
+	privateMaps?: MapCollector
 ) => {
 	verifyComputeFiles(distDir, computeFiles);
 	const allFiles = collectFiles(distDir);
@@ -887,7 +893,8 @@ const generateEntrypoint = async (
 	const embeddedFiles = allFiles.filter((file) => {
 		// Compared against `/`-separated names on every platform.
 		const rel = relative(distDir, file).replaceAll('\\', '/');
-		if (embeddedSkip.has(rel)) return false;
+		if (embeddedSkip.has(rel) || privateMaps?.collect(rel, file))
+			return false;
 		if (rel.startsWith(`${COMPUTE_DIRECTORY}/`))
 			return Object.hasOwn(
 				computeFiles,
@@ -1792,13 +1799,18 @@ export const compile = async (
 	configPath?: string,
 	target?: string,
 	aot = false,
-	reuseKey?: string
+	reuseKey?: string,
+	mapOptions?: MapOptions
 ) => {
+	if (aot && mapOptions)
+		throw new Error('Private dependency maps require JIT.');
 	if (aot && !/^1\.5\./.test(Bun.version))
 		throw new Error(
 			'Experimental --aot requires Bun 1.5. Use --jit with older runtimes.'
 		);
 	const resolvedOutdir = resolve(outdir ?? 'dist');
+	const privateMaps =
+		mapOptions && dependencyMaps(mapOptions, resolvedOutdir);
 
 	await withBuildDirectoryLock(resolvedOutdir, () =>
 		withBuildMeasurement(
@@ -1812,7 +1824,8 @@ export const compile = async (
 					configPath,
 					target,
 					aot,
-					reuseKey
+					reuseKey,
+					privateMaps
 				)
 		)
 	);
@@ -1882,7 +1895,8 @@ const compileUnlocked = async (
 	configPath?: string,
 	givenTarget?: string,
 	aot = false,
-	reuseKey?: string
+	reuseKey?: string,
+	privateMaps?: MapCollector
 ) => {
 	// Runtime packages copied for a previous standalone build are not regular
 	// build outputs, so core build cleanup does not remove them. Leaving them in
@@ -2201,8 +2215,9 @@ export default server;
 				: `./${relPath}`;
 		}
 		if (Object.keys(angularServerVendorPaths).length > 0) {
-			const { rewriteImports } =
-				await import('../../build/rewriteImports');
+			const { rewriteImports } = await import(
+				'../../build/rewriteImports'
+			);
 			await rewriteImports([outputPath], angularServerVendorPaths);
 		}
 	}
@@ -2322,7 +2337,8 @@ export default server;
 							'\\',
 							'/'
 						)
-					)
+					),
+				privateMaps
 			);
 
 			await Bun.write(entrypointPath, entrypointCode);
@@ -2342,7 +2358,8 @@ export default server;
 			journal({ event: 'compile-stage', name: 'standalone-binary' });
 
 			let receipt:
-				Awaited<ReturnType<NonNullable<typeof reuse>>> | undefined;
+				| Awaited<ReturnType<NonNullable<typeof reuse>>>
+				| undefined;
 			const diskOptions = aotAllowCodeFromDisk
 				? { aotAllowCodeFromDisk }
 				: {};
@@ -2411,11 +2428,21 @@ export default server;
 				return buildAotPair(resolvedOutfile, buildBinary, receipt);
 			}
 
-			return buildBinary(
-				target
-					? { outfile: resolvedOutfile, target: target.bun }
-					: { outfile: resolvedOutfile }
-			);
+			const buildJit = (path: string) =>
+				buildBinary(
+					target
+						? { outfile: path, target: target.bun }
+						: { outfile: path }
+				);
+
+			return privateMaps
+				? privateMaps.build(
+						resolvedOutfile,
+						target?.bun ??
+							`bun-${process.platform}-${process.arch}`,
+						buildJit
+					)
+				: buildJit(resolvedOutfile);
 		}
 	);
 

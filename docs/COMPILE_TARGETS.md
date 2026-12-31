@@ -1,5 +1,7 @@
 # Compiling for another platform
 
+See [private dependency maps](PRIVATE_DEPENDENCY_MAPS.md) for optional JIT packaging and offline stack resolution.
+
 `absolute compile` turns an app into one standalone executable. By default it
 is built for the machine running the command. `--target` builds it for
 another platform:

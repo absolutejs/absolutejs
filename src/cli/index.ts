@@ -314,6 +314,14 @@ if (command === 'dev') {
 	sendTelemetryEvent('cli:command', { command });
 	const { telemetry } = await import('./scripts/telemetry');
 	telemetry(args);
+} else if (command === 'resolve-stack') {
+	try {
+		const { runResolveStack } = await import('./dependencyMaps');
+		await runResolveStack(args);
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : String(error));
+		process.exit(1);
+	}
 } else if (command === 'run-aot') {
 	try {
 		const { runAot } = await import('./runAot');
@@ -328,11 +336,15 @@ if (command === 'dev') {
 	const outfile = parseNamedArg('--outfile');
 	const configPath = parseNamedArg('--config');
 	const target = parseNamedArg('--target');
+	const directory = parseNamedArg('--private-dependency-maps');
+	const signingKey = parseNamedArg('--signing-key');
 	const positionalArgs = stripNamedArgs(
 		'--outdir',
 		'--outfile',
 		'--config',
 		'--aot-reuse-key',
+		'--private-dependency-maps',
+		'--signing-key',
 		'--target'
 	).filter((arg) => arg !== '--aot' && arg !== '--jit');
 	const serverEntry = positionalArgs[0] ?? DEFAULT_SERVER_ENTRY;
@@ -344,7 +356,8 @@ if (command === 'dev') {
 		configPath,
 		target,
 		args.includes('--aot'),
-		parseNamedArg('--aot-reuse-key')
+		parseNamedArg('--aot-reuse-key'),
+		directory && signingKey ? { directory, signingKey } : undefined
 	);
 } else if (command === 'mobile') {
 	sendTelemetryEvent('cli:command', {
