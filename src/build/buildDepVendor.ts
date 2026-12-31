@@ -7,6 +7,7 @@ import { rm } from 'node:fs/promises';
 import { build as bunBuild, Glob, type BunPlugin } from 'bun';
 import { generateVendorEntrySource } from './vendorEntrySource';
 import { resolveVueFeatureFlags } from './resolveBuildMode';
+import { isStylePath } from './stylePreprocessor';
 import { isTestSourcePath } from '../utils/isTestSourcePath';
 import { devProfileEnabled } from '../utils/startupTimings';
 
@@ -100,8 +101,12 @@ const isSkippedFile = (file: string) =>
 	file.includes('/indexes/') ||
 	isTestSourcePath(file);
 
+// A stylesheet from a package is served as a file, which puts its rules on
+// the page. Bundled as a script it does nothing, and Bun's output for it
+// calls a helper that is not there.
 const isDepSpecifier = (path: string) =>
 	isBareSpecifier(path) &&
+	!isStylePath(path) &&
 	!isBuiltin(path) &&
 	!isFrameworkSpecifier(path) &&
 	!isAbsolutePackageSpecifier(path) &&
@@ -351,6 +356,7 @@ export const collectTransitiveImports = async (
 			.filter(
 				(child) =>
 					isBareSpecifier(child) &&
+					!isStylePath(child) &&
 					!isBuiltin(child) &&
 					!isFrameworkSpecifier(child) &&
 					!isAbsolutePackageSpecifier(child)
