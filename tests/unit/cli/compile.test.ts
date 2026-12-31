@@ -41,6 +41,15 @@ describe('compile asset embedding', () => {
 		).toBe(true);
 	});
 
+	test('keeps captured pages and sidecars out of the public asset table', () => {
+		expect(shouldEmbedCompiledAsset('_prerendered/index.html')).toBe(false);
+		expect(shouldEmbedCompiledAsset('_prerendered\\page.guarded')).toBe(
+			false
+		);
+		expect(shouldEmbedCompiledAsset('_prerendered/demo.holes')).toBe(false);
+		expect(shouldEmbedCompiledAsset('_prerendered-logo.svg')).toBe(true);
+	});
+
 	test('skips internal .generated directories', () => {
 		expect(
 			shouldEmbedCompiledAsset('react/.generated/indexes/page.js')

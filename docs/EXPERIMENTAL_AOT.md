@@ -2,6 +2,29 @@
 
 On a Bun 1.5 host, run `absolute compile server.ts --aot --outfile ./site`. The CLI builds the client assets and prerenders routes once. Then it compiles the same generated entry twice, first as a standalone executable and then as a shared program. Run the standalone with `./site`. The existing JIT path remains the default and accepts `--jit`. Remove cross-compilation targets for AOT.
 
+## Serving captured pages
+
+JIT, standalone AOT and shared AOT use the same production page handler.
+Mount the plugin returned by `prepare()` with `.use(absolutejs)` so the
+server can serve stored pages. The launcher still answers public assets
+directly. The first page request starts the application, even when the
+HTML was generated during compilation. Account for this when measuring
+cold starts and provide a writable temporary directory for cold extraction.
+
+The application chooses when to serve the stored document. Form submissions
+and requests for route data reach the route. Guards, locale selection, cache
+validators, partial rendering and revalidation run in the production handler.
+Keep the page store writable for revalidation. Treat `_prerendered` and
+the metadata beside its HTML as runtime files.
+
+Run the copied executable checks after building the package. The second
+command requires a Linux Bun 1.5 host and checks both AOT outputs.
+
+```sh
+bun test tests/integration/cli/compiled-pages.test.ts
+ABSOLUTE_TEST_AOT=1 bun test tests/integration/cli/compiled-pages.test.ts
+```
+
 ## Reusing an unchanged local pair
 
 For a trusted project with its CLI and dependencies installed inside the project directory, use a dedicated external Ed25519 key. Keep it private and separate from deployment and release signing keys. For example, create a fresh key once, then repeat the compile command with the same environment and paths.

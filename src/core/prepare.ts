@@ -1300,7 +1300,19 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		const localeCopies =
 			typeof localeRouting === 'object' &&
 			(localeRouting.strategy ?? 'prefix') !== 'prefix';
-		let appHandle: ((request: Request) => Promise<Response>) | undefined;
+		let startedHandle:
+			((request: Request) => Promise<Response>) | undefined;
+		const pageHandler = () => {
+			// Compiled listeners skip app.listen() and its onStart hooks.
+			// The launcher publishes the live app after the server import.
+			if (!startedHandle && compiled) {
+				const app = globalThis.__absoluteLiveApp;
+				if (app instanceof Elysia)
+					startedHandle = (request) => app.handle(request);
+			}
+
+			return startedHandle;
+		};
 
 		/* The stored page for this request. A private one (guarded, or
 		 * picked per visitor) is never offered to a shared cache: a CDN
@@ -1321,8 +1333,9 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			// in app.handle() tests) the route renders fully instead.
 			const holes =
 				request.method === 'GET' ? readPartialHoles(filePath) : [];
-			if (holes.length > 0 && !appHandle) return undefined;
-			if (holes.length > 0 && appHandle) {
+			if (holes.length > 0) {
+				const appHandle = pageHandler();
+				if (!appHandle) return undefined;
 				const partial: ServePartialPrerenderInput = {
 					bypassHeader: PRERENDER_BYPASS_HEADER,
 					bypassValue: PRERENDER_BYPASS_TOKEN,
@@ -1410,6 +1423,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		) => {
 			if (!isGuardedPrerender(filePath))
 				return serveStored(request, set, filePath, !shareable);
+			const appHandle = pageHandler();
 			if (!appHandle) return undefined;
 
 			return probeGuards({
@@ -1472,11 +1486,19 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			const asked = askedPathOf(request);
 			const askedFile =
 				asked === undefined ? undefined : prerendered.fileFor(asked);
-			const pagePath =
-				askedFile !== undefined && asked !== undefined
-					? asked
-					: url.pathname;
-			const pageFile = askedFile ?? prerendered.fileFor(url.pathname);
+			// Keep exact query captures ahead of the pathname fallback.
+			// Only look up keys already listed by the build or page store.
+			const exact =
+				compiled && url.search ? url.pathname + url.search : undefined;
+			const exactFile =
+				!askedFile && exact && prerenderMap.has(exact)
+					? prerendered.fileFor(exact)
+					: undefined;
+			const original = askedFile ? asked : undefined;
+			const captured = exactFile ? exact : undefined;
+			const pagePath = original ?? captured ?? url.pathname;
+			const pageFile =
+				askedFile ?? exactFile ?? prerendered.fileFor(url.pathname);
 			if (!pageFile) return undefined;
 
 			/* Under `negotiate` or `domain`, the copy in the visitor's
@@ -1514,7 +1536,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			return locale ? varyByLocale(served) : served;
 		});
 		prerenderPlugin.onStart((app) => {
-			appHandle = (request) => app.handle(request);
+			startedHandle = (request) => app.handle(request);
 		});
 
 		stepStartedAt = performance.now();

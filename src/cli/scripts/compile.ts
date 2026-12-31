@@ -405,6 +405,8 @@ export const shouldEmbedCompiledAsset = (
 	skip: Set<string> = new Set()
 ) => {
 	if (skip.has(relativePath)) return false;
+	// Stored pages and their sidecars belong to the production page handler.
+	if (/^_prerendered[\\/]/.test(relativePath)) return false;
 	if (relativePath.split(/[\\/]/).includes('.generated')) return false;
 	if (relativePath.split(/[\\/]/).includes('node_modules')) return false;
 	if (relativePath.replaceAll('\\', '/').includes('/server/')) return false;
@@ -897,7 +899,9 @@ const generateEntrypoint = async (
 		const path = relative(distDir, file).replaceAll('\\', '/');
 
 		return (
-			shouldEmbedCompiledAsset(path, assetSkip) && !serverOnly(`/${path}`)
+			shouldEmbedCompiledAsset(path, assetSkip) &&
+			!prerenderMap.has(`/${path}`) &&
+			!serverOnly(`/${path}`)
 		);
 	});
 
@@ -1002,7 +1006,7 @@ const generateEntrypoint = async (
 	const embeddedPlan = planEmbeddedFiles(distDir, embeddedFiles);
 	const prepared = await prepareEmbeddedPayloads(
 		embeddedPlan,
-		[...clientFiles, ...prerenderMap.values()],
+		clientFiles,
 		payloadDirectory,
 		!aot
 	);
@@ -1066,23 +1070,11 @@ const generateEntrypoint = async (
 			rel.startsWith('workers/') && rel.endsWith('.js')
 				? rel.match(/^(workers\/[^.]+\.worker)\.[a-z0-9]+\.js$/)
 				: null;
-		if (workerParts) {
+		if (workerParts && !prerenderMap.has(`/${workerParts[1]}.js`)) {
 			mappings.push(`\t"/${workerParts[1]}.js": ${varName},`);
 		}
 	});
 
-	// Build route → embedded page mapping
-	const pageVarMap = new Map<string, string>();
-	const prerenderEntries = Array.from(prerenderMap.entries());
-	prerenderEntries.forEach(([route, filePath]) => {
-		const rel = relative(distDir, filePath).replace(/\\/g, '/');
-		const varName = embeddedVarMap.get(rel);
-		if (varName) pageVarMap.set(route, varName);
-	});
-
-	const routeEntries = Array.from(pageVarMap.entries())
-		.map(([route, varName]) => `\t"${route}": ${varName},`)
-		.join('\n');
 	const runtimeBuildId = `${version}-${Date.now().toString(36)}`;
 	// The revalidation token is not embedded in the binary; the server
 	// takes it from its environment (staticRuntimeOptions.ts).
@@ -1176,11 +1168,6 @@ const EMBEDDED_FILES: Array<[string${prepared.blocks.length ? ' | Array<[string,
 ${embeddedMappings.join('\n')}
 ];
 
-// ── Pre-rendered page routes ────────────────────────────────────
-const PAGES: Record<string, string> = {
-${routeEntries}
-};
-
 // ── MIME types ──────────────────────────────────────────────────
 const MIME: Record<string, string> = {
 	".js": "application/javascript; charset=utf-8",
@@ -1250,13 +1237,6 @@ process.on("uncaughtException", (err) => {
 process.on("unhandledRejection", (reason) => {
 	console.error("[absolutejs] unhandled rejection:", reason);
 });
-
-const servePage = (path: string) =>
-	new Response(Bun.file(path), {
-		headers: { "content-type": "text/html; charset=utf-8" },
-	});
-
-const resolvePage = (url: URL) => PAGES[url.pathname + url.search] ?? PAGES[url.pathname];
 
 let stopRuntime: (() => Promise<void>) | undefined;
 let runtimeFetchPromise: Promise<((request: Request) => Response | Promise<Response>) | null> | undefined;
@@ -1485,15 +1465,16 @@ const server = Bun.serve({
 	async fetch(request) {
 		const url = new URL(request.url);
 
-		// Check for pre-rendered page
-		const page = resolvePage(url);
-		if (page) return servePage(page);
-
 		// Check for embedded asset
 		let assetPath: string;
 		try { assetPath = decodeURIComponent(url.pathname); }
 		catch { return new Response("Malformed asset path", { status: 400 }); }
-		const embedded = ASSETS[url.pathname] ?? ASSETS[assetPath];
+		// Only static assets bypass the application. Its production hook
+		// owns all page responses, including guards, data requests and ISR.
+		const readAsset = request.method === "GET" || request.method === "HEAD";
+		const embedded = readAsset
+			? ASSETS[url.pathname] ?? ASSETS[assetPath]
+			: undefined;
 		if (embedded) {
 			return new Response(Bun.file(embedded), {
 				headers: {
@@ -1505,7 +1486,7 @@ const server = Bun.serve({
 			});
 		}
 
-		if (url.pathname.startsWith("/_absolute/assets/")) {
+		if (readAsset && url.pathname.startsWith("/_absolute/assets/")) {
 			const retained = await archivedAsset?.(url.pathname) ?? await archivedAsset?.(assetPath);
 			if (retained) return new Response(retained, { headers: {
 				"content-type": getMime(url.pathname),
@@ -1582,7 +1563,7 @@ try {
 }
 
 const assetCount = Object.keys(ASSETS).length;
-const pageCount = Object.keys(PAGES).length;
+const pageCount = ${prerenderMap.size};
 console.log(\`
   \\x1b[36m\\x1b[1mABSOLUTEJS\\x1b[0m \\x1b[2mv${version}\\x1b[0m  \\x1b[2mcompiled executable\\x1b[0m
 
