@@ -1,3 +1,8 @@
+import {
+	compilerRouteRegistry,
+	registrySummary
+} from '../compilerRouteRegistry';
+import { fileGraphOf, type FileRouteGraph } from '../../build/fileRouteGraph';
 import { captureElysiaRoutes } from '../elysiaAot';
 import { orderAotManifest, prepareAotPages, startAotReuse } from '../aotReuse';
 import { registerDebugStub } from '../debugStub';
@@ -1978,13 +1983,14 @@ const compileUnlocked = async (
 			normalizeAbsoluteMobileConfig(buildConfig.mobile, process.cwd())
 		);
 
+	let fileGraph: FileRouteGraph | undefined;
 	try {
 		const build = await resolveBuildModule([
 			resolve(import.meta.dir, '..', '..', 'core', 'build'),
 			resolve(import.meta.dir, '..', 'build')
 		]);
 		if (!build) throw new Error('Could not locate build module');
-		await build(buildConfig);
+		fileGraph = fileGraphOf(await build(buildConfig));
 	} catch (err) {
 		console.error(cliTag('\x1b[31m', 'Build step failed.'));
 		console.error(err);
@@ -2070,7 +2076,7 @@ export default server;
 	);
 
 	if (aot && buildConfig.compile?.elysiaAot === true) {
-		await captureElysiaRoutes({
+		const capture = await captureElysiaRoutes({
 			entry: serverBundleEntry,
 			env: {
 				ABSOLUTE_BUILD_DIR: resolvedOutdir,
@@ -2079,6 +2085,7 @@ export default server;
 				...(configPath ? { ABSOLUTE_CONFIG: resolve(configPath) } : {})
 			}
 		});
+		journal(registrySummary(compilerRouteRegistry(fileGraph, capture)));
 		writeFileSync(
 			serverBundleEntry,
 			`import './_elysia/_route_manifest.mjs';\n${readFileSync(serverBundleEntry, 'utf8')}`

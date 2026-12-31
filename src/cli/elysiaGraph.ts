@@ -42,6 +42,7 @@ type Registration =
 			readonly inherited: number | null;
 			readonly application: number | null;
 			readonly local: number | null;
+			readonly declaredPath?: string;
 			readonly file?: FileRouteGraph['modules'][number]['id'];
 	  };
 
@@ -172,13 +173,16 @@ const snapshot = (app: object, rows: unknown[]) => {
 			macro !== undefined
 		)
 			return opaque;
-		const source = routeSourceOf(handler);
+		const source = routeSourceOf(handler, true);
 		const parent = visit(inherited);
 
 		return {
 			application: visit(chain),
 			...(source?.kind === 'file'
-				? { file: `module:${source.location}` as const }
+				? {
+						declaredPath: source.declaredPath,
+						file: `module:${source.location}` as const
+					}
 				: {}),
 			inherited: parent,
 			kind: 'route',

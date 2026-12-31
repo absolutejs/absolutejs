@@ -161,6 +161,53 @@ an additional root guard enabled only at launch, Elysia reported runtime
 compilation and both methods returned 403. This checks hook-list drift.
 It does not establish equivalence for changes within a handler body.
 
+### Compiler route registry
+
+With Elysia capture enabled, the compiler joins the file route snapshot
+from the same asset build to the ordered Elysia registrations. It keeps the
+declared path, typed path and mounted URL separate. For example, both
+`/shop` and `/shop/:item` can belong to one `[[item]]` source typed as
+`/shop/:item?`. A plugin prefix changes only the mounted URL.
+
+Set `ABSOLUTE_BUILD_TRACE=1` to see a `compiler-route-registry` record
+in the private build journal under `.absolutejs/diagnostics`. The record
+contains counts and capture status. The registry stays in memory.
+
+| Field | Meaning |
+| --- | --- |
+| matched | One GET registration links to the file source and declared path with no duplicate destination. |
+| missing | No corresponding registration was observed. An explicit GET can intentionally shadow a file page. |
+| ambiguous | Multiple candidates or conflicting destinations prevent a unique match. |
+| opaque | Capture lacks enough information to classify a declaration. |
+| unverified | A POST URL is a candidate for a generated action. The URL cannot prove handler identity. |
+| unmatched | A captured file handler has no corresponding page declaration. |
+| opaqueMiddleware | Number of captured registrations with unresolved middleware, including explicit routes. This count can overlap matched pages. |
+
+A match identifies a page. It grants no permission to serve it from cache.
+The registry does not alter registration order, dispatch or Elysia replay.
+
+**Guarded pages must be identified during prerendering.** A guard added
+only when the executable starts cannot retroactively mark a page captured
+as public. In a Linux x64 test of both AOT formats, the cached GET returned
+200 while a dynamic GET and a POST returned 403 with that added guard.
+Register the guard consistently, use `isPrerendering()` to let the build
+through, and verify the guarded marker and denied response before deployment.
+Keep any page whose access policy cannot be established out of prerendering.
+
+The guarded control on Linux x64 with Bun 1.5.0+absolute.1 used a React
+`shop/[[item]].tsx` page and an HTML page shadowed by an explicit GET.
+The journal counted two matched declarations and one missing declaration.
+Ten registrations had opaque middleware. With the same guard registered
+during prerendering and at launch, the build wrote `shop.guarded`. Both
+AOT formats passed the following checks in fresh working directories.
+
+| Request | Allowed | Denied |
+| --- | --- | --- |
+| GET /shop (stored) | 200 | 403 |
+| GET /shop/42 (dynamic) | 200 | 403 |
+| POST /shop | 200 | 403 |
+| GET /override (registered before the guard) | 200 | 200 |
+
 ## Relocated applications
 
 Prefer literal imports such as `await import('./adapter')` for modules that

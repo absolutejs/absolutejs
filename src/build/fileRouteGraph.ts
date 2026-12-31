@@ -134,3 +134,21 @@ export const fileRouteGraph = (
 		schema: 1
 	};
 };
+
+// The CLI and asset builder can be separate bundles. Bind the snapshot to
+// this build result only, without serializing it into public build metadata.
+const graphKey = Symbol.for('absolutejs.build.fileRouteGraph');
+export const attachFileGraph = <Result extends object>(
+	result: Result,
+	graph?: FileRouteGraph
+) => {
+	if (graph) Object.defineProperty(result, graphKey, { value: graph });
+
+	return result;
+};
+
+export const fileGraphOf = (result: object) => {
+	const graph: FileRouteGraph | undefined = Reflect.get(result, graphKey);
+
+	return graph;
+};
