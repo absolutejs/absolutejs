@@ -532,7 +532,7 @@ const build = async () => {
 	// only stays correct while chunks share the entry's directory.
 	const cliBuild = await Bun.build({
 		define: RUNTIME_NODE_ENV_DEFINE,
-		entrypoints: ['src/cli/index.ts'],
+		entrypoints: ['src/cli/index.ts', 'src/cli/elysiaGraph.ts'],
 		external: EXTERNALS,
 		naming: { chunk: '[name]-[hash].[ext]', entry: '[name].[ext]' },
 		outdir: join(DIST, 'cli'),
@@ -1604,6 +1604,7 @@ const verifyExports = async () => {
 	await runSequentially(
 		[
 			join(DIST, 'build', 'buildWorker.js'),
+			join(DIST, 'cli', 'elysiaGraph.js'),
 			join(DIST, 'dev', 'importCostPreload.js'),
 			join(DIST, 'dev', 'importCostReport.js'),
 			join(DIST, 'dev', 'serverBootstrap.js')

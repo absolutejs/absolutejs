@@ -1,3 +1,4 @@
+import type { ElysiaGraph } from './elysiaGraph';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
@@ -29,6 +30,13 @@ if (!source.includes('Compiled.register(') || imports.some(({ path }) =>
 	path !== 'elysia' && !path.startsWith('elysia/')))
 	throw new Error('Elysia did not produce an isolated route manifest');
 await Bun.write(process.argv[3], source);
+try {
+    const { captureRegistrationGraph } = await import(process.argv[4]);
+    const graph = captureRegistrationGraph(globalThis[Symbol.for('absolutejs.captureApp')]);
+    await Bun.write(process.argv[5], JSON.stringify(graph));
+} catch {
+    // Observations are optional. The registration module is authoritative.
+}
 process.exit(0);
 `;
 
@@ -37,34 +45,48 @@ export const captureElysiaRoutes = async ({ entry, env }: CaptureOptions) => {
 	await mkdir(dir, { recursive: true });
 	const script = join(dir, '_route_worker.mjs');
 	const bridge = join(dir, '_route_capture.mjs');
+	const observer = join(
+		import.meta.dir,
+		import.meta.file.endsWith('.ts') ? 'elysiaGraph.ts' : 'elysiaGraph.js'
+	);
+	const graph = join(dir, '_route_graph.json');
 	const manifest = join(dir, '_route_manifest.mjs');
 	try {
 		await rm(manifest, { force: true });
+		await rm(graph, { force: true });
 		await writeFile(script, worker);
 		await writeFile(
 			bridge,
 			`export default process.env.ABSOLUTE_CAPTURE_ROUTES === '1'
-			? (await import(${JSON.stringify(entry)})).default : undefined;`
+			? (globalThis[Symbol.for('absolutejs.captureApp')] = (await import(${JSON.stringify(entry)})).default) : undefined;`
 		);
-		const child = Bun.spawn([process.execPath, script, bridge, manifest], {
-			env: {
-				...process.env,
-				...env,
-				ABSOLUTE_CAPTURE_ROUTES: '1',
-				ABSOLUTE_COMPILED_RUNTIME: '1',
-				ABSOLUTE_ELYSIA_AOT: '1',
-				NODE_ENV: 'production'
-			},
-			stderr: 'inherit',
-			stdout: 'inherit'
-		});
+		const child = Bun.spawn(
+			[process.execPath, script, bridge, manifest, observer, graph],
+			{
+				env: {
+					...process.env,
+					...env,
+					ABSOLUTE_CAPTURE_ROUTES: '1',
+					ABSOLUTE_COMPILED_RUNTIME: '1',
+					ABSOLUTE_ELYSIA_AOT: '1',
+					NODE_ENV: 'production'
+				},
+				stderr: 'inherit',
+				stdout: 'inherit'
+			}
+		);
 		if ((await child.exited) !== 0 || !(await Bun.file(manifest).exists()))
 			throw new Error(
 				'Elysia route capture failed. Check the server export and elysia/plugin/aot/bun, or disable compile.elysiaAot.'
 			);
+		const result: ElysiaGraph = await Bun.file(graph)
+			.json()
+			.catch(() => ({ kind: 'opaque' }));
+
+		return result;
 	} finally {
 		await Promise.all(
-			[script, bridge].map((path) => rm(path, { force: true }))
+			[script, bridge, graph].map((path) => rm(path, { force: true }))
 		);
 	}
 };

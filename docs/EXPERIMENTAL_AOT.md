@@ -132,6 +132,35 @@ Capture failures stop compilation. Elysia retains its runtime compiler for
 route changes it detects and may log a fallback warning. This extra build
 step can increase artifact size and runs even before checking pair reuse.
 
+### Registration snapshot
+
+After Elysia produces its manifest, the same capture child records route
+order, effective methods and paths, and which registrations share an owner.
+The compiler relates file handlers to file graph modules by source identity.
+A prefixed route can still refer to the same source. Matching by URL alone
+would conflate overrides and duplicate registrations.
+
+The internal snapshot records inherited, application and route-local hooks
+separately. Linked blocks preserve order and shared middleware references.
+Owner and handler numbers are local to one capture. They cannot detect
+replacement of one function by another in the same slot. Plugins without
+routes can contribute hooks without appearing as separate route owners.
+The snapshot describes registrations before runtime replay and deduplication.
+
+This reader depends on the Elysia 2 RC registration layout. Unknown records,
+unsupported hook combinations and unresolved scopes remain opaque. The
+snapshot does not authorize direct dispatch or change replay. The compiler
+removes the temporary graph and embeds only the existing Elysia manifest.
+No second application import or public route introspection is needed.
+
+The Linux x64 smoke check used Bun 1.5.0+absolute.1 and Elysia rc.13.
+It launched standalone and shared AOT in fresh directories with empty
+HOME and TMPDIR. For both outputs, GET /api/test/42 recorded root,
+plugin and route hooks in that order and POST /test returned 200. With
+an additional root guard enabled only at launch, Elysia reported runtime
+compilation and both methods returned 403. This checks hook-list drift.
+It does not establish equivalence for changes within a handler body.
+
 ## Relocated applications
 
 Prefer literal imports such as `await import('./adapter')` for modules that
