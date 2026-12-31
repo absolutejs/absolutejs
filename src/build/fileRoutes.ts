@@ -1,3 +1,8 @@
+import {
+	fileRouteGraph,
+	importSpecifier,
+	namedActionPath
+} from './fileRouteGraph';
 import { namedActionsOf } from './pageActionNames';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import {
@@ -790,20 +795,6 @@ export const scanFileRoutes = (config: BuildConfig, root = process.cwd()) => {
 const quote = (value: string) =>
 	`'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 
-const importSpecifier = (outputDir: string, target: string) => {
-	const extension = extname(target);
-	// An SFC's extension is part of its module specifier; a `.tsx`/`.jsx`
-	// route is imported without one.
-	const keepsExtension =
-		extension === '.svelte' || extension === '.vue' || extension === '.mdx';
-	const withoutExtension = keepsExtension
-		? target
-		: target.slice(0, target.length - extension.length);
-	const path = toPosix(relative(outputDir, withoutExtension));
-
-	return path.startsWith('.') ? path : `./${path}`;
-};
-
 const ADAPTERS: Record<
 	FileRouteFramework,
 	{ name: string; specifier: string }
@@ -954,10 +945,6 @@ const hasActions = (route: ScannedFileRoute): route is RouteWithServer =>
 	route.server !== undefined &&
 	(route.action === true || (route.actions ?? []).length > 0);
 
-/* A named action's address: the route's, with `/_name` after it. */
-const namedActionPath = (path: string, name: string) =>
-	`${path === '/' ? '' : path}/_${name}`;
-
 const routeActionsOf = (routes: ScannedFileRoute[], outputDir: string) => {
 	const withActions = routes.filter(hasActions);
 	// One import per server module: an `[[optional]]` route is two
@@ -1096,7 +1083,12 @@ export const syncFileRoutes = (config: BuildConfig, root = process.cwd()) => {
 		renderFileRouteModule(scan.routes, resolved.output)
 	);
 
-	return { ...scan, output: resolved.output, written };
+	return {
+		...scan,
+		graph: fileRouteGraph(scan.routes, root, resolved.output),
+		output: resolved.output,
+		written
+	};
 };
 
 const rootFor = (source: string) =>
