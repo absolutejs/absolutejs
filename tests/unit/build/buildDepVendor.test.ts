@@ -60,6 +60,20 @@ describe('computeDepVendorPaths', () => {
 		expect(paths.prettier).toBeUndefined();
 	});
 
+	test('does not vendor the stylesheets of a package', async () => {
+		const root = mkdtempSync(join(process.cwd(), '.dep-vendor-css-'));
+		tempDirs.push(root);
+		writeFileSync(
+			join(root, 'entry.tsx'),
+			`import { createStore } from 'zustand/vanilla'; import 'tailwindcss/theme.css'; void createStore;`
+		);
+
+		const paths = await computeDepVendorPaths([root]);
+
+		expect(paths['zustand/vanilla']).toBe('/vendor/zustand_vanilla.js');
+		expect(paths['tailwindcss/theme.css']).toBeUndefined();
+	});
+
 	test('does not vendor AbsoluteJS package entrypoints', async () => {
 		const dir = mkdtempSync(join(tmpdir(), 'absolute-dep-vendor-'));
 		tempDirs.push(dir);
