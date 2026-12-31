@@ -426,3 +426,19 @@ test('compiled URL rewrites preserve private source locations after imports and 
 		).exists()
 	).toBe(false);
 });
+
+test('replicas starting together keep the previous client graph readable', async () => {
+	const directory = await temporary();
+	const previous = await build('previous');
+	await createClientAssetArchive(previous.assets, directory);
+	const readers = await Promise.all(
+		Array.from({ length: 16 }, () =>
+			createClientAssetArchive({}, directory)
+		)
+	);
+	const path = `${previous.prefix}/vue/vendor/vue.js`;
+	const scripts = await Promise.all(
+		readers.map(async (read) => (await read(path))?.text())
+	);
+	for (const script of scripts) expect(script).toContain('previous');
+});

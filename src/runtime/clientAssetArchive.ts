@@ -138,7 +138,17 @@ const publishGraph = async (
 };
 
 const cleanAbandonedStage = async (path: string, now: number) => {
-	if (now - (await stat(path)).mtimeMs <= MAX_AGE_MS) return;
+	// Another replica can publish or discard its stage after readdir.
+	const stage = await stat(path).catch((error: unknown) => {
+		if (
+			error instanceof Error &&
+			'code' in error &&
+			error.code === 'ENOENT'
+		)
+			return undefined;
+		throw error;
+	});
+	if (!stage || now - stage.mtimeMs <= MAX_AGE_MS) return;
 	await rm(path, { force: true, recursive: true });
 };
 
