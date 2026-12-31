@@ -52,7 +52,10 @@ const project = async (entries = Object.entries(files)) => {
 test('page and POST order and runtime imports match the generated route module', async () => {
 	const { graph, output } = await project();
 	const code = readFileSync(output, 'utf8');
-	const paths = [...code.matchAll(/\bpath: '([^']+)'/g)].map(
+	// The action capture records also carry paths. Compare GETs only
+	// against routeTree and verify POST registrations separately below.
+	const tree = code.slice(0, code.indexOf('export const routeActions'));
+	const paths = [...tree.matchAll(/\bpath: '([^']+)'/g)].map(
 		(match) => match[1] ?? ''
 	);
 	const posts = [...code.matchAll(/\.post\('([^']+)'/g)].map(
