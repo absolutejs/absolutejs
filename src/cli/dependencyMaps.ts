@@ -145,7 +145,7 @@ export const dependencyMaps = (options: MapOptions, outdir: string) => {
 		compile: (path: string) => Promise<Bun.BuildOutput>
 	) => {
 		if (
-			resolve(outfile) === keyPath ||
+			(existsSync(outfile) && realpathSync(outfile) === keyPath) ||
 			isInsideDirectory(directory, outfile)
 		)
 			throw new Error(

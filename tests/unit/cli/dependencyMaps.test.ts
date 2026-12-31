@@ -2,13 +2,14 @@ import { expect, test } from 'bun:test';
 import { generateKeyPairSync } from 'node:crypto';
 import {
 	mkdtempSync,
+	symlinkSync,
 	writeFileSync,
 	rmSync,
 	readFileSync,
 	existsSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
 	dependencyMaps,
 	resolveStack,
@@ -158,6 +159,24 @@ test('a diagnostics collision cannot replace an existing executable', async () =
 		expect(readFileSync(f.options.directory, 'utf8')).toBe(
 			'prior diagnostics'
 		);
+	} finally {
+		f.cleanup();
+	}
+});
+
+test('an output through a directory alias cannot overwrite the signing key', async () => {
+	const f = fixture();
+	try {
+		const parent = dirname(f.binary);
+		const alias = join(parent, 'alias');
+		symlinkSync(parent, alias, 'junction');
+		const key = readFileSync(f.options.signingKey);
+		await expect(
+			f.maps.build(join(alias, 'key'), 'linux', async () => {
+				throw new Error('unexpected compile');
+			})
+		).rejects.toThrow('signing key paths');
+		expect(readFileSync(f.options.signingKey)).toEqual(key);
 	} finally {
 		f.cleanup();
 	}
