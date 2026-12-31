@@ -19,7 +19,7 @@
  * chunking decides it, and a specifier in the source does not say which
  * chunk it ends up in. */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 
 /* Static imports and re-exports only, written to match EMITTED code
@@ -73,14 +73,20 @@ const readModule = (file: string) => {
 	}
 };
 
-/** The files inside the build that `file` imports, in source order. */
+const isFile = (path: string) =>
+	statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+
+/** The files inside the build that `file` imports, in source order. Only
+ *  ones that exist: a page that shows code has `from './x'` in its strings,
+ *  and each of those was a request for a file nobody has. */
 const importsOf = (root: string, file: string) => {
 	const source = readModule(file);
 	if (source === null) return [];
 
 	return [...specifiersIn(source)]
 		.map((specifier) => resolveSpecifier(root, file, specifier))
-		.filter((resolved) => resolved !== null);
+		.filter((resolved) => resolved !== null)
+		.filter((resolved) => isFile(resolved));
 };
 
 /** Every module the entry will load, in breadth-first order, as public

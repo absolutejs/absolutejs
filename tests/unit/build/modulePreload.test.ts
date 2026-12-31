@@ -107,6 +107,18 @@ describe('walking the graph', () => {
 		expect(() => moduleGraphFor(dir, entry)).not.toThrow();
 	});
 
+	/* A page that shows code has imports in its strings. */
+	test('leaves out names that are only text, or a folder', async () => {
+		await write('chunk.js', 'export const a = 1;');
+		await write('types/index.js', 'export const type = 1;');
+		const entry = await write(
+			'entry.js',
+			`import{a}from"./chunk.js";const shown="import { Home } from './pages/Home'; import type { User } from './types';";export{a,shown};`
+		);
+
+		expect(moduleGraphFor(dir, entry)).toEqual(['/chunk.js']);
+	});
+
 	/* Nothing outside the build directory is ever preloaded, however a
 	 * specifier is written. */
 	test('cannot escape the build directory', async () => {
