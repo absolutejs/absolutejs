@@ -137,7 +137,7 @@ describe('cached()', () => {
 			},
 			{ key: 'throws' }
 		);
-		expect(read()).rejects.toThrow('first fails');
+		await expect(read()).rejects.toThrow('first fails');
 		await Bun.sleep(0);
 		expect(await read()).toBe(2);
 	});
