@@ -445,30 +445,7 @@ export const assertAbsoluteDeviceCapabilityPackages = (
 	projectRoot: string,
 	plan: AbsoluteDeviceCapabilityPlan
 ) => {
-	const missing = missingAbsoluteDeviceCapabilityPackages(
-		plan,
-		directAbsoluteProjectPackages(projectRoot)
-	);
-	const mismatched = plan.requiredPackages.filter((spec) => {
-		const separator = spec.lastIndexOf('@');
-		const packageName = spec.slice(0, separator);
-		if (missing.includes(spec)) return false;
-		try {
-			return (
-				readJson(
-					join(
-						resolve(projectRoot),
-						'node_modules',
-						packageName,
-						'package.json'
-					)
-				).version !== spec.slice(separator + 1)
-			);
-		} catch {
-			return true;
-		}
-	});
-	const unmet = [...missing, ...mismatched];
+	const unmet = unmetAbsoluteDeviceCapabilityPackages(projectRoot, plan);
 	if (unmet.length > 0)
 		throw new TypeError(
 			`Device capabilities ${plan.capabilities.join(', ')} require ${unmet.join(', ')}. Run absolute mobile sync and approve the detected capability plugins.`
@@ -571,4 +548,37 @@ export const resolveAbsoluteDeviceCapabilityPlan = (
 			)
 		].sort()
 	};
+};
+
+/** The exact packages a capability plan needs that the project does not
+ * declare, or has installed at another version. */
+export const unmetAbsoluteDeviceCapabilityPackages = (
+	projectRoot: string,
+	plan: AbsoluteDeviceCapabilityPlan
+) => {
+	const missing = missingAbsoluteDeviceCapabilityPackages(
+		plan,
+		directAbsoluteProjectPackages(projectRoot)
+	);
+	const mismatched = plan.requiredPackages.filter((spec) => {
+		const separator = spec.lastIndexOf('@');
+		const packageName = spec.slice(0, separator);
+		if (missing.includes(spec)) return false;
+		try {
+			return (
+				readJson(
+					join(
+						resolve(projectRoot),
+						'node_modules',
+						packageName,
+						'package.json'
+					)
+				).version !== spec.slice(separator + 1)
+			);
+		} catch {
+			return true;
+		}
+	});
+
+	return [...missing, ...mismatched];
 };

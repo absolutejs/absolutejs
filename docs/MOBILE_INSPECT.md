@@ -31,6 +31,49 @@ the complete platform-scoped release doctor after a signed native build.
 Capacitor, launch an emulator, contact the production server, or modify native
 projects.
 
+## Checking build requirements
+
+`absolute mobile check` lists everything a mobile production build requires of
+the project, all at once and with the fix for each, without building:
+
+```sh
+bunx absolute mobile check src/backend/server.ts --config absolute.config.ts
+bunx absolute mobile check src/backend/server.ts --json
+```
+
+`absolute prepare`, `start` and `compile` run the same check before they build
+anything. It reads config, `package.json`, installed packages and the server's
+source. It never runs the server, so it needs none of the app's secrets. It
+does evaluate `absolute.config.ts`, as every command does.
+
+The JSON report is `{ format, ready, requirements }`. Each requirement has an
+`id`, a `detail`, a `status`, a `fix` unless it is met, and `packages` (exact
+specs) when the fix is an install. The status is one of:
+
+- `met`;
+- `unmet`: a build stops on it, `ready` is `false`, and the command exits 1;
+- `unverified`: it depends on values only the running app has. A build warns
+  and continues.
+
+The requirement IDs are `config`, `server-entry`, `entry-route`,
+`capability-packages`, `native-auth.oidc`, `push.auth`, `push.registrar`,
+`deep-links.apple`, `deep-links.android`, `sync-schema`, `updates.registry`, and
+`expo-native-routes`. Only those that apply to the project are listed. The
+deep-link ones apply once `mobile.deepLinks` sets `hosts`, `apple` or `android`;
+a custom `scheme` alone needs no association files.
+
+### When the build has to start the server
+
+A build reads the mobile page routes from source by following the Elysia chain
+from the entry's `server`, `app` or default export: prefixes, groups, guards,
+plugins, plugin arrays, functions that return or receive an app, and imports
+between project files. When something only the running app knows decides whether
+or where a page is mounted, such as a conditional mount or a prefix from an
+environment variable, `server-entry` is `unverified` and the build imports the
+built server instead. That runs everything the app does at startup, so the build
+then needs its environment. Mounting page routes unconditionally, with literal
+paths, avoids it.
+
 ## What the report proves
 
 The command reports:

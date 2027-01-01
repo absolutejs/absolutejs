@@ -2,6 +2,7 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { ABSOLUTE_MOBILE_SHELL_MODULES } from '../../../src/mobile/shellModules';
 
 const PROJECT_ROOT = resolve(import.meta.dir, '..', '..', '..');
 const temporaryDirectories: string[] = [];
@@ -18,17 +19,8 @@ test('published build ships linkable native shell modules', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'absolute-mobile-shell-'));
 	temporaryDirectories.push(root);
 	const mobile = join(PROJECT_ROOT, 'dist', 'mobile');
-	for (const name of [
-		'shellBootstrap.js',
-		'uiPrimitives.js',
-		'shellAuth.js',
-		'shellUpdate.js',
-		'shellExpoDevices.js',
-		'shellExpoAuth.js',
-		'shellExpoSync.js',
-		'shellSync.js'
-	])
-		expect(await Bun.file(join(mobile, name)).exists()).toBe(true);
+	for (const name of ['uiPrimitives', ...ABSOLUTE_MOBILE_SHELL_MODULES])
+		expect(await Bun.file(join(mobile, `${name}.js`)).exists()).toBe(true);
 	const entry = join(root, 'entry.ts');
 	await Bun.write(
 		entry,
@@ -39,7 +31,11 @@ import { createAbsoluteExpoBridgeFetch, installAbsoluteExpoWebDeviceAdapter } fr
 import { createAbsoluteExpoShellAuth } from ${JSON.stringify(join(mobile, 'shellExpoAuth.js'))};
 import { installAbsoluteExpoShellSync } from ${JSON.stringify(join(mobile, 'shellExpoSync.js'))};
 import { installAbsoluteMobileShellSync } from ${JSON.stringify(join(mobile, 'shellSync.js'))};
+import { createAbsoluteMobileShellPush } from ${JSON.stringify(join(mobile, 'shellPush.js'))};
+import { markAbsoluteMobileShellReady } from ${JSON.stringify(join(mobile, 'shellReleaseReadiness.js'))};
 installAbsoluteExpoWebDeviceAdapter();
+void createAbsoluteMobileShellPush;
+void markAbsoluteMobileShellReady;
 void createAbsoluteExpoBridgeFetch;
 void createAbsoluteExpoShellAuth;
 void installAbsoluteExpoShellSync;

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { MobileConfig } from '../../../types/build';
 import { prepare } from '../../../src/core/prepare';
 import {
 	type AbsoluteAssociationRequest,
@@ -76,6 +77,23 @@ describe('mobile association files', () => {
 		expect(android.status).toBe(200);
 		expect((await android.json())[0].target.package_name).toBe(
 			'com.example.product'
+		);
+	});
+
+	test('requires signing identities only once deep links are configured', () => {
+		const { deepLinks: _deepLinks, ...unconfigured } = mobile;
+		const mount = (deepLinks?: MobileConfig['deepLinks']) =>
+			createAbsoluteMobileAssociationPlugin(
+				{ ...unconfigured, ...(deepLinks ? { deepLinks } : {}) },
+				'/workspace',
+				{ requireAll: true }
+			);
+
+		expect(mount().routes).toEqual([]);
+		expect(mount({ scheme: 'product' }).routes).toEqual([]);
+		// Both platforms' gaps come in one error.
+		expect(() => mount({ hosts: ['links.example.com'] })).toThrow(
+			/appIdPrefix[\s\S]+sha256CertificateFingerprints/u
 		);
 	});
 

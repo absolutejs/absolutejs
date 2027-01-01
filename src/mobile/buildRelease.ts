@@ -17,8 +17,18 @@ import type { AbsoluteMobileStoredCompatibilityRelease } from './artifactStore';
 import { toPascal } from '../utils/stringModifiers';
 import { isStrictlyInsideDirectory } from '../utils/isInsideDirectory';
 
-export type AbsoluteMobileBuildReleaseOptions = {
-	app: Pick<Elysia, 'compile' | 'modules' | 'routes'>;
+export type AbsoluteMobileCapturedRoute = {
+	metadata: AbsoluteMobileBuildPageMetadata;
+	route: AbsoluteMobileCompatibilityRoute;
+};
+
+/** Where the page routes come from: a running app, or a route graph read from
+ * the source without running one. */
+type AbsoluteMobileRouteSource =
+	| { app: Pick<Elysia, 'compile' | 'modules' | 'routes'>; captured?: never }
+	| { app?: never; captured: readonly AbsoluteMobileCapturedRoute[] };
+
+export type AbsoluteMobileBuildReleaseOptions = AbsoluteMobileRouteSource & {
 	appId: string;
 	buildDirectory: string;
 	manifest: Record<string, string>;
@@ -127,11 +137,28 @@ const pageFor = async (
 	} satisfies AbsoluteMobileCompatibilityPage;
 };
 
+/** One method and pattern can only ever answer with one page. */
+export const assertAbsoluteMobileRouteIdentities = (
+	captured: readonly AbsoluteMobileCapturedRoute[]
+) => {
+	const identities = new Map<string, string>();
+	for (const { metadata, route } of captured) {
+		const prior = identities.get(`${route.method}:${route.pattern}`);
+		if (prior && prior !== metadata.pageId) {
+			throw new TypeError(
+				`Mobile route ${route.method} ${route.pattern} resolves to multiple pages.`
+			);
+		}
+		identities.set(`${route.method}:${route.pattern}`, metadata.pageId);
+	}
+};
 export const buildAbsoluteMobileCompatibilityRelease = async (
 	options: AbsoluteMobileBuildReleaseOptions
 ): Promise<AbsoluteMobileStoredCompatibilityRelease> => {
 	const [captured, producerBytes] = await Promise.all([
-		captureAbsoluteMobileRouteGraph(options.app),
+		options.app
+			? captureAbsoluteMobileRouteGraph(options.app)
+			: options.captured,
 		readFile(options.producerPath)
 	]);
 	if (captured.length === 0) {
@@ -251,16 +278,7 @@ export const captureAbsoluteMobileRouteGraph = async (
 			}
 		];
 	});
-	const identities = new Map<string, string>();
-	for (const { metadata, route } of captured) {
-		const prior = identities.get(`${route.method}:${route.pattern}`);
-		if (prior && prior !== metadata.pageId) {
-			throw new TypeError(
-				`Mobile route ${route.method} ${route.pattern} resolves to multiple pages.`
-			);
-		}
-		identities.set(`${route.method}:${route.pattern}`, metadata.pageId);
-	}
+	assertAbsoluteMobileRouteIdentities(captured);
 
 	return captured;
 };

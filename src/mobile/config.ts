@@ -1046,6 +1046,15 @@ const normalizeExpoNativeRoutes = (
 	);
 };
 
+/** Whether the project asked for verified HTTPS deep links. A custom `scheme`
+ * alone needs no association files. */
+export const configuresAbsoluteMobileDeepLinks = ({
+	deepLinks
+}: Pick<MobileConfig, 'deepLinks'>) =>
+	(deepLinks?.hosts?.length ?? 0) > 0 ||
+	deepLinks?.android !== undefined ||
+	deepLinks?.apple !== undefined;
+
 export const normalizeAbsoluteMobileConfig = (
 	config: MobileConfig,
 	projectRoot: string

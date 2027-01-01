@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import { Elysia } from 'elysia';
 import type { MobileConfig } from '../../types/build';
 import {
+	configuresAbsoluteMobileDeepLinks,
 	normalizeAbsoluteMobileConfig,
 	type NormalizedAbsoluteMobileConfig
 } from './config';
@@ -60,19 +61,49 @@ export type AbsoluteMobileAssociationDocuments = {
 	};
 };
 
-const missingIdentity = (field: string, platform: string) =>
-	new TypeError(
-		`${field} is required to publish ${platform} deep-link association files.`
-	);
-
-const createAppleDocument = (
-	config: NormalizedAbsoluteMobileConfig,
-	requireAll: boolean
+/** The signing identities deep-link association files need and the config
+ * does not give, for every configured platform. */
+export const missingAbsoluteMobileAssociationIdentities = (
+	config: Pick<
+		NormalizedAbsoluteMobileConfig,
+		'androidCertificateFingerprints' | 'appleAppIdPrefix' | 'platforms'
+	>
 ) => {
+	const missing: { field: string; platform: 'Android' | 'iOS' }[] = [];
+	if (config.platforms.includes('ios') && !config.appleAppIdPrefix)
+		missing.push({
+			field: 'mobile.deepLinks.apple.appIdPrefix',
+			platform: 'iOS'
+		});
+	if (
+		config.platforms.includes('android') &&
+		config.androidCertificateFingerprints.length === 0
+	)
+		missing.push({
+			field: 'mobile.deepLinks.android.sha256CertificateFingerprints',
+			platform: 'Android'
+		});
+
+	return missing;
+};
+
+const assertAssociationIdentities = (
+	config: NormalizedAbsoluteMobileConfig
+) => {
+	const missing = missingAbsoluteMobileAssociationIdentities(config);
+	if (missing.length === 0) return;
+	throw new TypeError(
+		missing
+			.map(
+				({ field, platform }) =>
+					`${field} is required to publish ${platform} deep-link association files.`
+			)
+			.join('\n')
+	);
+};
+
+const createAppleDocument = (config: NormalizedAbsoluteMobileConfig) => {
 	if (!config.platforms.includes('ios')) return undefined;
-	if (!config.appleAppIdPrefix && requireAll) {
-		throw missingIdentity('mobile.deepLinks.apple.appIdPrefix', 'iOS');
-	}
 	if (!config.appleAppIdPrefix) return undefined;
 
 	return {
@@ -89,17 +120,8 @@ const createAppleDocument = (
 	};
 };
 
-const createAndroidDocument = (
-	config: NormalizedAbsoluteMobileConfig,
-	requireAll: boolean
-) => {
+const createAndroidDocument = (config: NormalizedAbsoluteMobileConfig) => {
 	if (!config.platforms.includes('android')) return undefined;
-	if (config.androidCertificateFingerprints.length === 0 && requireAll) {
-		throw missingIdentity(
-			'mobile.deepLinks.android.sha256CertificateFingerprints',
-			'Android'
-		);
-	}
 	if (config.androidCertificateFingerprints.length === 0) return undefined;
 
 	return [
@@ -119,9 +141,9 @@ export const createAbsoluteMobileAssociationDocuments = (
 	options: { requireAll?: boolean } = {}
 ) => {
 	const documents: AbsoluteMobileAssociationDocuments = {};
-	const requireAll = options.requireAll === true;
-	const android = createAndroidDocument(config, requireAll);
-	const apple = createAppleDocument(config, requireAll);
+	if (options.requireAll === true) assertAssociationIdentities(config);
+	const android = createAndroidDocument(config);
+	const apple = createAppleDocument(config);
 	if (android) documents.android = android;
 	if (apple) documents.apple = apple;
 
@@ -131,6 +153,9 @@ export const createAbsoluteMobileAssociationDocuments = (
 const jsonResponse = (value: unknown) =>
 	new Response(`${JSON.stringify(value)}\n`, { headers: JSON_HEADERS });
 
+/** `requireAll` applies to a project that configured deep links: serving half
+ * of them would break the other platform silently. One that never did has
+ * nothing to publish, so it serves only what it can. */
 export const createAbsoluteMobileAssociationPlugin = (
 	mobile: MobileConfig | undefined,
 	projectRoot: string,
@@ -139,7 +164,11 @@ export const createAbsoluteMobileAssociationPlugin = (
 	const plugin = new Elysia({ name: 'absolutejs-mobile-associations' });
 	if (!mobile) return plugin;
 	const config = normalizeAbsoluteMobileConfig(mobile, projectRoot);
-	const documents = createAbsoluteMobileAssociationDocuments(config, options);
+	const documents = createAbsoluteMobileAssociationDocuments(config, {
+		requireAll:
+			options.requireAll === true &&
+			configuresAbsoluteMobileDeepLinks(mobile)
+	});
 	if (documents.apple) {
 		plugin.get(APPLE_ASSOCIATION_PATH, () => jsonResponse(documents.apple));
 	}

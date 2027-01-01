@@ -98,27 +98,42 @@ const findTsconfig = (entry: string, projectRoot: string) =>
 	ts.findConfigFile(dirname(entry), existsSync, 'tsconfig.json') ??
 	ts.findConfigFile(projectRoot, existsSync, 'tsconfig.json');
 
-const createProgram = (entry: string, projectRoot: string) => {
+/** The project's TypeScript options as a route analysis of `entry` sees them. */
+export const readAbsoluteMobileCompilerConfig = (
+	entry: string,
+	projectRoot: string
+) => {
 	const configPath = findTsconfig(entry, projectRoot);
 	if (!configPath) {
-		return ts.createProgram([entry], {
+		const options: TS.CompilerOptions = {
 			allowJs: true,
 			jsx: ts.JsxEmit.ReactJSX,
 			module: ts.ModuleKind.ESNext,
 			moduleResolution: ts.ModuleResolutionKind.Bundler,
 			target: ts.ScriptTarget.ESNext
-		});
+		};
+
+		return { fileNames: [entry], options };
 	}
 
-	const parsed = ts.parseJsonConfigFileContent(
+	const { fileNames, options } = ts.parseJsonConfigFileContent(
 		ts.readConfigFile(configPath, (path) => readFileSync(path, 'utf8'))
 			.config,
 		ts.sys,
 		dirname(configPath)
 	);
-	if (!parsed.fileNames.includes(entry)) parsed.fileNames.push(entry);
+	if (!fileNames.includes(entry)) fileNames.push(entry);
 
-	return ts.createProgram(parsed.fileNames, parsed.options);
+	return { fileNames, options };
+};
+
+const createProgram = (entry: string, projectRoot: string) => {
+	const { fileNames, options } = readAbsoluteMobileCompilerConfig(
+		entry,
+		projectRoot
+	);
+
+	return ts.createProgram(fileNames, options);
 };
 
 const propertyName = (property: TS.ObjectLiteralElementLike) => {
@@ -450,7 +465,7 @@ const objectAssetKey = (
 	return undefined;
 };
 
-const findPageCall = (nodes: readonly TS.Node[]) => {
+export const findAbsoluteMobilePageCall = (nodes: readonly TS.Node[]) => {
 	let found:
 		| { definition: PageHandlerDefinition; node: TS.CallExpression }
 		| undefined;
@@ -495,7 +510,7 @@ const analyzeRouteCall = (
 	if (!ROUTE_METHODS.has(callee.name.text)) return undefined;
 	const [routePath] = node.arguments;
 	if (!routePath || !ts.isStringLiteralLike(routePath)) return undefined;
-	const foundPageCall = findPageCall(node.arguments.slice(1));
+	const foundPageCall = findAbsoluteMobilePageCall(node.arguments.slice(1));
 	const pageCall = foundPageCall?.node;
 	const definition = foundPageCall?.definition;
 	const [input] = pageCall?.arguments ?? [];
@@ -764,17 +779,27 @@ const transformFile = (
 	}
 };
 
+export type AbsoluteMobileRouteAnalysis = ReadonlyMap<string, AnalyzedFile>;
+
 export const ABSOLUTE_MOBILE_TRANSFORM_PROTOCOL =
 	ABSOLUTE_MOBILE_PAGE_PROTOCOL_VERSION;
-export const createAbsoluteMobileRouteMetadataPlugin = (
+export const analyzeAbsoluteMobileRoutes = (
 	options: MobileRouteTransformOptions
-): BunPlugin => {
+) => {
 	const projectRoot = resolve(options.projectRoot ?? process.cwd());
-	const entry = resolve(options.entry);
-	const analyzed = analyzeProgram(
-		createProgram(entry, projectRoot),
+
+	return analyzeProgram(
+		createProgram(resolve(options.entry), projectRoot),
 		projectRoot
 	);
+};
+export const createAbsoluteMobileRouteMetadataPlugin = (
+	options: MobileRouteTransformOptions & {
+		/** Reuse an analysis of the same entry instead of repeating it. */
+		analysis?: AbsoluteMobileRouteAnalysis;
+	}
+): BunPlugin => {
+	const analyzed = options.analysis ?? analyzeAbsoluteMobileRoutes(options);
 
 	return {
 		name: 'absolute-mobile-route-metadata',
@@ -796,16 +821,12 @@ export const inspectAbsoluteMobileRouteMetadata = (
 	options: MobileRouteTransformOptions
 ) => {
 	const projectRoot = resolve(options.projectRoot ?? process.cwd());
-	const entry = resolve(options.entry);
-	const analyzed = analyzeProgram(
-		createProgram(entry, projectRoot),
-		projectRoot
-	);
 
-	return [...analyzed.entries()].flatMap(([file, analysis]) =>
-		[...analysis.byRouteCall.values()].map(({ metadata }) => ({
-			file: posixPath(relative(projectRoot, file)),
-			metadata
-		}))
+	return [...analyzeAbsoluteMobileRoutes(options).entries()].flatMap(
+		([file, analysis]) =>
+			[...analysis.byRouteCall.values()].map(({ metadata }) => ({
+				file: posixPath(relative(projectRoot, file)),
+				metadata
+			}))
 	);
 };
