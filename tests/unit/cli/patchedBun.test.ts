@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 const offerContext: Parameters<typeof patchedBunOfferState>[0] = {
-	bunVersion: '1.4.0',
+	bunVersion: '1.5.0',
 	bvm: true,
 	ci: false,
 	installed: false,
