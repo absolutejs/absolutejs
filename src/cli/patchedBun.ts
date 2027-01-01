@@ -1,7 +1,7 @@
 /* BUN-REACT-REFRESH-LEGACY: this whole module exists only because stock Bun
  * ignores `reactFastRefresh` on `new Bun.Transpiler()` (oven-sh/bun#32919), so
  * React edits in `absolute dev` reload the page instead of refreshing in place.
- * AbsoluteJS publishes Bun with just that fix (github.com/absolutejs/patched-bun)
+ * AbsoluteJS publishes Bun with that fix and three others (github.com/absolutejs/patched-bun)
  * and this module offers it and selects it for the dev server. Installing it is
  * bvm's job (github.com/absolutejs/bvm, a dependency): bvm checks the release's
  * signature by the AbsoluteJS release key before anything runs. When a Bun
@@ -20,16 +20,16 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface, type Interface } from 'node:readline/promises';
 
-/** The patched build `absolute dev` uses, as bvm names it: Bun 1.4.5 with the
+/** The patched build `absolute dev` uses, as bvm names it: Bun 1.5.0 with the
  *  reactFastRefresh backport, a source map from `Bun.Transpiler` (Angular
  *  server stack traces), and `fs.watch` that survives a backward clock step.
- *  From 1.4.4 the build reports this full version (`1.4.5+absolute.2`) as
+ *  From 1.4.4 the build reports this full version (`1.5.0+absolute.1`) as
  *  `Bun.version`; earlier ones reported plain Bun's. */
 export const PATCHED_BUN_RELEASE = {
-	bunVersion: '1.4.5',
+	bunVersion: '1.5.0',
 	issue: 'https://github.com/oven-sh/bun/issues/32919',
 	repo: 'absolutejs/patched-bun',
-	version: '1.4.5+absolute.2'
+	version: '1.5.0+absolute.1'
 } as const;
 
 type Choice = 'install' | 'later' | 'never';
