@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { brotliDecompressSync, gunzipSync, gzipSync } from 'node:zlib';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import {
 	chosenHtmlEncoding,
 	compressHtml,
@@ -102,18 +102,11 @@ describe('compressHtml', () => {
 		);
 	});
 
-	/* Already-compressed input, which is what genuinely incompressible
-	 * looks like — random printable ASCII is not: a 94-character alphabet
-	 * carries about six bits per byte, so gzip still takes ~17% off it
-	 * and my first attempt at this test asserted the wrong thing.
-	 * Compressing again would cost CPU on both ends to make the payload
-	 * bigger, so it is declined. */
+	// A short, nonrepeating body cannot pay for gzip's framing. Converting
+	// compressed bytes from Latin-1 back to UTF-8 made this codec-dependent.
 	test('declines when compressing does not save enough', async () => {
-		const alreadyCompressed = gzipSync(
-			Buffer.from(BIG_PAGE, 'utf-8')
-		).toString('latin1');
 		const result = await compressHtml({
-			body: alreadyCompressed,
+			body: '<p>7c3df029a8b1</p>',
 			encoding: 'gzip'
 		});
 

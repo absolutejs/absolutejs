@@ -373,6 +373,49 @@ const missingCount = (diagnostics: Diagnostics) =>
 		entry.message.startsWith('No translation found')
 	).length;
 
+/* Bun 1.5 preserves non-ASCII raw strings by lowering a tagged template to
+ * $localize(__rawTemplate(raw)`…${0}…`, value). Angular's translation plugin
+ * only sees tags. Restore the original raw metadata and substitutions in
+ * the same Babel traversal, before Angular visits the replacement. */
+const restoreLocalizeTags = ({
+	types
+}: typeof import('@babel/core')): import('@babel/core').PluginObj => ({
+	visitor: {
+		CallExpression(path) {
+			const { callee, arguments: args } = path.node;
+			if (!types.isIdentifier(callee, { name: LOCALIZE_CALL })) return;
+			const [template, ...values] = args;
+			if (!types.isTaggedTemplateExpression(template)) return;
+			const { tag, quasi } = template;
+			if (
+				!types.isCallExpression(tag) ||
+				tag.arguments.length !== 1 ||
+				!types.isIdentifier(tag.callee, { name: '__rawTemplate' })
+			)
+				return;
+			const [raw] = tag.arguments;
+			if (
+				!types.isArrayExpression(raw) ||
+				raw.elements.length !== quasi.quasis.length ||
+				values.length !== quasi.expressions.length ||
+				!values.every((value) => types.isExpression(value)) ||
+				!quasi.expressions.every((value) =>
+					types.isNumericLiteral(value, { value: 0 })
+				)
+			)
+				return;
+			const strings = raw.elements;
+			if (!strings.every((value) => types.isStringLiteral(value))) return;
+			for (const [index, part] of quasi.quasis.entries()) {
+				const original = strings[index];
+				if (original) part.value.raw = original.value;
+			}
+			quasi.expressions = values;
+			path.replaceWith(types.taggedTemplateExpression(callee, quasi));
+		}
+	}
+});
+
 /** Writes `modulePath`'s copy for `locale`, and the translations it used.
  *  Returns how many of its messages the locale's file does not translate. */
 export const localizeModule = async (modulePath: string, locale: string) => {
@@ -398,6 +441,7 @@ export const localizeModule = async (modulePath: string, locale: string) => {
 		// the copy keeps one, so its errors still point there.
 		inputSourceMap: true,
 		plugins: [
+			restoreLocalizeTags,
 			loadedTools.makeEs2015TranslatePlugin(
 				diagnostics,
 				recordingUse(translations, used),

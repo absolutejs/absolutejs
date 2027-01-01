@@ -3,6 +3,7 @@ import { build as bunBuild } from 'bun';
 import { mkdtemp, rm, readFile, writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { resolveBrowserBuildMode } from '../../../src/build/resolveBuildMode';
 import { patchRefreshGlobals } from '../../../src/build/rewriteReactImports';
 
 const STUB_PREFIX =
@@ -41,7 +42,7 @@ const buildReactWithRefresh = async (dir: string) => {
 		jsx: { development: true },
 		naming: '[dir]/[name].[hash].[ext]',
 		outdir,
-		reactFastRefresh: true,
+		...resolveBrowserBuildMode(true, true),
 		root: srcDir,
 		splitting: true,
 		target: 'browser',

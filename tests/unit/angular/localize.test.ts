@@ -92,9 +92,9 @@ const itemsOf = (module: Record<string, unknown>, count: number) => {
 	return text;
 };
 
-const importCopy = async (locale: string) => {
+const importCopy = async (locale: string, source = modulePath) => {
 	const module: Record<string, unknown> = await import(
-		`${localizedModulePath(modulePath, locale)}?t=${Date.now()}`
+		`${localizedModulePath(source, locale)}?t=${Date.now()}`
 	);
 
 	return module;
@@ -135,6 +135,23 @@ describe('angular.localize on the server', () => {
 		expect(isAngularLocalizeEnabled()).toBe(false);
 		configure();
 		expect(isAngularLocalizeEnabled()).toBe(true);
+	});
+
+	test('translates Bun 1.5 raw templates and keeps the real interpolation', async () => {
+		configure();
+		const rawPath = join(dir, 'raw.js');
+		await writeFile(
+			rawPath,
+			[
+				'const __rawTemplate = raw => strings => Object.assign([...strings], {raw});',
+				'export const greeting = $localize(__rawTemplate([":@@greeting␟legacy:Hello world"])`:@@greeting\\u241Flegacy:Hello world`);',
+				'export const items = count => $localize(__rawTemplate([":@@items␟legacy:You have ", ":INTERPOLATION: items"])`:@@items\\u241Flegacy:You have ${0}:INTERPOLATION: items`, count);'
+			].join('\n')
+		);
+		await localizeAngularServerOutputs([rawPath]);
+		const french = await importCopy('fr', rawPath);
+		expect(french.greeting).toBe('Bonjour le monde');
+		expect(itemsOf(french, 7)).toBe('Vous avez 7 articles');
 	});
 
 	test('writes a translated copy per locale of each module that uses $localize', async () => {

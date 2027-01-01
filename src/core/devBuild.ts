@@ -961,15 +961,16 @@ export const devBuild = async (config: BuildConfig) => {
 						/* linkerJitMode */ true,
 						/* depVendorSpecifiers */ Object.keys(
 							globalThis.__depVendorPaths ?? {}
-						)
+						),
+						/* development */ true
 					)
 				: Promise.resolve(undefined),
 			Promise.resolve(undefined),
 			config.svelteDirectory
-				? buildSvelteVendor(state.resolvedPaths.buildDir)
+				? buildSvelteVendor(state.resolvedPaths.buildDir, true)
 				: Promise.resolve(undefined),
 			config.vueDirectory
-				? buildVueVendor(state.resolvedPaths.buildDir)
+				? buildVueVendor(state.resolvedPaths.buildDir, true)
 				: Promise.resolve(undefined),
 			config.emberDirectory
 				? buildEmberVendor(state.resolvedPaths.buildDir)

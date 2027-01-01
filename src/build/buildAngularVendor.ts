@@ -1,3 +1,4 @@
+import { resolveBrowserBuildMode } from './resolveBuildMode';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { rm } from 'node:fs/promises';
@@ -410,7 +411,8 @@ export const buildAngularVendor = async (
 	buildDir: string,
 	directories: string[] = [],
 	linkerJitMode = false,
-	depVendorSpecifiers: string[] = []
+	depVendorSpecifiers: string[] = [],
+	development = false
 ) => {
 	const vendorDir = join(buildDir, 'angular', 'vendor');
 	mkdirSync(vendorDir, { recursive: true });
@@ -448,6 +450,7 @@ export const buildAngularVendor = async (
 		outdir: vendorDir,
 		plugins: [createAngularLinkerPlugin(linkerJitMode)],
 		splitting: true,
+		...resolveBrowserBuildMode(development),
 		target: 'browser',
 		throw: false
 	});
