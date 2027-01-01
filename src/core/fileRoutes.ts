@@ -362,7 +362,11 @@ const registerRoute = (
 	if (holes) registerRouteHoles(route.path, holes, route.catchAll);
 	const handle = (context: RouteRequestContext) =>
 		serveFileRoute(route, manifest, context);
-	recordRouteSource(handle, { kind: 'file', location: route.source });
+	recordRouteSource(handle, {
+		declaredPath: route.path,
+		kind: 'file',
+		location: route.source
+	});
 	if (!beforeHandle) {
 		plugin.get(route.path, handle);
 

@@ -560,7 +560,74 @@ so selecting Bun 1.4.5 does not silently run a 1.4.4 dev-server child.
 - **Remove when:** a Bun release we run swaps the certificate on `reload()`;
   then the docs can offer a reload instead of a restart.
 
+## AOT compatibility under investigation
+
+### Linux AOT standalones can lose the embedded Bun command line
+
+On 2026-12-30 we reproduced this with trimmable Linux x64
+`1.5.0+absolute.1` at Bun revision `9749a871a`. Ordinary AOT can drop
+tools even without explicit `--trim`. Bun's
+[trim planner](https://github.com/oven-sh/bun/blob/9749a871ac9f4fec0bc51eea60116890314e5e37/src/cli/compile_command/trimming.rs#L57-L84)
+falls back to copying the runtime when it has no trim table. That is why
+the earlier candidate masked the problem.
+
+The compute process worker launches `process.execPath` with
+`BUN_BE_BUN=1` to run its extracted worker. The default standalone
+reported that the Bun command line was missing and returned HTTP 500
+on the native sum route. Explicit trimming failed there too. The
+matching shared program and JIT standalone passed.
+
+AbsoluteJS now starts a bundled worker inside the standalone executable
+when the Compute pool is present. The child requires IPC, verifies the
+extracted Compute files and selects from compiled worker entries. This
+keeps the task imports visible to Bun and leaves disk loading disabled.
+Shared programs still launch the worker with the matching external Bun.
+The underlying limitation remains for code that calls the embedded CLI.
+
+The [compatibility fixture](https://github.com/absolutejs/benchmarks/blob/60ca2283bf2a5ba6bdab438167bb99a3231f3775/compiled-startup/RESULTS.md#native-workers-and-plugin-compatibility) restored the packed acceptance
+suite with `compile.trim.allow` set to `["run", "interpreter"]`.
+Passing a trim object also enables removal of unused features, so this
+experiment alone cannot justify a production default. A child can use
+APIs the parent compiler never sees. No upstream report was filed.
+
+### Trimmed late plugins can terminate the process on ICU unit formatting
+
+The same fixture on stock and patched Bun 1.5.0 Linux x64 reproduced
+exit 70 when a plugin loaded after compilation formatted 42 meters. Bun
+reported missing `icudt79l/units.res` and diagnostic 12. The plugin also
+lost VM, HTTP/2, segmentation and display names. The bundled adapter and
+the untrimmed disk-enabled control passed. The disk test explicitly
+allowed a trusted module. Ordinary AOT rejects such disk imports.
+
+Keep disk loading and explicit trimming off by default. For this fixture,
+retaining `node-vm`, `http2`, `intl` and `intl-segmenter` restored the
+five calls. See [the measured cases](https://github.com/absolutejs/benchmarks/blob/60ca2283bf2a5ba6bdab438167bb99a3231f3775/compiled-startup/RESULTS.md#native-workers-and-plugin-compatibility).
+
+[Bun #51921](https://github.com/oven-sh/bun/issues/51921) tracks the
+process exit. The [standalone regression test](https://github.com/absolutejs/benchmarks/blob/a14d914d4536562ab1c574cef70f4f7445e50138/compiled-startup/trim-icu.sh)
+reproduced it on 2026-12-30 without AbsoluteJS on stock and patched
+Linux x64 Bun 1.5.0. The host calls `Intl.PluralRules`, which the trim
+report credits with keeping number formatting while dropping unit data.
+The late module's `Intl.NumberFormat` call exits the process before
+`catch` runs. Removing just the host call yields a catchable
+`ERR_FEATURE_REMOVED`. Retaining `intl` alone restores unit formatting
+in this reduced example. Recheck all four cases before retiring this
+entry.
+
 ## By design, not filed
+
+### Elysia keeps encoded separators in named path parameters
+
+On Linux x64 with Bun 1.5.0+absolute.1, a bare Elysia route
+`.get('/todos/:id', ({ params }) => params.id)` returned `a/b`
+for `/todos/a%2Fb` on 2.0.0-rc.1. It returned `a%2Fb` on rc.3–6
+and rc.13. Both `app.handle` and loopback HTTP agreed. In
+[rc.13's decodeParams](https://unpkg.com/elysia@2.0.0-rc.13/src/handler/fetch.ts),
+Elysia explicitly preserves `%2F` and `%5C` during decoding.
+The [client tests](tests/unit/client/apiClient.test.ts) check the URL
+and handler separately. Avoid an extra decode in shared code because
+literal percent sequences can be meaningful. See the
+[API client guide](docs/API_CLIENT.md#calls) for alternatives.
 
 ### `require()` of a module an `import` is still loading throws
 

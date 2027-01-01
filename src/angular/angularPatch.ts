@@ -1,3 +1,4 @@
+import { importServerPage } from '../core/importServerPage';
 import { resolveAngularRuntimePath } from './resolveAngularPackage';
 import { isProductionRuntime } from '../utils/runtimeMode';
 
@@ -121,7 +122,7 @@ export const applyPatches = async () => {
 	const spec = isProductionRuntime()
 		? resolveAngularRuntimePath('@angular/platform-server')
 		: '@angular/platform-server';
-	const { ɵDominoAdapter } = await import(spec);
+	const { ɵDominoAdapter } = await importServerPage(spec);
 	if (!ɵDominoAdapter?.prototype) {
 		console.warn(
 			'[Angular Patch] ɵDominoAdapter not found, skipping patches'

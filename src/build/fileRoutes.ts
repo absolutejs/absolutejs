@@ -1,3 +1,9 @@
+import {
+	actionKey,
+	fileRouteGraph,
+	importSpecifier,
+	namedActionPath
+} from './fileRouteGraph';
 import { namedActionsOf } from './pageActionNames';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import {
@@ -790,20 +796,6 @@ export const scanFileRoutes = (config: BuildConfig, root = process.cwd()) => {
 const quote = (value: string) =>
 	`'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 
-const importSpecifier = (outputDir: string, target: string) => {
-	const extension = extname(target);
-	// An SFC's extension is part of its module specifier; a `.tsx`/`.jsx`
-	// route is imported without one.
-	const keepsExtension =
-		extension === '.svelte' || extension === '.vue' || extension === '.mdx';
-	const withoutExtension = keepsExtension
-		? target
-		: target.slice(0, target.length - extension.length);
-	const path = toPosix(relative(outputDir, withoutExtension));
-
-	return path.startsWith('.') ? path : `./${path}`;
-};
-
 const ADAPTERS: Record<
 	FileRouteFramework,
 	{ name: string; specifier: string }
@@ -954,28 +946,38 @@ const hasActions = (route: ScannedFileRoute): route is RouteWithServer =>
 	route.server !== undefined &&
 	(route.action === true || (route.actions ?? []).length > 0);
 
-/* A named action's address: the route's, with `/_name` after it. */
-const namedActionPath = (path: string, name: string) =>
-	`${path === '/' ? '' : path}/_${name}`;
-
-const routeActionsOf = (routes: ScannedFileRoute[], outputDir: string) => {
+const routeActionsOf = (
+	routes: ScannedFileRoute[],
+	outputDir: string,
+	root: string
+) => {
 	const withActions = routes.filter(hasActions);
 	// One import per server module: an `[[optional]]` route is two
 	// paths from one file.
 	const servers = [...new Set(withActions.map((route) => route.server))];
 	const index = (server: string) => servers.indexOf(server);
-	const post = (path: string, action: string) =>
-		`\t.post(${quote(path)}, { form: ${action}.form }, ${action}.handler)`;
+	const metadata: string[] = [];
+	const post = (route: RouteWithServer, name?: string) => {
+		const path =
+			name === undefined ? route.path : namedActionPath(route.path, name);
+		const slot = index(route.server);
+		const action =
+			name === undefined ? `action${slot}` : `actions${slot}.${name}`;
+		const key = actionKey({
+			binding: name === undefined ? 'action' : `actions.${name}`,
+			page: `page:${route.name}:${route.path}`,
+			path,
+			server: `module:${toPosix(relative(root, route.server))}`
+		});
+		metadata.push(
+			`\t\t{ handler: ${action}.handler, key: ${quote(key)}, path: ${quote(path)} },`
+		);
+
+		return `\t.post(${quote(path)}, { form: ${action}.form }, ${action}.handler)`;
+	};
 	const posts = withActions.flatMap((route) => [
-		...(route.action
-			? [post(route.path, `action${index(route.server)}`)]
-			: []),
-		...(route.actions ?? []).map((name) =>
-			post(
-				namedActionPath(route.path, name),
-				`actions${index(route.server)}.${name}`
-			)
-		)
+		...(route.action ? [post(route)] : []),
+		...(route.actions ?? []).map((name) => post(route, name))
 	]);
 	const importOf = (server: string) => {
 		const routesOf = withActions.filter((route) => route.server === server);
@@ -1001,7 +1003,16 @@ const routeActionsOf = (routes: ScannedFileRoute[], outputDir: string) => {
 						...posts
 					]
 						.join('\n')
-						.concat(';'),
+						.concat(
+							';\n\n',
+							[
+								"if (process.env.ABSOLUTE_CAPTURE_ACTIONS === '1') {",
+								"\tObject.defineProperty(routeActions, Symbol.for('absolutejs.actionSources'), { value: [",
+								...metadata,
+								'\t] });',
+								'}'
+							].join('\n')
+						),
 		imports: servers.map(importOf)
 	};
 };
@@ -1009,7 +1020,8 @@ const routeActionsOf = (routes: ScannedFileRoute[], outputDir: string) => {
 /** The route module's source. */
 export const renderFileRouteModule = (
 	routes: ScannedFileRoute[],
-	output: string
+	output: string,
+	root = process.cwd()
 ) => {
 	const outputDir = dirname(output);
 	const frameworks = [...new Set(routes.map((route) => route.framework))]
@@ -1025,7 +1037,7 @@ export const renderFileRouteModule = (
 			adapter.name
 		]);
 	}
-	const actions = routeActionsOf(routes, outputDir);
+	const actions = routeActionsOf(routes, outputDir, root);
 	const imports = [
 		`import { Elysia } from 'elysia';`,
 		`import type { FileRouteDefinition } from '@absolutejs/absolute';`,
@@ -1093,10 +1105,15 @@ export const syncFileRoutes = (config: BuildConfig, root = process.cwd()) => {
 	const scan = scanFileRoutes(config, root);
 	const written = writeIfChanged(
 		resolved.output,
-		renderFileRouteModule(scan.routes, resolved.output)
+		renderFileRouteModule(scan.routes, resolved.output, root)
 	);
 
-	return { ...scan, output: resolved.output, written };
+	return {
+		...scan,
+		graph: fileRouteGraph(scan.routes, root, resolved.output),
+		output: resolved.output,
+		written
+	};
 };
 
 const rootFor = (source: string) =>

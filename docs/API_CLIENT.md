@@ -43,6 +43,15 @@ answer, a missing param, a body of the wrong shape and a query key the
 route does not declare are each a compile error. Rename a route and every
 caller fails to compile.
 
+Pass a named parameter as its original value. The client encodes it once
+as one URL segment. For example, `id: 'a/b'` sends `/todos/a%2Fb`.
+Elysia 2.0.0-rc.13 keeps encoded slashes and backslashes in named
+parameters, so the handler sees `params.id === 'a%2Fb'`. A literal
+`'a%2Fb'` travels as `a%252Fb` and produces the same handler value.
+Use a query parameter or a JSON body for opaque IDs that need to
+distinguish these values. Use a wildcard such as `/files/*` when the
+slashes represent multiple path segments.
+
 A call that changes something (anything but `get`) carries the CSRF token
 when the page has one, as form actions do.
 

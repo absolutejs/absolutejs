@@ -56,7 +56,17 @@ const COMMAND_FLAGS: Readonly<
 		'--save': 'boolean'
 	},
 	build: { '--outdir': 'value', '--profile': 'boolean' },
-	compile: { '--outdir': 'value', '--outfile': 'value', '--target': 'value' },
+	compile: {
+		'--aot': 'boolean',
+		'--aot-reuse-key': 'value',
+		'--config': 'value',
+		'--jit': 'boolean',
+		'--outdir': 'value',
+		'--outfile': 'value',
+		'--private-dependency-maps': 'value',
+		'--signing-key': 'value',
+		'--target': 'value'
+	},
 	dev: {
 		'--android-device': 'value',
 		'--eager': 'boolean',
@@ -86,6 +96,17 @@ const COMMAND_FLAGS: Readonly<
 	mkcert: {},
 	prepare: { '--outdir': 'value' },
 	preview: { '--outdir': 'value', '--prebuilt': 'boolean' },
+	'resolve-stack': {
+		'--binary': 'value',
+		'--diagnostics': 'value',
+		'--public-key': 'value',
+		'--stack': 'value'
+	},
+	'run-aot': {
+		'--manifest': 'value',
+		'--runtime': 'value',
+		'--sha256': 'value'
+	},
 	start: { '--outdir': 'value', '--prebuilt': 'boolean' },
 	'tunnel-relay': {},
 	typecheck: {},
@@ -105,7 +126,9 @@ export const COMMAND_USAGE: readonly string[] = [
 	'start [entry] [--outdir dir] [--prebuilt] Start production server',
 	'preview [entry] [--outdir dir] [--prebuilt] Build for production and serve it locally (the same as start)',
 	'test [--dom] [bun test arguments] Run bun test with Svelte, Vue and stylesheet imports handled (--dom compiles for a browser DOM)',
-	'compile [entry] [--outdir dir] [--outfile path] [--target platform] Compile standalone executable',
+	'resolve-stack --binary <file> --diagnostics <dir> --public-key <pem> [--stack <file>] Verify private dependency maps and optionally resolve stack frames offline',
+	'run-aot --manifest <file> --sha256 <trusted digest> --runtime <bun path> Verify and start a shared AOT program on Linux',
+	'compile [entry] [--outdir dir] [--outfile path] [--config file] [--target platform] [--jit | --aot [--aot-reuse-key file]] [--private-dependency-maps dir --signing-key pem] Compile standalone (JIT default). Experimental --aot also writes a shared program on Bun 1.5',
 	'export [entry] [--to dir] [--outdir dir] [--flat] [--precompressed] [--json] Build, pre-render and assemble a directory for a static host',
 	'mobile <init|sync|assets|inspect|ci|pair|remotes|doctor|test> Manage Capacitor apps and the experimental Expo hybrid shell',
 	'config [--port n] Open the unified config UI (ESLint, tsconfig, Prettier)',
@@ -224,6 +247,38 @@ export const validateCommandFlags = (
 	command: string,
 	args: readonly string[]
 ) => {
+	if (
+		command === 'compile' &&
+		args.includes('--aot') &&
+		args.includes('--jit')
+	)
+		return { message: 'Choose either --aot or --jit.' };
+	if (
+		command === 'compile' &&
+		args.includes('--aot-reuse-key') &&
+		!args.includes('--aot')
+	)
+		return { message: '--aot-reuse-key requires --aot.' };
+	if (command === 'compile') {
+		const invalid = ['--private-dependency-maps', '--signing-key'].find(
+			(flag) =>
+				args.includes(flag) &&
+				(args.indexOf(flag) !== args.lastIndexOf(flag) ||
+					args[args.indexOf(flag) + 1] === '')
+		);
+		if (invalid)
+			return {
+				message: `Provide a single nonempty value for ${invalid}.`
+			};
+		const maps = args.includes('--private-dependency-maps');
+		if (maps !== args.includes('--signing-key'))
+			return {
+				message:
+					'Use --private-dependency-maps and --signing-key together.'
+			};
+		if (maps && args.includes('--aot'))
+			return { message: 'Private dependency maps require JIT.' };
+	}
 	const own = COMMAND_FLAGS[command];
 	if (!own) return null;
 	const known: Readonly<Record<string, 'boolean' | 'value'>> = {

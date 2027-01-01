@@ -6,6 +6,26 @@ and `client = 'none'`, in dev and production. Explicit
 Elysia routes stay the default and the recommended way to build an app; file
 routes are an opt-in convenience for apps with many content-shaped pages.
 
+### Compiler snapshot
+
+With file routing enabled, `syncFileRoutes` returns a read-only `graph`
+alongside the scan and generated module location. The compiler derives it
+from the same scan as `routeTree` and `routeActions`. No extra file is
+written. No graph data or new imports are added to the generated module.
+
+- Pages retain registration order, typed and runtime paths, guard and layout
+  order, layout scopes and the server-only flag. Optional paths have separate
+  page IDs and share a source module.
+- Actions retain POST order, the owning page ID, server module and export
+  binding. The two plugins can be mounted separately.
+- The module table sorts by project-relative ID. A specifier records a
+  runtime import relative to the generated file. A page reached through a
+  manifest or referenced only for its types still has a source entry.
+
+This is an internal file-routing snapshot. Inspect scan problems before
+using it. It does not cover explicit Elysia registrations or authorize
+skipping middleware or serving captured HTML directly.
+
 ## 1. Where things stood (Step 1 findings)
 
 - **Page discovery is flat.** Every framework's pages are the files directly

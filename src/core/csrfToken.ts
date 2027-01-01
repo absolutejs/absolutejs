@@ -1,3 +1,4 @@
+import { isHttpsRequest } from '../utils/isHttpsRequest';
 import {
 	constantTimeEquals,
 	signValue,
@@ -118,7 +119,7 @@ const mintToken = () => {
  *  not have its cookie rotated out from under it).
  *
  *  Not HttpOnly, on purpose — see this module's header. */
-export const csrfSetCookie = (request: Request, secure: boolean) => {
+export const csrfSetCookie = (request: Request) => {
 	const issued = issuedTokens().get(request);
 	if (!issued?.minted) return undefined;
 
@@ -127,7 +128,7 @@ export const csrfSetCookie = (request: Request, secure: boolean) => {
 		'Path=/',
 		'SameSite=Lax',
 		`Max-Age=${COOKIE_MAX_AGE_SECONDS}`,
-		...(secure ? ['Secure'] : [])
+		...(isHttpsRequest(request) ? ['Secure'] : [])
 	].join('; ');
 };
 

@@ -53,6 +53,31 @@ describe('acceptedEncodings', () => {
 });
 
 describe('precompressed assets', () => {
+	test('compiled discovery skips runtime packages and keeps public copies', async () => {
+		const root = await buildDir();
+		await mkdir(join(root, 'node_modules'));
+		await writeFile(join(root, 'node_modules', 'private.js'), SCRIPT);
+		await writePrecompressedAssets(root);
+		expect(
+			await Bun.file(join(root, 'node_modules', 'private.js.br')).exists()
+		).toBe(true);
+		const app = new Elysia().use(
+			await createPrecompressedPlugin(root, [], undefined, true)
+		);
+		const request = (path: string) =>
+			app.handle(
+				new Request(`http://localhost/${path}`, {
+					headers: { 'accept-encoding': 'br' }
+				})
+			);
+		expect((await request('node_modules/private.js')).status).toBe(404);
+		expect(
+			(await request('react/vendor/react.js')).headers.get(
+				'content-encoding'
+			)
+		).toBe('br');
+	});
+
 	test('the build writes brotli and gzip copies only where they pay', async () => {
 		const root = await buildDir();
 		expect(await writePrecompressedAssets(root)).toBe(2);

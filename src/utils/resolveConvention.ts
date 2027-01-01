@@ -1,3 +1,4 @@
+import { importServerPage } from '../core/importServerPage';
 import { installConventionReactRuntime } from '../build/conventionReactRuntime';
 import { HTML_CONTENT_TYPE } from '../constants';
 import { isDevelopmentRuntime } from './runtimeMode';
@@ -117,7 +118,7 @@ const renderReactError = async (
 	const { createElement } = await import('react');
 	const { renderToReadableStream } = await import('react-dom/server');
 	await installConventionReactRuntime();
-	const mod = await import(conventionPath);
+	const mod = await importServerPage(conventionPath);
 	const ErrorComponent = mod.default;
 	if (typeof ErrorComponent !== 'function') return null;
 
@@ -137,7 +138,7 @@ const renderSvelteError = async (
 	errorProps: ErrorPageProps
 ) => {
 	const { render } = await import('svelte/server');
-	const mod = await import(conventionPath);
+	const mod = await importServerPage(conventionPath);
 	const ErrorComponent = mod.default;
 	if (!ErrorComponent) return null;
 
@@ -178,7 +179,7 @@ const renderVueError = async (
 ) => {
 	const { createSSRApp, h } = await import('vue');
 	const { renderToString } = await import('vue/server-renderer');
-	const mod = await import(conventionPath);
+	const mod = await importServerPage(conventionPath);
 	const ErrorComponent = mod.default;
 	if (!ErrorComponent) return null;
 
@@ -205,7 +206,7 @@ const renderAngularError = async (
 	// Angular convention error pages use the simple function-style renderer.
 	// Class-style components (templateUrl/styleUrl trio) routed through the
 	// full Angular SSR pipeline are tracked separately — see CLAUDE.md.
-	const mod = await import(conventionPath);
+	const mod = await importServerPage(conventionPath);
 	const renderFn = mod.default;
 	if (typeof renderFn !== 'function') return null;
 
@@ -417,7 +418,7 @@ const renderReactNotFound = async (conventionPath: string) => {
 	const { createElement } = await import('react');
 	const { renderToReadableStream } = await import('react-dom/server');
 	await installConventionReactRuntime();
-	const mod = await import(conventionPath);
+	const mod = await importServerPage(conventionPath);
 	const NotFoundComponent = mod.default;
 	if (typeof NotFoundComponent !== 'function') return null;
 
@@ -434,7 +435,7 @@ const renderReactNotFound = async (conventionPath: string) => {
 
 const renderSvelteNotFound = async (conventionPath: string) => {
 	const { render } = await import('svelte/server');
-	const mod = await import(conventionPath);
+	const mod = await importServerPage(conventionPath);
 	const NotFoundComponent = mod.default;
 	if (!NotFoundComponent) return null;
 
@@ -454,7 +455,7 @@ const renderSvelteNotFound = async (conventionPath: string) => {
 const renderVueNotFound = async (conventionPath: string) => {
 	const { createSSRApp, h } = await import('vue');
 	const { renderToString } = await import('vue/server-renderer');
-	const mod = await import(conventionPath);
+	const mod = await importServerPage(conventionPath);
 	const NotFoundComponent = mod.default;
 	if (!NotFoundComponent) return null;
 
@@ -473,7 +474,7 @@ const renderVueNotFound = async (conventionPath: string) => {
 };
 
 const renderAngularNotFound = async (conventionPath: string) => {
-	const mod = await import(conventionPath);
+	const mod = await importServerPage(conventionPath);
 	const renderFn = mod.default;
 	if (typeof renderFn !== 'function') return null;
 
@@ -661,7 +662,7 @@ const renderReactLoading = async (conventionPath: string) => {
 	const { createElement } = await import('react');
 	const { renderToReadableStream } = await import('react-dom/server');
 	await installConventionReactRuntime();
-	const mod = await import(conventionPath);
+	const mod = await importServerPage(conventionPath);
 	const LoadingComponent = mod.default;
 	if (typeof LoadingComponent !== 'function') return null;
 
@@ -674,7 +675,7 @@ const renderReactLoading = async (conventionPath: string) => {
 
 const renderSvelteLoading = async (conventionPath: string) => {
 	const { render } = await import('svelte/server');
-	const mod = await import(conventionPath);
+	const mod = await importServerPage(conventionPath);
 	const LoadingComponent = mod.default;
 	if (!LoadingComponent) return null;
 	const { head, body } = render(LoadingComponent, {});
@@ -685,7 +686,7 @@ const renderSvelteLoading = async (conventionPath: string) => {
 const renderVueLoading = async (conventionPath: string) => {
 	const { createSSRApp, h: createVNode } = await import('vue');
 	const { renderToString } = await import('vue/server-renderer');
-	const mod = await import(conventionPath);
+	const mod = await importServerPage(conventionPath);
 	const LoadingComponent = mod.default;
 	if (!LoadingComponent) return null;
 	const app = createSSRApp({
@@ -697,7 +698,7 @@ const renderVueLoading = async (conventionPath: string) => {
 };
 
 const renderAngularLoading = async (conventionPath: string) => {
-	const mod = await import(conventionPath);
+	const mod = await importServerPage(conventionPath);
 	const renderFn = mod.default;
 	if (typeof renderFn !== 'function') return null;
 

@@ -51,12 +51,18 @@ const ENCODINGS = [
 
 type Encoding = (typeof ENCODINGS)[number]['encoding'];
 
-const listFiles = async (directory: string): Promise<string[]> => {
+const listFiles = async (
+	directory: string,
+	skipRootDependencies = false
+): Promise<string[]> => {
 	const entries = await readdir(directory, { withFileTypes: true }).catch(
 		() => []
 	);
 	const nested = await Promise.all(
 		entries.map((entry) => {
+			// Only the compiled root holds the extracted dependency tree.
+			if (skipRootDependencies && entry.name === 'node_modules')
+				return [];
 			const path = join(directory, entry.name);
 
 			return entry.isDirectory()
@@ -143,7 +149,8 @@ export const createPrecompressedPlugin = async (
 	 *  the very same file served `immutable` to a client that accepted no
 	 *  encoding. Every real browser accepts gzip, so in practice every
 	 *  hashed asset revalidated on every page load. */
-	hashed?: FingerprintedAssets
+	hashed?: FingerprintedAssets,
+	compiled = false
 ) => {
 	const root = resolve(buildDir);
 	const copies = new Map<string, Set<Encoding>>();
@@ -155,7 +162,7 @@ export const createPrecompressedPlugin = async (
 				? pathname.includes(pattern)
 				: pattern.test(pathname)
 		);
-	for (const path of await listFiles(root)) {
+	for (const path of await listFiles(root, compiled)) {
 		const encoding = ENCODINGS.find(({ suffix }) => path.endsWith(suffix));
 		if (!encoding) continue;
 		const original = path.slice(0, -encoding.suffix.length);

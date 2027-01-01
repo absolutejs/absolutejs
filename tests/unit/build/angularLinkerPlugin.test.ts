@@ -2,6 +2,18 @@ import { describe, expect, test } from 'bun:test';
 import { ANGULAR_LINKER_CANDIDATE_RE } from '../../../src/build/angularLinkerPlugin';
 
 describe('angularLinkerPlugin', () => {
+	test('links generated partial Angular islands on both path styles', () => {
+		for (const path of [
+			'/app/.absolutejs/generated/angular-islands/Widget.js',
+			String.raw`C:\app\.absolutejs\generated\angular-islands\Widget.js`
+		])
+			expect(ANGULAR_LINKER_CANDIDATE_RE.test(path)).toBe(true);
+		expect(
+			ANGULAR_LINKER_CANDIDATE_RE.test(
+				'/app/.absolutejs/generated/vue/Widget.js'
+			)
+		).toBe(false);
+	});
 	test('processes node_modules packages and skips app source', () => {
 		expect(
 			ANGULAR_LINKER_CANDIDATE_RE.test(

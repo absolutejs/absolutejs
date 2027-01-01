@@ -1,3 +1,4 @@
+import { importServerPage } from '../core/importServerPage';
 import { markPageHydrates } from '../utils/scriptHydrationRef';
 import { guardProbeAnswer } from '../core/guardProbe';
 import { answerPageSignal } from '../core/pageSignal';
@@ -335,9 +336,8 @@ const renderSveltePageRequest = async <
 						};
 					};
 
-					const importedPageModule: unknown = await import(
-						resolvedPagePath
-					);
+					const importedPageModule: unknown =
+						await importServerPage(resolvedPagePath);
 					const importedPageComponent =
 						readDefaultExport(importedPageModule) ??
 						importedPageModule;

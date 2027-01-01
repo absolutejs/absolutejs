@@ -1,3 +1,4 @@
+import { registerDebugStub } from '../debugStub';
 import { computeTasks } from '../../build/computeTasks';
 import { env } from 'bun';
 import { withStaticLocales } from '../../utils/staticLocales';
@@ -696,18 +697,7 @@ export const start = async (
 			bld.onResolve({ filter: /^react\/jsx-dev-runtime$/ }, () => ({
 				path: jsxDevRuntimeCompatPath
 			}));
-			// Stub debug — it's pulled in transitively (e.g. via @node-saml) and
-			// is a no-op in production anyway. Stubbing it also eliminates ms,
-			// has-flag, and supports-color from the bundle. `module.exports.default`
-			// must point back at the factory: CJS consumers compiled with TS's
-			// `__importDefault` (e.g. @node-saml/node-saml's
-			// `(0, debug_1.default)("node-saml")`) read `.default` directly, and
-			// without it the bundle crashes with "debug_1.default is not a function".
-			bld.onLoad({ filter: /node_modules\/debug/ }, () => ({
-				contents:
-					'module.exports = () => { const noop = () => {}; noop.enabled = false; return noop; }; module.exports.enable = () => {}; module.exports.disable = () => {}; module.exports.enabled = () => false; module.exports.default = module.exports;',
-				loader: 'js'
-			}));
+			registerDebugStub(bld);
 			bld.onLoad({ filter: /\.ts$/ }, async (args) => {
 				if (args.path.includes('node_modules')) return undefined;
 				const normalizedPath = args.path.replace(/\\/g, '/');
@@ -773,6 +763,7 @@ export const start = async (
 	];
 	const compute = computeTasks(resolvedOutdir);
 	const serverBundle = await buildForgivingMissingExports({
+		conditions: ['absolute-production'],
 		define: resolveProductionServerDefine(buildConfig),
 		entrypoints: [resolve(serverEntry)],
 		external: [
@@ -847,8 +838,9 @@ export const start = async (
 			fileName.endsWith('.js')
 		);
 		const angularServerVendorPaths: Record<string, string> = {};
-		const { relative: pathRelative, dirname: pathDirname } =
-			await import('node:path');
+		const { relative: pathRelative, dirname: pathDirname } = await import(
+			'node:path'
+		);
 		for (const file of vendorEntries) {
 			// angular_core.js → @angular/core, angular_common_http.js →
 			// @angular/common/http. The first underscore separates the scope
@@ -869,8 +861,9 @@ export const start = async (
 				: `./${relPath}`;
 		}
 		if (Object.keys(angularServerVendorPaths).length > 0) {
-			const { rewriteImports } =
-				await import('../../build/rewriteImports');
+			const { rewriteImports } = await import(
+				'../../build/rewriteImports'
+			);
 			await rewriteImports([outputPath], angularServerVendorPaths);
 		}
 	}

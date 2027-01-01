@@ -1,4 +1,28 @@
+import {
+	dependencyMaps,
+	type MapCollector,
+	type MapOptions
+} from '../dependencyMaps';
+import {
+	compilerRouteRegistry,
+	registrySummary
+} from '../compilerRouteRegistry';
+import { fileGraphOf, type FileRouteGraph } from '../../build/fileRouteGraph';
+import { captureElysiaRoutes } from '../elysiaAot';
+import { orderAotManifest, prepareAotPages, startAotReuse } from '../aotReuse';
+import { registerDebugStub } from '../debugStub';
+import { compileIslands } from '../compileIslands';
+import {
+	computeVerifierPath,
+	computeWorkerEntry,
+	serverAotPlugin
+} from '../serverAot';
+import { buildAotPair } from '../compileAot';
 import { COMPUTE_DIRECTORY, verifyComputeFiles } from '../../core/computeFiles';
+import {
+	isServerOnlyBuildFile,
+	productionStaticIgnorePatterns
+} from '../../core/serverOnlyStaticFiles';
 import { computeTasks } from '../../build/computeTasks';
 import {
 	planEmbeddedFiles,
@@ -44,6 +68,7 @@ import {
 	openSync,
 	closeSync,
 	existsSync,
+	copyFileSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -390,6 +415,8 @@ export const shouldEmbedCompiledAsset = (
 	skip: Set<string> = new Set()
 ) => {
 	if (skip.has(relativePath)) return false;
+	// Stored pages and their sidecars belong to the production page handler.
+	if (/^_prerendered[\\/]/.test(relativePath)) return false;
 	if (relativePath.split(/[\\/]/).includes('.generated')) return false;
 	if (relativePath.split(/[\\/]/).includes('node_modules')) return false;
 	if (relativePath.replaceAll('\\', '/').includes('/server/')) return false;
@@ -457,6 +484,11 @@ const tryReadNodePackageJson = (packageDir: string) => {
 const resolveProjectPackageDir = (specifier: string) =>
 	resolve(process.cwd(), 'node_modules', ...specifier.split('/'));
 
+// Skip type-checker output only in copied dependencies. Keep runtime
+// TypeScript sources, source maps, native files and dynamically loaded assets.
+export const isRuntimeDependencyFile = (path: string) =>
+	!/(?:\.d\.[cm]?ts(?:\.map)?|\.tsbuildinfo)$/.test(path);
+
 const copyPackageToBuild = (
 	specifier: string,
 	outdir: string,
@@ -478,7 +510,11 @@ const copyPackageToBuild = (
 			const rel = relative(srcDir, source);
 			const [firstSegment] = rel.split(/[\\/]/);
 
-			return firstSegment !== 'node_modules' && firstSegment !== '.git';
+			return (
+				firstSegment !== 'node_modules' &&
+				firstSegment !== '.git' &&
+				(isRuntimeDependencyFile(rel) || !isFile(source))
+			);
 		}
 	});
 
@@ -838,12 +874,16 @@ const generateEntrypoint = async (
 	version: string,
 	buildConfig: BuildConfig,
 	computeFiles: Record<string, string>,
-	payloadDirectory: string
+	payloadDirectory: string,
+	aot: boolean,
+	serverChunks: string[],
+	privateMaps?: MapCollector
 ) => {
 	verifyComputeFiles(distDir, computeFiles);
 	const allFiles = collectFiles(distDir);
 	const serverBundleName = `${basename(serverEntry).replace(/\.[^.]+$/, '')}.js`;
-	const embeddedSkip = new Set(['_compile_entrypoint.ts']);
+	const embeddedSkip = new Set(['_compile_entrypoint.ts', ...serverChunks]);
+	if (aot) embeddedSkip.add(serverBundleName);
 	const assetSkip = new Set([
 		serverBundleName,
 		'manifest.json',
@@ -853,7 +893,8 @@ const generateEntrypoint = async (
 	const embeddedFiles = allFiles.filter((file) => {
 		// Compared against `/`-separated names on every platform.
 		const rel = relative(distDir, file).replaceAll('\\', '/');
-		if (embeddedSkip.has(rel)) return false;
+		if (embeddedSkip.has(rel) || privateMaps?.collect(rel, file))
+			return false;
 		if (rel.startsWith(`${COMPUTE_DIRECTORY}/`))
 			return Object.hasOwn(
 				computeFiles,
@@ -863,9 +904,18 @@ const generateEntrypoint = async (
 		return true;
 	});
 
-	const clientFiles = embeddedFiles.filter((file) =>
-		shouldEmbedCompiledAsset(relative(distDir, file), assetSkip)
+	const serverOnly = isServerOnlyBuildFile(
+		productionStaticIgnorePatterns(distDir, join(distDir, serverBundleName))
 	);
+	const clientFiles = embeddedFiles.filter((file) => {
+		const path = relative(distDir, file).replaceAll('\\', '/');
+
+		return (
+			shouldEmbedCompiledAsset(path, assetSkip) &&
+			!prerenderMap.has(`/${path}`) &&
+			!serverOnly(`/${path}`)
+		);
+	});
 
 	const imports: string[] = [];
 	const nativeImports: string[] = [];
@@ -890,6 +940,65 @@ const generateEntrypoint = async (
 		);
 	};
 	const hashedAssetPaths = readHashedAssetPaths();
+	// The manifest records absolute paths for SSR modules and web paths
+	// for client assets. Only immutable, emitted server JS inside this build
+	// can enter the AOT registry. Keep module evaluation lazy.
+	const emitted = aot ? new Set(allFiles) : undefined;
+	const pages = aot
+		? [
+				...new Set(
+					[
+						...hashedAssetPaths,
+						...allFiles.filter((file) => {
+							const rel = relative(distDir, file).replaceAll(
+								'\\',
+								'/'
+							);
+
+							return (
+								rel.startsWith('conventions/') ||
+								/^angular\/vendor\/server\/angular_[^/]+\.js$/.test(
+									rel
+								)
+							);
+						})
+					]
+						.filter(
+							(file) =>
+								isAbsolute(file) &&
+								file.endsWith('.js') &&
+								isInsideDirectory(distDir, file) &&
+								emitted?.has(file)
+						)
+						.map((file) =>
+							relative(distDir, file).replaceAll('\\', '/')
+						)
+				)
+			].sort()
+		: [];
+	// Angular normally resolves its event replay helper from node_modules.
+	// Preserve it in standalone builds without shipping the compiler package.
+	const angularReplay = () => {
+		if (!buildConfig.angularDirectory) return '';
+		try {
+			const path = Bun.resolveSync(
+				'@angular/core/event-dispatch-contract.min.js',
+				process.cwd()
+			);
+
+			return `Reflect.set(globalThis, Symbol.for("absolutejs.aot.angularEventReplay"), ${JSON.stringify(readFileSync(path, 'utf8'))});`;
+		} catch {
+			// Older Angular installs may omit the contract. The runtime warns once.
+			return '';
+		}
+	};
+	const pageRegistry = aot
+		? `const pageModules = new Map<string,()=>Promise<unknown>>([
+ ${pages.map((file) => `[join(runtimeDir,${JSON.stringify(file)}),()=>import(${JSON.stringify(`./${file}`)})]`).join(',\n')}
+ ]);
+ Reflect.set(globalThis, Symbol.for("absolutejs.aot.pages"), pageModules);
+ ${angularReplay()}`
+		: '';
 	const embeddedVarMap = new Map<string, string>();
 	const nativeAssets = resolveCompileNativeAssets(buildConfig);
 
@@ -909,8 +1018,9 @@ const generateEntrypoint = async (
 	const embeddedPlan = planEmbeddedFiles(distDir, embeddedFiles);
 	const prepared = await prepareEmbeddedPayloads(
 		embeddedPlan,
-		[...clientFiles, ...prerenderMap.values()],
-		payloadDirectory
+		clientFiles,
+		payloadDirectory,
+		!aot
 	);
 	createBuildJournal(
 		process.cwd(),
@@ -920,16 +1030,37 @@ const generateEntrypoint = async (
 		...prepared.summary,
 		...embeddedPlan.summary
 	});
+	prepared.blocks.forEach((block, index) => {
+		const name = `__dependencies${index}`;
+		imports.push(
+			`import ${name} from ${JSON.stringify(block.path)} with { type: "file" };`
+		);
+		embeddedMappings.push(
+			`\t[${JSON.stringify(block.members)}, ${name}, ${block.originalBytes}],`
+		);
+	});
 	const importedPayloads = new Set<number>();
 	for (const entry of embeddedPlan.entries) {
+		if (prepared.packed.has(entry.index)) continue;
 		const rel = entry.relativePath;
 		const payload = prepared.payloads.get(entry.index);
 		if (!payload) throw new Error('Missing embedded payload');
 		const varName = `__a${entry.index}`;
 		embeddedVarMap.set(rel, varName);
 		if (!importedPayloads.has(entry.index)) {
+			// Bun AOT loads a path once. Give opaque payloads their own names
+			// so SSR/worker modules keep their code loader and HTML/JSON files
+			// cannot be inferred as typed modules in the generated asset table.
+			let embeddedPath = payload.path;
+			if (aot) {
+				embeddedPath = join(
+					payloadDirectory,
+					`asset-${entry.index}.bin`
+				);
+				copyFileSync(payload.path, embeddedPath);
+			}
 			imports.push(
-				`import ${varName} from ${JSON.stringify(payload.path)} with { type: "file" };`
+				`import ${varName} from ${JSON.stringify(embeddedPath)} with { type: "file" };`
 			);
 			importedPayloads.add(entry.index);
 		}
@@ -951,23 +1082,11 @@ const generateEntrypoint = async (
 			rel.startsWith('workers/') && rel.endsWith('.js')
 				? rel.match(/^(workers\/[^.]+\.worker)\.[a-z0-9]+\.js$/)
 				: null;
-		if (workerParts) {
+		if (workerParts && !prerenderMap.has(`/${workerParts[1]}.js`)) {
 			mappings.push(`\t"/${workerParts[1]}.js": ${varName},`);
 		}
 	});
 
-	// Build route → embedded page mapping
-	const pageVarMap = new Map<string, string>();
-	const prerenderEntries = Array.from(prerenderMap.entries());
-	prerenderEntries.forEach(([route, filePath]) => {
-		const rel = relative(distDir, filePath).replace(/\\/g, '/');
-		const varName = embeddedVarMap.get(rel);
-		if (varName) pageVarMap.set(route, varName);
-	});
-
-	const routeEntries = Array.from(pageVarMap.entries())
-		.map(([route, varName]) => `\t"${route}": ${varName},`)
-		.join('\n');
 	const runtimeBuildId = `${version}-${Date.now().toString(36)}`;
 	// The revalidation token is not embedded in the binary; the server
 	// takes it from its environment (staticRuntimeOptions.ts).
@@ -985,6 +1104,29 @@ const generateEntrypoint = async (
 		2
 	);
 
+	// The literal import lets Bun discover the server at build time, while
+	// keeping evaluation after the runtime environment and assets are ready.
+	const serverLoader = aot
+		? `import(${JSON.stringify(`./${serverBundleName}`)})`
+		: `import(pathToFileURL(join(runtimeDir, ${JSON.stringify(serverBundleName)})).href)`;
+
+	// Keep the AOT entrypoint unchanged. Only JIT extracts package blocks.
+	const unpackDependencies = prepared.blocks.length
+		? `if (Array.isArray(rel)) {
+				const file = typeof source === "string" ? Bun.file(source) : source;
+				const bytes = gunzipSync(await file.arrayBuffer(), { maxOutputLength: originalBytes });
+				if (bytes.length !== originalBytes) throw new Error("Dependency block size mismatch");
+				let start = 0;
+				for (const [name, size] of rel) {
+					const end = start + size;
+					await Bun.write(join(runtimeDir, name), bytes.subarray(start, end), { createPath: true });
+					start = end;
+				}
+				continue;
+			}
+			`
+		: '';
+
 	return `// Auto-generated compile entrypoint
 // ── Native asset imports ────────────────────────────────────────
 ${nativeImports.join('\n')}
@@ -993,7 +1135,7 @@ ${nativeImports.join('\n')}
 ${imports.join('\n')}
 
 import { existsSync, mkdirSync, unlinkSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { createHash } from "node:crypto";
@@ -1006,9 +1148,10 @@ import { gunzipSync } from "node:zlib";
 import { buildGlobalWSHandler } from "elysia/ws";
 import { createClientAssetArchive } from ${JSON.stringify([resolve(import.meta.dir, '../../runtime/clientAssetArchive.ts'), resolve(import.meta.dir, '../runtime/clientAssetArchive.js')].find((path) => existsSync(path)))};
 
+import { installGracefulShutdown } from ${JSON.stringify([resolve(import.meta.dir, '../../core/gracefulShutdown.ts'), resolve(import.meta.dir, '../core/gracefulShutdown.js')].find((path) => existsSync(path)))};
 import { loadProductionTls } from ${JSON.stringify([resolve(import.meta.dir, '../../runtime/productionTls.ts'), resolve(import.meta.dir, '../runtime/productionTls.js')].find((path) => existsSync(path)))};
 
-const SERVER_MODULE = (runtimeDir: string) => import(pathToFileURL(join(runtimeDir, ${JSON.stringify(serverBundleName)})).href);
+const SERVER_MODULE = (runtimeDir: string) => ${serverLoader};
 const RUNTIME_BUILD_ID = ${JSON.stringify(runtimeBuildId)};
 const RUNTIME_CONFIG_SOURCE = ${JSON.stringify(runtimeConfigSource)};
 const ORIGINAL_BUILD_DIR = ${JSON.stringify(resolve(distDir))};
@@ -1033,14 +1176,9 @@ ${mappings.join('\n')}
 };
 
 // ── Embedded build files → source paths ─────────────────────────
-const EMBEDDED_FILES: Array<[string, string | Blob, number]> = [
+const EMBEDDED_FILES: Array<[string${prepared.blocks.length ? ' | Array<[string, number]>' : ''}, string | Blob, number]> = [
 ${embeddedMappings.join('\n')}
 ];
-
-// ── Pre-rendered page routes ────────────────────────────────────
-const PAGES: Record<string, string> = {
-${routeEntries}
-};
 
 // ── MIME types ──────────────────────────────────────────────────
 const MIME: Record<string, string> = {
@@ -1083,6 +1221,7 @@ const isFingerprintedAsset = (p: string) => {
 };
 
 // ── Server ──────────────────────────────────────────────────────
+const launchDirectory = process.cwd();
 const port = Number(process.env.PORT) || ${DEFAULT_PORT};
 
 // HTTP idleTimeout (seconds). Bun's 10s default reaps long-lived/streaming
@@ -1111,13 +1250,7 @@ process.on("unhandledRejection", (reason) => {
 	console.error("[absolutejs] unhandled rejection:", reason);
 });
 
-const servePage = (path: string) =>
-	new Response(Bun.file(path), {
-		headers: { "content-type": "text/html; charset=utf-8" },
-	});
-
-const resolvePage = (url: URL) => PAGES[url.pathname + url.search] ?? PAGES[url.pathname];
-
+let stopRuntime: (() => Promise<void>) | undefined;
 let runtimeFetchPromise: Promise<((request: Request) => Response | Promise<Response>) | null> | undefined;
 
 const getRuntimeDir = () => {
@@ -1131,26 +1264,52 @@ const getRuntimeDir = () => {
 };
 
 const COMPUTE_FILES: Record<string,string> = ${JSON.stringify(computeFiles)};
-import { verifyComputeFiles } from ${JSON.stringify([resolve(import.meta.dir, '../../core/computeFiles.ts'), resolve(import.meta.dir, '../core/computeFiles.js')].find((path) => existsSync(path)))};
+import { verifyComputeFiles } from ${JSON.stringify(computeVerifierPath())};
+// Never expose a partially written tree to another process. Each cold
+// launch prepares a private sibling, then atomically publishes one winner.
 const materializeRuntimeFiles = async () => {
 	const runtimeDir = getRuntimeDir();
-	const marker = join(runtimeDir, ".ready");
-	const configPath = join(runtimeDir, "absolute.config.mjs");
+	const configName = "absolute.config.${aot ? 'json' : 'mjs'}";
+	const configPath = join(runtimeDir, configName);
+	const ready = () => existsSync(join(runtimeDir, ".ready")) && existsSync(configPath);
 
-	if (existsSync(marker) && existsSync(configPath)) {
-		verifyComputeFiles(runtimeDir, COMPUTE_FILES);
-		return { configPath, runtimeDir };
+	if (!ready()) {
+		const staging = await mkdtemp(runtimeDir + ".tmp-");
+		let published = false;
+		try {
+			await extractRuntime(staging, runtimeDir, configName);
+			try {
+				await rename(staging, runtimeDir);
+				published = true;
+			} catch (error) {
+				// Windows and POSIX report different errors for an existing directory.
+				if (!ready()) throw error;
+			}
+		} finally {
+			if (!published) await rm(staging, { recursive: true, force: true });
+		}
+		if (published) return { configPath, runtimeDir };
 	}
+	verifyComputeFiles(runtimeDir, COMPUTE_FILES);
+	return { configPath, runtimeDir };
+};
 
-	await mkdir(runtimeDir, { recursive: true });
+const extractRuntime = async (runtimeDir: string, destination: string, configName: string) => {
 	let nextFile = 0;
+	const directories = new Map<string, Promise<string | undefined>>();
 	const extractFiles = async () => {
 		while (nextFile < EMBEDDED_FILES.length) {
 			const entry = EMBEDDED_FILES[nextFile++];
 			if (!entry) continue;
 			const [rel, source, originalBytes] = entry;
-			const target = join(runtimeDir, rel);
-			await mkdir(dirname(target), { recursive: true });
+			${unpackDependencies}const target = join(runtimeDir, rel);
+			const folder = dirname(target);
+			let pending = directories.get(folder);
+			if (!pending) {
+				pending = mkdir(folder, { recursive: true });
+				directories.set(folder, pending);
+			}
+			await pending;
 			const input = typeof source === "string" ? Bun.file(source) : source;
 			if (!originalBytes) {
 				await Bun.write(target, input);
@@ -1161,18 +1320,18 @@ const materializeRuntimeFiles = async () => {
 			await Bun.write(target, decoded);
 		}
 	};
-	await Promise.all(Array.from({ length: 4 }, extractFiles));
+	// Finish every writer before failure cleanup removes the staging tree.
+	const results = await Promise.allSettled(Array.from({ length: 4 }, extractFiles));
+	for (const result of results) if (result.status === "rejected") throw result.reason;
 
 	writeFileSync(
-		configPath,
-		"export default " + RUNTIME_CONFIG_SOURCE + ";\\n"
+		join(runtimeDir, configName),
+		${aot ? 'RUNTIME_CONFIG_SOURCE' : '"export default " + RUNTIME_CONFIG_SOURCE + ";\\n"'}
 	);
-	rewriteRuntimeJsonPaths(runtimeDir, "manifest.json");
-	rewriteRuntimeJsonPaths(runtimeDir, "conventions.json");
+	rewriteRuntimeJsonPaths(runtimeDir, destination, "manifest.json");
+	rewriteRuntimeJsonPaths(runtimeDir, destination, "conventions.json");
 	verifyComputeFiles(runtimeDir, COMPUTE_FILES);
-	writeFileSync(marker, String(Date.now()));
-
-	return { configPath, runtimeDir };
+	writeFileSync(join(runtimeDir, ".ready"), String(Date.now()));
 };
 
 const rewriteRuntimePath = (value: string, runtimeDir: string) => {
@@ -1198,12 +1357,12 @@ const rewriteRuntimeJsonValue = (value: unknown, runtimeDir: string): unknown =>
 	return next;
 };
 
-const rewriteRuntimeJsonPaths = (runtimeDir: string, fileName: string) => {
+const rewriteRuntimeJsonPaths = (runtimeDir: string, destination: string, fileName: string) => {
 	const filePath = join(runtimeDir, fileName);
 	if (!existsSync(filePath)) return;
 
 	const original = JSON.parse(readFileSync(filePath, "utf-8"));
-	const rewritten = rewriteRuntimeJsonValue(original, runtimeDir);
+	const rewritten = rewriteRuntimeJsonValue(original, destination);
 	writeFileSync(filePath, JSON.stringify(rewritten, null, "\\t"));
 };
 
@@ -1217,12 +1376,15 @@ const resolveRuntimeFetch = async () => {
 		process.env.ABSOLUTE_AUTH_NATIVE_CLIENTS = EMBEDDED_NATIVE_AUTH_CLIENTS;
 	process.env.ABSOLUTE_CONFIG = configPath;
 	process.env.ABSOLUTE_COMPILED_RUNTIME = "1";
+	process.env.ABSOLUTE_ELYSIA_AOT = "${aot && buildConfig.compile?.elysiaAot === true ? '1' : '0'}";
 	process.env.ABSOLUTE_VERSION = process.env.ABSOLUTE_VERSION || "${version}";
 	process.env.NODE_ENV = "production";
+	process.env.ABSOLUTE_LAUNCH_DIR = launchDirectory;
 	process.chdir(runtimeDir);
 
-	const mod = await SERVER_MODULE(runtimeDir);
-	const runtimeServer = mod.server ?? mod.default ?? mod.app;
+	${pageRegistry}
+ const mod = await SERVER_MODULE(runtimeDir);
+	const runtimeServer = mod.server ?? mod.default${aot ? '' : ' ?? mod.app'};
 	const fetchHandler = runtimeServer?.fetch;
 	if (typeof fetchHandler !== "function") return null;
 
@@ -1232,6 +1394,11 @@ const resolveRuntimeFetch = async () => {
 	// at the live Bun server below so WebSocket upgrades resolve instead of 404ing.
 	if (runtimeServer && typeof runtimeServer === "object") {
 		runtimeServer.server = server;
+		// Compiled listeners skip app.listen() and its onStart hooks. Give the
+		// error fallback the same live app so it defers to application handlers.
+		globalThis.__absoluteLiveApp = runtimeServer;
+		if (typeof runtimeServer.stop === "function")
+			stopRuntime = async () => {await runtimeServer.stop(false);};
 	}
 
 	return fetchHandler.bind(runtimeServer);
@@ -1241,7 +1408,12 @@ const getRuntimeFetch = () => {
 	runtimeFetchPromise ??= resolveRuntimeFetch().catch((error) => {
 		console.error("[compile] Failed to load embedded runtime:", error);
 
-		return null;
+		// Module evaluation failures can be cached by the loader. Keep the app
+		// unready until restart and never cache a failure as a missing route.
+		return () => new Response("Service unavailable", {
+			status: 503,
+			headers: { "cache-control": "no-store" }
+		});
 	});
 
 	return runtimeFetchPromise;
@@ -1300,20 +1472,21 @@ const server = Bun.serve({
 	websocket: {
 		idleTimeout: ${DEFAULT_WEBSOCKET_IDLE_TIMEOUT_SECONDS},
 		sendPings: true,
-		...buildGlobalWSHandler()
+		...buildGlobalWSHandler()${aot ? ' as Bun.WebSocketHandler<import("elysia/ws").WSConnectionData>' : ''}
 	},
 	async fetch(request) {
 		const url = new URL(request.url);
-
-		// Check for pre-rendered page
-		const page = resolvePage(url);
-		if (page) return servePage(page);
 
 		// Check for embedded asset
 		let assetPath: string;
 		try { assetPath = decodeURIComponent(url.pathname); }
 		catch { return new Response("Malformed asset path", { status: 400 }); }
-		const embedded = ASSETS[url.pathname] ?? ASSETS[assetPath];
+		// Only static assets bypass the application. Its production hook
+		// owns all page responses, including guards, data requests and ISR.
+		const readAsset = request.method === "GET" || request.method === "HEAD";
+		const embedded = readAsset
+			? ASSETS[url.pathname] ?? ASSETS[assetPath]
+			: undefined;
 		if (embedded) {
 			return new Response(Bun.file(embedded), {
 				headers: {
@@ -1325,7 +1498,7 @@ const server = Bun.serve({
 			});
 		}
 
-		if (url.pathname.startsWith("/_absolute/assets/")) {
+		if (readAsset && url.pathname.startsWith("/_absolute/assets/")) {
 			const retained = await archivedAsset?.(url.pathname) ?? await archivedAsset?.(assetPath);
 			if (retained) return new Response(retained, { headers: {
 				"content-type": getMime(url.pathname),
@@ -1339,6 +1512,23 @@ const server = Bun.serve({
 
 		return new Response("Not found", { status: 404 });
 	},
+});
+
+// The compiled listener bypasses app.listen(), so onStart never installs
+// the normal drain. Keep the listener handle even after app.stop clears it.
+const shutdown = JSON.parse(RUNTIME_CONFIG_SOURCE).shutdown;
+if (shutdown !== false) installGracefulShutdown({
+	readinessGraceMs: shutdown?.readinessGraceMs,
+	drainTimeoutMs: shutdown?.drainTimeoutMs,
+	cleanupTimeoutMs: shutdown?.cleanupTimeoutMs,
+	app: () => ({
+		async stop(force?: boolean) {
+			if (force) return server.stop(true);
+			const drained = server.stop(false);
+			await drained;
+			if (stopRuntime) await stopRuntime();
+		}
+	})
 });
 
 // Register in the global instance registry so 'absolute ps' can see this
@@ -1385,7 +1575,7 @@ try {
 }
 
 const assetCount = Object.keys(ASSETS).length;
-const pageCount = Object.keys(PAGES).length;
+const pageCount = ${prerenderMap.size};
 console.log(\`
   \\x1b[36m\\x1b[1mABSOLUTEJS\\x1b[0m \\x1b[2mv${version}\\x1b[0m  \\x1b[2mcompiled executable\\x1b[0m
 
@@ -1397,6 +1587,7 @@ console.log(\`
 };
 
 type StubPluginOptions = {
+	aot?: boolean;
 	stubAngular?: boolean;
 	stubReact?: boolean;
 	stubSvelte?: boolean;
@@ -1485,6 +1676,21 @@ const createStubPlugin = (
 			'const unavailable = () => { throw new Error("TypeScript compiler APIs are unavailable in compiled production runtime. Use built manifest page paths."); }; export const transpileModule = unavailable; export const createProgram = unavailable; export default {};'
 		);
 
+		// The second AOT pass follows the lazy linker imports left in the
+		// production bundle. Source compilation already ran during the build.
+		if (options.aot) {
+			for (const name of [
+				'@angular/compiler-cli',
+				'@angular/compiler-cli/linker',
+				'@angular/compiler-cli/linker/babel'
+			]) {
+				runtimeStubs.set(
+					name,
+					'throw new Error("Angular source compilation is unavailable in the AOT runtime."); export default {};'
+				);
+			}
+		}
+		registerDebugStub(bld);
 		const runtimeStubFilter = new RegExp(
 			`^(${Array.from(runtimeStubs.keys()).map(escapeRegex).join('|')})$`
 		);
@@ -1563,18 +1769,6 @@ const createStubPlugin = (
 		bld.onResolve({ filter: /^react\/jsx-dev-runtime$/ }, () => ({
 			path: jsxDevRuntimeCompatPath
 		}));
-		// Stub debug — it's pulled in transitively (e.g. via @node-saml) and is
-		// a no-op in production anyway. Stubbing it also drops ms, has-flag,
-		// and supports-color from the bundle. `module.exports.default` must point
-		// back at the factory: CJS consumers compiled with TS's `__importDefault`
-		// (e.g. @node-saml/node-saml's `(0, debug_1.default)("node-saml")`) read
-		// `.default` directly, and without it the bundled binary crashes with
-		// "(0, debug_1.default) is not a function".
-		bld.onLoad({ filter: /node_modules\/debug/ }, () => ({
-			contents:
-				'module.exports = () => { const noop = () => {}; noop.enabled = false; return noop; }; module.exports.enable = () => {}; module.exports.disable = () => {}; module.exports.enabled = () => false; module.exports.default = module.exports;',
-			loader: 'js'
-		}));
 		bld.onLoad({ filter: /\.ts$/ }, async (args) => {
 			if (args.path.includes('node_modules')) return undefined;
 			const normalizedPath = args.path.replace(/\\/g, '/');
@@ -1603,9 +1797,20 @@ export const compile = async (
 	outdir?: string,
 	outfile?: string,
 	configPath?: string,
-	target?: string
+	target?: string,
+	aot = false,
+	reuseKey?: string,
+	mapOptions?: MapOptions
 ) => {
+	if (aot && mapOptions)
+		throw new Error('Private dependency maps require JIT.');
+	if (aot && !/^1\.5\./.test(Bun.version))
+		throw new Error(
+			'Experimental --aot requires Bun 1.5. Use --jit with older runtimes.'
+		);
 	const resolvedOutdir = resolve(outdir ?? 'dist');
+	const privateMaps =
+		mapOptions && dependencyMaps(mapOptions, resolvedOutdir);
 
 	await withBuildDirectoryLock(resolvedOutdir, () =>
 		withBuildMeasurement(
@@ -1617,7 +1822,10 @@ export const compile = async (
 					resolvedOutdir,
 					outfile,
 					configPath,
-					target
+					target,
+					aot,
+					reuseKey,
+					privateMaps
 				)
 		)
 	);
@@ -1685,7 +1893,10 @@ const compileUnlocked = async (
 	resolvedOutdir: string,
 	outfile?: string,
 	configPath?: string,
-	givenTarget?: string
+	givenTarget?: string,
+	aot = false,
+	reuseKey?: string,
+	privateMaps?: MapCollector
 ) => {
 	// Runtime packages copied for a previous standalone build are not regular
 	// build outputs, so core build cleanup does not remove them. Leaving them in
@@ -1749,7 +1960,32 @@ const compileUnlocked = async (
 		givenTarget,
 		buildConfig.compile?.target
 	);
+	if (aot && target)
+		throw new Error(
+			'AOT uses the host runtime. Remove the compile target or pass --jit to cross-compile.'
+		);
 	const resolvedOutfile = compileOutfileFor(requestedOutfile, target);
+	const aotAllowCodeFromDisk =
+		aot && buildConfig.compile?.aotAllowCodeFromDisk === true;
+	if (aotAllowCodeFromDisk)
+		console.warn(
+			'AOT disk code enabled for both outputs. Deploy only trusted, separately verified plugins.'
+		);
+	let reuse: ReturnType<typeof startAotReuse> | undefined;
+	if (aot && reuseKey)
+		try {
+			reuse = startAotReuse({
+				aotAllowCodeFromDisk,
+				compiler: import.meta.path,
+				dist: resolvedOutdir,
+				entry: serverEntry,
+				key: reuseKey,
+				outfile: resolvedOutfile,
+				...(configPath ? { config: configPath } : {})
+			});
+		} catch (error) {
+			console.warn('AOT reuse unavailable', error);
+		}
 	const buildStart = performance.now();
 	process.stdout.write(cliTag('\x1b[36m', 'Building assets'));
 
@@ -1761,13 +1997,14 @@ const compileUnlocked = async (
 			normalizeAbsoluteMobileConfig(buildConfig.mobile, process.cwd())
 		);
 
+	let fileGraph: FileRouteGraph | undefined;
 	try {
 		const build = await resolveBuildModule([
 			resolve(import.meta.dir, '..', '..', 'core', 'build'),
 			resolve(import.meta.dir, '..', 'build')
 		]);
 		if (!build) throw new Error('Could not locate build module');
-		await build(buildConfig);
+		fileGraph = fileGraphOf(await build(buildConfig));
 	} catch (err) {
 		console.error(cliTag('\x1b[31m', 'Build step failed.'));
 		console.error(err);
@@ -1785,6 +2022,7 @@ const compileUnlocked = async (
 		resolve(process.cwd(), 'sourcemaps')
 	);
 
+	if (reuse) orderAotManifest(resolvedOutdir);
 	releaseCompileMemory(journal, 'after-assets');
 
 	// ── Step 2: Bundle production server ────────────────────────
@@ -1804,10 +2042,11 @@ const compileUnlocked = async (
 	// Rewrite the island registry's eager cross-framework component imports to
 	// lazy `{ source, export }` definitions (see start.ts / islandRegistryTransform.ts).
 	const islandRegistrySpec = buildConfig.islands?.registry;
-	const islandRegistryPlugin = islandRegistrySpec
-		? createIslandRegistryDefinitionPlugin(
-				await loadIslandRegistryBuildInfo(resolve(islandRegistrySpec))
-			)
+	const islandInfo = islandRegistrySpec
+		? await loadIslandRegistryBuildInfo(resolve(islandRegistrySpec))
+		: undefined;
+	const islandRegistryPlugin = islandInfo
+		? createIslandRegistryDefinitionPlugin(islandInfo)
 		: undefined;
 	const serverBundleEntryDirectory = join(
 		resolvedOutdir,
@@ -1834,9 +2073,15 @@ import * as value from 'typebox/value';
 setupTypebox({ typebox: { compile, schema, system, type, value } });
 `
 	);
+	if (islandInfo)
+		writeFileSync(
+			join(serverBundleEntryDirectory, '_islands.ts'),
+			await compileIslands(islandInfo)
+		);
 	writeFileSync(
 		serverBundleEntry,
 		`import './_typebox_setup';
+${islandInfo ? "import './_islands';" : ''}
 import * as serverModule from ${JSON.stringify(resolve(serverEntry))};
 
 export const server = serverModule.server ?? serverModule.app ?? serverModule.default;
@@ -1844,9 +2089,30 @@ export default server;
 `
 	);
 
+	if (aot && buildConfig.compile?.elysiaAot === true) {
+		const capture = await captureElysiaRoutes({
+			entry: serverBundleEntry,
+			env: {
+				ABSOLUTE_BUILD_DIR: resolvedOutdir,
+				ABSOLUTE_VERSION: absoluteVersion,
+				...resolveCompileNativeAssetEnv(buildConfig),
+				...(configPath ? { ABSOLUTE_CONFIG: resolve(configPath) } : {})
+			}
+		});
+		journal(registrySummary(compilerRouteRegistry(fileGraph, capture)));
+		writeFileSync(
+			serverBundleEntry,
+			`import './_elysia/_route_manifest.mjs';\n${readFileSync(serverBundleEntry, 'utf8')}`
+		);
+	}
+
 	const compute = computeTasks(resolvedOutdir);
 	const serverBundle = await buildForgivingMissingExports({
-		define: resolveProductionServerDefine(buildConfig),
+		conditions: ['absolute-production'],
+		define: {
+			...resolveProductionServerDefine(buildConfig),
+			'process.env.ABSOLUTE_CAPTURE_ACTIONS': 'undefined'
+		},
 		entrypoints: [serverBundleEntry],
 		external: resolveServerBundleExternals(buildConfig),
 		outdir: resolvedOutdir,
@@ -1889,6 +2155,12 @@ export default server;
 		// Keep its map inline so Bun can report original application source frames
 		// without a second extracted artifact or a deployment-side map lookup.
 		sourcemap: 'inline',
+		// Avoid feeding one large module to Bun's native compiler. Angular's
+		// linked vendor imports must stay in the entry for the rewrite below.
+		splitting:
+			aot &&
+			!buildConfig.angularDirectory &&
+			Boolean(buildConfig.vueDirectory || buildConfig.svelteDirectory),
 		target: 'bun',
 		// Mirror start.ts: surface bundle errors as data so the
 		// `if (!serverBundle.success)` branch below can print them.
@@ -1943,8 +2215,9 @@ export default server;
 				: `./${relPath}`;
 		}
 		if (Object.keys(angularServerVendorPaths).length > 0) {
-			const { rewriteImports } =
-				await import('../../build/rewriteImports');
+			const { rewriteImports } = await import(
+				'../../build/rewriteImports'
+			);
 			await rewriteImports([outputPath], angularServerVendorPaths);
 		}
 	}
@@ -1991,6 +2264,12 @@ export default server;
 	);
 
 	const prerenderMap = prerenderResult.routes;
+	if (reuse)
+		prepareAotPages(
+			resolvedOutdir,
+			prerenderMap.values(),
+			buildConfig.static?.revalidate
+		);
 
 	console.log(
 		` \x1b[2m(${prerenderMap.size} pages, ${getDurationString(performance.now() - prerenderStart)})\x1b[0m`
@@ -2002,8 +2281,13 @@ export default server;
 		console.warn(cliTag('\x1b[33m', formatPrerenderWarning(warning)));
 	}
 
-	copyFrameworkRuntimePackages(buildConfig, resolvedOutdir);
-	rewriteRuntimeModuleSpecifiers(resolvedOutdir);
+	// JIT resolves imports from the extracted tree. AOT follows the literal
+	// page and server imports at build time, so let Bun resolve their
+	// original packages. Copying them also embeds a second dependency tree.
+	if (!aot) {
+		copyFrameworkRuntimePackages(buildConfig, resolvedOutdir);
+		rewriteRuntimeModuleSpecifiers(resolvedOutdir);
+	}
 	// The standalone executable relocates this bundle into a generated /tmp
 	// directory. Make map sources absolute before embedding so runtime stacks
 	// keep their original project paths instead of resolving as /tmp/server.ts.
@@ -2025,7 +2309,14 @@ export default server;
 	// ── Step 4: Generate compile entrypoint ─────────────────────
 	journal({ event: 'compile-stage', name: 'entrypoint' });
 	const compileStart = performance.now();
-	process.stdout.write(cliTag('\x1b[36m', 'Compiling standalone executable'));
+	process.stdout.write(
+		cliTag(
+			'\x1b[36m',
+			aot
+				? 'Compiling experimental AOT standalone and shared program'
+				: 'Compiling standalone executable (JIT)'
+		)
+	);
 
 	const entrypointPath = join(resolvedOutdir, '_compile_entrypoint.ts');
 	const result = await withEmbeddedPayloadDirectory(
@@ -2037,36 +2328,121 @@ export default server;
 				absoluteVersion,
 				buildConfig,
 				computeFiles,
-				payloadDirectory
+				payloadDirectory,
+				aot,
+				serverBundle.outputs
+					.filter((output) => aot && output.kind === 'chunk')
+					.map((output) =>
+						relative(resolvedOutdir, output.path).replaceAll(
+							'\\',
+							'/'
+						)
+					),
+				privateMaps
 			);
 
 			await Bun.write(entrypointPath, entrypointCode);
+			const workerEntry =
+				aot &&
+				computeWorkerEntry(
+					resolvedOutdir,
+					computeFiles,
+					entrypointPath
+				);
+			const workerPath = join(payloadDirectory, 'worker-entry.ts');
+			if (workerEntry) await Bun.write(workerPath, workerEntry);
 			mkdirSync(dirname(resolvedOutfile), { recursive: true });
 
 			// ── Step 5: Compile binary ──────────────────────────────────
 			releaseCompileMemory(journal, 'before-binary');
 			journal({ event: 'compile-stage', name: 'standalone-binary' });
 
-			return Bun.build({
-				compile: target
-					? { outfile: resolvedOutfile, target: target.bun }
-					: { outfile: resolvedOutfile },
-				define: resolveProductionServerDefine(buildConfig),
-				entrypoints: [entrypointPath],
-				plugins: [
-					createStubPlugin({
-						stubAngular: !buildConfig.angularDirectory,
-						stubReact: !buildConfig.reactDirectory,
-						stubSvelte: !buildConfig.svelteDirectory,
-						stubVue: !buildConfig.vueDirectory
-					}),
-					createBunStringRawUnicodePlugin()
-				],
-				target: 'bun',
-				// Like the server bundle above: report failures as data so each log
-				// is printed below, rather than a bare `AggregateError: Bundle failed`.
-				throw: false
-			});
+			let receipt:
+				| Awaited<ReturnType<NonNullable<typeof reuse>>>
+				| undefined;
+			const diskOptions = aotAllowCodeFromDisk
+				? { aotAllowCodeFromDisk }
+				: {};
+			const buildBinary = (options: {
+				runtime?: boolean;
+				outfile: string;
+				target?: Bun.Build.CompileTarget;
+			}) =>
+				Bun.build({
+					compile: { ...options, ...diskOptions },
+					define: resolveProductionServerDefine(buildConfig),
+					entrypoints: [
+						workerEntry && options.runtime
+							? workerPath
+							: entrypointPath
+					],
+					plugins: [
+						...(receipt ? [receipt.observer] : []),
+						...(aot
+							? [
+									serverAotPlugin(
+										resolvedOutdir,
+										computeFiles,
+										[
+											outputPath,
+											...serverBundle.outputs
+												.filter(
+													(output) =>
+														output.kind === 'chunk'
+												)
+												.map((output) => output.path)
+										],
+										Boolean(workerEntry && options.runtime)
+									)
+								]
+							: []),
+						createStubPlugin({
+							aot,
+							stubAngular: !buildConfig.angularDirectory,
+							stubReact: !buildConfig.reactDirectory,
+							stubSvelte: !buildConfig.svelteDirectory,
+							stubVue: !buildConfig.vueDirectory
+						}),
+						createBunStringRawUnicodePlugin()
+					],
+					target: 'bun',
+					// Like the server bundle above: report failures as data so each log
+					// is printed below, rather than a bare `AggregateError: Bundle failed`.
+					throw: false
+				});
+			if (aot) {
+				if (reuse)
+					try {
+						receipt = await reuse(
+							entrypointPath,
+							payloadDirectory,
+							resolveProductionServerDefine(buildConfig),
+							Object.values(
+								resolveCompileNativeAssetEnv(buildConfig)
+							)
+						);
+					} catch (error) {
+						console.warn('AOT reuse unavailable', error);
+					}
+
+				return buildAotPair(resolvedOutfile, buildBinary, receipt);
+			}
+
+			const buildJit = (path: string) =>
+				buildBinary(
+					target
+						? { outfile: path, target: target.bun }
+						: { outfile: path }
+				);
+
+			return privateMaps
+				? privateMaps.build(
+						resolvedOutfile,
+						target?.bun ??
+							`bun-${process.platform}-${process.arch}`,
+						buildJit
+					)
+				: buildJit(resolvedOutfile);
 		}
 	);
 
@@ -2108,6 +2484,13 @@ export default server;
 		)
 	);
 
+	if (aot)
+		console.log(
+			cliTag(
+				'\x1b[2m',
+				`Shared AOT on Linux: absolute run-aot --manifest ${JSON.stringify(`${resolvedOutfile}.aot.json`)} --sha256 <trusted-digest> --runtime ${JSON.stringify(process.execPath)}`
+			)
+		);
 	sendTelemetryEvent('compile:complete', {
 		durationMs: Math.round(performance.now() - totalStart),
 		entry: serverEntry,

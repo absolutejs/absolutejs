@@ -27,6 +27,11 @@ const isIslandRegistryInput = (value: unknown): value is IslandRegistryInput =>
 	isRecord(value);
 
 export const loadIslandRegistry = async (registryPath: string) => {
+	const compiled: unknown = Reflect.get(
+		globalThis,
+		Symbol.for('absolutejs.compiled.islands')
+	);
+	if (isIslandRegistryInput(compiled)) return compiled;
 	const resolvedRegistryPath = resolve(registryPath);
 	const buildInfo = await loadIslandRegistryBuildInfo(resolvedRegistryPath);
 	if (buildInfo.definitions.length > 0) {

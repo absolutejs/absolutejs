@@ -12,7 +12,7 @@ import {
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { ensureDistBuild } from '../helpers/ensureDistBuild';
 import { openPage } from '../helpers/browser';
 import { fetchPage, waitForServer } from '../helpers/http';
@@ -1837,6 +1837,60 @@ CMD ["/app/compiled-server"]
 
 		await assertCompileDependencyAssetsServer(baseUrl);
 
+		await stopProcess(proc);
+	}, 240_000);
+
+	test('signed private dependency maps keep package assets usable without diagnostics', async () => {
+		const fixture = await prepareFixtureRoot(DEPENDENCY_ASSETS_FIXTURE_DIR);
+		const privateRoot = await makeTempDir('absolute-map-keys');
+		const directory = join(privateRoot, 'diagnostics');
+		const key = join(privateRoot, 'key.pem');
+		const trusted = join(privateRoot, 'trusted.pem');
+		const pair = generateKeyPairSync('ed25519', {
+			privateKeyEncoding: { format: 'pem', type: 'pkcs8' },
+			publicKeyEncoding: { format: 'pem', type: 'spki' }
+		});
+		await writeFile(key, pair.privateKey, { mode: 0o600 });
+		await writeFile(trusted, pair.publicKey);
+		await runProcess(
+			[
+				'bun',
+				CLI_ENTRY,
+				'compile',
+				'--private-dependency-maps',
+				directory,
+				'--signing-key',
+				key,
+				'--jit',
+				'server.ts',
+				'--outdir',
+				'build'
+			],
+			{ cwd: fixture }
+		);
+		const runRoot = await makeTempDir('absolute-maps-run');
+		const binary = join(runRoot, 'compiled-server');
+		await copyFile(join(fixture, 'compiled-server'), binary);
+		await chmod(binary, 0o755);
+		const check = await runProcess(
+			[
+				'bun',
+				CLI_ENTRY,
+				'resolve-stack',
+				'--binary',
+				binary,
+				'--diagnostics',
+				directory,
+				'--public-key',
+				trusted
+			],
+			{ cwd: runRoot }
+		);
+		expect(check.stdout).toContain('Verified executable');
+		await rm(privateRoot, { force: true, recursive: true });
+		const port = await getAvailablePort();
+		const proc = await startCompiledServer(runRoot, port);
+		await assertCompileDependencyAssetsServer(`http://localhost:${port}`);
 		await stopProcess(proc);
 	}, 240_000);
 

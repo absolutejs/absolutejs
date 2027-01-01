@@ -30,6 +30,11 @@ let cached: string | null | undefined;
 
 const loadContract = () => {
 	if (cached !== undefined) return cached;
+	const embedded: unknown = Reflect.get(
+		globalThis,
+		Symbol.for('absolutejs.aot.angularEventReplay')
+	);
+	if (typeof embedded === 'string') return embedded;
 	try {
 		const require = createRequire(import.meta.url);
 		cached = readFileSync(require.resolve(CONTRACT_MODULE), 'utf8');

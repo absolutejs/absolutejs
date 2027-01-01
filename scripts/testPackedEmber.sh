@@ -17,7 +17,7 @@ cat > package.json <<'JSON'
         "@simple-dom/document": "1.4.0",
         "@simple-dom/serializer": "1.4.0",
         "@simple-dom/void-map": "1.4.0",
-        "elysia": "2.0.0-rc.1",
+        "elysia": "2.0.0-rc.13",
         "ember-source": "6.12.0"
     }
 }

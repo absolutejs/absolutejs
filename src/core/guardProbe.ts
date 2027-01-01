@@ -1,3 +1,4 @@
+import type { AnyElysia } from 'elysia';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 
@@ -80,8 +81,8 @@ export const probeGuards = async ({
 };
 
 /* A page captured while one of its guards stood aside is stored with
- * `<page>.guarded` beside it. Its presence is the whole signal: a page
- * without one is served straight from disk, as before. */
+ * `<page>.guarded` beside it. Compiled pages without this marker
+ * must still check the live route before skipping its hooks. */
 const guardedPath = (htmlPath: string) =>
 	htmlPath.replace(/\.html$/, '.guarded');
 
@@ -91,6 +92,55 @@ export const PRERENDER_GUARDED_HEADER = 'X-Absolute-Prerender-Guarded';
 
 export const isGuardedPrerender = (htmlPath: string) =>
 	existsSync(guardedPath(htmlPath));
+
+// Inspect the finalized app once, after plugins and deployment-specific
+// hooks are installed. An exact GET wins over patterns. For other paths
+// avoid reimplementing Elysia's wildcard, parameter and alias resolution.
+const inspectPageRoutes = (app: AnyElysia, bookkeeping: unknown) => {
+	const exact = new Map<string, boolean>();
+	const heads = new Set<string>();
+	let guardedPattern = false;
+	let headPattern = false;
+	app.routes.forEach(({ method, path, hooks }) => {
+		if (method !== 'GET' && method !== 'HEAD' && method !== 'ALL') return;
+		const pattern = path.includes(':') || path.includes('*');
+		if (method === 'HEAD') {
+			if (pattern) headPattern = true;
+			else heads.add(path);
+
+			return;
+		}
+		const before: unknown = hooks?.beforeHandle;
+		const guarded =
+			before !== undefined &&
+			(!Array.isArray(before) ||
+				before.some((hook) => hook !== bookkeeping));
+		if (pattern) {
+			guardedPattern ||= guarded;
+
+			return;
+		}
+		exact.set(path, !guarded && !exact.has(path));
+	});
+
+	const allowPatterns =
+		!guardedPattern && ![...exact.values()].includes(false);
+
+	return (method: string, path: string) => {
+		if (method === 'HEAD' && (headPattern || heads.has(path))) return false;
+
+		return exact.get(path) ?? allowPatterns;
+	};
+};
+
+export const publicPagePolicy = (app: AnyElysia, bookkeeping: unknown) => {
+	try {
+		return inspectPageRoutes(app, bookkeeping);
+	} catch {
+		// Hook introspection can fail. Let the live router decide.
+		return () => false;
+	}
+};
 
 export const writeGuardedMarker = (htmlPath: string, response: Response) => {
 	if (response.headers.get(PRERENDER_GUARDED_HEADER) === '1') {

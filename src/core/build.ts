@@ -1,3 +1,4 @@
+import { attachFileGraph } from '../build/fileRouteGraph';
 import {
 	currentBuildWorkerStats,
 	resolveBuildWorkerCount
@@ -1509,20 +1510,20 @@ const buildUnlocked = async ({
 
 	await tracePhase('absolute/version', () => resolveAbsoluteVersion());
 	// File routes: rescan the route folders and refresh the route module.
-	await tracePhase('file-routes/scan', async () =>
-		reportFileRouteProblems(
-			syncFileRoutes({
-				angularDirectory,
-				fileRoutes,
-				htmlDirectory,
-				htmxDirectory,
-				reactDirectory,
-				svelteDirectory,
-				vueDirectory
-			}),
-			isDev
-		)
-	);
+	const fileGraph = await tracePhase('file-routes/scan', async () => {
+		const scan = syncFileRoutes({
+			angularDirectory,
+			fileRoutes,
+			htmlDirectory,
+			htmxDirectory,
+			reactDirectory,
+			svelteDirectory,
+			vueDirectory
+		});
+		reportFileRouteProblems(scan, isDev);
+
+		return isDev ? undefined : scan?.graph;
+	});
 	warnOfPagesWithOwnTitle();
 	const isIncremental = incrementalFiles && incrementalFiles.length > 0;
 	const styleTransformConfig = createStyleTransformConfig(
@@ -3011,7 +3012,7 @@ const buildUnlocked = async ({
 		}
 		writeBuildTrace(buildPath);
 
-		return {};
+		return { fileGraph };
 	}
 
 	// In dev, add the _refresh entry to force React into a shared chunk
@@ -3121,6 +3122,10 @@ const buildUnlocked = async ({
 		]);
 		setAngularVendorPaths(angularVendorPaths);
 		setAngularServerVendorPaths(angularServerVendorPaths);
+
+		// Release the Angular compiler's temporary graphs before the browser
+		// and server linkers allocate their bundles in parallel.
+		if (!isDev) Bun.gc(true);
 
 		await Promise.all([
 			tracePhase('vendor/angular-client', () =>
@@ -4552,6 +4557,7 @@ const buildUnlocked = async ({
 		return {
 			conventions: conventionsMap,
 			errors: passErrors.length > 0 ? passErrors : undefined,
+			fileGraph,
 			manifest,
 			pageEntries,
 			tailwindChanged: tailwindResult?.cssChanged ?? false
@@ -4769,6 +4775,7 @@ const buildUnlocked = async ({
 	return {
 		conventions: conventionsMap,
 		errors: passErrors.length > 0 ? passErrors : undefined,
+		fileGraph,
 		manifest,
 		pageEntries,
 		tailwindChanged: tailwindResult?.cssChanged ?? false
@@ -4809,10 +4816,10 @@ export const build = async (config: BuildConfig) => {
 		const previousTracePhase = traceGlobal.__absoluteBuildTracePhase;
 		const journal = createBuildJournal(projectRoot, isBuildTraceEnabled());
 		try {
-			const result = await buildUnlocked(config);
+			const { fileGraph, ...result } = await buildUnlocked(config);
 			await declarations;
 
-			return result;
+			return attachFileGraph(result, fileGraph);
 		} catch (error) {
 			journal({ event: 'failure' });
 			throw error;

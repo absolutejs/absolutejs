@@ -24,7 +24,9 @@ import { requestLog } from ${src('src/plugins/requestLog.ts')};
 const routes = (app) =>
 	app
 		.get('/ok', () => new Response('hello'))
-		.get('/boom', () => {
+		.get('/conflict', () => new Response('conflict',{status:409}))
+.get('/override',({set})=>{set.status=503;return new Response('unavailable')})
+.get('/boom', () => {
 			throw new Error('deliberate');
 		})
 		.get('/__absolute/live', () => new Response('{}'));
@@ -39,7 +41,9 @@ for (const request of [
 	new Request('http://app.test/missing'),
 	new Request('http://app.test/boom'),
 	new Request('http://app.test/ok', { headers: { 'x-request-id': 'inbound-123' } }),
-	new Request('http://app.test/ok', { headers: { 'x-request-id': 'two words' } })
+	new Request('http://app.test/ok', { headers: { 'x-request-id': 'two words' } }),
+new Request('http://app.test/conflict'),
+new Request('http://app.test/override')
 ]) {
 	const response = await app.handle(request);
 	echoed.push(response.headers.get('x-request-id'));
@@ -121,10 +125,19 @@ afterAll(async () => {
 
 describe('the access log', () => {
 	test('writes exactly one line per request', () => {
-		/* Five app requests. The sixth request in the program is a health
+		/* Seven app requests. The eighth request in the program is a health
 		 * probe, which is not logged — see below. */
-		expect(appLines).toHaveLength(5);
+		expect(appLines).toHaveLength(7);
 		expect(run.lines.every((line) => line.msg === 'request')).toBe(true);
+	});
+
+	test('logs returned Response statuses and explicit overrides of a default 200', () => {
+		expect(
+			appLines.find((line) => line.path === '/conflict')
+		).toMatchObject({ level: 'warn', status: 409 });
+		expect(
+			appLines.find((line) => line.path === '/override')
+		).toMatchObject({ level: 'error', status: 503 });
 	});
 
 	test('records the method, the path and a duration', () => {

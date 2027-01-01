@@ -1113,6 +1113,10 @@ export const compileAngularFiles = async (
 
 	let diagnostics: readonly TS.Diagnostic[] | undefined;
 	try {
+		// Pages, islands and conventions can each create a TypeScript program.
+		// Collect the previous program before allocating another one. Cache
+		// hits return above and the HMR transpiler never enters this path.
+		Bun.gc(true);
 		({ diagnostics } = await traceAngularPhase(
 			'aot/perform-compilation',
 			() =>

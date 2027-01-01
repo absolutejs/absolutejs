@@ -616,6 +616,12 @@ export type CompileNativeAssetConfig = {
 };
 
 export type CompileConfig = {
+	/** With --aot, permit both outputs to load trusted external code through
+	 * import(), require() and Worker. Off by default. Verify disk files separately. */
+	aotAllowCodeFromDisk?: boolean;
+	/** Experimental. With --aot, evaluate the server entry in a child process
+	 * to precompile Elysia routes. Requires elysia/plugin/aot/bun. */
+	elysiaAot?: boolean;
 	/**
 	 * Native assets to embed with Bun's `with { type: "file" }` compile import.
 	 * These are injected into Absolute's generated compile entrypoint, so dev

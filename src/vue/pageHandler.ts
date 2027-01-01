@@ -1,3 +1,4 @@
+import { importServerPage } from '../core/importServerPage';
 import { markPageHydrates } from '../utils/scriptHydrationRef';
 import { guardProbeAnswer } from '../core/guardProbe';
 import {
@@ -414,9 +415,8 @@ const renderVuePageRequest = async <Component extends VueComponent>(
 
 				const generatedPagePath =
 					await resolveGeneratedVueModulePath(resolvedPagePath);
-				const importedPageModule: unknown = await import(
-					generatedPagePath
-				);
+				const importedPageModule: unknown =
+					await importServerPage(generatedPagePath);
 				const importedPageComponent =
 					readDefaultExport(importedPageModule) ?? importedPageModule;
 				if (!isGenericVueComponent(importedPageComponent)) {

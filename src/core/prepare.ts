@@ -1,3 +1,4 @@
+import { projectFrame } from './aotLocations';
 import { installAssetUrlRuntimePlugin } from '../build/assetUrlPlugin';
 import { CLIENT_MODULE_PREFIX } from '../dev/clientModuleHmr';
 import { withPathnameRules } from '../utils/i18nPathnameRules';
@@ -32,7 +33,7 @@ import { readProductionRuntime } from './productionRuntime';
 import { installAngularZoneRuntime } from '../angular/zoneRuntime';
 import { setIconVersionResolver } from '../utils/iconVersion';
 import { setCurrentIslandManifest } from './islandPageContext';
-import { absoluteRequestContext } from './requestContext';
+import { absoluteRequestContext, recordRequestRoute } from './requestContext';
 import { cacheTagEmitter, routesTagged } from './cacheTags';
 import { livePages } from './livePages';
 import { revalidateEndpoint } from './revalidateEndpoint';
@@ -423,6 +424,9 @@ const registerIconVersioning = (buildDir: string) => {
 	});
 };
 
+// Defined only while packaging the production entry.
+declare const __ABSOLUTE_PRODUCTION_ENTRY__: true;
+
 const prepareDev = async (
 	config: Awaited<ReturnType<typeof loadConfig>>,
 	buildDir: string
@@ -787,11 +791,14 @@ const loadVitalsPlugin = async (config: BuildConfig, isDev: boolean) => {
 	});
 };
 
+/* Elysia wraps class-specific hooks with a full-context callback, forcing
+ * even successful routes to parse unused headers, cookies and queries.
+ * Keep the same class guard inside a destructured handler for inference. */
 const createNotFoundPlugin = () =>
 	new Elysia({ name: 'absolutejs-not-found' }).onError(
 		'global',
-		NotFound,
-		async ({ request }) => {
+		async ({ error, request }) => {
+			if (!(error instanceof NotFound)) return undefined;
 			/* The conventions are HTML pages: only navigations and HTMX
 			 * requests get them, as with error.html. A client asking for
 			 * JSON (or anything else) keeps Elysia's JSON 404. */
@@ -861,8 +868,9 @@ const createStaticErrorPlugin = (owner: () => unknown) => {
 			 * response, so those never reach here and aren't logged twice. */
 			if (!loggedErrors.has(error)) {
 				loggedErrors.add(error);
+				const frame = projectFrame(error);
 				console.error(
-					`[SSR] ${request.method} ${new URL(request.url).pathname} threw:`,
+					`[SSR] ${request.method} ${new URL(request.url).pathname} threw${frame ? ` at ${frame}` : ''}:`,
 					error
 				);
 			}
@@ -930,7 +938,9 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 
 	let stepStartedAt = performance.now();
 	const nodeEnv = process.env['NODE_ENV'];
-	const isDev = nodeEnv === 'development';
+	const isDev =
+		typeof __ABSOLUTE_PRODUCTION_ENTRY__ === 'undefined' &&
+		nodeEnv === 'development';
 	// A production build carries the config it was built with
 	// (productionRuntime.ts), so the server never imports absolute.config.ts
 	// and everything it pulls in a second time beside its own bundle.
@@ -988,7 +998,9 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 	// imports is its URL there too (build/assetUrlPlugin.ts).
 	installAssetUrlRuntimePlugin(buildDir);
 
-	if (isDev) {
+	// Keep this guard inline. The production package build drops the
+	// dynamic imports inside prepareDev before bundling the package.
+	if (typeof __ABSOLUTE_PRODUCTION_ENTRY__ === 'undefined' && isDev) {
 		stepStartedAt = performance.now();
 		const result = await prepareDev(config, buildDir);
 		recordStep('prepare dev runtime', stepStartedAt);
@@ -1029,14 +1041,19 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 
 	stepStartedAt = performance.now();
 	const { staticPlugin } = await import('@elysia/static');
+	// The compiled listener already serves the public asset table. The
+	// extracted directory is a private runtime, not another document root.
+	const compiled = process.env.ABSOLUTE_COMPILED_RUNTIME === '1';
 	const ignorePatterns = productionStaticIgnorePatterns(buildDir, Bun.main);
-	const staticFiles = await mountStaticPlugin(staticPlugin, {
-		alwaysStatic: true,
-		assets: buildDir,
-		ignorePatterns,
-		prefix: '',
-		staticLimit: MAX_STATIC_ROUTE_COUNT
-	});
+	const staticFiles = compiled
+		? new Elysia({ name: 'absolutejs-embedded-assets' })
+		: await mountStaticPlugin(staticPlugin, {
+				alwaysStatic: true,
+				assets: buildDir,
+				ignorePatterns,
+				prefix: '',
+				staticLimit: MAX_STATIC_ROUTE_COUNT
+			});
 
 	// `@elysia/static` skips dot-directories when walking `assets`, so the
 	// content-hashed client hydration bundles emitted to
@@ -1045,30 +1062,37 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 	// one directory explicitly, with a path-traversal guard. The files are
 	// hash-named, so they are safe to cache immutably.
 	const generatedAssetsRoot = join(buildDir, '.absolutejs');
-	const generatedAssetsPlugin = new Elysia({
-		name: 'absolutejs-generated-assets'
-	}).get('/.absolutejs/*', async ({ request, set }) => {
-		const requestedPath = resolvePath(
-			generatedAssetsRoot,
-			generatedAssetRelativePath(new URL(request.url).pathname)
-		);
-		if (relative(generatedAssetsRoot, requestedPath).startsWith('..')) {
-			set.status = 404;
+	const generatedAssetsPlugin = compiled
+		? new Elysia({ name: 'absolutejs-embedded-generated' })
+		: new Elysia({
+				name: 'absolutejs-generated-assets'
+			}).get('/.absolutejs/*', async ({ request, set }) => {
+				const requestedPath = resolvePath(
+					generatedAssetsRoot,
+					generatedAssetRelativePath(new URL(request.url).pathname)
+				);
+				if (
+					relative(generatedAssetsRoot, requestedPath).startsWith(
+						'..'
+					)
+				) {
+					set.status = 404;
 
-			return 'Not Found';
-		}
+					return 'Not Found';
+				}
 
-		const file = Bun.file(requestedPath);
-		if (!(await file.exists())) {
-			set.status = 404;
+				const file = Bun.file(requestedPath);
+				if (!(await file.exists())) {
+					set.status = 404;
 
-			return 'Not Found';
-		}
+					return 'Not Found';
+				}
 
-		set.headers['cache-control'] = 'public, max-age=31536000, immutable';
+				set.headers['cache-control'] =
+					'public, max-age=31536000, immutable';
 
-		return file;
-	});
+				return file;
+			});
 	// Cache policy for static assets. A path the build hashed — every value
 	// in `manifest.json`, plus the `/.absolutejs/*` hydration bundles and the
 	// bundler's own `chunk-<hash>.js` — is safe to cache forever, because its
@@ -1080,11 +1104,14 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 	);
 	// Both static paths get the same set, or the policy depends on whether
 	// the client accepted an encoding.
-	const precompressedFiles = await createPrecompressedPlugin(
-		buildDir,
-		ignorePatterns,
-		hashedAssetPaths
-	);
+	const precompressedFiles = compiled
+		? new Elysia({ name: 'absolutejs-embedded-compressed' })
+		: await createPrecompressedPlugin(
+				buildDir,
+				ignorePatterns,
+				hashedAssetPaths,
+				compiled
+			);
 	recordStep('create static plugin', stepStartedAt);
 
 	const assetCachePlugin = createAssetCachePlugin(hashedAssetPaths);
@@ -1258,7 +1285,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		const edgeSetting = config.static?.partial?.edge;
 		const { asksForSharedCaching, serveValidated, warnCacheUnderNonces } =
 			await import('./prerenderValidators');
-		const { isGuardedPrerender, probeGuards } =
+		const { isGuardedPrerender, probeGuards, publicPagePolicy } =
 			await import('./guardProbe');
 		const { compressedPrerendered, compressedShell } =
 			await import('./prerenderCompression');
@@ -1273,7 +1300,28 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		const localeCopies =
 			typeof localeRouting === 'object' &&
 			(localeRouting.strategy ?? 'prefix') !== 'prefix';
-		let appHandle: ((request: Request) => Promise<Response>) | undefined;
+		let publicPage: ReturnType<typeof publicPagePolicy> | undefined;
+		const mayServePublic = (method: string, pathname: string) => {
+			if (!compiled) return true;
+			const app = globalThis.__absoluteLiveApp;
+			if (!(app instanceof Elysia)) return false;
+			publicPage ??= publicPagePolicy(app, recordRequestRoute);
+
+			return publicPage(method, pathname);
+		};
+		let startedHandle:
+			((request: Request) => Promise<Response>) | undefined;
+		const pageHandler = () => {
+			// Compiled listeners skip app.listen() and its onStart hooks.
+			// The launcher publishes the live app after the server import.
+			if (!startedHandle && compiled) {
+				const app = globalThis.__absoluteLiveApp;
+				if (app instanceof Elysia)
+					startedHandle = (request) => app.handle(request);
+			}
+
+			return startedHandle;
+		};
 
 		/* The stored page for this request. A private one (guarded, or
 		 * picked per visitor) is never offered to a shared cache: a CDN
@@ -1294,8 +1342,9 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			// in app.handle() tests) the route renders fully instead.
 			const holes =
 				request.method === 'GET' ? readPartialHoles(filePath) : [];
-			if (holes.length > 0 && !appHandle) return undefined;
-			if (holes.length > 0 && appHandle) {
+			if (holes.length > 0) {
+				const appHandle = pageHandler();
+				if (!appHandle) return undefined;
 				const partial: ServePartialPrerenderInput = {
 					bypassHeader: PRERENDER_BYPASS_HEADER,
 					bypassValue: PRERENDER_BYPASS_TOKEN,
@@ -1379,10 +1428,17 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			request: Request,
 			set: { headers: Record<string, unknown> },
 			filePath: string,
+			pathname: string,
 			shareable: boolean
 		) => {
-			if (!isGuardedPrerender(filePath))
-				return serveStored(request, set, filePath, !shareable);
+			if (!isGuardedPrerender(filePath)) {
+				// Public at build time does not imply public at launch. Let
+				// Elysia run the actual request if the live route has guards.
+				return mayServePublic(request.method, pathname)
+					? serveStored(request, set, filePath, !shareable)
+					: undefined;
+			}
+			const appHandle = pageHandler();
 			if (!appHandle) return undefined;
 
 			return probeGuards({
@@ -1445,11 +1501,19 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			const asked = askedPathOf(request);
 			const askedFile =
 				asked === undefined ? undefined : prerendered.fileFor(asked);
-			const pagePath =
-				askedFile !== undefined && asked !== undefined
-					? asked
-					: url.pathname;
-			const pageFile = askedFile ?? prerendered.fileFor(url.pathname);
+			// Keep exact query captures ahead of the pathname fallback.
+			// Only look up keys already listed by the build or page store.
+			const exact =
+				compiled && url.search ? url.pathname + url.search : undefined;
+			const exactFile =
+				!askedFile && exact && prerenderMap.has(exact)
+					? prerendered.fileFor(exact)
+					: undefined;
+			const original = askedFile ? asked : undefined;
+			const captured = exactFile ? exact : undefined;
+			const pagePath = original ?? captured ?? url.pathname;
+			const pageFile =
+				askedFile ?? exactFile ?? prerendered.fileFor(url.pathname);
 			if (!pageFile) return undefined;
 
 			/* Under `negotiate` or `domain`, the copy in the visitor's
@@ -1472,7 +1536,13 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 					? readTimestamp(filePath)
 					: 0;
 			const age = Date.now() - renderedAt;
-			const served = serveGuarded(request, set, filePath, !locale);
+			const served = serveGuarded(
+				request,
+				set,
+				filePath,
+				url.pathname,
+				!locale
+			);
 			// Let the cached response reach the server before the loopback
 			// refresh can start synchronous framework initialization.
 			if (revalidateMs > 0 && renderedAt > 0 && age > revalidateMs) {
@@ -1487,7 +1557,7 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 			return locale ? varyByLocale(served) : served;
 		});
 		prerenderPlugin.onStart((app) => {
-			appHandle = (request) => app.handle(request);
+			startedHandle = (request) => app.handle(request);
 		});
 
 		stepStartedAt = performance.now();
@@ -1596,7 +1666,15 @@ const runPrepare = async (configOrPath?: string): Promise<PrepareResult> => {
 		.use(mobileCompatibilityPlugin)
 		.use(mobileUpdatePlugin)
 		.use(assetCachePlugin)
-		.use(imageOptimizer(config.images, buildDir))
+		.use(imageOptimizer(config.images, buildDir));
+	// Elysia captures request hooks before compile generates pages. Reserve
+	// the lookup's position even when no pages exist yet. An empty output
+	// still skips disk lookups and does not install revalidation services.
+	if (compiled && process.env.ABSOLUTE_ELYSIA_AOT === '1')
+		absolutejs.use(
+			new Elysia({ name: 'prerendered-pages' }).onRequest(() => undefined)
+		);
+	absolutejs
 		.use(precompressedFiles)
 		.use(staticFiles)
 		.use(generatedAssetsPlugin)

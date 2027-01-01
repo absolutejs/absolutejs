@@ -16,6 +16,8 @@
  * own import of the package and the runtime's), and they must agree. */
 
 export type RouteSource = {
+	/** Path before Elysia applies any plugin prefixes. */
+	declaredPath?: string;
 	/** `file` for a file route, `call` for a registration call. */
 	kind: 'call' | 'file';
 	/** A project-relative file, with `:line:column` for a call. */
@@ -43,7 +45,7 @@ export const recordRouteSource = (handler: unknown, source: RouteSource) => {
 	routeSources().set(handler, source);
 };
 
-export const routeSourceOf = (handler: unknown) => {
+export const routeSourceOf = (handler: unknown, capture = false) => {
 	if (!isRouteHandler(handler)) return undefined;
 	const source: unknown = routeSources().get(handler);
 	if (typeof source !== 'object' || source === null) return undefined;
@@ -52,6 +54,10 @@ export const routeSourceOf = (handler: unknown) => {
 	if (kind !== 'call' && kind !== 'file') return undefined;
 	if (typeof location !== 'string') return undefined;
 	const known: RouteSource = { kind, location };
+	if (capture && kind === 'file') {
+		const path: unknown = Reflect.get(source, 'declaredPath');
+		if (typeof path === 'string') known.declaredPath = path;
+	}
 
 	return known;
 };

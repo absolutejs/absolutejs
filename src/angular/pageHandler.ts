@@ -1,3 +1,4 @@
+import { importServerPage } from '../core/importServerPage';
 import { markPageHydrates } from '../utils/scriptHydrationRef';
 import { guardProbeAnswer } from '../core/guardProbe';
 import { documentRequestFor, regionsOfDocument } from '../core/hydrateRegion';
@@ -360,7 +361,7 @@ const resolveRuntimeAngularModulePath = async (pagePath: string) => {
 
 	const outDir = resolveAngularSsrOutDir();
 	await ensureAngularSsrNodeModules(outDir);
-	const { compileAngularFileJIT } = await import('../build/compileAngular');
+	const { compileAngularFileJIT } = await import('../build/angularPageCompiler');
 	const cacheBuster = createAngularRuntimeCacheBuster();
 	const outputs = await compileAngularFileJIT(
 		pagePath,
@@ -631,7 +632,7 @@ const renderAngularPageRequest = async <Page = unknown>(
 			const runtimePagePath = await resolveRuntimeAngularModulePath(
 				localizedPage.modulePath
 			);
-			const importedPageModule: unknown = await import(
+			const importedPageModule: unknown = await importServerPage(
 				buildRuntimeModuleSpecifier(
 					runtimePagePath.path,
 					runtimePagePath.cacheBuster

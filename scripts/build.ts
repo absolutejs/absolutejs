@@ -152,6 +152,7 @@ const withBuildLock = async (action: () => Promise<void>) => {
 
 const SERVER_ENTRY_POINTS = [
 	'src/core/computeFiles.ts',
+	'src/core/gracefulShutdown.ts',
 	'src/runtime/clientAssetArchive.ts',
 	'src/runtime/productionTls.ts',
 	'src/index.ts',
@@ -175,12 +176,10 @@ const SERVER_ENTRY_POINTS = [
 	// Published as `@absolutejs/absolute/testing/preload`: the `bun test`
 	// preload `absolute test` passes, and a project's bunfig.toml can name.
 	'src/testing/preload.ts',
-	'src/angular/index.ts',
 	'src/angular/browser.ts',
 	// Published as `@absolutejs/absolute/angular/localize`: what a page's
 	// generated index imports when `angular.localize` is on.
 	'src/angular/localizeBrowser.ts',
-	'src/angular/server.ts',
 	'src/i18n/index.ts',
 	'src/islands/browser.ts',
 	'src/islands/index.ts',
@@ -327,7 +326,10 @@ const buildConfig = async () => {
 
 	console.log('Building Absolute Config (client)...');
 	const configClientBuild = await Bun.build({
-		define: { 'process.env.NODE_ENV': '"production"' },
+		define: {
+			...RUNTIME_NODE_ENV_DEFINE,
+			__ABSOLUTE_PRODUCTION_ENTRY__: 'true'
+		},
 		entrypoints: ['src/cli/config/client.tsx'],
 		jsx: { development: false },
 		minify: true,
@@ -347,9 +349,8 @@ const build = async () => {
 	await rm(DIST, { force: true, recursive: true });
 
 	console.log('Building server entry points...');
-	const serverBuild = await Bun.build({
+	const serverOptions: Omit<import('bun').BuildConfig, 'entrypoints'> = {
 		define: RUNTIME_NODE_ENV_DEFINE,
-		entrypoints: SERVER_ENTRY_POINTS,
 		external: EXTERNALS,
 		jsx: { development: false },
 		outdir: DIST,
@@ -357,13 +358,34 @@ const build = async () => {
 		root: 'src',
 		sourcemap: 'linked',
 		target: 'bun'
+	};
+	const serverBuild = await Bun.build({
+		...serverOptions,
+		entrypoints: SERVER_ENTRY_POINTS
 	});
+	if (!serverBuild.success) throw new AggregateError(serverBuild.logs);
 
-	if (!serverBuild.success) {
-		console.error('Server build failed:');
-		for (const log of serverBuild.logs) console.error(log);
-		process.exit(1);
-	}
+	// Bun shares the live export set across entries in a build. The build
+	// API needs the whole compiler, but these handlers only import the JIT.
+	const angularHandlers = await Bun.build({
+		...serverOptions,
+		entrypoints: ['src/angular/index.ts', 'src/angular/server.ts']
+	});
+	if (!angularHandlers.success)
+		throw new AggregateError(angularHandlers.logs);
+
+	// Resolve dev guards before imports are flattened. Ordinary package
+	// imports still read NODE_ENV at runtime.
+	const production = await Bun.build({
+		...serverOptions,
+		define: {
+			...RUNTIME_NODE_ENV_DEFINE,
+			__ABSOLUTE_PRODUCTION_ENTRY__: 'true'
+		},
+		entrypoints: ['src/index.ts'],
+		naming: 'production.[ext]'
+	});
+	if (!production.success) throw new AggregateError(production.logs);
 
 	// Keep framework hydrators behind real browser chunks. The client runtime
 	// dynamically imports each hydrator on first use, but bundling this entry
@@ -510,7 +532,7 @@ const build = async () => {
 	// only stays correct while chunks share the entry's directory.
 	const cliBuild = await Bun.build({
 		define: RUNTIME_NODE_ENV_DEFINE,
-		entrypoints: ['src/cli/index.ts'],
+		entrypoints: ['src/cli/index.ts', 'src/cli/elysiaGraph.ts'],
 		external: EXTERNALS,
 		naming: { chunk: '[name]-[hash].[ext]', entry: '[name].[ext]' },
 		outdir: join(DIST, 'cli'),
@@ -730,6 +752,7 @@ const build = async () => {
 
 	console.log('Verifying exports...');
 	await verifyExports();
+	await verifyProductionRuntime();
 
 	console.log('Verifying published dev client imports...');
 	await verifyPublishedDevClientImports();
@@ -1226,8 +1249,9 @@ const logAngularErrorsAndExit = (errors: ts.Diagnostic[]) => {
 const ROUTE_HREF_STAND_IN = './utils/routeHref';
 
 const compileAngularComponentsPartial = async () => {
-	const { readConfiguration, performCompilation, EmitFlags } =
-		await import('@angular/compiler-cli');
+	const { readConfiguration, performCompilation, EmitFlags } = await import(
+		'@angular/compiler-cli'
+	);
 
 	const finalDir = join(DIST, 'angular', 'components');
 	const finalTypesDir = join(DIST, 'src', 'angular', 'components');
@@ -1525,6 +1549,37 @@ const compileAngularComponentsPartial = async () => {
 	}
 };
 
+const verifyProductionRuntime = async () => {
+	const pkg = await Bun.file('package.json').json();
+	const root = pkg.exports['.'];
+	const normal = await Bun.file(root.import).text();
+	const production = await Bun.file(root['absolute-production']).text();
+	const scanner = new Bun.Transpiler({ loader: 'js' });
+	const names = (source: string) =>
+		scanner.scan(source).exports.sort().join('\n');
+	if (names(normal) !== names(production))
+		throw new Error(
+			'Production runtime exports differ from the default entry'
+		);
+	if (!normal.includes('prepare dev runtime'))
+		throw new Error(
+			'Expected the default runtime to retain development builds'
+		);
+	for (const source of [
+		production,
+		await Bun.file(pkg.exports['./angular/server'].import).text(),
+		await Bun.file(pkg.exports['./angular'].import).text()
+	]) {
+		if (
+			source.includes('aot/perform-compilation') ||
+			source.includes('vendor/angular-client')
+		)
+			throw new Error(
+				'Angular build pipeline leaked into a server entry'
+			);
+	}
+};
+
 const verifyExports = async () => {
 	const pkg = await Bun.file('package.json').json();
 	const exports: Record<string, { import?: string; types?: string }> =
@@ -1549,6 +1604,7 @@ const verifyExports = async () => {
 	await runSequentially(
 		[
 			join(DIST, 'build', 'buildWorker.js'),
+			join(DIST, 'cli', 'elysiaGraph.js'),
 			join(DIST, 'dev', 'importCostPreload.js'),
 			join(DIST, 'dev', 'importCostReport.js'),
 			join(DIST, 'dev', 'serverBootstrap.js')

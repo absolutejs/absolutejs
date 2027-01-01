@@ -1,3 +1,4 @@
+import { importServerPage } from '../core/importServerPage';
 import type { EnvironmentProviders, Provider } from '@angular/core';
 import type { AngularDeps } from '../../types/angular';
 import { resolveAngularRuntimePath } from './resolveAngularPackage';
@@ -71,7 +72,7 @@ const importRouterModule = async () => {
 		const spec = isProductionRuntime()
 			? resolveAngularRuntimePath('@angular/router')
 			: '@angular/router';
-		const routerModule: AngularRouterModule = await import(spec);
+		const routerModule: AngularRouterModule = await importServerPage(spec);
 
 		return routerModule;
 	} catch {

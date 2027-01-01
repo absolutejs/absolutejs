@@ -18,6 +18,7 @@ import { waitForServer } from '../helpers/http';
 const shouldRunPublishedBeta = process.env.ABSOLUTE_TEST_PUBLISHED_BETA === '1';
 const shouldRunPublishedBrowser =
 	process.env.ABSOLUTE_TEST_PUBLISHED_BROWSER === '1';
+const aot = process.env.ABSOLUTE_TEST_AOT === '1';
 const publishedPackageSpec = process.env.ABSOLUTE_TEST_PACKAGE_SPEC ?? 'beta';
 const publishedBetaTest = shouldRunPublishedBeta ? test : test.skip;
 
@@ -86,11 +87,11 @@ const stopProcess = async (proc: ReturnType<typeof Bun.spawn>) => {
 
 const startCompiledServer = async (
 	cwd: string,
+	command: string[],
 	port: number,
 	env?: Record<string, string>
 ) => {
-	const executable = join(cwd, 'compiled-server');
-	const proc = Bun.spawn([executable], {
+	const proc = Bun.spawn(command, {
 		cwd,
 		env: {
 			...process.env,
@@ -222,6 +223,12 @@ function square(n:number) {
 import {isMainThread} from 'node:worker_threads';
 ${square}
 export default defineTask(import.meta.url, (n:number)=>{
+  if(n===0) return {
+    pid:process.pid,
+    units:new Intl.NumberFormat("en",{style:"unit",unit:"meter"}).format(42),
+    segmentCount:[...new Intl.Segmenter("en").segment("a\\u0301b")].length,
+    square:square(6)
+  };
   if(isMainThread) throw Error('expected a worker');
   const result=square(n);
   if(n===-1) process.exit(1);
@@ -238,6 +245,7 @@ ${
 		? `import total from './tasks/total';
 import images from './tasks/images';
 const nativePool=createPool({isolation:'process',maxWorkers:1});
+const processSquare=bindTask(nativePool,square);
 const sum=bindTask(nativePool,total);
 const imageSum=bindTask(nativePool,images);`
 		: ''
@@ -280,6 +288,14 @@ export const server = new Elysia()
 	)
 	.get('/api/recover', () => computeSquare.run(-1).catch(error => ({code:error.code})))
 	${nativeFixture ? ".get('/api/images',()=>imageSum.run(new Int32Array([5,7]))).get('/api/total',()=>sum.run(new Int32Array([40,2]))).get('/api/empty',()=>sum.run(new Int32Array()))" : ''}
+	${
+		nativeFixture
+			? `.get('/api/process',async ()=>{
+		const {pid,...result}=await processSquare.run(0);
+		return {...result,separate:pid!==process.pid && Number.isInteger(pid)};
+	})`
+			: ''
+	}
 	.get('/api/square', () => computeSquare.run(7))
 	.get('/api/env', () => ({
 		secret: process.env.COMPILE_ACCEPTANCE_SECRET ?? null
@@ -420,6 +436,13 @@ const assertCompute = async (baseUrl: string) => {
 		});
 	if (nativeFixture)
 		expect(await (await fetch(`${baseUrl}/api/images`)).json()).toBe(13);
+	if (nativeFixture)
+		expect(await (await fetch(`${baseUrl}/api/process`)).json()).toEqual({
+			segmentCount: 2,
+			separate: true,
+			square: 36,
+			units: '42 m'
+		});
 	const exit = await fetch(`${baseUrl}/api/recover`);
 	expect(await exit.json()).toEqual({ code: 'EXIT' });
 	const task = await fetch(`${baseUrl}/api/square`);
@@ -738,55 +761,90 @@ pub fn summarize(values: &[i32]) -> Result<Summary, Issue> {
 				);
 			}
 			const compilePort = await getAvailablePort();
-			await runProcess(['bun', 'run', 'compile'], {
-				cwd: appRoot,
-				env: { PORT: String(compilePort) },
-				timeoutMs: 180_000
-			});
-
-			const runRoot = await makeTempDir('absolute-compile-published-run');
-			await copyFile(
-				join(appRoot, 'compiled-server'),
-				join(runRoot, 'compiled-server')
+			await runProcess(
+				['bun', 'run', 'compile', ...(aot ? ['--aot'] : [])],
+				{
+					cwd: appRoot,
+					env: { PORT: String(compilePort) },
+					timeoutMs: aot ? 420_000 : 180_000
+				}
 			);
-			await chmod(join(runRoot, 'compiled-server'), 0o755);
+
+			const outputs = await Promise.all(
+				(aot
+					? ['compiled-server', 'compiled-server.aot']
+					: ['compiled-server']
+				).map(async (file) => {
+					const runRoot = await makeTempDir(
+						'absolute-compile-published-run'
+					);
+					const output = join(runRoot, file);
+					await copyFile(join(appRoot, file), output);
+					if (file === 'compiled-server') await chmod(output, 0o755);
+
+					return {
+						command:
+							file === 'compiled-server'
+								? [output]
+								: [
+										process.execPath,
+										'--aot-program-file',
+										output
+									],
+						runRoot
+					};
+				})
+			);
 			await rm(appRoot, { force: true, recursive: true });
+			for (const { command, runRoot } of outputs) {
+				if (aot && nativeFixture && command.length === 1)
+					await expect(
+						runProcess(command, {
+							cwd: runRoot,
+							env: { ABSOLUTE_COMPUTE_AOT_WORKER: 'unknown' },
+							timeoutMs: 10000
+						})
+					).rejects.toThrow(
+						'Missing Compute IPC channel or build directory'
+					);
+				const port = await getAvailablePort();
+				const proc = await startCompiledServer(runRoot, command, port, {
+					COMPILE_ACCEPTANCE_SECRET: 'beta-secret',
+					TMPDIR: runRoot
+				});
+				const baseUrl = `http://localhost:${port}`;
 
-			const port = await getAvailablePort();
-			const proc = await startCompiledServer(runRoot, port, {
-				COMPILE_ACCEPTANCE_SECRET: 'beta-secret',
-				TMPDIR: runRoot
-			});
-			const baseUrl = `http://localhost:${port}`;
-
-			await assertHttpAcceptance(baseUrl);
-			await assertBrowserAcceptance(baseUrl);
-
-			await stopProcess(proc);
-			if (nativeFixture) {
-				const files = new Bun.Glob(
-					'absolutejs-compiled-runtime-*/.absolute-compute/server/*/square.native/square.so'
-				);
-				const extracted = [
-					...files.scanSync({
-						absolute: true,
-						cwd: runRoot,
-						dot: true
-					})
-				];
-				expect(extracted).toHaveLength(1);
-				const [library] = extracted;
-				if (!library) throw new Error('Missing native library');
-				await writeFile(library, 'tampered');
-				await expect(
-					runProcess([join(runRoot, 'compiled-server')], {
-						cwd: runRoot,
-						env: { PORT: String(port), TMPDIR: runRoot },
-						timeoutMs: 10000
-					})
-				).rejects.toThrow('Compute artifact mismatch');
+				try {
+					await assertHttpAcceptance(baseUrl);
+					await assertBrowserAcceptance(baseUrl);
+				} finally {
+					await stopProcess(proc);
+				}
+				if (nativeFixture) {
+					const files = new Bun.Glob(
+						'absolutejs-compiled-runtime-*/.absolute-compute/server/*/square.native/square.so'
+					);
+					const extracted = [
+						...files.scanSync({
+							absolute: true,
+							cwd: runRoot,
+							dot: true
+						})
+					];
+					expect(extracted).toHaveLength(1);
+					const [library] = extracted;
+					if (!library) throw new Error('Missing native library');
+					await writeFile(library, 'tampered');
+					await expect(
+						runProcess(command, {
+							cwd: runRoot,
+							env: { PORT: String(port), TMPDIR: runRoot },
+							timeoutMs: 10000
+						})
+					).rejects.toThrow('Compute artifact mismatch');
+				}
 			}
 		},
-		240_000
+		aot ? 600_000 : 240_000
 	);
 });

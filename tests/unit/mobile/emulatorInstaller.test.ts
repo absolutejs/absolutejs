@@ -122,7 +122,7 @@ describe('mobile emulator installer', () => {
 	});
 
 	test('refuses command-line tools whose checksum does not match', async () => {
-		expect(
+		await expect(
 			fixAbsoluteMobileEmulatorToolchain('android', {
 				arch: 'x64',
 				host: 'linux',
@@ -137,7 +137,7 @@ describe('mobile emulator installer', () => {
 	});
 
 	test('does not offer an iOS installation on non-macOS hosts', async () => {
-		expect(
+		await expect(
 			fixAbsoluteMobileEmulatorToolchain('ios', { host: 'linux' })
 		).rejects.toThrow('requires macOS');
 	});

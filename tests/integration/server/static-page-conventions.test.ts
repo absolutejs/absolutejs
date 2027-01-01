@@ -33,6 +33,8 @@ type Probe = Record<
 	Result
 >;
 type ProbeOutput = Partial<Probe> & {
+	plain?: Result;
+	needs?: Result;
 	apiNotFound?: Result;
 	loading?: Result;
 	pageError?: Result;
@@ -125,6 +127,9 @@ if (${JSON.stringify(mode)} === 'production') {
 		.get('/throws', () => {
 			throw new Error('route secret at /srv/app/server.ts');
 		})
+		.get('/plain', ({ request }) => new Response(request.method))
+		.get('/needs', ({ headers, query, cookie }) =>
+			[headers['x-test'], query.q, cookie.test.value].join(':'))
 		.get('/teapot', ({ status }) => {
 			throw status(418, 'TEAPOT');
 		});
@@ -142,6 +147,18 @@ if (${JSON.stringify(mode)} === 'production') {
 		return body;
 	};
 	const page = { accept: 'text/html,application/xhtml+xml' };
+	const headers = { cookie: 'test=one', 'x-test': 'yes' };
+	const plain = new Request('http://localhost/plain?q=term', { headers });
+	const snapshot = plain.headers.toJSON.bind(plain.headers);
+	probe.logs.headerSnapshots = 0;
+	Object.defineProperty(plain.headers, 'toJSON', {
+		value: () => {
+			probe.logs.headerSnapshots++;
+			return snapshot();
+		}
+	});
+	probe.plain = await read(await app.handle(plain));
+	probe.needs = await read(await request('/needs?q=term', headers));
 	probe.home = await read(await request('/'));
 	probe.loading = await read(await request('/__absolute/loading'));
 	probe.notFound = await logged('notFound', '/no-such-page', page);
@@ -243,6 +260,12 @@ afterAll(async () => {
 });
 
 describe('HTML and HTMX error conventions', () => {
+	test('only materializes request fields for routes that use them', () => {
+		expect(results.production?.plain?.body).toBe('GET');
+		expect(results.production?.logs?.headerSnapshots).toBe(0);
+		expect(results.production?.needs?.body).toBe('yes:term:one');
+	});
+
 	test('an HTML page that throws renders error.html with status 500', () => {
 		const { body, status } = result('production', 'htmlError');
 

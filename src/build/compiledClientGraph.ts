@@ -170,6 +170,13 @@ export const isClientGraphAsset = (path: string) => {
 	);
 };
 
+// Generated browser indexes live under a hidden directory. Only manifest
+// entries can opt into this exception, never arbitrary files or server output.
+const isGeneratedIndex = (name: string) =>
+	/^\.absolutejs\/generated\/(?:react|vue|svelte|angular)\/indexes\/.+\.m?js$/.test(
+		name
+	) && isClientGraphAsset(name.slice('.absolutejs/'.length));
+
 const filesIn = (root: string): string[] =>
 	readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
 		const path = join(root, entry.name);
@@ -354,7 +361,8 @@ export const prepareCompiledClientGraph = (
 			return (
 				name !== serverBundle &&
 				!serverFiles.has(path) &&
-				isClientGraphAsset(name) &&
+				(isClientGraphAsset(name) ||
+					(clientEntries.has(name) && isGeneratedIndex(name))) &&
 				(publicFiles.has(name) ||
 					clientEntries.has(name) ||
 					/^(?:chunk-[^/]+|(?:vue|react|svelte|angular|ember|islands|workers|assets|vendor)\/)/.test(

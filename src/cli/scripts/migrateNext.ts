@@ -49,7 +49,7 @@ export const migrateNext = (root: string, args: string[]) => {
 	}
 	const pkg = ownPackage();
 	const plan = planNextConversion({
-		elysiaVersion: pkg.overrides?.elysia ?? '2.0.0-rc.1',
+		elysiaVersion: pkg.overrides?.elysia ?? '2.0.0-rc.13',
 		files,
 		frameworkVersion: pkg.version
 	});

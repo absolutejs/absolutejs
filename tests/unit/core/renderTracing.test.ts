@@ -116,6 +116,21 @@ describe('with no tracer registered', () => {
 });
 
 describe('with a tracer', () => {
+	test('an error page marks the page span without inventing an exception', async () => {
+		const spans = fakeTracer();
+		for (const status of [500, 404]) {
+			const result = await withRenderSpan(
+				'render.page',
+				{ phase: 'page' },
+				async () => new Response(null, { status })
+			);
+			expect(result.status).toBe(status);
+		}
+		expect(spans[0]?.status?.code).toBe(2);
+		expect(spans[0]?.exceptions).toEqual([]);
+		expect(spans[0]?.ended).toBe(true);
+		expect(spans[1]?.status).toBeUndefined();
+	});
 	test('a span is opened, attributed and ended', async () => {
 		const spans = fakeTracer();
 		await withRenderSpan(

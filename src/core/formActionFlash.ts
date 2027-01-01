@@ -350,8 +350,7 @@ export const attachCsrfCookie = (request: Request, response: unknown) => {
 	// pre-rendered page has nothing for its helpers to send.
 	if (request.method === 'GET' && isHtmlResponse(response))
 		ensureCsrfCookie(request);
-	const secure = isHttpsRequest(request);
-	const cookie = csrfSetCookie(request, secure);
+	const cookie = csrfSetCookie(request);
 	const embedded = csrfTokenEmbedded(request);
 	if (!cookie && !embedded) return undefined;
 	const headers = new Headers(response.headers);

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtemp, mkdir, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { prepareCompiledClientGraph } from '../../src/build/compiledClientGraph';
@@ -323,8 +323,9 @@ test('invalid archive budgets and an oversized current graph preserve the previo
 });
 
 test('compiled URL rewrites preserve private source locations after imports and URL constructors', async () => {
-	const { TraceMap, originalPositionFor } =
-		await import('@jridgewell/trace-mapping');
+	const { TraceMap, originalPositionFor } = await import(
+		'@jridgewell/trace-mapping'
+	);
 	const { rename } = await import('node:fs/promises');
 	const root = await temporary();
 	const directory = join(root, 'dist');
@@ -425,4 +426,79 @@ test('compiled URL rewrites preserve private source locations after imports and 
 			join(directory, '_absolute/assets', id, 'vue/indexes/entry.js.map')
 		).exists()
 	).toBe(false);
+});
+
+test('generated browser indexes share the versioned runtime with page chunks', async () => {
+	const directory = await temporary();
+	const root = '.absolutejs/generated';
+	const vendor = '/vue/vendor/vue.js';
+	const entry = `${root}/vue/indexes/pages/Home.js`;
+	const excluded = [
+		`${root}/vue/indexes/Other.js`,
+		`${root}/vue/indexes/server/private.js`,
+		`${root}/vue/indexes/.private.js`,
+		`${root}/vue/server/private.js`,
+		`${root}/vue/indexes/Home.js.map`,
+		'.absolutejs/metadata.js'
+	];
+	const manifest: Record<string, string> = { HomeIndex: `/${entry}` };
+	for (const file of excluded) {
+		await Bun.write(join(directory, file), 'private');
+		if (!file.endsWith('Other.js')) manifest[file] = `/${file}`;
+	}
+	await Bun.write(join(directory, 'manifest.json'), JSON.stringify(manifest));
+	await Bun.write(join(directory, vendor), 'export const runtime = {};');
+	const source = 'import { runtime } from "/vue/vendor/vue.js";';
+	await Bun.write(join(directory, entry), source);
+	await Bun.write(join(directory, 'chunk-page.js'), source);
+	const id = prepareCompiledClientGraph(directory, 'server.js');
+	const prefix = `/_absolute/assets/${id}`;
+	const updated = await Bun.file(join(directory, 'manifest.json')).json();
+	expect(updated.HomeIndex).toBe(`${prefix}/${entry}`);
+	for (const file of [entry, 'chunk-page.js']) {
+		for (const base of ['', prefix])
+			expect(
+				await Bun.file(join(directory, base, file)).text()
+			).toContain(prefix + vendor);
+	}
+	for (const file of excluded)
+		expect(await Bun.file(join(directory, prefix, file)).exists()).toBe(
+			false
+		);
+});
+
+test('nested asset batches publish complete files and drain failed writes before cleanup', async () => {
+	const root = await temporary();
+	const base = `/_absolute/assets/${'a'.repeat(64)}`;
+	const file = join(root, 'input');
+	await Bun.write(file, 'from disk');
+	const peers = Object.fromEntries(
+		Array.from({ length: 11 }, (_, i) => [
+			`${base}/chunks/${i}.js`,
+			new Blob([String(i)])
+		])
+	);
+	const lookup = await createClientAssetArchive(
+		{ ...peers, [`${base}/nested/path/index.js`]: file },
+		root
+	);
+	for (const [url, blob] of Object.entries(peers))
+		expect(await (await lookup(url))?.text()).toBe(await blob.text());
+	expect(await (await lookup(`${base}/nested/path/index.js`))?.text()).toBe(
+		'from disk'
+	);
+	const before = (await readdir(root)).sort();
+	const next = `/_absolute/assets/${'b'.repeat(64)}`;
+	await expect(
+		createClientAssetArchive(
+			{
+				[`${next}/file`]: new Blob(['conflict']),
+				[`${next}/file/child`]: new Blob(['child']),
+				[`${next}/other/deep/sibling`]: new Blob(['sibling'])
+			},
+			root
+		)
+	).rejects.toThrow();
+	expect((await readdir(root)).sort()).toEqual(before);
+	expect(await (await lookup(`${base}/chunks/10.js`))?.text()).toBe('10');
 });

@@ -314,21 +314,51 @@ if (command === 'dev') {
 	sendTelemetryEvent('cli:command', { command });
 	const { telemetry } = await import('./scripts/telemetry');
 	telemetry(args);
+} else if (command === 'resolve-stack') {
+	try {
+		const { runResolveStack } = await import('./dependencyMaps');
+		await runResolveStack(args);
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : String(error));
+		process.exit(1);
+	}
+} else if (command === 'run-aot') {
+	try {
+		const { runAot } = await import('./runAot');
+		await runAot(args);
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : String(error));
+		process.exit(1);
+	}
 } else if (command === 'compile') {
 	sendTelemetryEvent('cli:command', { command });
 	const outdir = parseNamedArg('--outdir');
 	const outfile = parseNamedArg('--outfile');
 	const configPath = parseNamedArg('--config');
 	const target = parseNamedArg('--target');
+	const directory = parseNamedArg('--private-dependency-maps');
+	const signingKey = parseNamedArg('--signing-key');
 	const positionalArgs = stripNamedArgs(
 		'--outdir',
 		'--outfile',
 		'--config',
+		'--aot-reuse-key',
+		'--private-dependency-maps',
+		'--signing-key',
 		'--target'
-	);
+	).filter((arg) => arg !== '--aot' && arg !== '--jit');
 	const serverEntry = positionalArgs[0] ?? DEFAULT_SERVER_ENTRY;
 	const { compile } = await import('./scripts/compile');
-	await compile(serverEntry, outdir, outfile, configPath, target);
+	await compile(
+		serverEntry,
+		outdir,
+		outfile,
+		configPath,
+		target,
+		args.includes('--aot'),
+		parseNamedArg('--aot-reuse-key'),
+		directory && signingKey ? { directory, signingKey } : undefined
+	);
 } else if (command === 'mobile') {
 	sendTelemetryEvent('cli:command', {
 		command: `mobile:${workspaceCommand ?? 'unknown'}`
@@ -344,8 +374,9 @@ if (command === 'dev') {
 	sendTelemetryEvent('cli:command', { command });
 	const [subcommand, ...rest] = args;
 	if (subcommand === 'extract' && rest.includes('--angular')) {
-		const { i18nExtractAngular } =
-			await import('./scripts/i18nExtractAngular');
+		const { i18nExtractAngular } = await import(
+			'./scripts/i18nExtractAngular'
+		);
 		await i18nExtractAngular(rest);
 	} else if (subcommand === 'extract') {
 		const { i18nExtract } = await import('./scripts/i18nExtract');
