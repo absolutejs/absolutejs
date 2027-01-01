@@ -78,6 +78,55 @@ const fixture = async (
 };
 
 describe('mobile GitHub Actions workflow', () => {
+	/* GitHub refuses the whole file, before any job runs, when a job's env
+	 * names a context that only exists once steps run (Field Notes'
+	 * release workflow, 2026-12-31: `runner.temp` in five job envs). */
+	test('job-level env names only contexts GitHub allows there', async () => {
+		const { config, projectRoot } = await fixture();
+		const allowed = new Set([
+			'github',
+			'inputs',
+			'matrix',
+			'needs',
+			'secrets',
+			'strategy',
+			'vars'
+		]);
+		for (const includePublishing of [false, true]) {
+			const { workflow } = createAbsoluteMobileGithubWorkflow({
+				config,
+				includePublishing,
+				projectRoot
+			});
+			const parsed = Bun.YAML.parse(workflow) as Record<string, unknown>;
+			const jobs = Object.entries(
+				Reflect.get(parsed, 'jobs') as Record<string, unknown>
+			);
+			for (const [name, job] of jobs) {
+				const env = Reflect.get(job as object, 'env') ?? {};
+				for (const [key, value] of Object.entries(env)) {
+					const contexts = [
+						...String(value).matchAll(/\$\{\{\s*([a-z_]+)/gu)
+					].map((match) => match[1]);
+					for (const context of contexts)
+						expect(
+							allowed.has(context ?? ''),
+							`${name}.env.${key} uses ${context}`
+						).toBe(true);
+				}
+			}
+			expect(workflow).toContain(
+				'echo "APP_STORE_CONNECT_PRIVATE_KEY_PATH=$RUNNER_TEMP/AuthKey_AbsoluteJS.p8" >> "$GITHUB_ENV"'.repeat(
+					includePublishing ? 1 : 0
+				)
+			);
+			expect(workflow).toContain(
+				'echo "ABSOLUTE_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/absolute-release.jks" >> "$GITHUB_ENV"'
+			);
+			expectValidShellSteps(parsed);
+		}
+	});
+
 	test('generates Android and iOS build and publishing CI for Expo', async () => {
 		const { config, projectRoot } = await fixture(
 			['android', 'ios'],
@@ -184,7 +233,9 @@ describe('mobile GitHub Actions workflow', () => {
 		expect(workflow).toContain(
 			'ABSOLUTE_PLAY_TRACK: ${{ inputs.play_track }}'
 		);
-		expect(workflow).toContain('APP_STORE_CONNECT_PRIVATE_KEY_PATH:');
+		expect(workflow).toContain(
+			'APP_STORE_CONNECT_PRIVATE_KEY_PATH=$RUNNER_TEMP/AuthKey_AbsoluteJS.p8'
+		);
 		expect(requiredSecrets).toContain('ABSOLUTE_GOOGLE_CREDENTIALS_BASE64');
 		expect(requiredSecrets).toContain(
 			'APP_STORE_CONNECT_PRIVATE_KEY_BASE64'

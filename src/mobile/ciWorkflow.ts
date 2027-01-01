@@ -162,6 +162,24 @@ const installSteps = `      - name: Check out source
       - name: Install exact dependencies
         run: bun ci`;
 
+/* GitHub rejects a whole workflow whose job-level env names `runner` (that
+ * context exists only once a step runs), so paths under the runner's
+ * temporary directory are exported by the job's first step instead. */
+const temporaryPathsStep = (paths: Record<string, string>) =>
+	Object.entries(paths)
+		.map(
+			([name, file]) =>
+				`          echo "${name}=$RUNNER_TEMP/${file}" >> "$GITHUB_ENV"`
+		)
+		.join('\n')
+		.replace(
+			/^/,
+			`      - name: Set temporary credential paths
+        shell: bash
+        run: |
+`
+		);
+
 const bundleAuditSteps = `      - name: Prepare production mobile bundle
         shell: bash
         run: |
@@ -302,8 +320,7 @@ const androidJob = (options: PlatformJobOptions) => {
       ABSOLUTE_PUBLISH: \${{ inputs.publish }}
       ABSOLUTE_RELEASE_CHANNEL: \${{ inputs.channel }}
       ABSOLUTE_PLAY_TRACK: \${{ inputs.play_track }}
-      ABSOLUTE_GOOGLE_CREDENTIALS_BASE64: \${{ secrets.ABSOLUTE_GOOGLE_CREDENTIALS_BASE64 }}
-      GOOGLE_APPLICATION_CREDENTIALS: \${{ runner.temp }}/absolute-google-credentials.json`
+      ABSOLUTE_GOOGLE_CREDENTIALS_BASE64: \${{ secrets.ABSOLUTE_GOOGLE_CREDENTIALS_BASE64 }}`
 		: '';
 	const publishCommand = options.includePublishing
 		? `if [[ "$ABSOLUTE_PUBLISH" == "true" ]]; then
@@ -407,10 +424,15 @@ const androidJob = (options: PlatformJobOptions) => {
       ABSOLUTE_ANDROID_KEYSTORE_BASE64: \${{ secrets.ABSOLUTE_ANDROID_KEYSTORE_BASE64 }}
       ABSOLUTE_ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ABSOLUTE_ANDROID_KEYSTORE_PASSWORD }}
       ABSOLUTE_ANDROID_KEY_ALIAS: \${{ secrets.ABSOLUTE_ANDROID_KEY_ALIAS }}
-      ABSOLUTE_ANDROID_KEY_PASSWORD: \${{ secrets.ABSOLUTE_ANDROID_KEY_PASSWORD }}
-      ABSOLUTE_ANDROID_KEYSTORE_PATH: \${{ runner.temp }}/absolute-release.jks${publishEnvironment}${custom ? `\n${custom}` : ''}
+      ABSOLUTE_ANDROID_KEY_PASSWORD: \${{ secrets.ABSOLUTE_ANDROID_KEY_PASSWORD }}${publishEnvironment}${custom ? `\n${custom}` : ''}
 ${commandEnvironment({ configPath: undefined, registryModule: '', serverEntry: '' })}
     steps:
+${temporaryPathsStep({
+	ABSOLUTE_ANDROID_KEYSTORE_PATH: 'absolute-release.jks',
+	...(options.includePublishing
+		? { GOOGLE_APPLICATION_CREDENTIALS: 'absolute-google-credentials.json' }
+		: {})
+})}
 ${installSteps}
       - name: Provision Android signing
         shell: bash
@@ -468,8 +490,7 @@ const iosJob = (options: PlatformJobOptions) => {
       ABSOLUTE_TESTFLIGHT_SUBMIT_REVIEW: \${{ inputs.submit_testflight_review }}
       APP_STORE_CONNECT_ISSUER_ID: \${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
       APP_STORE_CONNECT_KEY_ID: \${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-      APP_STORE_CONNECT_PRIVATE_KEY_BASE64: \${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_BASE64 }}
-      APP_STORE_CONNECT_PRIVATE_KEY_PATH: \${{ runner.temp }}/AuthKey_AbsoluteJS.p8`
+      APP_STORE_CONNECT_PRIVATE_KEY_BASE64: \${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_BASE64 }}`
 		: '';
 	const publishCommand = options.includePublishing
 		? `if [[ "$ABSOLUTE_PUBLISH" == "true" ]]; then
@@ -578,7 +599,11 @@ const iosJob = (options: PlatformJobOptions) => {
       ABSOLUTE_IOS_KEYCHAIN_PASSWORD: \${{ secrets.ABSOLUTE_IOS_KEYCHAIN_PASSWORD }}${publishEnvironment}${custom ? `\n${custom}` : ''}
       ABSOLUTE_IOS_DEVELOPMENT_TEAM: \${{ secrets.ABSOLUTE_IOS_DEVELOPMENT_TEAM }}
 ${commandEnvironment({ configPath: undefined, registryModule: '', serverEntry: '' })}
-    steps:
+    steps:${
+		options.includePublishing
+			? `\n${temporaryPathsStep({ APP_STORE_CONNECT_PRIVATE_KEY_PATH: 'AuthKey_AbsoluteJS.p8' })}`
+			: ''
+	}
 ${installSteps}
       - name: Provision iOS signing
         shell: bash
@@ -721,10 +746,10 @@ const androidPromotionJob = (options: PlatformJobOptions) => {
       ABSOLUTE_RELEASE_CHANNEL: \${{ inputs.channel }}
       ABSOLUTE_SOURCE_RUN_ID: \${{ inputs.source_run_id }}
       ABSOLUTE_PLAY_TRACK: \${{ inputs.play_track }}
-      ABSOLUTE_GOOGLE_CREDENTIALS_BASE64: \${{ secrets.ABSOLUTE_GOOGLE_CREDENTIALS_BASE64 }}
-      GOOGLE_APPLICATION_CREDENTIALS: \${{ runner.temp }}/absolute-google-credentials.json${custom ? `\n${custom}` : ''}
+      ABSOLUTE_GOOGLE_CREDENTIALS_BASE64: \${{ secrets.ABSOLUTE_GOOGLE_CREDENTIALS_BASE64 }}${custom ? `\n${custom}` : ''}
 ${commandEnvironment({ configPath: undefined, registryModule: '', serverEntry: '' })}
     steps:
+${temporaryPathsStep({ GOOGLE_APPLICATION_CREDENTIALS: 'absolute-google-credentials.json' })}
 ${installSteps}
 ${promotionSharedSteps('android')}
       - name: Publish restored Android release
@@ -791,10 +816,10 @@ const iosPromotionJob = (options: PlatformJobOptions) => {
       ABSOLUTE_TESTFLIGHT_SUBMIT_REVIEW: \${{ inputs.submit_testflight_review }}
       APP_STORE_CONNECT_ISSUER_ID: \${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
       APP_STORE_CONNECT_KEY_ID: \${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-      APP_STORE_CONNECT_PRIVATE_KEY_BASE64: \${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_BASE64 }}
-      APP_STORE_CONNECT_PRIVATE_KEY_PATH: \${{ runner.temp }}/AuthKey_AbsoluteJS.p8${custom ? `\n${custom}` : ''}
+      APP_STORE_CONNECT_PRIVATE_KEY_BASE64: \${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_BASE64 }}${custom ? `\n${custom}` : ''}
 ${commandEnvironment({ configPath: undefined, registryModule: '', serverEntry: '' })}
     steps:
+${temporaryPathsStep({ APP_STORE_CONNECT_PRIVATE_KEY_PATH: 'AuthKey_AbsoluteJS.p8' })}
 ${installSteps}
 ${promotionSharedSteps('ios')}
       - name: Publish restored iOS release
