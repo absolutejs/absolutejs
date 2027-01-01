@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import {
 	mkdir,
 	mkdtemp,
@@ -368,21 +368,18 @@ describe('angular.localize', () => {
 	beforeAll(async () => {
 		await ensureDistBuild();
 	}, 600_000);
-	afterAll(async () => {
+	afterEach(async () => {
 		await app?.stop();
+		app = undefined;
 	});
 
 	test('absolute start', async () => {
 		app = await startApp('start');
 		await check(app.baseUrl, 'start');
-		await app.stop();
-		app = undefined;
 	}, 600_000);
 
 	test('absolute dev', async () => {
 		app = await startApp('dev');
 		await check(app.baseUrl, 'dev');
-		await app.stop();
-		app = undefined;
 	}, 600_000);
 });

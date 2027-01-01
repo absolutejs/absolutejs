@@ -1,3 +1,4 @@
+import { resolveBrowserBuildMode } from '../build/resolveBuildMode';
 import { clientModuleUpdates } from './clientModuleHmr';
 import { changeNeedsRestart } from './restartScope';
 import { readCodeFrame } from './codeFrame';
@@ -1417,6 +1418,7 @@ const bundleAngularClient = async (
 		),
 		root: clientRoot,
 		sourcemap: 'inline',
+		...resolveBrowserBuildMode(true),
 		target: 'browser',
 		throw: false
 	});
@@ -3222,6 +3224,7 @@ const runSvelteBundleRebuild = async (
 					],
 					root: clientRoot,
 					sourcemap: 'inline',
+					...resolveBrowserBuildMode(true),
 					target: 'browser',
 					throw: false
 				})
@@ -3431,6 +3434,7 @@ const handleSvelteFastPath = async (
 							)
 						],
 						root: clientRoot,
+						...resolveBrowserBuildMode(true),
 						target: 'browser',
 						throw: false
 					})
@@ -3668,6 +3672,7 @@ const runVueBundleRebuild = async (
 					],
 					root: clientRoot,
 					sourcemap: 'inline',
+					...resolveBrowserBuildMode(true),
 					target: 'browser',
 					throw: false
 				})
@@ -3689,6 +3694,7 @@ const runVueBundleRebuild = async (
 							getStyleTransformConfig(state.config)
 						)
 					],
+					...resolveBrowserBuildMode(true),
 					target: 'browser',
 					throw: false
 				})

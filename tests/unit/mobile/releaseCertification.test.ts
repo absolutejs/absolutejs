@@ -266,7 +266,7 @@ describe('mobile release certification', () => {
 
 		expect(simulator.strength).toBe('simulator');
 		expect(simulator.evidence[0]?.networkUnavailable).toBe('not-proven');
-		expect(
+		await expect(
 			createAbsoluteMobileReleaseCertification({
 				evidencePaths: [evidence],
 				projectRoot: root,
@@ -274,7 +274,7 @@ describe('mobile release certification', () => {
 				requirement: 'device'
 			})
 		).rejects.toThrow('does not satisfy required device');
-		expect(
+		await expect(
 			createAbsoluteMobileReleaseCertification({
 				evidencePaths: [evidence],
 				projectRoot: root,
@@ -332,7 +332,7 @@ describe('mobile release certification', () => {
 		const report = JSON.parse(await readFile(reportPath, 'utf8'));
 		report.run.release.artifactSha256 = 'c'.repeat(64);
 		await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);
-		expect(
+		await expect(
 			createAbsoluteMobileReleaseCertification({
 				evidencePaths: [evidence],
 				projectRoot: root,
@@ -345,7 +345,7 @@ describe('mobile release certification', () => {
 			(check: { id: string }) => check.id === 'AUTO-RELEASE-OFFLINE-01'
 		).result = 'FAIL';
 		await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);
-		expect(
+		await expect(
 			createAbsoluteMobileReleaseCertification({
 				evidencePaths: [evidence],
 				projectRoot: root,
@@ -365,7 +365,7 @@ describe('mobile release certification', () => {
 			'capacitor',
 			run
 		);
-		expect(
+		await expect(
 			createAbsoluteMobileReleaseCertification({
 				evidencePaths: [evidence],
 				projectRoot: root,
@@ -427,10 +427,10 @@ describe('mobile release certification', () => {
 		const value = JSON.parse(await readFile(paths.jsonPath, 'utf8'));
 		value.strength = 'store';
 		await writeFile(paths.jsonPath, `${JSON.stringify(value, null, 2)}\n`);
-		expect(
+		await expect(
 			readAbsoluteMobileReleaseCertification(root, paths.jsonPath)
 		).rejects.toThrow();
-		expect(
+		await expect(
 			writeAbsoluteMobileReleaseCertification(root, certification)
 		).rejects.toThrow('already exists with different content');
 	});
@@ -445,7 +445,7 @@ describe('mobile release certification', () => {
 			'capacitor',
 			androidRun(release)
 		);
-		expect(
+		await expect(
 			createAbsoluteMobileReleaseCertification({
 				evidencePaths: [evidence],
 				projectRoot: root,

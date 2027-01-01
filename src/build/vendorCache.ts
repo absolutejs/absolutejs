@@ -28,7 +28,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 
 const CACHE_ROOT = join('.absolutejs', 'vendor-cache');
-const CACHE_FORMAT_VERSION = 1;
+const CACHE_FORMAT_VERSION = 2;
 const KEY_LENGTH = 32;
 const LOCKFILES = [
 	'bun.lock',
