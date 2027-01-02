@@ -28,7 +28,7 @@ import { createIslandRegistryDefinitionPlugin } from '../../build/islandRegistry
 import { createRoutePagesPlugin } from '../../build/routePagesPlugin';
 import { createBunStringRawUnicodePlugin } from '../../build/bunStringRawUnicodePlugin';
 import { finalizeAbsoluteMobileCompatibilityBuild } from '../../mobile/buildPipeline';
-import { createAbsoluteMobileRouteMetadataPlugin } from '../../mobile/routeMetadataTransform';
+import { beginMobileBuild } from '../mobileBuild';
 import { installAbsoluteMobileAuthEnvironment } from '../../mobile/nativeAuth';
 import { normalizeAbsoluteMobileConfig } from '../../mobile/config';
 import { deferBuildLockSignalExit } from '../../utils/buildDirectoryLock';
@@ -595,6 +595,16 @@ export const start = async (
 		});
 	}
 
+	// Before anything is built: every unmet requirement costs nothing but the
+	// check, and they are reported together.
+	const mobileCapture = buildConfig.mobile
+		? beginMobileBuild({
+				entry: serverEntry,
+				mobile: buildConfig.mobile,
+				projectRoot: process.cwd()
+			})
+		: undefined;
+
 	// ── Run build step ──────────────────────────────────────────────
 	const buildStepStart = performance.now();
 	process.stdout.write(cliTag('\x1b[36m', `Building assets`));
@@ -792,13 +802,7 @@ export const start = async (
 			// The same route-page splitting the browser build applies, so
 			// the server renders the boundaries the browser hydrates.
 			createRoutePagesPlugin(),
-			...(buildConfig.mobile
-				? [
-						createAbsoluteMobileRouteMetadataPlugin({
-							entry: resolve(serverEntry)
-						})
-					]
-				: []),
+			...(mobileCapture ? [mobileCapture.createPlugin()] : []),
 			createElysiaOpenApiTypeboxPlugin(),
 			stubPlugin,
 			createBunStringRawUnicodePlugin()
@@ -877,9 +881,10 @@ export const start = async (
 
 	writeProductionRuntime(buildConfig, resolvedOutdir, await compute.emit());
 
-	if (buildConfig.mobile) {
+	if (buildConfig.mobile && mobileCapture) {
 		await finalizeAbsoluteMobileCompatibilityBuild({
 			buildDirectory: resolvedOutdir,
+			capture: mobileCapture,
 			...(configPath ? { configPath } : {}),
 			mobile: buildConfig.mobile,
 			producerPath: outputPath,

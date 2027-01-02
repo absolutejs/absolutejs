@@ -4,6 +4,7 @@ import { dirname, extname, join, relative } from 'node:path';
 import type { NormalizedAbsoluteMobileConfig } from './config';
 import { inspectAbsoluteMobileBundle } from './mobileBundleInspection';
 import { ABSOLUTE_CAPACITOR_SYNC_VERSION } from './nativePackages';
+import { missingAbsoluteMobileAssociationIdentities } from './associationFiles';
 import {
 	ABSOLUTE_EXPO_SYNC_CORE_VERSION as syncCoreVersion,
 	ABSOLUTE_EXPO_SYNC_VERSION,
@@ -480,15 +481,9 @@ const associationIdentityCheck = (
 	config: NormalizedAbsoluteMobileConfig,
 	projectRoot: string
 ) => {
-	const missing = [
-		...(config.platforms.includes('ios') && !config.appleAppIdPrefix
-			? ['mobile.deepLinks.apple.appIdPrefix']
-			: []),
-		...(config.platforms.includes('android') &&
-		config.androidCertificateFingerprints.length === 0
-			? ['mobile.deepLinks.android.sha256CertificateFingerprints']
-			: [])
-	];
+	const missing = missingAbsoluteMobileAssociationIdentities(config).map(
+		({ field }) => field
+	);
 
 	return missing.length === 0
 		? pass(

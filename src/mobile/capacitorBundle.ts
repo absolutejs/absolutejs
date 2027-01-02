@@ -15,6 +15,7 @@ import type {
 	AbsoluteMobileCompatibilityArtifact,
 	AbsoluteMobileCompatibilityPage
 } from './releaseArtifact';
+import type { AbsoluteMobileShellModule } from './shellModules';
 import { resolveAbsoluteMobileRoute } from './routeMatcher';
 import {
 	ABSOLUTE_MOBILE_CLIENT_MANIFEST_FORMAT,
@@ -64,7 +65,10 @@ const errorHasCode = (error: unknown, code: string) =>
 // its own copy into dist/cli/index.js, where `import.meta.dir` is dist/cli/ and
 // the shell files are not present. Probe the sibling ../mobile/ directory too
 // so `absolute mobile build|publish` resolves them from the packaged CLI.
-const resolveShellModule = (name: string, missingMessage: string) => {
+const resolveShellModule = (
+	name: AbsoluteMobileShellModule,
+	missingMessage: string
+) => {
 	const candidate = ['js', 'ts']
 		.flatMap((extension) => [
 			join(import.meta.dir, `${name}.${extension}`),
@@ -124,18 +128,11 @@ const shellUpdateModule = () =>
 		'AbsoluteJS mobile update shell module is missing.'
 	);
 
-const shellReleaseReadinessModule = () => {
-	const candidate = ['js', 'ts']
-		.map((extension) =>
-			join(import.meta.dir, `shellReleaseReadiness.${extension}`)
-		)
-		.find(existsSync);
-	if (candidate) return candidate;
-
-	throw new TypeError(
+const shellReleaseReadinessModule = () =>
+	resolveShellModule(
+		'shellReleaseReadiness',
 		'AbsoluteJS mobile release-readiness module is missing.'
 	);
-};
 
 const escapeHtml = (value: string) =>
 	value

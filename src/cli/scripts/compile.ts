@@ -31,7 +31,7 @@ import { createRoutePagesPlugin } from '../../build/routePagesPlugin';
 import { isInsideDirectory } from '../../utils/isInsideDirectory';
 import { createBunStringRawUnicodePlugin } from '../../build/bunStringRawUnicodePlugin';
 import { finalizeAbsoluteMobileCompatibilityBuild } from '../../mobile/buildPipeline';
-import { createAbsoluteMobileRouteMetadataPlugin } from '../../mobile/routeMetadataTransform';
+import { beginMobileBuild } from '../mobileBuild';
 import {
 	ABSOLUTE_NATIVE_AUTH_CLIENTS_ENV,
 	installAbsoluteMobileAuthEnvironment
@@ -1750,6 +1750,17 @@ const compileUnlocked = async (
 		buildConfig.compile?.target
 	);
 	const resolvedOutfile = compileOutfileFor(requestedOutfile, target);
+	// Before anything is built: every unmet requirement costs nothing but the
+	// check, and they are reported together.
+	const mobileCapture = buildConfig.mobile
+		? beginMobileBuild({
+				entry: serverEntry,
+				mobile: buildConfig.mobile,
+				// The generated entry re-exports the app as `server`.
+				producerExport: 'server',
+				projectRoot: process.cwd()
+			})
+		: undefined;
 	const buildStart = performance.now();
 	process.stdout.write(cliTag('\x1b[36m', 'Building assets'));
 
@@ -1862,13 +1873,7 @@ export default server;
 			// The same route-page splitting the browser build applies, so
 			// the server renders the boundaries the browser hydrates.
 			createRoutePagesPlugin(),
-			...(buildConfig.mobile
-				? [
-						createAbsoluteMobileRouteMetadataPlugin({
-							entry: resolve(serverEntry)
-						})
-					]
-				: []),
+			...(mobileCapture ? [mobileCapture.createPlugin()] : []),
 			createElysiaOpenApiTypeboxPlugin(),
 			createStubPlugin({
 				stubAngular: !buildConfig.angularDirectory,
@@ -2009,9 +2014,10 @@ export default server;
 	// keep their original project paths instead of resolving as /tmp/server.ts.
 	releaseCompileMemory(journal, 'before-server-sourcemap-rebase');
 	rebaseInlineSourceMap(outputPath);
-	if (buildConfig.mobile) {
+	if (buildConfig.mobile && mobileCapture) {
 		await finalizeAbsoluteMobileCompatibilityBuild({
 			buildDirectory: resolvedOutdir,
+			capture: mobileCapture,
 			...(configPath ? { configPath } : {}),
 			mobile: buildConfig.mobile,
 			producerPath: outputPath,

@@ -13,6 +13,7 @@ import {
 import { dirname, join, resolve, relative } from 'node:path';
 import type { AngularCompilerOptions } from '@angular/compiler-cli';
 import ts from 'typescript';
+import { ABSOLUTE_MOBILE_SHELL_MODULES } from '../src/mobile/shellModules';
 import { RUNTIME_NODE_ENV_DEFINE } from './runtimeNodeEnv';
 
 /* The two vendored Angular translator files have a top-level static
@@ -407,14 +408,10 @@ const build = async () => {
 	const mobileShellBuild = await Bun.build({
 		define: RUNTIME_NODE_ENV_DEFINE,
 		entrypoints: [
-			'src/mobile/shellBootstrap.ts',
 			'src/mobile/uiPrimitives.ts',
-			'src/mobile/shellAuth.ts',
-			'src/mobile/shellUpdate.ts',
-			'src/mobile/shellExpoAuth.ts',
-			'src/mobile/shellExpoSync.ts',
-			'src/mobile/shellExpoDevices.ts',
-			'src/mobile/shellSync.ts'
+			...ABSOLUTE_MOBILE_SHELL_MODULES.map(
+				(name) => `src/mobile/${name}.ts`
+			)
 		],
 		external: [
 			'@absolutejs/auth/*',
@@ -430,6 +427,7 @@ const build = async () => {
 			'@capacitor-community/sqlite'
 		],
 		outdir: join(DIST, 'mobile'),
+		root: 'src/mobile',
 		target: 'browser'
 	});
 
@@ -441,14 +439,8 @@ const build = async () => {
 	const missingMobileShell = (
 		await Promise.all(
 			[
-				'shellBootstrap.js',
 				'uiPrimitives.js',
-				'shellAuth.js',
-				'shellUpdate.js',
-				'shellExpoAuth.js',
-				'shellExpoSync.js',
-				'shellExpoDevices.js',
-				'shellSync.js'
+				...ABSOLUTE_MOBILE_SHELL_MODULES.map((name) => `${name}.js`)
 			].map(async (name) => ({
 				exists: await Bun.file(join(DIST, 'mobile', name)).exists(),
 				name
