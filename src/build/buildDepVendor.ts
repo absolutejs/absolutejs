@@ -6,7 +6,10 @@ import { dirname, join, relative } from 'node:path';
 import { rm } from 'node:fs/promises';
 import { build as bunBuild, Glob, type BunPlugin } from 'bun';
 import { generateVendorEntrySource } from './vendorEntrySource';
-import { resolveVueFeatureFlags } from './resolveBuildMode';
+import {
+	resolveBrowserBuildMode,
+	resolveVueFeatureFlags
+} from './resolveBuildMode';
 import { isStylePath } from './stylePreprocessor';
 import { isTestSourcePath } from '../utils/isTestSourcePath';
 import { devProfileEnabled } from '../utils/startupTimings';
@@ -587,6 +590,7 @@ const buildDepVendorPass = async (
 			outdir: vendorDir,
 			plugins: [createStripPureAnnotationsPlugin()],
 			splitting: false,
+			...resolveBrowserBuildMode(true),
 			target: 'browser',
 			throw: false
 		});
@@ -649,6 +653,7 @@ const buildDepVendorPass = async (
 			outdir: vendorDir,
 			plugins: [createStripPureAnnotationsPlugin()],
 			splitting: true,
+			...resolveBrowserBuildMode(true),
 			target: 'browser',
 			throw: false
 		});

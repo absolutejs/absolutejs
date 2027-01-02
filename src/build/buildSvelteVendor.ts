@@ -1,3 +1,4 @@
+import { resolveBrowserBuildMode } from './resolveBuildMode';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { rm } from 'node:fs/promises';
@@ -40,7 +41,10 @@ const toSafeFileName = (specifier: string) => specifier.replace(/\//g, '_');
 
 /** Build Svelte packages into stable vendor files (no content hash).
  *  Output goes to {buildDir}/svelte/vendor/ with predictable names. */
-export const buildSvelteVendor = async (buildDir: string) => {
+export const buildSvelteVendor = async (
+	buildDir: string,
+	development = false
+) => {
 	const specifiers = resolveVendorSpecifiers();
 	if (specifiers.length === 0) return;
 
@@ -67,6 +71,7 @@ export const buildSvelteVendor = async (buildDir: string) => {
 		naming: '[name].[ext]',
 		outdir: vendorDir,
 		splitting: true,
+		...resolveBrowserBuildMode(development),
 		target: 'browser',
 		throw: false
 	});

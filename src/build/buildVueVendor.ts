@@ -1,3 +1,4 @@
+import { resolveBrowserBuildMode } from './resolveBuildMode';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { rm } from 'node:fs/promises';
@@ -12,7 +13,7 @@ const toSafeFileName = (specifier: string) => specifier.replace(/\//g, '_');
 
 /** Build Vue packages into stable vendor files (no content hash).
  *  Output goes to {buildDir}/vue/vendor/ with predictable names. */
-export const buildVueVendor = async (buildDir: string) => {
+export const buildVueVendor = async (buildDir: string, development = false) => {
 	const vendorDir = join(buildDir, 'vue', 'vendor');
 	mkdirSync(vendorDir, { recursive: true });
 
@@ -43,6 +44,7 @@ export const buildVueVendor = async (buildDir: string) => {
 		naming: '[name].[ext]',
 		outdir: vendorDir,
 		splitting: true,
+		...resolveBrowserBuildMode(development),
 		target: 'browser',
 		throw: false
 	});
