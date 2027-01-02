@@ -5,6 +5,27 @@
 		{
 			"changes": [
 				{
+					"detail": "A production build of an app with `mobile` configured used to import the built server to list its page routes. That ran everything the app does at startup, so an app whose database client or migrations run at import could not build without its runtime secrets (`DATABASE_URL is not set`), which a hosting build container deliberately does not have. The build now reads the routes, the app's export name, and whether Auth's OIDC and push routes are mounted from the server's source, following the Elysia chain from the entry's export, and runs none of the app. When the source cannot settle a page route (a conditional mount, a prefix from the environment), the build starts the server as before, and a failure there names the line that could not be read, the cause, and both fixes. Deep-link association identities are required only when `mobile.deepLinks` sets `hosts`, `apple` or `android`. The package now ships the release-readiness and push shell modules, whose absence stopped every installed Capacitor app's build after the route capture. Every requirement is now checked before anything is built and reported in one error with its fix: capability packages, Auth's OIDC provider, push, deep-link identities, the entry route, the update registry, Sync schema metadata and Expo native routes. `absolute mobile check [server-entry]` runs the same check without building, `--json` prints it for tools, and it exits 1 when a build would fail.",
+					"kind": "fixed",
+					"summary": "Apps with mobile enabled build without their runtime secrets, and `absolute mobile check` lists every unmet mobile requirement at once",
+					"symbols": [
+						"AbsoluteMobileBuildReleaseOptions",
+						"FinalizeAbsoluteMobileBuildOptions",
+						"createAbsoluteMobileRouteMetadataPlugin"
+					]
+				},
+				{
+					"detail": "The GitHub Actions workflow `absolute mobile ci github` writes no longer names `runner.temp` in a job's `env`. GitHub allows the `runner` context only once a step runs, so it refused the whole file (\"Unrecognized named-value: 'runner'\") before any job started, and no signed build, store delivery or promotion from a generated workflow could run. The paths `ABSOLUTE_ANDROID_KEYSTORE_PATH`, `GOOGLE_APPLICATION_CREDENTIALS` and `APP_STORE_CONNECT_PRIVATE_KEY_PATH` keep their names and locations under the runner's temporary directory; each job's first step now exports them through `$GITHUB_ENV`, so every later step and `mobile.release.ts` see them as before. Regenerate an existing workflow with `absolute mobile ci github` (add `--publish` if it publishes).",
+					"kind": "fixed",
+					"summary": "Generated mobile release workflows are accepted by GitHub: no `runner.temp` in job-level env"
+				}
+			],
+			"date": "2027-01-02",
+			"version": "0.20.0-beta.634"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "A page that shows code no longer asks the browser to preload files that don't exist: names in its code samples, such as './pages/Home', were taken for imports"
 				}
